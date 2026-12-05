@@ -89,6 +89,7 @@
       },
       "requirements": {
         "min_uploaded": "250 GiB",
+        "min_ratio": 0.4,
         "min_age": "14D"
       },
       "perks": [
@@ -116,6 +117,7 @@
         "color": "#6BAF7A"
       },
       "requirements": {
+        "min_ratio": 0.4,
         "min_seed_size": "100 GiB",
         "note": "Seeding branch."
       },
@@ -144,6 +146,7 @@
         "color": "#34D399"
       },
       "requirements": {
+        "min_ratio": 0.4,
         "min_seed_size": "500 GiB",
         "note": "Seeding branch."
       },
@@ -201,6 +204,7 @@
         "color": "#14B8A6"
       },
       "requirements": {
+        "min_ratio": 0.4,
         "min_seed_size": "1 TiB",
         "note": "Seeding branch."
       },
@@ -258,6 +262,7 @@
         "color": "#0D9488"
       },
       "requirements": {
+        "min_ratio": 0.4,
         "min_seed_size": "2.5 TiB",
         "note": "Seeding branch."
       },
@@ -583,6 +588,7 @@
         "color": "#D97706"
       },
       "requirements": {
+        "min_ratio": 0.4,
         "min_seed_size": "30 TiB",
         "note": "Seeding branch."
       },
