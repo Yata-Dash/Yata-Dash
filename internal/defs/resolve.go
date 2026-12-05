@@ -18,13 +18,13 @@ type ResolvedScrape struct {
 	// fetch and scraping. OptOut carries the matched entry (name/date/note)
 	// for the UI. This can go true AFTER a tracker was added, so it must be
 	// enforced at runtime — not just at add-time.
-	OptedOut        bool
-	OptOut          OptOutEntry
+	OptedOut bool
+	OptOut   OptOutEntry
 	// Retired is true when the tracker's def records that the site has SHUT
 	// DOWN. It also forces DisableScraping, so a caller that doesn't know
 	// about retirement still refuses to fetch the page; this flag exists so
 	// the ones that do can say why, instead of blaming the operator.
-	Retired bool
+	Retired         bool
 	ProfilePath     string
 	Labels          map[string]string
 	EventTitleClass string
@@ -225,6 +225,7 @@ func mergeCustomAPI(dst *CustomAPI, over *CustomAPI) {
 	dst.FieldMap = mergeStrMap(dst.FieldMap, over.FieldMap)
 	dst.ByteFields = mergeStrMap(dst.ByteFields, over.ByteFields)
 	dst.UnixFields = mergeStrMap(dst.UnixFields, over.UnixFields)
+	dst.AgeFields = mergeStrMap(dst.AgeFields, over.AgeFields)
 	dst.BoolFields = mergeStrMap(dst.BoolFields, over.BoolFields)
 	dst.ClassMap = mergeStrMap(dst.ClassMap, over.ClassMap)
 	dst.SumFields = mergeSliceMap(dst.SumFields, over.SumFields)
@@ -366,7 +367,7 @@ func (r *Registry) ResolveCapabilities(trackerURL, typeKey string) ResolvedCapab
 // produce, across all the ways it can produce one.
 func canonicalFieldsOf(api *CustomAPI) []string {
 	set := map[string]bool{}
-	for _, m := range []map[string]string{api.FieldMap, api.ByteFields, api.UnixFields, api.BoolFields} {
+	for _, m := range []map[string]string{api.FieldMap, api.ByteFields, api.UnixFields, api.AgeFields, api.BoolFields} {
 		for _, canonical := range m {
 			set[canonical] = true
 		}
