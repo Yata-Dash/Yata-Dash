@@ -548,7 +548,9 @@ type Capabilities struct {
 //
 // A def of ANY type may carry a partial "api" block for per-tracker API
 // metadata — APIKeyHint and RequiredFields are read for unit3d and gazelle defs
-// too, not just custom ones.
+// too, not just custom ones. On a unit3d def the path mappings (FieldMap,
+// SumFields, SumBytesFields, UnixFields, AgeFields, ByteFields) and BoolFields
+// also apply, to /api/user, filling only fields it doesn't report itself.
 type CustomAPI struct {
 	// Path is appended to the tracker base URL.
 	Path string `json:"path"`
@@ -590,6 +592,12 @@ type CustomAPI struct {
 	ByteFields map[string]string `json:"byte_fields,omitempty"`
 	// UnixFields maps Unix-second JSON paths → canonical YYYY-MM-DD fields.
 	UnixFields map[string]string `json:"unix_fields,omitempty"`
+	// AgeFields maps JSON paths holding an account's age in seconds →
+	// canonical YYYY-MM-DD fields, dated that long before now (UTC). For an
+	// API that says how long you have been a member rather than when you
+	// joined. Only useful when the age is live: one taken at a daily check
+	// would move the date by up to a day.
+	AgeFields map[string]string `json:"age_fields,omitempty"`
 	// BufferFromBytes computes buffer = uploaded_bytes − downloaded_bytes,
 	// using the byte_fields entries mapped to "uploaded" and "downloaded".
 	BufferFromBytes bool `json:"buffer_from_bytes,omitempty"`

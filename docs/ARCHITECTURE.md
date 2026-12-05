@@ -128,7 +128,9 @@ should mean deleting one file.
   requirements and perks, account `rules` (ratio floor, seed days, login gap),
   invite requirements, scrape limits and labels, and its API differences from
   the type: `api_field_map`, `api_drop_fields`, `capabilities.api_stats_add` /
-  `_omit`, or a full custom `api` block.
+  `_omit`, or a full custom `api` block. On a UNIT3D def, an `api` block's
+  path mappings (`field_map`, `byte_fields`, `age_fields`, …) read nested
+  `/api/user` values and fill only fields the top level doesn't report.
 - **Resolution** (`internal/defs/resolve.go`): built-in defaults → type →
   tracker → user config. Rate limits combine conservatively: the longest
   interval and the smallest daily cap win, and any disable flag wins.

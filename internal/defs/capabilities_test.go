@@ -290,3 +290,11 @@ func TestEventListDerivesEventsCapability(t *testing.T) {
 		t.Errorf("active_events derived with no event_list: %v", got)
 	}
 }
+
+// An account age converted to a join date is a join date the API reports.
+func TestAgeFieldsDeriveTheirField(t *testing.T) {
+	api := &CustomAPI{Path: "/api/user", AgeFields: map[string]string{"account.age": "join_date"}}
+	if got := canonicalFieldsOf(api); !sortedContains(got, "join_date") {
+		t.Errorf("join_date missing from derived capabilities: %v", got)
+	}
+}
