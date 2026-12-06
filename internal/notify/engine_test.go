@@ -495,6 +495,33 @@ func TestGoalBehindPaceDescription(t *testing.T) {
 	}
 }
 
+// TestSeedTimeThresholdIsDays: the Alerts tab asks for average seed time in
+// days, while trackers report it in seconds. A bare threshold must be days and
+// a bare stat value seconds; units mean the same on either side.
+func TestSeedTimeThresholdIsDays(t *testing.T) {
+	seconds := merged(map[string]any{"avg_seed_time": 661284}) // ~7.65 days
+	text := merged(map[string]any{"avg_seed_time": "3M 6D"})   // 96 days
+	cases := []struct {
+		name string
+		m    models.MergedStats
+		c    models.Condition
+		want bool
+	}{
+		{"7 days reached", seconds, models.Condition{Field: "avg_seed_time", Op: "gte", Value: "7"}, true},
+		{"30 days not reached", seconds, models.Condition{Field: "avg_seed_time", Op: "gte", Value: "30"}, false},
+		{"1W reached", seconds, models.Condition{Field: "avg_seed_time", Op: "gte", Value: "1W"}, true},
+		{"2W not reached", seconds, models.Condition{Field: "avg_seed_time", Op: "gte", Value: "2W"}, false},
+		{"text stat over 90 days", text, models.Condition{Field: "avg_seed_time", Op: "gt", Value: "90"}, true},
+		{"text stat under 100 days", text, models.Condition{Field: "avg_seed_time", Op: "lt", Value: "100"}, true},
+	}
+	for _, tc := range cases {
+		got := evalCondition(tc.c, tc.m, rawValues(tc.m), map[string]string{}, true, TrendContext{})
+		if got != tc.want {
+			t.Errorf("%s: got %v want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 // TestAccountDeadlineConditions: the account-warning fields go through the
 // generic numeric path — no engine case of their own. What this pins is the
 // half that is easy to get wrong: a tracker that reports NO login time or key
