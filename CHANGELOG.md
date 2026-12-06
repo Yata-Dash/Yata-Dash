@@ -4,34 +4,32 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 `Beta-YYYYMMDD[letter]`.
 
 
-## [Unreleased]
+## [Beta-20261207]
 
 ### Added
 
 - **Nightbloom** (API only, approval pending), with its two-road class ladder; its API reports seed size and average seed time, and the join date comes from the class progress.
 - **UNIT3D defs can read nested `/api/user` values** with the custom API's path mappings, and `age_fields` turns an account age in seconds into a join date.
 
+### Changed
+
+- **Invite pathways use the December 2026 community data**: 594 routes, with Periodical gone as a destination and new routes such as Orpheus to LST.
+
 ### Security
 
-- **Turning on 2FA happens in one step**: two enable requests at once can no longer both succeed with different recovery codes, and a failed save leaves 2FA off rather than half-enabled.
-- **An authenticator code works for one sign-in only**, even when two arrive at the same moment; before, concurrent logins could all accept it.
+- **2FA holds up to simultaneous requests**: turning it on is one step, so two requests can't leave different recovery codes or a half-enabled 2FA, and each authenticator code works for one sign-in only.
 - **Docker builds leave local secrets out**: `.env` files, config backups, databases, logs, the test instance and a self-hosted Font Awesome folder no longer reach the build context or a locally built image.
 - **Requests for unknown hostnames can't grow memory or the log without limit**: Yata remembers at most 256 refused names for an hour, logs one summary line beyond that, and trims long hostnames.
 - **A tracker's event list can no longer inject markup into the Detail page.** Event times that don't parse are dropped, text fields must be text, the list is capped at 50, and the page escapes and type-checks events stored before this fix.
 
 ### Fixed
 
-- **Average seed time alerts compare in days**, as the Alerts tab asks; a bare threshold was read as seconds, so a rule like "at least 30" fired almost at once.
-- **Saving alerts from an older tab no longer reverts changes made since**: Save now sends only the rules, destinations and digest settings you changed (new `PATCH /api/notifications`); Import still replaces everything.
-- **Saving a tracker from an older tab no longer reverts changes made since**: Edit now sends only the fields you changed, so an empty key or cookie field can no longer clear one added elsewhere.
-- **Settings saved on their own** (hostnames, the update check, proxy headers, private mode) are no longer resent by a later save of something else, which could undo another tab's change (#94).
-- **A tracker's session cookie can be removed again**: emptying the field and saving now clears it, instead of reporting success and keeping it.
+- **Saving from an older tab no longer reverts changes made since** (#94): Settings, tracker Edit and Alerts now send only what you changed (Alerts through a new `PATCH /api/notifications`; Import still replaces everything). Reload a Settings page left open across the upgrade before saving.
 - **A failed Alerts load can no longer wipe your alerts.** The tab shows an error with Retry and keeps Save and Import off until the rules have loaded, instead of offering an empty editor whose Save replaced them.
+- **Average seed time alerts compare in days**, as the Alerts tab asks; a bare threshold was read as seconds, so a rule like "at least 30" fired almost at once.
+- **A tracker's session cookie can be removed again**: emptying the field and saving now clears it, instead of reporting success and keeping it.
 - **Trackers without a custom name are named in logs, alerts and the digest**
   by their definition's name (or host), instead of a blank (#95).
-- **Saving settings from an older tab no longer reverts changes made since.**
-  Each save now sends only the settings it changed (#94); a page open across
-  this upgrade needs a reload before it can save.
 - **Scrape-only trackers no longer log API contact that never happened** in
   Connection Health or the card's "API" time, and `/api/summary` reports them,
   and manual trackers, as `no_api`, counted in a new `totals.no_api` (so `ok`
