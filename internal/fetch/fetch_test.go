@@ -1124,13 +1124,11 @@ func TestFetchCustomRetroflixNoUnread(t *testing.T) {
 // mamLoad is MAM's jsonLoad.php response for "?snatch_summary&notif=true" —
 // the seeding summary and the notification block in ONE payload. Trimmed to the
 // fields the def maps, but the shapes are verbatim, including the nulls MAM
-// sends for the size of an empty bucket.
+// sends for the size of an empty bucket. The seeding buckets sit inside a
+// "snatch_summary" object, not at the top level.
 const mamLoad = `{
   "classname": "VIP",
   "downloaded_bytes": 4045526259,
-  "inactHnr":  {"count": 3, "red": true,  "size": null},
-  "inactSat":  {"count": 0, "red": false, "size": null},
-  "leeching":  {"count": 4, "red": false, "size": null},
   "notifs": {
     "pms": %s,
     "iCloudRelay": false,
@@ -1141,11 +1139,17 @@ const mamLoad = `{
     "topics": 7
   },
   "ratio": 117.3,
-  "reseed":    {"count": 0, "inactive": 0, "red": false},
-  "sSat":      {"count": 114, "red": false, "size": 151033647714},
-  "seedHnr":   {"count": 0, "red": true,  "size": null},
-  "seedUnsat": {"count": 0, "red": false, "size": null},
   "seedbonus": 17330,
+  "snatch_summary": {
+    "connectable": "yes",
+    "inactHnr":  {"name": "Not Seeding - H&R - Not Yet Satisfied", "count": 3, "size": null},
+    "inactSat":  {"name": "Not Seeding - Satisfied", "count": 0, "size": null},
+    "leeching":  {"name": "Leeching Torrents", "count": 4, "size": null},
+    "reseed":    {"name": "Reseed requests", "count": 0},
+    "sSat":      {"name": "Seeding - Satisfied", "count": 114, "size": 151033647714},
+    "seedHnr":   {"name": "Seeding - H&R - Not Yet Satisfied", "count": 0, "size": null},
+    "seedUnsat": {"name": "Seeding - Not Yet Satisfied", "count": 0, "size": null}
+  },
   "uid": 12345,
   "uploaded_bytes": 474683379435,
   "username": "alice",

@@ -28,6 +28,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 - **A failed Alerts load can no longer wipe your alerts.** The tab shows an error with Retry and keeps Save and Import off until the rules have loaded, instead of offering an empty editor whose Save replaced them.
 - **Average seed time alerts compare in days**, as the Alerts tab asks; a bare threshold was read as seconds, so a rule like "at least 30" fired almost at once.
 - **A tracker's session cookie can be removed again**: emptying the field and saving now clears it, instead of reporting success and keeping it.
+- **MyAnonamouse shows its seeding counts again**: MAM nests them under `snatch_summary` and the def read them from the top level, so seeding, seed size, leeching and H&R counts all showed 0.
 - **Trackers without a custom name are named in logs, alerts and the digest**
   by their definition's name (or host), instead of a blank (#95).
 - **Scrape-only trackers no longer log API contact that never happened** in
