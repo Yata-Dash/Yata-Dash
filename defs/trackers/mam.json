@@ -5,7 +5,7 @@
   "abbr": "MAM",
   "url": "https://www.myanonamouse.net",
   "type": "custom",
-  "last_updated": "2026-12-02",
+  "last_updated": "2026-12-07",
   "approved_by": {
     "name": "Support Staff",
     "role": "Staff",
@@ -69,7 +69,7 @@
     "bool_fields": {
       "notifs.pms": "unread_mail"
     },
-    "api_key_hint": "Preferences > Security > Create Session"
+    "api_key_hint": "Preferences > Security > Create Session. Paste the decoded mam_id: a copy with %2B-style escapes gets a 403."
   },
   "invite_requirements": {
     "min_class": "Power User",
