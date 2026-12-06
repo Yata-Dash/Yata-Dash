@@ -4,8 +4,8 @@
     "name": "trackerpathways",
     "url": "https://github.com/handokota/trackerpathways",
     "license": "MIT",
-    "fetched": "2026-11-16",
-    "updated": "2026-11"
+    "fetched": "2026-12-06",
+    "updated": "2026-12"
   },
   "abbr": {
     "1PTBA": "1PT",
@@ -129,7 +129,6 @@
     "PTerClub": "PTer",
     "ParabellumHD": "PBH",
     "PassThePopcorn": "PTP",
-    "Periodical": "PER",
     "Phoenix Project": "PHX",
     "PixelCove": "PxC",
     "PixelHD": "PxHD",
@@ -198,31 +197,23 @@
       "days": 0,
       "reqs": "Prometheus+",
       "active": true,
-      "updated": "Dec 2025"
-    },
-    {
-      "from": "Aither",
-      "to": "BrokenStones",
-      "days": 0,
-      "reqs": "Prometheus+",
-      "active": true,
-      "updated": "Dec 2025"
+      "updated": "Nov 2026"
     },
     {
       "from": "Aither",
       "to": "Cathode-Ray.Tube",
-      "days": 365,
-      "reqs": "Prometheus+, 1 year, ratio\u003e=1",
+      "days": 0,
+      "reqs": "Prometheus+, ratio\u003e=1",
       "active": true,
-      "updated": "Dec 2025"
+      "updated": "Nov 2026"
     },
     {
       "from": "Aither",
       "to": "ExtremeBits",
-      "days": 365,
-      "reqs": "Prometheus+, 1 year",
+      "days": 270,
+      "reqs": "Helios+/Eos+, 9 months",
       "active": true,
-      "updated": "Dec 2025"
+      "updated": "Nov 2026"
     },
     {
       "from": "Aither",
@@ -230,15 +221,15 @@
       "days": 365,
       "reqs": "Oceanus+, 1 year",
       "active": true,
-      "updated": "Mar 2026"
+      "updated": "Nov 2026"
     },
     {
       "from": "Aither",
       "to": "HDBits",
-      "days": 730,
-      "reqs": "Titan+, 2 years, 200 uploads",
+      "days": 0,
+      "reqs": "Iapetus+/Gigantes+ and 200 personal uploads/Titan+ and 200 uploads",
       "active": true,
-      "updated": "Mar 2026"
+      "updated": "Nov 2026"
     },
     {
       "from": "Aither",
@@ -246,7 +237,7 @@
       "days": 0,
       "reqs": "Prometheus+",
       "active": true,
-      "updated": "Dec 2025"
+      "updated": "Nov 2026"
     },
     {
       "from": "Aither",
@@ -254,39 +245,23 @@
       "days": 90,
       "reqs": "Prometheus+, 3 months",
       "active": true,
-      "updated": "Dec 2025"
+      "updated": "Nov 2026"
     },
     {
       "from": "Aither",
       "to": "Luminarr",
-      "days": 0,
-      "reqs": "Prometheus+",
+      "days": 90,
+      "reqs": "Prometheus+, 3 months",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Nov 2026"
     },
     {
       "from": "Aither",
       "to": "MidnightScene",
-      "days": 0,
-      "reqs": "Prometheus+, 3TB upload",
+      "days": 180,
+      "reqs": "Prometheus+, 6 months, 3TB upload",
       "active": true,
-      "updated": "Sep 2026"
-    },
-    {
-      "from": "Aither",
-      "to": "Nebulance",
-      "days": 0,
-      "reqs": "Prometheus+",
-      "active": true,
-      "updated": "Dec 2025"
-    },
-    {
-      "from": "Aither",
-      "to": "OldToonsWorld",
-      "days": 0,
-      "reqs": "Prometheus+",
-      "active": true,
-      "updated": "Dec 2025"
+      "updated": "Nov 2026"
     },
     {
       "from": "Aither",
@@ -294,7 +269,7 @@
       "days": 0,
       "reqs": "Prometheus+",
       "active": true,
-      "updated": "Dec 2025"
+      "updated": "Nov 2026"
     },
     {
       "from": "Aither",
@@ -302,7 +277,7 @@
       "days": 0,
       "reqs": "Prometheus+",
       "active": true,
-      "updated": "Aug 2026"
+      "updated": "Nov 2026"
     },
     {
       "from": "Aither",
@@ -310,7 +285,7 @@
       "days": 730,
       "reqs": "Titan+, 2 years, 200 uploads",
       "active": true,
-      "updated": "Dec 2025"
+      "updated": "Nov 2026"
     },
     {
       "from": "Aither",
@@ -318,7 +293,7 @@
       "days": 0,
       "reqs": "Prometheus+",
       "active": true,
-      "updated": "Dec 2025"
+      "updated": "Nov 2026"
     },
     {
       "from": "Aither",
@@ -326,7 +301,7 @@
       "days": 0,
       "reqs": "Prometheus+",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Nov 2026"
     },
     {
       "from": "Aither",
@@ -334,7 +309,7 @@
       "days": 0,
       "reqs": "Prometheus+",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Nov 2026"
     },
     {
       "from": "Aither",
@@ -342,7 +317,15 @@
       "days": 0,
       "reqs": "Prometheus+",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Nov 2026"
+    },
+    {
+      "from": "Aither",
+      "to": "Simurg",
+      "days": 0,
+      "reqs": "Prometheus+",
+      "active": true,
+      "updated": "Nov 2026"
     },
     {
       "from": "Aither",
@@ -350,7 +333,7 @@
       "days": 0,
       "reqs": "Harmonia+, 5 seeded uploads",
       "active": true,
-      "updated": "Dec 2025"
+      "updated": "Nov 2026"
     },
     {
       "from": "Aither",
@@ -358,7 +341,7 @@
       "days": 0,
       "reqs": "1TiB seedsize",
       "active": true,
-      "updated": "Aug 2026"
+      "updated": "Nov 2026"
     },
     {
       "from": "AlphaRatio",
@@ -2770,14 +2753,6 @@
     },
     {
       "from": "LST",
-      "to": "Periodical",
-      "days": 0,
-      "reqs": "Whale or Sailboat",
-      "active": true,
-      "updated": "Sep 2026"
-    },
-    {
-      "from": "LST",
       "to": "ReelFliX",
       "days": 0,
       "reqs": "Whale or Sailboat",
@@ -3084,9 +3059,9 @@
       "from": "MyAnonamouse",
       "to": "Blutopia",
       "days": 180,
-      "reqs": "9 months or 6 months and 10+ uploads",
+      "reqs": "1 year or 6 months and 15+ uploads",
       "active": true,
-      "updated": "Aug 2026"
+      "updated": "Nov 2026"
     },
     {
       "from": "MyAnonamouse",
@@ -3157,8 +3132,8 @@
       "to": "LST",
       "days": 270,
       "reqs": "9 months, No warning PU",
-      "active": true,
-      "updated": "Aug 2026"
+      "active": false,
+      "updated": "Nov 2026"
     },
     {
       "from": "MyAnonamouse",
@@ -3438,7 +3413,7 @@
       "days": 180,
       "reqs": "6 months",
       "active": true,
-      "updated": "Feb 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Orpheus",
@@ -3446,7 +3421,7 @@
       "days": 0,
       "reqs": "Invite forum access",
       "active": true,
-      "updated": "Feb 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Orpheus",
@@ -3454,7 +3429,7 @@
       "days": 365,
       "reqs": "250 uploads, 1 year",
       "active": true,
-      "updated": "Feb 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Orpheus",
@@ -3462,7 +3437,7 @@
       "days": 0,
       "reqs": "ratio \u003e 1.0",
       "active": true,
-      "updated": "Feb 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Orpheus",
@@ -3470,7 +3445,7 @@
       "days": 0,
       "reqs": "Invite forum access",
       "active": true,
-      "updated": "Feb 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Orpheus",
@@ -3478,7 +3453,7 @@
       "days": 365,
       "reqs": "1 year",
       "active": true,
-      "updated": "Feb 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Orpheus",
@@ -3486,7 +3461,7 @@
       "days": 90,
       "reqs": "3 months",
       "active": true,
-      "updated": "Feb 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Orpheus",
@@ -3494,7 +3469,23 @@
       "days": 730,
       "reqs": "TM+, 2 years, \u003e=50% of uploads are music and fulfill at least 2 of the 4 following requirements: 1. Be seeding 500 GiB of MUSIC (neutral leech is excluded). 2. Be seeding 100% of your snatches. 3. Have 500 perfect FLACs. 4. Three years.",
       "active": true,
-      "updated": "Feb 2026"
+      "updated": "Dec 2026"
+    },
+    {
+      "from": "Orpheus",
+      "to": "Happy Fappy",
+      "days": 0,
+      "reqs": "Invite forum access",
+      "active": true,
+      "updated": "Dec 2026"
+    },
+    {
+      "from": "Orpheus",
+      "to": "LST",
+      "days": 0,
+      "reqs": "Invite forum access",
+      "active": true,
+      "updated": "Dec 2026"
     },
     {
       "from": "Orpheus",
@@ -3502,7 +3493,7 @@
       "days": 90,
       "reqs": "3 months",
       "active": true,
-      "updated": "Feb 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Orpheus",
@@ -3510,23 +3501,7 @@
       "days": 180,
       "reqs": "6 months",
       "active": true,
-      "updated": "Feb 2026"
-    },
-    {
-      "from": "Orpheus",
-      "to": "Nebulance",
-      "days": 0,
-      "reqs": "Invite forum access",
-      "active": true,
-      "updated": "Feb 2026"
-    },
-    {
-      "from": "Orpheus",
-      "to": "OldToonsWorld",
-      "days": 90,
-      "reqs": "3 months",
-      "active": true,
-      "updated": "Feb 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Orpheus",
@@ -3534,7 +3509,7 @@
       "days": 0,
       "reqs": "Invite forum access",
       "active": true,
-      "updated": "Feb 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Orpheus",
@@ -3542,15 +3517,7 @@
       "days": 730,
       "reqs": "TM+, 2 years",
       "active": true,
-      "updated": "Feb 2026"
-    },
-    {
-      "from": "Orpheus",
-      "to": "Periodical",
-      "days": 0,
-      "reqs": "Invite forum access",
-      "active": true,
-      "updated": "Aug 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Orpheus",
@@ -3558,7 +3525,7 @@
       "days": 365,
       "reqs": "1 year, ratio\u003e=1.1",
       "active": true,
-      "updated": "Feb 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Orpheus",
@@ -3566,7 +3533,7 @@
       "days": 0,
       "reqs": "Invite forum access",
       "active": true,
-      "updated": "Feb 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Orpheus",
@@ -3574,7 +3541,7 @@
       "days": 0,
       "reqs": "Invite forum access",
       "active": true,
-      "updated": "Feb 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Orpheus",
@@ -3582,7 +3549,7 @@
       "days": 0,
       "reqs": "Invite forum access",
       "active": true,
-      "updated": "Feb 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Orpheus",
@@ -3590,31 +3557,31 @@
       "days": 0,
       "reqs": "Invite forum access",
       "active": true,
-      "updated": "Feb 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "PassThePopcorn",
       "to": "Aither",
-      "days": 0,
-      "reqs": "Invite forum access",
+      "days": 28,
+      "reqs": "4 weeks, 80Gib uploaded, 1 active upload, ratio\u003e1.05",
       "active": true,
-      "updated": "Nov 2024"
+      "updated": "Dec 2026"
     },
     {
       "from": "PassThePopcorn",
       "to": "AlphaRatio",
-      "days": 90,
-      "reqs": "3 months, ratio\u003e1.0",
+      "days": 0,
+      "reqs": "Invite forum access",
       "active": true,
-      "updated": "Nov 2024"
+      "updated": "Dec 2026"
     },
     {
       "from": "PassThePopcorn",
       "to": "AnimeBytes",
       "days": 90,
-      "reqs": "3 months",
+      "reqs": "3 months, 80Gib uploaded, 1 active upload, ratio\u003e1.05",
       "active": true,
-      "updated": "Nov 2024"
+      "updated": "Dec 2026"
     },
     {
       "from": "PassThePopcorn",
@@ -3622,23 +3589,23 @@
       "days": 0,
       "reqs": "Invite forum access",
       "active": true,
-      "updated": "Nov 2024"
+      "updated": "Dec 2026"
     },
     {
       "from": "PassThePopcorn",
       "to": "BakaBT",
       "days": 180,
-      "reqs": "6 months",
+      "reqs": "6 months, 80Gib uploaded, 1 active upload, ratio\u003e1.05",
       "active": true,
-      "updated": "Nov 2024"
+      "updated": "Dec 2026"
     },
     {
       "from": "PassThePopcorn",
       "to": "BeyondHD",
       "days": 180,
-      "reqs": "Elite + 6 months",
+      "reqs": "6 months, 500Gib uploaded, 50 active uploads, ratio\u003e1.05",
       "active": true,
-      "updated": "Jan 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "PassThePopcorn",
@@ -3646,55 +3613,55 @@
       "days": 0,
       "reqs": "Invite forum access",
       "active": true,
-      "updated": "Nov 2024"
+      "updated": "Dec 2026"
     },
     {
       "from": "PassThePopcorn",
       "to": "BroadcasTheNet",
-      "days": 365,
-      "reqs": "TM, 1 year",
+      "days": 0,
+      "reqs": "TBD",
       "active": false,
-      "updated": "Aug 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "PassThePopcorn",
       "to": "Canal Street",
       "days": 180,
-      "reqs": "6 months",
+      "reqs": "6 months, 80Gib uploaded, 1 active upload, ratio\u003e1.05",
       "active": true,
-      "updated": "Nov 2024"
+      "updated": "Dec 2026"
     },
     {
       "from": "PassThePopcorn",
       "to": "Concertos",
-      "days": 0,
-      "reqs": "Invite forum access",
+      "days": 180,
+      "reqs": "6 months, 80Gib uploaded, 1 active upload, ratio\u003e1.05",
       "active": true,
-      "updated": "Nov 2024"
+      "updated": "Dec 2026"
     },
     {
       "from": "PassThePopcorn",
       "to": "Cryptichaven Comedy Club",
-      "days": 0,
-      "reqs": "Invite forum access",
+      "days": 180,
+      "reqs": "6 months, 80Gib uploaded, 1 active upload, ratio\u003e1.05",
       "active": true,
-      "updated": "Nov 2024"
+      "updated": "Dec 2026"
     },
     {
       "from": "PassThePopcorn",
       "to": "D3Si",
       "days": 540,
-      "reqs": "18 months, 100 uploads, 1.5TiB uploaded",
+      "reqs": "18 months, 1.5TiB uploaded, 100 active uploads, ratio\u003e1.05",
       "active": true,
-      "updated": "Nov 2024"
+      "updated": "Dec 2026"
     },
     {
       "from": "PassThePopcorn",
       "to": "Dolphin Is Coming",
-      "days": 0,
-      "reqs": "5 uploads",
+      "days": 28,
+      "reqs": "4 weeks, 80Gib uploaded, 5 active uploads, ratio\u003e1.05",
       "active": true,
-      "updated": "Nov 2024"
+      "updated": "Dec 2026"
     },
     {
       "from": "PassThePopcorn",
@@ -4402,14 +4369,6 @@
     },
     {
       "from": "TV-Vault",
-      "to": "Periodical",
-      "days": 0,
-      "reqs": "Elite+",
-      "active": true,
-      "updated": "Oct 2026"
-    },
-    {
-      "from": "TV-Vault",
       "to": "ReelFliX",
       "days": 0,
       "reqs": "Elite+",
@@ -4845,8 +4804,8 @@
       "to": "BitPorn",
       "days": 0,
       "reqs": "5 TiB upload",
-      "active": true,
-      "updated": "Aug 2026"
+      "active": false,
+      "updated": "Dec 2026"
     },
     {
       "from": "seedpool",
@@ -4854,7 +4813,7 @@
       "days": 0,
       "reqs": "Invite forum access",
       "active": true,
-      "updated": "Aug 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "seedpool",
@@ -4862,7 +4821,7 @@
       "days": 0,
       "reqs": "Invite forum access",
       "active": true,
-      "updated": "Aug 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "seedpool",
@@ -4870,15 +4829,23 @@
       "days": 0,
       "reqs": "Invite forum access",
       "active": true,
-      "updated": "Aug 2026"
+      "updated": "Dec 2026"
+    },
+    {
+      "from": "seedpool",
+      "to": "DesiGaane",
+      "days": 180,
+      "reqs": "6 months, Uberpool+",
+      "active": true,
+      "updated": "Dec 2026"
     },
     {
       "from": "seedpool",
       "to": "DesiTorrents",
       "days": 180,
-      "reqs": "6 months,Uberpool+",
+      "reqs": "6 months, Uberpool+",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "seedpool",
@@ -4886,7 +4853,7 @@
       "days": 0,
       "reqs": "Invite forum access",
       "active": true,
-      "updated": "Aug 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "seedpool",
@@ -4899,10 +4866,10 @@
     {
       "from": "seedpool",
       "to": "HomieHelpDesk",
-      "days": 0,
-      "reqs": "3 TB upload, 2 more proofs",
+      "days": 180,
+      "reqs": "6 months",
       "active": true,
-      "updated": "Aug 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "seedpool",
@@ -4910,15 +4877,15 @@
       "days": 0,
       "reqs": "Invite forum access",
       "active": true,
-      "updated": "Aug 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "seedpool",
-      "to": "Periodical",
+      "to": "PixelCove",
       "days": 0,
       "reqs": "Invite forum access",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "seedpool",
@@ -4926,7 +4893,7 @@
       "days": 0,
       "reqs": "Invite forum access",
       "active": true,
-      "updated": "Aug 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "seedpool",
@@ -4934,15 +4901,15 @@
       "days": 0,
       "reqs": "Invite forum access",
       "active": true,
-      "updated": "Aug 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "seedpool",
       "to": "RocketHD",
       "days": 0,
       "reqs": "Invite forum access",
-      "active": true,
-      "updated": "Aug 2026"
+      "active": false,
+      "updated": "Dec 2026"
     },
     {
       "from": "seedpool",
@@ -4950,7 +4917,7 @@
       "days": 180,
       "reqs": "6 months",
       "active": true,
-      "updated": "Aug 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "seedpool",
@@ -4958,7 +4925,7 @@
       "days": 0,
       "reqs": "Invite forum access",
       "active": true,
-      "updated": "Aug 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "seedpool",
@@ -4974,7 +4941,7 @@
       "days": 0,
       "reqs": "Invite forum access",
       "active": true,
-      "updated": "Aug 2026"
+      "updated": "Dec 2026"
     }
   ],
   "unlocks": {
@@ -5150,10 +5117,6 @@
       "days": 28,
       "text": "PU: 4 weeks, 80GB upload, 1 torrent, ratio\u003e1.05"
     },
-    "Periodical": {
-      "days": 0,
-      "text": "Invite forum access"
-    },
     "PixelCove": {
       "days": 84,
       "text": "PU: 12 weeks, 150GB upload, 1 torrent, ratio\u003e1.25, 50 forum posts"
@@ -5177,6 +5140,10 @@
     "Secret Cinema": {
       "days": 60,
       "text": "Cinematographer: 2 months, in the 50th overall percentile/95th seeding percentile"
+    },
+    "SkipTheCommercials": {
+      "days": 180,
+      "text": "Finale: 6 months, 10TiB seedsize, ratio\u003e=1.0, avg seedtime\u003e=2 months; or, Prestige: 6 months, 25 TiB Upload, ratio\u003e=1.0, avg seedtime\u003e=1 month, 50 torrents uploaded"
     },
     "TV-Vault": {
       "days": 182,
