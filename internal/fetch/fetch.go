@@ -236,8 +236,8 @@ func (c *Client) fetchUnit3D(t models.Tracker) (map[string]any, *Error) {
 	}
 	// The def's own path mappings, read from the response as the API sent it
 	// (before any rename), for values a fork nests where the flat
-	// api_field_map can't reach: Nightbloom reports seed size and account
-	// age only inside its class-progress objects. They fill gaps only, below.
+	// api_field_map can't reach: Nightbloom reports account age only inside
+	// its class-progress objects. They fill gaps only, below.
 	var mapped map[string]any
 	if api != nil {
 		mapped, _ = mapPaths(data, api)

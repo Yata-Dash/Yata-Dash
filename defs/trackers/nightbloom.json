@@ -5,14 +5,13 @@
   "abbr": "NB",
   "url": "https://nightbloom.cx",
   "type": "unit3d",
+  "api_field_map": {
+    "avg_seedtime": "avg_seed_time"
+  },
   "api": {
     "required_fields": [
       "join_date"
     ],
-    "byte_fields": {
-      "class.requirements.seed_size.have": "seed_size",
-      "next_class.requirements.seed_size.have": "seed_size"
-    },
     "age_fields": {
       "class.requirements.age.have": "join_date",
       "next_class.requirements.age.have": "join_date"
@@ -20,10 +19,11 @@
   },
   "capabilities": {
     "api_stats_add": [
+      "avg_seed_time",
       "seed_size"
     ]
   },
-  "last_updated": "2026-12-06",
+  "last_updated": "2026-12-07",
   "approved_by": {
     "status": "pending",
     "note": "Accepted after applying as the Yata dev asking to add support; no formal approval yet."
@@ -34,7 +34,7 @@
   "scrape": {
     "disable_scraping": true
   },
-  "notes": "Heavily modified UNIT3D. Seed size and join date are read from the class progress in /api/user, so they show only while your current or next class asks for them; the join date you enter covers the rest. No average seed time yet, so Rootkeeper and Seedkeeper can't be fully tracked. Classes are checked daily, on an upload road and a seeding road, and can move down as well as up. No scraping: not approved.",
+  "notes": "Heavily modified UNIT3D. /api/user reports seed size and average seed time; the join date is read from the class progress, so it shows only while your current or next class asks for account age, and the join date you enter covers the rest. Classes are checked daily, on an upload road and a seeding road, and can move down as well as up. No scraping: not approved.",
   "groups": [
     {
       "name": "Wilted",
