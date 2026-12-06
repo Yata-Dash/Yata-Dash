@@ -298,3 +298,16 @@ func TestAgeFieldsDeriveTheirField(t *testing.T) {
 		t.Errorf("join_date missing from derived capabilities: %v", got)
 	}
 }
+
+// TestLadderStatsCountsRealUpload: a rank that also needs real upload (bought
+// upload counts toward the total) needs real_uploaded measured, on top of
+// uploaded.
+func TestLadderStatsCountsRealUpload(t *testing.T) {
+	td := TrackerDef{Groups: []GroupDef{
+		{Name: "Power", Requirements: GroupRequirements{MinUploaded: "1 TiB", MinRealUploaded: "500 GiB"}},
+	}}
+	got := LadderStats(td)
+	if !reflect.DeepEqual(got, []string{"real_uploaded", "uploaded"}) {
+		t.Errorf("ladder stats = %v, want real_uploaded and uploaded", got)
+	}
+}

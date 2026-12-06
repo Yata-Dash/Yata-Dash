@@ -187,3 +187,31 @@ func TestEvaluateTargetRowsMinCountsAndAnyOf(t *testing.T) {
 		}
 	}
 }
+
+// TestEvaluateTargetRowsRealUploadRequirement: a group needing both total and
+// real upload yields two rows, and real upload compares as a size against the
+// real_uploaded stat, independently of the total.
+func TestEvaluateTargetRowsRealUploadRequirement(t *testing.T) {
+	req := defs.GroupRequirements{MinUploaded: "5 TiB", MinRealUploaded: "1 TiB"}
+	tr := models.Tracker{ID: "t1", TargetGroup: "Super", Targets: groupRequirementsToTargets(req)}
+	groups := []defs.GroupDef{{Name: "Super", Requirements: req}}
+	merged := models.MergedStats{"uploaded": statField("13.41 TiB"), "real_uploaded": statField("639.13 GiB")}
+	rows, met, total := evaluateTargetRows(tr, merged, groups)
+	if len(rows) != 2 || met != 1 || total != 2 {
+		t.Fatalf("rows=%+v met=%d total=%d, want total met and real upload not", rows, met, total)
+	}
+	for _, r := range rows {
+		switch r.Key {
+		case "uploaded":
+			if !r.Met {
+				t.Errorf("uploaded row should be met: %+v", r)
+			}
+		case "real_uploaded":
+			if r.Met || r.Label != "Real Uploaded" {
+				t.Errorf("real upload row = %+v, want unmet and labelled Real Uploaded", r)
+			}
+		default:
+			t.Errorf("unexpected row %+v", r)
+		}
+	}
+}
