@@ -5,7 +5,8 @@
   "abbr": "OTW",
   "url": "https://oldtoons.world",
   "type": "unit3d",
-  "last_updated": "2026-07-28",
+  "last_updated": "2026-12-07",
+  "notes": "Upload ranks need total upload, where upload bought with BON counts, plus a smaller amount of real upload. Figures from OTW's December 2026 announcement; its requirements page hasn't been updated yet.",
   "approved_by": {
     "name": "Jhonny",
     "role": "Gang Leader",
@@ -78,6 +79,7 @@
       },
       "requirements": {
         "min_uploaded": "1 TiB",
+        "min_real_uploaded": "0.5 TiB",
         "min_ratio": 0.4,
         "min_age": "1M"
       },
@@ -104,6 +106,7 @@
       },
       "requirements": {
         "min_uploaded": "5 TiB",
+        "min_real_uploaded": "1 TiB",
         "min_ratio": 0.4,
         "min_age": "2M"
       },
@@ -130,6 +133,7 @@
       },
       "requirements": {
         "min_uploaded": "20 TiB",
+        "min_real_uploaded": "2 TiB",
         "min_ratio": 0.4,
         "min_age": "3M"
       },
@@ -160,6 +164,7 @@
       },
       "requirements": {
         "min_uploaded": "50 TiB",
+        "min_real_uploaded": "3 TiB",
         "min_ratio": 0.4,
         "min_age": "6M"
       },
@@ -191,6 +196,7 @@
       },
       "requirements": {
         "min_uploaded": "100 TiB",
+        "min_real_uploaded": "5 TiB",
         "min_ratio": 0.4,
         "min_age": "1Y"
       },

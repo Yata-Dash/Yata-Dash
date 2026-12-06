@@ -3558,6 +3558,7 @@ function hide(id: string) { const el = document.getElementById(id); if (el) el.s
 function requirementPairs(req: GroupRequirements): [string, string][] {
   const pairs: [string, string][] = [];
   if (req.min_uploaded)     pairs.push(['Uploaded', displaySize(req.min_uploaded)]);
+  if (req.min_real_uploaded) pairs.push(['Real Uploaded', displaySize(req.min_real_uploaded)]);
   if (req.min_downloaded)   pairs.push(['Downloaded', displaySize(req.min_downloaded)]);
   if (req.min_total_transfer) pairs.push(['Total Transfer', displaySize(req.min_total_transfer)]);
   if (req.min_ratio)        pairs.push(['Ratio', String(req.min_ratio)]);

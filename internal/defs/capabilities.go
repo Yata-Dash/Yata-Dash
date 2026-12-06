@@ -15,6 +15,9 @@ func requirementStats(req GroupRequirements, set map[string]bool) {
 	if req.MinUploaded != "" {
 		set["uploaded"] = true
 	}
+	if req.MinRealUploaded != "" {
+		set["real_uploaded"] = true
+	}
 	if req.MinDownloaded != "" {
 		set["downloaded"] = true
 	}

@@ -394,6 +394,7 @@
       // For non-stat groups (invite-only/staff/donor) use ONLY "description".
       "requirements": {
         "min_uploaded": "1 TiB",     // size string
+        "min_real_uploaded": "500 GiB", // part of the upload that must be real (where bought upload counts toward the total)
         "min_downloaded": "50 GB",   // size string — TBDev-family trackers promote on download volume
         "min_total_transfer": "2 TiB", // combined upload + download threshold
         "min_ratio": 1.0,            // number
