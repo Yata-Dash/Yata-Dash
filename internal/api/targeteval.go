@@ -348,6 +348,11 @@ func groupRequirementsToTargets(req defs.GroupRequirements) map[string]string {
 	if req.MinUploaded != "" {
 		out["uploaded"] = req.MinUploaded
 	}
+	// real_uploaded is not a core key: like a manual target on it, it goes
+	// through baseTargetMet's default branch, which compares sizes.
+	if req.MinRealUploaded != "" {
+		out["real_uploaded"] = req.MinRealUploaded
+	}
 	if req.MinDownloaded != "" {
 		out["downloaded"] = req.MinDownloaded
 	}

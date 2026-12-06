@@ -16,15 +16,16 @@ import (
 
 // Stats is a user's current numbers on one tracker. -1 = unknown.
 type Stats struct {
-	AgeDays       float64
-	UploadedGiB   float64
-	DownloadedGiB float64
-	Ratio         float64
-	SeedSizeGiB   float64
-	AvgSeedSec    float64
-	Uploads       float64
-	Adoptions     float64
-	BonusPoints   float64
+	AgeDays         float64
+	UploadedGiB     float64
+	RealUploadedGiB float64
+	DownloadedGiB   float64
+	Ratio           float64
+	SeedSizeGiB     float64
+	AvgSeedSec      float64
+	Uploads         float64
+	Adoptions       float64
+	BonusPoints     float64
 }
 
 // Rates are growth estimates from recent history (per day; 0 = unknown).
@@ -549,7 +550,7 @@ func fmtStat(kind string, v float64) string {
 		return "∞" // matches how an infinite ratio reads everywhere else
 	}
 	switch kind {
-	case "uploaded", "downloaded", "total_transfer", "seed_size":
+	case "uploaded", "real_uploaded", "downloaded", "total_transfer", "seed_size":
 		return parse.BytesToSize(int64(v * 1024 * 1024 * 1024))
 	case "ratio":
 		return strconv.FormatFloat(v, 'f', 2, 64)
@@ -588,6 +589,8 @@ func statProgress(q Req, u UserTracker) ReqProgress {
 		have = u.Stats.Ratio
 	case "uploaded":
 		have, rate = u.Stats.UploadedGiB, u.Rates.UploadGiB
+	case "real_uploaded":
+		have = u.Stats.RealUploadedGiB // no history, so no rate to project from
 	case "downloaded":
 		have, rate = u.Stats.DownloadedGiB, u.Rates.DownloadGiB
 	case "total_transfer":
@@ -833,6 +836,9 @@ func evalGroupReqs(req defs.GroupRequirements, u UserTracker) ([]ReqProgress, fl
 	}
 	if req.MinUploaded != "" {
 		add(statProgress(Req{Kind: "uploaded", Value: parseSizeGiB(req.MinUploaded), Raw: "Upload " + req.MinUploaded}, u))
+	}
+	if req.MinRealUploaded != "" {
+		add(statProgress(Req{Kind: "real_uploaded", Value: parseSizeGiB(req.MinRealUploaded), Raw: "Real upload " + req.MinRealUploaded}, u))
 	}
 	if req.MinDownloaded != "" {
 		add(statProgress(Req{Kind: "downloaded", Value: parseSizeGiB(req.MinDownloaded), Raw: "Download " + req.MinDownloaded}, u))

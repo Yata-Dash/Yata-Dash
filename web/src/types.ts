@@ -544,6 +544,9 @@ export interface GroupPerk {
 
 export interface GroupRequirements {
   min_uploaded?: string;
+  /** The part of the upload that must be real (downloaded by other members),
+   *  where bought upload counts toward the total. Tracked as real_uploaded. */
+  min_real_uploaded?: string;
   /** Some trackers promote on download volume instead (TBDev family). */
   min_downloaded?: string;
   /** Combined upload + download threshold. */

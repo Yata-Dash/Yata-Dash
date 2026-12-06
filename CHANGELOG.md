@@ -10,9 +10,11 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 - **Nightbloom** (API only, approval pending), with its two-road class ladder; its API reports seed size and average seed time, and the join date comes from the class progress.
 - **UNIT3D defs can read nested `/api/user` values** with the custom API's path mappings, and `age_fields` turns an account age in seconds into a join date.
+- **Ranks can require real upload** (`min_real_uploaded`) alongside total upload, for trackers where upload bought with bonus points counts toward the total.
 
 ### Changed
 
+- **OldToonsWorld's upload ranks also need real upload**, per its December 2026 announcement: from 0.5 TiB for PowerUser to 5 TiB for Veteran.
 - **Invite pathways use the December 2026 community data**: 594 routes, with Periodical gone as a destination and new routes such as Orpheus to LST.
 
 ### Security

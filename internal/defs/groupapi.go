@@ -72,6 +72,7 @@ type apiGroupR struct {
 var (
 	byteFields = map[string]func(*GroupRequirements, string){
 		"min_uploaded":       func(r *GroupRequirements, v string) { r.MinUploaded = v },
+		"min_real_uploaded":  func(r *GroupRequirements, v string) { r.MinRealUploaded = v },
 		"min_downloaded":     func(r *GroupRequirements, v string) { r.MinDownloaded = v },
 		"min_total_transfer": func(r *GroupRequirements, v string) { r.MinTotalTransfer = v },
 		"min_seed_size":      func(r *GroupRequirements, v string) { r.MinSeedSize = v },

@@ -979,3 +979,32 @@ func allReqs(reqs []ReqProgress) []ReqProgress {
 	walk(reqs)
 	return out
 }
+
+func TestRealUploadGroupRequirement(t *testing.T) {
+	req := defs.GroupRequirements{MinUploaded: "1 TiB", MinRealUploaded: "512 GiB"}
+	stats := Stats{
+		AgeDays: -1, UploadedGiB: 2048, RealUploadedGiB: 600, DownloadedGiB: -1, Ratio: -1,
+		SeedSizeGiB: -1, AvgSeedSec: -1, Uploads: -1, Adoptions: -1, BonusPoints: -1,
+	}
+	rows, _, unknown := evalGroupReqs(req, UserTracker{Stats: stats})
+	if len(rows) != 2 || !rows[0].Met || !rows[1].Met || rows[1].Kind != "real_uploaded" || unknown {
+		t.Fatalf("rows = %+v unknown=%v, want both met", rows, unknown)
+	}
+	if rows[1].NeedText != "512.00 GiB" {
+		t.Errorf("need text = %q, want 512.00 GiB", rows[1].NeedText)
+	}
+
+	// Total met but too little of it real: the rank is not reached.
+	stats.RealUploadedGiB = 100
+	rows, _, unknown = evalGroupReqs(req, UserTracker{Stats: stats})
+	if rows[1].Met || !unknown {
+		t.Errorf("real upload short: row=%+v unknown=%v, want unmet", rows[1], unknown)
+	}
+
+	// A tracker that doesn't report real upload can't be tracked, and says so.
+	stats.RealUploadedGiB = -1
+	rows, _, _ = evalGroupReqs(req, UserTracker{Stats: stats})
+	if rows[1].Unavail != "stat" {
+		t.Errorf("unreported real upload: row=%+v, want Unavail stat", rows[1])
+	}
+}

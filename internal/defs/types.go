@@ -653,6 +653,10 @@ type GroupStyle struct {
 // and the UI shows the text instead of target bars.
 type GroupRequirements struct {
 	MinUploaded string `json:"min_uploaded,omitempty"`
+	// MinRealUploaded is the part of the upload that must be real, i.e.
+	// downloaded by other members, for trackers whose total counts upload
+	// bought with bonus points. Measured against the real_uploaded stat.
+	MinRealUploaded string `json:"min_real_uploaded,omitempty"`
 	// MinDownloaded — some trackers promote on download volume instead
 	// (e.g. TBDev-family sites where buying ratio proves participation).
 	MinDownloaded string `json:"min_downloaded,omitempty"`

@@ -15,6 +15,8 @@ export function groupRequirementsToTargets(req: GroupRequirements): Record<strin
   const seedSec = parseSeedTime(req.min_seedtime ?? '');
   const raw: Record<string, string> = {
     uploaded:      req.min_uploaded ?? '',
+    // Not a core key: grid.ts's generic-key loop compares it as a size.
+    real_uploaded: req.min_real_uploaded ?? '',
     downloaded:    req.min_downloaded ?? '',
     total_transfer:req.min_total_transfer ?? '',
     ratio:         req.min_ratio != null ? String(req.min_ratio) : '',
