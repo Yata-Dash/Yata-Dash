@@ -21,6 +21,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 ### Fixed
 
+- **Average seed time alerts compare in days**, as the Alerts tab asks; a bare threshold was read as seconds, so a rule like "at least 30" fired almost at once.
 - **Saving alerts from an older tab no longer reverts changes made since**: Save now sends only the rules, destinations and digest settings you changed (new `PATCH /api/notifications`); Import still replaces everything.
 - **Saving a tracker from an older tab no longer reverts changes made since**: Edit now sends only the fields you changed, so an empty key or cookie field can no longer clear one added elsewhere.
 - **Settings saved on their own** (hostnames, the update check, proxy headers, private mode) are no longer resent by a later save of something else, which could undo another tab's change (#94).

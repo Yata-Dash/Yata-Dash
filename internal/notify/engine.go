@@ -636,11 +636,25 @@ func evalCondition(c models.Condition, merged models.MergedStats, cur, prev map[
 	if !ok {
 		return false
 	}
-	want, ok := numericValue(c.Field, unit, c.Value)
+	want, ok := thresholdValue(c.Field, unit, c.Value)
 	if !ok {
 		return false
 	}
 	return compareNum(c.Op, have, want)
+}
+
+// thresholdValue parses a condition's threshold. It differs from
+// numericValue in one place: on a duration field a bare number is days, the
+// unit the Alerts tab asks for, whereas a bare stat value is seconds, as the
+// APIs report it. Read as seconds, a rule of "avg seed time >= 30" fired at
+// 30 seconds. A threshold with units ("3M 6D") reads the same either way.
+func thresholdValue(field, unit, raw string) (float64, bool) {
+	if unit == "days" {
+		if v, err := strconv.ParseFloat(strings.TrimSpace(raw), 64); err == nil {
+			return v, true
+		}
+	}
+	return numericValue(field, unit, raw)
 }
 
 // trendMatch evaluates a standing-guard condition against its live trend
