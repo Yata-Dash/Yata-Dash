@@ -127,7 +127,8 @@ func patchSettings(d *Deps) http.HandlerFunc {
 			return nil
 		})
 		if errors.Is(err, errSettingsOriginMoved) {
-			jsonError(w, err.Error(), http.StatusConflict)
+			// Not err: PatchSettings prefixes it as invalid settings.
+			jsonError(w, errSettingsOriginMoved.Error(), http.StatusConflict)
 			return
 		}
 		if errors.Is(err, config.ErrInvalidSettings) {
