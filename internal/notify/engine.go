@@ -871,7 +871,26 @@ func describeCondition(c models.Condition, merged models.MergedStats, cur, prev 
 	if have == "" {
 		have = "—" // no data for this field (e.g. never scraped)
 	}
+	// Durations are compared in days, so say it in days: the raw stat is
+	// seconds, and "avg_seed_time 661284 < 30" reads as a wrong comparison.
+	if unit := numericFields[c.Field]; unit == "days" {
+		if h, ok := numericValue(c.Field, unit, cur[c.Field]); ok {
+			have = fmtDayCount(h) + " days"
+		}
+		if w, ok := thresholdValue(c.Field, unit, c.Value); ok {
+			return fmt.Sprintf("%s %s %s %s days", c.Field, have, opSymbol(c.Op), fmtDayCount(w))
+		}
+	}
 	return fmt.Sprintf("%s %s %s %s", c.Field, have, opSymbol(c.Op), c.Value)
+}
+
+// fmtDayCount renders a day count for an alert line: whole days as they are,
+// anything else to one decimal ("30", "7.7").
+func fmtDayCount(days float64) string {
+	if days == math.Trunc(days) {
+		return strconv.FormatFloat(days, 'f', 0, 64)
+	}
+	return strconv.FormatFloat(days, 'f', 1, 64)
 }
 
 // formatDays rounds a standing-guard ETA to the nearest whole day — the

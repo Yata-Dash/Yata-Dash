@@ -206,14 +206,11 @@ func ratioPacing(targetRaw string, merged models.MergedStats) Pacing {
 }
 
 // isGoalSizeKey reports whether a target key's pacing numbers are sizes
-// (GiB/day) rather than a plain count/day — drives formatGoalRequired.
+// (GiB/day) rather than a plain count/day — drives formatGoalRequired. Every
+// size-shaped target key, so real upload or total transfer goals don't read
+// as "16/day".
 func isGoalSizeKey(key string) bool {
-	switch key {
-	case "uploaded", "downloaded", "seed_size":
-		return true
-	default:
-		return false
-	}
+	return targetSizeKeys[key]
 }
 
 // formatGoalRequired renders a required-pace number in the row's unit for

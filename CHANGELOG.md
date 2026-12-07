@@ -30,7 +30,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 - **Targets loaded from a rank follow its definition**: a requirement the definition adds or changes counts at once, instead of the copy taken when the rank was chosen (which could say "Eligible now" too early).
 - **Saving from an older tab no longer reverts changes made since** (#94): Settings, tracker Edit and Alerts now send only what you changed (Alerts through a new `PATCH /api/notifications`; Import still replaces everything). Reload a Settings page left open across the upgrade before saving.
 - **A failed Alerts load can no longer wipe your alerts.** The tab shows an error with Retry and keeps Save and Import off until the rules have loaded, instead of offering an empty editor whose Save replaced them.
-- **Average seed time alerts compare in days**, as the Alerts tab asks; a bare threshold was read as seconds, so a rule like "at least 30" fired almost at once.
+- **Average seed time alerts compare in days**, as the Alerts tab asks; a bare threshold was read as seconds, so a rule like "at least 30" fired almost at once. A threshold entered in seconds to work around it (2592000 for 30 days) needs changing to days. Alert messages now show both sides in days.
 - **A tracker's session cookie can be removed again**: emptying the field and saving now clears it, instead of reporting success and keeping it.
 - **MyAnonamouse shows its seeding counts again**: MAM nests them under `snatch_summary` and the def read them from the top level, so seeding, seed size, leeching and H&R counts all showed 0.
 - **Trackers without a custom name are named in logs, alerts and the digest**
