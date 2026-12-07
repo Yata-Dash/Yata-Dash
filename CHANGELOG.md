@@ -26,6 +26,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 ### Fixed
 
+- **qui seed sizes work again with qui v1.37 and later**, which moved per-tracker sizes to a new endpoint; every qui seed size had gone blank. A failure to read them is now logged as a warning.
 - **Saving from an older tab no longer reverts changes made since** (#94): Settings, tracker Edit and Alerts now send only what you changed (Alerts through a new `PATCH /api/notifications`; Import still replaces everything). Reload a Settings page left open across the upgrade before saving.
 - **A failed Alerts load can no longer wipe your alerts.** The tab shows an error with Retry and keeps Save and Import off until the rules have loaded, instead of offering an empty editor whose Save replaced them.
 - **Average seed time alerts compare in days**, as the Alerts tab asks; a bare threshold was read as seconds, so a rule like "at least 30" fired almost at once.
