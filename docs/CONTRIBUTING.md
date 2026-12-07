@@ -77,7 +77,7 @@ tools/               defsdoc (README table), pathsync (routes dataset)
 
 ```bash
 go vet ./... && go test ./...          # backend
-cd web && npx tsc --noEmit && npm run build   # frontend
+cd web && npx tsc --noEmit && npm test && npm run build   # frontend
 ```
 
 CI runs the same on every pull request. There is no frontend test runner;

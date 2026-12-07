@@ -9,6 +9,7 @@ import * as api from '../api';
 import { esc } from '../utils/format';
 import { appSettings, trackers } from '../state';
 import { normalizeInput } from '../utils/units';
+import { WriteGate, writeOutcome } from '../utils/writeGate';
 import type { AlertCondition, AlertRule, DigestConfig, DryRunResult, NotificationsPatch, NotifyDestination } from '../types';
 import type { ToastType } from './toast';
 
@@ -25,9 +26,9 @@ let baseRules = new Map<string, string>();
 let baseDigest: Pick<DigestConfig, 'enabled' | 'weekday' | 'hour' | 'destinations'> =
   { enabled: false, weekday: 1, hour: 9, destinations: [] };
 let loadCount = 0;   // bumped by each load, so a save's reply can tell it predates one
-let saving = false;  // a save is in flight: one at a time, each building on the last
-let saveCount = 0;   // bumped as each save is sent
-let saveDone: Promise<unknown> = Promise.resolve(); // settles when the latest save has
+// Saves and imports run one at a time, each building on the last; a load
+// never installs a snapshot that one of them overlapped.
+const gate = new WriteGate();
 let loading: Promise<void> | null = null; // the load in flight, which a second call joins
 let editingDest = -1;   // index of the destination shown in its edit form (-1 = none)
 let editingRule = -1;   // index of the rule shown in its edit form (-1 = none)
@@ -255,27 +256,11 @@ function reload(): Promise<void> {
   return loading;
 }
 
-/** Runs one write (a save or an import). While it runs no other write
- *  starts, and a load that overlaps it reads again once it lands. */
-async function trackSave<T>(start: () => Promise<T>): Promise<T> {
-  saving = true;
-  saveCount++;
-  const req = start();
-  saveDone = req.catch(() => undefined);
-  try { return await req; } finally { saving = false; }
-}
-
 async function fetchAndInstall(): Promise<void> {
-  let res: Awaited<ReturnType<typeof api.fetchNotifications>>;
-  for (;;) {
-    const sent = saveCount;
-    res = await api.fetchNotifications();
-    // A snapshot read while a save was running may predate it, and would put
-    // the old values back as the baseline: read again once the save lands.
-    if (!saving && sent === saveCount) break;
-    await saveDone;
-  }
-  const { ok, data } = res;
+  // A snapshot a save overlapped may predate it, and would put the old values
+  // back as the baseline: the gate waits for a save in flight before reading,
+  // and reads again if one started meanwhile.
+  const { ok, data } = await gate.read(() => api.fetchNotifications());
   if (!ok) {
     // Never fall back to an empty, editable model: saving it would replace
     // the real rules and destinations with nothing.
@@ -316,7 +301,7 @@ function confirmDeleteHtml(kind: 'dest' | 'rule', idx: number, name: string): st
 }
 
 export async function saveAlerts(): Promise<void> {
-  if (saving) return;
+  if (gate.busy) return;
   if (!loaded) { toast('Alerts haven’t loaded, so there is nothing to save yet', 'error'); return; }
   collectFromDOM();
   // A threshold that is not a size or a number is refused here, not stored:
@@ -329,7 +314,7 @@ export async function saveAlerts(): Promise<void> {
   }
   const { patch, destKeys, ruleKeys } = changesSinceLoad();
   const load = loadCount;
-  const { ok } = await trackSave(() => api.patchNotifications(patch));
+  const { ok } = await gate.write(() => api.patchNotifications(patch));
   // A load since the send already holds this save's result.
   if (ok && load === loadCount) {
     // What was sent is now stored; the rest stays as last loaded.
@@ -419,7 +404,7 @@ export async function importAlertsFile(input: HTMLInputElement): Promise<void> {
   // Import keeps the current digest schedule, which is only known once loaded.
   if (!loaded) { input.value = ''; toast('Alerts haven’t loaded yet, so import would reset the digest. Retry first.', 'error'); return; }
   // A save landing after the import would put edited rules back over it.
-  if (saving) { input.value = ''; toast('A save is still running. Import again once it finishes.', 'error'); return; }
+  if (gate.busy) { input.value = ''; toast('A save is still running. Import again once it finishes.', 'error'); return; }
   const text = await file.text();
   input.value = '';
   let parsed: { destinations?: NotifyDestination[]; rules?: AlertRule[] };
@@ -429,7 +414,7 @@ export async function importAlertsFile(input: HTMLInputElement): Promise<void> {
   }
   if (!confirm('Import alerts?\n\nThis REPLACES your current destinations and rules. Any new rule already met will notify immediately.')) return;
   // Again: a save may have started while the file was read.
-  if (saving) { toast('A save is still running. Import again once it finishes.', 'error'); return; }
+  if (gate.busy) { toast('A save is still running. Import again once it finishes.', 'error'); return; }
   // digest isn't part of the share-safe export/import format (it has no
   // secrets to strip) — carry the CURRENT schedule forward so importing an
   // alerts file never resets the weekly digest as a side effect.
@@ -437,13 +422,25 @@ export async function importAlertsFile(input: HTMLInputElement): Promise<void> {
   // a Save now would put it back over the import, so Save is off throughout.
   loaded = false;
   setSaveEnabled(false);
-  const { ok } = await trackSave(() => api.saveNotifications({ destinations: parsed.destinations ?? [], rules: parsed.rules ?? [], digest }));
-  if (ok) { toast('Alerts imported', 'success'); await reload(); }
-  else {
-    // Nothing changed on the server, so the editor's model is still current.
-    loaded = true;
-    setSaveEnabled(true);
-    toast('Import failed', 'error');
+  const res = await gate.write(() => api.saveNotifications({ destinations: parsed.destinations ?? [], rules: parsed.rules ?? [], digest }));
+  switch (writeOutcome(res)) {
+    case 'applied':
+      toast('Alerts imported', 'success');
+      await reload();
+      return;
+    case 'refused': {
+      // Refused before anything changed, so the editor's model is still current.
+      loaded = true;
+      setSaveEnabled(true);
+      const why = (res.data as { error?: unknown } | null)?.error;
+      toast(typeof why === 'string' && why ? `Import failed: ${why}` : 'Import failed', 'error');
+      return;
+    }
+    case 'unknown':
+      // No reply, or a server error: the import may have landed. Editing stays
+      // off until a load shows what is stored; if that fails, the tab offers Retry.
+      toast('Couldn’t confirm the import — reloading your alerts', 'warning');
+      await reload();
   }
 }
 

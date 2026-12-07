@@ -6,7 +6,7 @@ the contributor workflow is in [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md).
 
 ## Build and test
 - Build: `go build ./cmd/yata`, and the frontend with `npm ci && npm run build` in `web/`.
-- Test: `go vet ./... && go test ./...`; `npx tsc --noEmit` in `web/`. CI runs both.
+- Test: `go vet ./... && go test ./...`; `npx tsc --noEmit && npm test` in `web/`. CI runs both.
 - Format: `gofmt -w` on the Go files you touched.
 - Run locally against a throwaway config and database, never your own:
   `go run ./cmd/yata --port 9788 --config test/config.json --data test/yata.db` (`test/` is gitignored).

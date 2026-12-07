@@ -45,6 +45,38 @@ func TestPatchNotificationsKeepsNothingOnFailure(t *testing.T) {
 	}
 }
 
+// A full replacement (Import) whose save fails leaves the stored alerts, and
+// the server-owned digest state, as they were.
+func TestUpdateNotificationsKeepsNothingOnFailedSave(t *testing.T) {
+	m := openTemp(t)
+	if err := m.UpdateNotifications(models.NotificationConfig{
+		Rules: []models.AlertRule{{ID: "r1", Name: "low ratio"}},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := m.UpdateDigestState(1700000000, []string{"t1"}); err != nil {
+		t.Fatal(err)
+	}
+
+	blocker := filepath.Join(t.TempDir(), "blocker")
+	if err := os.WriteFile(blocker, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	m.path = filepath.Join(blocker, "config.json")
+	if err := m.UpdateNotifications(models.NotificationConfig{
+		Rules: []models.AlertRule{{ID: "imported", Name: "from a file"}},
+	}); err == nil {
+		t.Fatal("save error was not returned")
+	}
+	n := m.Notifications()
+	if len(n.Rules) != 1 || n.Rules[0].ID != "r1" {
+		t.Errorf("after a failed import the rules are %+v", n.Rules)
+	}
+	if n.Digest.LastSentAt != 1700000000 || len(n.Digest.LastReadyTargets) != 1 {
+		t.Errorf("after a failed import the digest state is %+v", n.Digest)
+	}
+}
+
 // The copy handed to mutate shares no memory with the stored config, so an
 // edit that is then refused can't leak through a shared slice.
 func TestPatchNotificationsEditsACopy(t *testing.T) {

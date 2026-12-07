@@ -513,7 +513,8 @@ func (m *Manager) PatchNotifications(mutate func(*models.NotificationConfig) err
 	return copyNotifications(n), nil
 }
 
-// UpdateNotifications replaces the notification config and persists.
+// UpdateNotifications replaces the notification config and persists. If the
+// save fails, nothing changes.
 func (m *Manager) UpdateNotifications(n models.NotificationConfig) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -528,8 +529,13 @@ func (m *Manager) UpdateNotifications(n models.NotificationConfig) error {
 	// this lock, or a send since the caller's read would be rolled back.
 	n.Digest.LastSentAt = m.cfg.Notifications.Digest.LastSentAt
 	n.Digest.LastReadyTargets = append([]string(nil), m.cfg.Notifications.Digest.LastReadyTargets...)
+	old := m.cfg.Notifications
 	m.cfg.Notifications = n
-	return m.saveLocked()
+	if err := m.saveLocked(); err != nil {
+		m.cfg.Notifications = old
+		return err
+	}
+	return nil
 }
 
 // UpdateDigestState persists only the weekly digest's server-maintained
