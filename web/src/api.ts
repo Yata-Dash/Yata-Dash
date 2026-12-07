@@ -286,7 +286,11 @@ export const runUpdateCheck = () => call<UpdateStatus>('/api/updates/check', { m
  *  masked settings. Send just what this action changed: a whole object built
  *  from a copy loaded earlier would put back anything another tab changed
  *  since (#94). Leaving out a secret means "keep it" (same origin only). */
-export const patchSettings = (changes: Partial<AppSettings>) =>
+export const patchSettings = (changes: Partial<AppSettings> & {
+  /** The service addresses the page showed (e.g. qui_url): a typed key is
+   *  refused (409) if that address has since moved to another origin. */
+  expected?: Partial<Record<'qui_url' | 'prowlarr_url' | 'jackett_url', string>>;
+}) =>
   call<AppSettings>('/api/settings', { method: 'PATCH', body: JSON.stringify(changes) });
 
 // ── Tracker definitions ───────────────────────────────────────────────────

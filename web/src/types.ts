@@ -125,6 +125,9 @@ export interface TrackerPayload {
   type?: string;
   api_key?: string;        // MASKED_KEY = unchanged; "" = clear
   session_cookie?: string; // MASKED_KEY = unchanged; "" = clear
+  /** Edit only: the address the panel showed. A typed key or cookie is
+   *  refused (409) if the tracker has since moved to another origin. */
+  expected_url?: string;
   username?: string;
   enabled?: boolean;
   min_scrape_interval_minutes?: number;
