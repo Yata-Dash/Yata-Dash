@@ -1,6 +1,8 @@
 package api
 
 import (
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
@@ -213,5 +215,73 @@ func TestEvaluateTargetRowsRealUploadRequirement(t *testing.T) {
 		default:
 			t.Errorf("unexpected row %+v", r)
 		}
+	}
+}
+
+// TestGroupTargetsFollowTheCurrentDefinition: targets loaded from a group are
+// a copy taken when the group was chosen. A definition that later adds a
+// requirement (here real upload) must be measured at once, without the user
+// choosing the group again; manual targets and a vanished group keep what was
+// stored.
+func TestGroupTargetsFollowTheCurrentDefinition(t *testing.T) {
+	groups := []defs.GroupDef{{Name: "Super", Requirements: defs.GroupRequirements{
+		MinUploaded: "5 TiB", MinRealUploaded: "1 TiB", MinRatio: 0.4,
+	}}}
+	stale := map[string]string{"uploaded": "5 TiB", "ratio": "0.4"} // saved before real upload existed
+	merged := models.MergedStats{
+		"uploaded": statField("6 TiB"), "ratio": statField("1.0"), "real_uploaded": statField("100 GiB"),
+	}
+
+	rows, met, total := evaluateTargetRows(models.Tracker{ID: "t1", TargetGroup: "super", Targets: stale}, merged, groups)
+	if len(rows) != 3 || met != 2 || total != 3 {
+		t.Fatalf("group target: rows=%+v met=%d total=%d, want 2 of 3 (real upload unmet)", rows, met, total)
+	}
+
+	_, met, total = evaluateTargetRows(models.Tracker{ID: "t1", Targets: stale}, merged, groups)
+	if met != 2 || total != 2 {
+		t.Errorf("manual targets: met=%d total=%d, want the stored 2 of 2", met, total)
+	}
+
+	_, met, total = evaluateTargetRows(models.Tracker{ID: "t1", TargetGroup: "Gone", Targets: stale}, merged, groups)
+	if met != 2 || total != 2 {
+		t.Errorf("vanished group: met=%d total=%d, want the stored 2 of 2", met, total)
+	}
+}
+
+// TestTrackerViewShowsCurrentGroupTargets: the tracker list the page reads
+// carries the group's current requirements, so the card, the chart lines and
+// "Eligible now" agree with the alerts.
+func TestTrackerViewShowsCurrentGroupTargets(t *testing.T) {
+	d := testDeps(t)
+	dir := t.TempDir()
+	for _, sub := range []string{"types", "trackers"} {
+		if err := os.MkdirAll(filepath.Join(dir, sub), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	typeJSON := `{"schema_version":1,"key":"fam","label":"Family","api":{"kind":"unit3d"}}`
+	trackerJSON := `{"schema_version":1,"key":"t","name":"T","url":"https://t.example","type":"fam",
+		"groups":[{"name":"Super","requirements":{"min_uploaded":"5 TiB","min_real_uploaded":"1 TiB"}}]}`
+	if err := os.WriteFile(filepath.Join(dir, "types", "fam.json"), []byte(typeJSON), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "trackers", "t.json"), []byte(trackerJSON), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	reg, err := defs.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Reg = reg
+
+	v := toView(d, models.Tracker{ID: "t1", URL: "https://t.example", Type: "fam",
+		TargetGroup: "Super", Targets: map[string]string{"uploaded": "5 TiB"}})
+	if v.Targets["real_uploaded"] != "1 TiB" || v.Targets["uploaded"] != "5 TiB" {
+		t.Errorf("view targets = %v, want the group's current requirements", v.Targets)
+	}
+	manual := toView(d, models.Tracker{ID: "t2", URL: "https://t.example", Type: "fam",
+		Targets: map[string]string{"uploaded": "9 TiB"}})
+	if len(manual.Targets) != 1 || manual.Targets["uploaded"] != "9 TiB" {
+		t.Errorf("manual view targets = %v, want them unchanged", manual.Targets)
 	}
 }

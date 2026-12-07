@@ -56,6 +56,9 @@ func registerTrackers(r chi.Router, d *Deps) {
 // toView converts a Tracker into its safe public representation, enriched
 // with def-derived metadata.
 func toView(d *Deps, t models.Tracker) models.TrackerView {
+	// The page measures group targets against what the definition says now,
+	// the same as alerts and the digest (see resolvedTargets).
+	t = withResolvedTargets(d, t)
 	v := models.TrackerView{
 		ID:                       t.ID,
 		Name:                     t.Name,

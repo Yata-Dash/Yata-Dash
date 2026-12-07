@@ -55,8 +55,9 @@ var targetKeyOrder = []string{
 // own event when IT crosses (user-approved: two alternatives met at
 // different times each fire, sharing the same m/T).
 func evaluateTargetRows(t models.Tracker, merged models.MergedStats, groups []defs.GroupDef) (rows []notify.TargetRow, logicalMet, logicalTotal int) {
-	for _, key := range sortedTargetKeys(t.Targets) {
-		tgt := t.Targets[key]
+	targets := resolvedTargets(t, groups)
+	for _, key := range sortedTargetKeys(targets) {
+		tgt := targets[key]
 		if tgt == "" {
 			continue
 		}
@@ -117,6 +118,32 @@ func evaluateTargetRows(t models.Tracker, merged models.MergedStats, groups []de
 		}
 	}
 	return rows, logicalMet, logicalTotal
+}
+
+// resolvedTargets returns the targets t is measured against. Choosing a
+// target group stores a copy of that group's base requirements (the UI never
+// edits them one by one), so a definition that later adds or changes a
+// requirement never reached the copy: a rank that gained a real-upload
+// requirement still read as met. While the group exists, its current
+// requirements are the targets. Manual targets, and a group the definition no
+// longer has, keep the stored map.
+func resolvedTargets(t models.Tracker, groups []defs.GroupDef) map[string]string {
+	if g := findGroupByName(groups, t.TargetGroup); g != nil {
+		return groupRequirementsToTargets(g.Requirements)
+	}
+	return t.Targets
+}
+
+// withResolvedTargets is resolvedTargets for callers holding only the tracker:
+// a copy of t whose Targets come from its target group's current definition.
+func withResolvedTargets(d *Deps, t models.Tracker) models.Tracker {
+	if t.TargetGroup == "" || d.Reg == nil {
+		return t
+	}
+	if td, ok := d.Reg.TrackerByURL(t.URL); ok {
+		t.Targets = resolvedTargets(t, groupsFor(d, td, t.ID))
+	}
+	return t
 }
 
 // findGroupByName looks up a group def by name (case-insensitive), or nil.
