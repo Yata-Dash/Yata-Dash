@@ -110,10 +110,13 @@ function fmtGiBRate(gibPerDay: number): string {
   return `${sign}${(g * 1024 * 1024).toFixed(0)} KiB`;
 }
 
-/** Goal-pacing keys whose numbers are sizes (GiB/day) — the target keys
- *  goal pacing can project a growth rate for. Everything else is a plain
- *  count/day (or, for avg_seed, a day-count with no rate — see pacing.ts). */
-const GOAL_SIZE_KEYS = new Set(['uploaded', 'downloaded', 'seed_size']);
+/** Goal-pacing keys whose numbers are sizes (GiB/day): every size-shaped
+ *  target key, mirroring targetSizeKeys in internal/api/typedvalues.go.
+ *  Everything else is a plain count/day (or, for avg_seed, a day-count with
+ *  no rate — see pacing.ts). */
+const GOAL_SIZE_KEYS = new Set([
+  'uploaded', 'downloaded', 'seed_size', 'total_transfer', 'buffer', 'real_uploaded', 'real_downloaded',
+]);
 
 /** Format a goal-pacing "needed"/"doing" per-day number in its row's own
  *  unit: GiB/day for size-backed keys (reusing fmtGiBRate), otherwise a

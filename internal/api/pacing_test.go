@@ -197,3 +197,16 @@ func TestGoalsBehindLabelsOverdueWording(t *testing.T) {
 		t.Fatalf("got %v, want exactly [%q]", got, "Uploaded overdue")
 	}
 }
+
+// TestGoalRequiredSizeUnits: every size-shaped target key paces in GiB/day,
+// including real upload and total transfer; counts stay plain.
+func TestGoalRequiredSizeUnits(t *testing.T) {
+	for _, key := range []string{"uploaded", "seed_size", "real_uploaded", "total_transfer", "buffer"} {
+		if got := formatGoalRequired(key, 16); got != "16.0 GiB/day" {
+			t.Errorf("formatGoalRequired(%s) = %q, want 16.0 GiB/day", key, got)
+		}
+	}
+	if got := formatGoalRequired("total_uploads", 2); got != "2.0/day" {
+		t.Errorf("formatGoalRequired(total_uploads) = %q, want 2.0/day", got)
+	}
+}

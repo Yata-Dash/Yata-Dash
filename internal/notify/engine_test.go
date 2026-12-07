@@ -645,3 +645,22 @@ func TestQUIFieldsAreSilentWhenAbsent(t *testing.T) {
 		t.Errorf("description = %q", got)
 	}
 }
+
+// TestSeedTimeDescriptionInDays: the alert line states an average seed time
+// comparison in days on both sides; the raw stat is seconds.
+func TestSeedTimeDescriptionInDays(t *testing.T) {
+	m := merged(map[string]any{"avg_seed_time": 661284})
+	cur := rawValues(m)
+	cases := []struct {
+		value, want string
+	}{
+		{"30", "avg_seed_time 7.7 days ≥ 30 days"},
+		{"1W", "avg_seed_time 7.7 days ≥ 7 days"},
+	}
+	for _, tc := range cases {
+		c := models.Condition{Field: "avg_seed_time", Op: "gte", Value: tc.value}
+		if got := describeCondition(c, m, cur, map[string]string{}, TrendContext{}); got != tc.want {
+			t.Errorf("describeCondition(%q) = %q, want %q", tc.value, got, tc.want)
+		}
+	}
+}
