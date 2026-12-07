@@ -37,7 +37,7 @@ func buildTrendContext(d *Deps, t models.Tracker, merged models.MergedStats, rat
 		BufferZeroEtaDays: bufferZeroEtaDays(mergedFieldString(merged, "buffer"), signals.BufferPerDay),
 		SeedSizeDropPct:   signals.SeedSizeDrop7dPct,
 		SeedingDropPct:    signals.SeedingDrop7dPct,
-		GoalsBehind:       goalsBehindLabels(t, merged, rates, time.Now()),
+		GoalsBehind:       goalsBehindLabels(withResolvedTargets(d, t), merged, rates, time.Now()),
 	}
 	addScrapeSignals(d, t, &tc)
 	return tc
