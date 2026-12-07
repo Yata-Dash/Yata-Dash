@@ -121,7 +121,7 @@ function dismissAuthNudge() {
  *  never returns (reversible from Settings → General → Account). */
 async function dontWarnLogin() {
   hideAuthNudgeEl();
-  const { ok } = await api.saveSettings({ ...state.appSettings, hide_login_warning: true });
+  const { ok } = await api.patchSettings({ hide_login_warning: true });
   if (ok) {
     state.setAppSettings({ ...state.appSettings, hide_login_warning: true });
     toast('Login-protection warning hidden. Re-enable it in Settings → General.', 'success');
@@ -133,7 +133,7 @@ async function dontWarnLogin() {
  *  means "warn me" (hide_login_warning=false). Reflects immediately on the
  *  dashboard banner when login is still unconfigured. */
 (window as any).setLoginWarnVisible = async (show: boolean) => {
-  const { ok } = await api.saveSettings({ ...state.appSettings, hide_login_warning: !show });
+  const { ok } = await api.patchSettings({ hide_login_warning: !show });
   if (!ok) return;
   state.setAppSettings({ ...state.appSettings, hide_login_warning: !show });
   sessionStore.remove('yata-nudge-dismissed'); // an explicit choice overrides a session dismiss
@@ -346,9 +346,13 @@ async function togglePrivacyQuick() {
   const next = !(state.appSettings.private_mode ?? false);
   applyPrivateMode(next); // instant feedback
   state.appSettings.private_mode = next;
-  // Persist. appSettings round-trips safely (QUI key is the mask sentinel).
-  const { ok } = await api.saveSettings({ ...state.appSettings, private_mode: next });
-  if (!ok) {
+  // Through the settings form's queue: the open form shows this toggle too.
+  const { ok } = await (await modalsReady).patchSettingsNow({ private_mode: next });
+  if (ok) {
+    // Queued behind a form save, whose reload may have put the old value back.
+    state.appSettings.private_mode = next;
+    applyPrivateMode(next);
+  } else {
     // Revert on failure so the UI never lies about what's stored.
     state.appSettings.private_mode = !next;
     applyPrivateMode(!next);
@@ -635,7 +639,12 @@ async function scrapeProfile(id: string, silent = false): Promise<void> {
   const t = state.trackers.find(x => x.id === id);
   const res = await api.runScrape(id);
   if (res.ok && res.data) {
-    mergeStatsEntry(id, res.data);
+    // A scrape brings fields, nothing more. The rest of the entry (ok/error,
+    // fetched_at, api_updated_at, rates) describes the last refresh, and
+    // replacing it made every scrape pose as an API update: "API <now>" on
+    // the card, a failing API's banner gone, the ETAs blanked.
+    const old = state.statsCache[id];
+    mergeStatsEntry(id, old ? { ...old, fields: res.data.fields } : { ...res.data, fetched_at: 0 });
     if (t) renderCard(t, state.statsCache[id], state.appSettings, state.groupDefs);
     renderTable();
     updateSummary();

@@ -4,7 +4,7 @@ import type {
   AlertRule, AlertsResponse, ApiTokenInfo, AppSettings, AuthStatus, BackupsResponse, DefsPayload, DefsReloadResult,
   DetectTypeResponse, DryRunResult,
   HistorySeriesResponse,
-  LogsResponse, NotificationConfig, NotifyDestination, PathwayFromResponse, PathwayPathsResponse, PathwayPinnedResponse,
+  LogsResponse, NotificationConfig, NotificationsPatch, NotifyDestination, PathwayFromResponse, PathwayPathsResponse, PathwayPinnedResponse,
   PathwayTargetsResponse, ProwlarrIndexer,
   ScrapeStatusMap, StatsMap, TestStatusMap, ThemeInfo, Tracker, TrackerGroupMap,
   TrackerPayload, TrackerStatsResponse, TrackerTestOverrides, TrackerTestResult, UpdateStatus,
@@ -159,8 +159,11 @@ export const createBackup = () => call<{ ok: boolean }>('/api/backups', { method
 
 // ── Alerts & notifications ──────────────────────────────────────────────────
 export const fetchNotifications = () => call<NotificationConfig>('/api/notifications');
+/** Replaces everything: import only. The editor saves with patchNotifications. */
 export const saveNotifications = (n: NotificationConfig) =>
   call<NotificationConfig>('/api/notifications', { method: 'PUT', body: JSON.stringify(n) });
+export const patchNotifications = (p: NotificationsPatch) =>
+  call<NotificationConfig>('/api/notifications', { method: 'PATCH', body: JSON.stringify(p) });
 export const testNotification = (dest: NotifyDestination) =>
   call<{ ok: boolean; error?: string }>('/api/notifications/test', { method: 'POST', body: JSON.stringify(dest) });
 export const dryRunRule = (rule: AlertRule) =>
@@ -279,9 +282,16 @@ export const fetchVersion = () => call<{ version: string }>('/api/version');
 export const fetchUpdateStatus = () => call<UpdateStatus>('/api/updates');
 export const runUpdateCheck = () => call<UpdateStatus>('/api/updates/check', { method: 'POST' });
 
-/** PUT /api/settings is a FULL REPLACE — always send the complete object. */
-export const saveSettings = (payload: AppSettings) =>
-  call<AppSettings>('/api/settings', { method: 'PUT', body: JSON.stringify(payload) });
+/** PATCH /api/settings changes only the fields sent and returns the full,
+ *  masked settings. Send just what this action changed: a whole object built
+ *  from a copy loaded earlier would put back anything another tab changed
+ *  since (#94). Leaving out a secret means "keep it" (same origin only). */
+export const patchSettings = (changes: Partial<AppSettings> & {
+  /** The service addresses the page showed (e.g. qui_url): a typed key is
+   *  refused (409) if that address has since moved to another origin. */
+  expected?: Partial<Record<'qui_url' | 'prowlarr_url' | 'jackett_url', string>>;
+}) =>
+  call<AppSettings>('/api/settings', { method: 'PATCH', body: JSON.stringify(changes) });
 
 // ── Tracker definitions ───────────────────────────────────────────────────
 

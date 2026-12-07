@@ -239,6 +239,13 @@
     "success_value": "success",
 
     // Map JSON response paths (dot notation for nesting) → canonical fields.
+    // Several paths may name the same field: the first one present, in
+    // sorted order, wins.
+    //
+    // A UNIT3D def can use field_map, sum_fields, sum_bytes_fields,
+    // unix_fields, age_fields and byte_fields without a "path": they then
+    // read /api/user, for values a fork nests out of api_field_map's reach,
+    // and fill only fields the response doesn't report at the top level.
     "field_map": {
       "username": "username",
       "stats.ratio": "ratio",
@@ -258,6 +265,13 @@
     // Map Unix-second paths to YYYY-MM-DD canonical fields.
     "unix_fields": {
       "member_since": "join_date"
+    },
+
+    // Map paths holding the account's AGE in seconds to YYYY-MM-DD fields,
+    // dated that long before now (UTC). Only for a live age: one taken at a
+    // daily check would move the date by up to a day.
+    "age_fields": {
+      "account.age_seconds": "join_date"
     },
 
     // Map byte-count paths → canonical fields, converting to size strings.
@@ -380,6 +394,7 @@
       // For non-stat groups (invite-only/staff/donor) use ONLY "description".
       "requirements": {
         "min_uploaded": "1 TiB",     // size string
+        "min_real_uploaded": "500 GiB", // part of the upload that must be real (where bought upload counts toward the total)
         "min_downloaded": "50 GB",   // size string — TBDev-family trackers promote on download volume
         "min_total_transfer": "2 TiB", // combined upload + download threshold
         "min_ratio": 1.0,            // number

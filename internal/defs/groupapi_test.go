@@ -429,3 +429,18 @@ func keysOf(m map[string][]map[string]any) []string {
 	}
 	return out
 }
+
+// TestRequirementsFromAPIRealUpload: min_real_uploaded is a size field, so a
+// raw byte count mapped to it is written as a size string like min_uploaded.
+func TestRequirementsFromAPIRealUpload(t *testing.T) {
+	got := requirementsFromAPI(
+		[]apiGroupR{{Type: "upload", Value: 1099511627776}, {Type: "real_upload", Value: 549755813888}},
+		map[string]string{"upload": "min_uploaded", "real_upload": "min_real_uploaded"},
+	)
+	if got.MinUploaded != "1.00 TiB" || got.MinRealUploaded != "512.00 GiB" {
+		t.Errorf("requirements = %+v, want 1.00 TiB total and 512.00 GiB real", got)
+	}
+	if len(got.MinCounts) != 0 {
+		t.Errorf("real upload must not fall through to min_counts: %+v", got.MinCounts)
+	}
+}

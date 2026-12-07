@@ -61,6 +61,14 @@ jobs:
       - name: Test
         run: go test ./...
 
+      # Files generated from the defs: the update manifest (versions.json, read
+      # from main by every instance's update check) and the README tracker table.
+      - name: Generated files are current
+        if: runner.os == 'Linux'
+        run: |
+          go run ./tools/genversions -check
+          go run ./tools/defsdoc -check
+
   web:
     runs-on: ubuntu-latest
     steps:
@@ -81,6 +89,11 @@ jobs:
       # up on different versions and refuse to start.
       - name: Install dependencies
         run: npm ci
+        working-directory: web
+
+      # Logic tests under web/test, on node's built-in runner (no dependencies).
+      - name: Test frontend
+        run: npm test
         working-directory: web
 
       # Runs tsc then vite build — type errors fail here.

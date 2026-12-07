@@ -89,11 +89,18 @@ func (d *DB) SetTOTPSecret(secret string, enabled bool) error {
 	return err
 }
 
-// SetTOTPLastStep records the most recently consumed time step, so a code
-// observed in transit can't be replayed for the rest of its 30-second window.
-func (d *DB) SetTOTPLastStep(step int64) error {
-	_, err := d.sql.Exec(`UPDATE auth SET totp_last_step = ? WHERE id = 1`, step)
-	return err
+// ConsumeTOTPStep spends a time step, so a code observed in transit can't be
+// replayed for the rest of its 30-second window. It reports false when that
+// step (or a later one) was already spent: the check and the write are one
+// statement, so two logins racing with the same code can't both succeed.
+func (d *DB) ConsumeTOTPStep(step int64) (bool, error) {
+	res, err := d.sql.Exec(
+		`UPDATE auth SET totp_last_step = ? WHERE id = 1 AND totp_last_step < ?`, step, step)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n == 1, err
 }
 
 // DisableTOTP clears 2FA entirely, including any unused recovery codes.
@@ -111,6 +118,37 @@ func (d *DB) DisableTOTP() error {
 		return err
 	}
 	return tx.Commit()
+}
+
+// EnableTOTP switches 2FA on for the pending secret in one transaction: it
+// spends the enrolment step and replaces the recovery codes together, or does
+// nothing. It reports false when 2FA was already on or the pending secret has
+// changed, so of two racing enables only one issues recovery codes.
+func (d *DB) EnableTOTP(secret string, step int64, hashes []string, now time.Time) (bool, error) {
+	tx, err := d.sql.Begin()
+	if err != nil {
+		return false, err
+	}
+	defer tx.Rollback()
+	res, err := tx.Exec(
+		`UPDATE auth SET totp_enabled = 1, totp_last_step = ? WHERE id = 1 AND totp_enabled = 0 AND totp_secret = ?`,
+		step, secret)
+	if err != nil {
+		return false, err
+	}
+	if n, err := res.RowsAffected(); err != nil || n != 1 {
+		return false, err
+	}
+	if _, err := tx.Exec(`DELETE FROM recovery_codes`); err != nil {
+		return false, err
+	}
+	for _, h := range hashes {
+		if _, err := tx.Exec(
+			`INSERT INTO recovery_codes (hash, created_at) VALUES (?, ?)`, h, now.Unix()); err != nil {
+			return false, err
+		}
+	}
+	return true, tx.Commit()
 }
 
 // ReplaceRecoveryCodes swaps the whole set for a freshly generated one. Codes

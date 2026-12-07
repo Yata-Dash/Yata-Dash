@@ -636,11 +636,25 @@ func evalCondition(c models.Condition, merged models.MergedStats, cur, prev map[
 	if !ok {
 		return false
 	}
-	want, ok := numericValue(c.Field, unit, c.Value)
+	want, ok := thresholdValue(c.Field, unit, c.Value)
 	if !ok {
 		return false
 	}
 	return compareNum(c.Op, have, want)
+}
+
+// thresholdValue parses a condition's threshold. It differs from
+// numericValue in one place: on a duration field a bare number is days, the
+// unit the Alerts tab asks for, whereas a bare stat value is seconds, as the
+// APIs report it. Read as seconds, a rule of "avg seed time >= 30" fired at
+// 30 seconds. A threshold with units ("3M 6D") reads the same either way.
+func thresholdValue(field, unit, raw string) (float64, bool) {
+	if unit == "days" {
+		if v, err := strconv.ParseFloat(strings.TrimSpace(raw), 64); err == nil {
+			return v, true
+		}
+	}
+	return numericValue(field, unit, raw)
 }
 
 // trendMatch evaluates a standing-guard condition against its live trend
@@ -857,7 +871,26 @@ func describeCondition(c models.Condition, merged models.MergedStats, cur, prev 
 	if have == "" {
 		have = "—" // no data for this field (e.g. never scraped)
 	}
+	// Durations are compared in days, so say it in days: the raw stat is
+	// seconds, and "avg_seed_time 661284 < 30" reads as a wrong comparison.
+	if unit := numericFields[c.Field]; unit == "days" {
+		if h, ok := numericValue(c.Field, unit, cur[c.Field]); ok {
+			have = fmtDayCount(h) + " days"
+		}
+		if w, ok := thresholdValue(c.Field, unit, c.Value); ok {
+			return fmt.Sprintf("%s %s %s %s days", c.Field, have, opSymbol(c.Op), fmtDayCount(w))
+		}
+	}
 	return fmt.Sprintf("%s %s %s %s", c.Field, have, opSymbol(c.Op), c.Value)
+}
+
+// fmtDayCount renders a day count for an alert line: whole days as they are,
+// anything else to one decimal ("30", "7.7").
+func fmtDayCount(days float64) string {
+	if days == math.Trunc(days) {
+		return strconv.FormatFloat(days, 'f', 0, 64)
+	}
+	return strconv.FormatFloat(days, 'f', 1, 64)
 }
 
 // formatDays rounds a standing-guard ETA to the nearest whole day — the

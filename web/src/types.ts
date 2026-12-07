@@ -43,6 +43,9 @@ export interface Tracker {
   mock_scenario?: string;
   /** False when the type architecturally cannot scrape OR the operator forbids it. */
   supports_html_scrape: boolean;
+  /** The tracker's type has no API (scrape-only, manual, undefined); never
+   *  set for a retired tracker, whose last data did come from one. */
+  no_api?: boolean;
   /** True when the tracker def itself disables scraping (operator request). */
   scrape_disabled_by_tracker: boolean;
   api_key_hint?: string;
@@ -122,6 +125,9 @@ export interface TrackerPayload {
   type?: string;
   api_key?: string;        // MASKED_KEY = unchanged; "" = clear
   session_cookie?: string; // MASKED_KEY = unchanged; "" = clear
+  /** Edit only: the address the panel showed. A typed key or cookie is
+   *  refused (409) if the tracker has since moved to another origin. */
+  expected_url?: string;
   username?: string;
   enabled?: boolean;
   min_scrape_interval_minutes?: number;
@@ -422,6 +428,16 @@ export interface NotificationConfig {
   digest: DigestConfig;
 }
 
+/** PATCH /api/notifications: only what the editor changed. Items are matched
+ *  by id; anything not named stays as stored. */
+export interface NotificationsPatch {
+  upsert_destinations?: NotifyDestination[];
+  delete_destinations?: string[];
+  upsert_rules?: AlertRule[];
+  delete_rules?: string[];
+  digest?: Partial<Pick<DigestConfig, 'enabled' | 'weekday' | 'hour' | 'destinations'>>;
+}
+
 /** Weekly digest schedule (Settings → Alerts). last_sent_at/last_ready_targets
  *  are server-maintained — round-trip them but never edit; the backend
  *  ignores/overwrites them on save (see internal/api/notifications.go's
@@ -531,6 +547,9 @@ export interface GroupPerk {
 
 export interface GroupRequirements {
   min_uploaded?: string;
+  /** The part of the upload that must be real (downloaded by other members),
+   *  where bought upload counts toward the total. Tracked as real_uploaded. */
+  min_real_uploaded?: string;
   /** Some trackers promote on download volume instead (TBDev family). */
   min_downloaded?: string;
   /** Combined upload + download threshold. */

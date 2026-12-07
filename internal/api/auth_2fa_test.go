@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -47,16 +48,16 @@ func TestPasswordPolicy(t *testing.T) {
 	router := NewRouter(d)
 
 	short := strings.Repeat("a", minPasswordLen-1)
-	if code, body, _ := authPost(t, router, "/api/auth/setup", authCreds{Username: "mystery", Password: short}, nil); code != http.StatusBadRequest || body["error"] != "password_too_short" {
+	if code, body, _ := authPost(t, router, "/api/auth/setup", authCreds{Username: "alice", Password: short}, nil); code != http.StatusBadRequest || body["error"] != "password_too_short" {
 		t.Fatalf("an %d-character password should be refused, got %d %v", len(short), code, body["error"])
 	}
 	long := strings.Repeat("a", maxPasswordLen+1)
-	if code, body, _ := authPost(t, router, "/api/auth/setup", authCreds{Username: "mystery", Password: long}, nil); code != http.StatusBadRequest || body["error"] != "password_too_long" {
+	if code, body, _ := authPost(t, router, "/api/auth/setup", authCreds{Username: "alice", Password: long}, nil); code != http.StatusBadRequest || body["error"] != "password_too_long" {
 		t.Fatalf("a %d-character password should be refused (bcrypt truncates at %d), got %d %v",
 			len(long), maxPasswordLen, code, body["error"])
 	}
 	ok := strings.Repeat("a", minPasswordLen)
-	code, _, cookie := authPost(t, router, "/api/auth/setup", authCreds{Username: "mystery", Password: ok}, nil)
+	code, _, cookie := authPost(t, router, "/api/auth/setup", authCreds{Username: "alice", Password: ok}, nil)
 	if code != http.StatusOK {
 		t.Fatalf("a %d-character password should be accepted, got %d", minPasswordLen, code)
 	}
@@ -86,14 +87,14 @@ func TestGrandfatheredPasswordIsFlagged(t *testing.T) {
 	// Simulate an old account: an eight-character password at the old cost.
 	old := "hunter22"
 	hash, _ := bcrypt.GenerateFromPassword([]byte(old), bcrypt.MinCost)
-	if err := d.DB.SetUser("mystery", string(hash)); err != nil {
+	if err := d.DB.SetUser("alice", string(hash)); err != nil {
 		t.Fatal(err)
 	}
 	if u, _, _ := d.DB.GetUser(); u.WeakPassword {
 		t.Fatal("the flag should start clear — nothing is known until a login")
 	}
 
-	code, _, cookie := authPost(t, router, "/api/auth/login", authCreds{Username: "mystery", Password: old}, nil)
+	code, _, cookie := authPost(t, router, "/api/auth/login", authCreds{Username: "alice", Password: old}, nil)
 	if code != http.StatusOK {
 		t.Fatalf("a grandfathered password must still sign in, got %d", code)
 	}
@@ -182,7 +183,7 @@ func TestTOTPEnrolmentAndLogin(t *testing.T) {
 	router := NewRouter(d)
 	pw := strings.Repeat("a", minPasswordLen)
 
-	_, _, cookie := authPost(t, router, "/api/auth/setup", authCreds{Username: "mystery", Password: pw}, nil)
+	_, _, cookie := authPost(t, router, "/api/auth/setup", authCreds{Username: "alice", Password: pw}, nil)
 
 	// A wrong code must not enable 2FA.
 	if _, _, c := authPost(t, router, "/api/auth/totp/start", authCreds{Password: pw}, cookie); c != nil {
@@ -202,7 +203,7 @@ func TestTOTPEnrolmentAndLogin(t *testing.T) {
 
 	// The password alone is no longer enough, and no session is issued.
 	resetTestLimiter()
-	code, body, noSession := authPost(t, router, "/api/auth/login", authCreds{Username: "mystery", Password: pw}, nil)
+	code, body, noSession := authPost(t, router, "/api/auth/login", authCreds{Username: "alice", Password: pw}, nil)
 	if code != http.StatusUnauthorized || body["error"] != "totp_required" {
 		t.Fatalf("password-only login: want 401 totp_required, got %d %v", code, body["error"])
 	}
@@ -211,7 +212,7 @@ func TestTOTPEnrolmentAndLogin(t *testing.T) {
 	}
 	// A wrong second factor fails.
 	if code, body, _ := authPost(t, router, "/api/auth/login",
-		authCreds{Username: "mystery", Password: pw, Code: "000000"}, nil); code != http.StatusUnauthorized || body["error"] != "totp_invalid" {
+		authCreds{Username: "alice", Password: pw, Code: "000000"}, nil); code != http.StatusUnauthorized || body["error"] != "totp_invalid" {
 		t.Fatalf("wrong code: want 401 totp_invalid, got %d %v", code, body["error"])
 	}
 
@@ -220,7 +221,7 @@ func TestTOTPEnrolmentAndLogin(t *testing.T) {
 	resetTestLimiter()
 	good := nextCode(t, secret)
 	code, _, session := authPost(t, router, "/api/auth/login",
-		authCreds{Username: "mystery", Password: pw, Code: good}, nil)
+		authCreds{Username: "alice", Password: pw, Code: good}, nil)
 	if code != http.StatusOK || session == nil {
 		t.Fatalf("login with a valid code: got %d (session %v)", code, session != nil)
 	}
@@ -228,14 +229,14 @@ func TestTOTPEnrolmentAndLogin(t *testing.T) {
 	// The same code cannot be replayed, even though its window is still open.
 	resetTestLimiter()
 	if code, body, _ := authPost(t, router, "/api/auth/login",
-		authCreds{Username: "mystery", Password: pw, Code: good}, nil); code != http.StatusUnauthorized {
+		authCreds{Username: "alice", Password: pw, Code: good}, nil); code != http.StatusUnauthorized {
 		t.Fatalf("replayed code: want 401, got %d %v", code, body["error"])
 	}
 
 	// A recovery code works, exactly once.
 	resetTestLimiter()
 	code, _, session = authPost(t, router, "/api/auth/login",
-		authCreds{Username: "mystery", Password: pw, Code: recovery[0]}, nil)
+		authCreds{Username: "alice", Password: pw, Code: recovery[0]}, nil)
 	if code != http.StatusOK || session == nil {
 		t.Fatalf("recovery-code login: got %d", code)
 	}
@@ -244,8 +245,111 @@ func TestTOTPEnrolmentAndLogin(t *testing.T) {
 	}
 	resetTestLimiter()
 	if code, _, _ := authPost(t, router, "/api/auth/login",
-		authCreds{Username: "mystery", Password: pw, Code: recovery[0]}, nil); code != http.StatusUnauthorized {
+		authCreds{Username: "alice", Password: pw, Code: recovery[0]}, nil); code != http.StatusUnauthorized {
 		t.Fatalf("a spent recovery code must not work twice, got %d", code)
+	}
+}
+
+// Two logins racing with the same valid code: only one may get a session (SR-07).
+func TestTOTPCodeCannotBeUsedTwiceConcurrently(t *testing.T) {
+	resetTestLimiter()
+	d := testDeps(t)
+	router := NewRouter(d)
+	pw := strings.Repeat("a", minPasswordLen)
+	_, _, cookie := authPost(t, router, "/api/auth/setup", authCreds{Username: "alice", Password: pw}, nil)
+	secret, _, _ := enrol2FA(t, d, router, pw, cookie)
+	resetTestLimiter()
+	good := nextCode(t, secret)
+
+	const n = 8
+	codes := make(chan int, n)
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			code, _, _ := authPost(t, router, "/api/auth/login",
+				authCreds{Username: "alice", Password: pw, Code: good}, nil)
+			codes <- code
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(codes)
+	ok := 0
+	for c := range codes {
+		if c == http.StatusOK {
+			ok++
+		}
+	}
+	if ok != 1 {
+		t.Fatalf("%d of %d concurrent logins with one code succeeded, want exactly 1", ok, n)
+	}
+}
+
+// Concurrent enables with one valid code: exactly one turns 2FA on and gets
+// recovery codes; the rest are told it's already on (QV-02).
+func TestTOTPEnableRacesIssueOneSetOfCodes(t *testing.T) {
+	resetTestLimiter()
+	d := testDeps(t)
+	router := NewRouter(d)
+	pw := strings.Repeat("a", minPasswordLen)
+	_, _, cookie := authPost(t, router, "/api/auth/setup", authCreds{Username: "alice", Password: pw}, nil)
+	code, body, c := authPost(t, router, "/api/auth/totp/start", authCreds{Password: pw}, cookie)
+	if code != http.StatusOK {
+		t.Fatalf("totp/start: %d %v", code, body)
+	}
+	if c != nil {
+		cookie = c
+	}
+	secret, _ := body["secret_compact"].(string)
+	good, err := totpCode(secret, totpStep(time.Now()))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	const n = 6
+	results := make(chan map[string]any, n)
+	statuses := make(chan int, n)
+	var wg sync.WaitGroup
+	start := make(chan struct{})
+	for range n {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			st, b, _ := authPost(t, router, "/api/auth/totp/enable", authCreds{Code: good}, cookie)
+			statuses <- st
+			results <- b
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(statuses)
+	close(results)
+	ok := 0
+	for st := range statuses {
+		if st == http.StatusOK {
+			ok++
+		}
+	}
+	var issued []any
+	for b := range results {
+		if rc, has := b["recovery_codes"].([]any); has {
+			issued = rc
+		}
+	}
+	if ok != 1 {
+		t.Fatalf("%d of %d concurrent enables succeeded, want exactly 1", ok, n)
+	}
+	// The codes that were shown are the ones that work.
+	first, _ := issued[0].(string)
+	resetTestLimiter()
+	if st, _, _ := authPost(t, router, "/api/auth/login",
+		authCreds{Username: "alice", Password: pw, Code: first}, nil); st != http.StatusOK {
+		t.Fatalf("the recovery code that was shown doesn't work: %d", st)
 	}
 }
 
@@ -256,7 +360,7 @@ func TestTOTPDisableNeedsBothFactors(t *testing.T) {
 	d := testDeps(t)
 	router := NewRouter(d)
 	pw := strings.Repeat("a", minPasswordLen)
-	_, _, cookie := authPost(t, router, "/api/auth/setup", authCreds{Username: "mystery", Password: pw}, nil)
+	_, _, cookie := authPost(t, router, "/api/auth/setup", authCreds{Username: "alice", Password: pw}, nil)
 	secret, _, cookie := enrol2FA(t, d, router, pw, cookie)
 
 	// Session + password but no code.
@@ -293,7 +397,7 @@ func TestAuthStatusHidesAccountDetail(t *testing.T) {
 	d := testDeps(t)
 	router := NewRouter(d)
 	pw := strings.Repeat("a", minPasswordLen)
-	_, _, cookie := authPost(t, router, "/api/auth/setup", authCreds{Username: "mystery", Password: pw}, nil)
+	_, _, cookie := authPost(t, router, "/api/auth/setup", authCreds{Username: "alice", Password: pw}, nil)
 	enrol2FA(t, d, router, pw, cookie)
 
 	req := httptest.NewRequest(http.MethodGet, "/api/auth/status", nil)
@@ -319,7 +423,7 @@ func quickAccount(t *testing.T, d *Deps, password string) *http.Cookie {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := d.DB.SetUser("mystery", string(hash)); err != nil {
+	if err := d.DB.SetUser("alice", string(hash)); err != nil {
 		t.Fatal(err)
 	}
 	return quickSession(t, d)
@@ -365,7 +469,7 @@ func TestPasswordCheckingEndpointsShareTheLockout(t *testing.T) {
 				t.Fatalf("right password while locked out: want 429, got %d", code)
 			}
 			if code, _, _ := authPost(t, router, "/api/auth/login",
-				authCreds{Username: "mystery", Password: pw}, nil); code != http.StatusTooManyRequests {
+				authCreds{Username: "alice", Password: pw}, nil); code != http.StatusTooManyRequests {
 				t.Fatalf("login after guessing at %s: want 429 — the lockout is not shared, got %d", path, code)
 			}
 			if u, ok, _ := d.DB.GetUser(); !ok || u.TOTPSecret != "" {

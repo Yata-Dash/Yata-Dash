@@ -4,16 +4,19 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"maps"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/Yata-Dash/Yata-Dash/internal/config"
 	"github.com/Yata-Dash/Yata-Dash/internal/defs"
 	"github.com/Yata-Dash/Yata-Dash/internal/models"
 	"github.com/Yata-Dash/Yata-Dash/internal/netguard"
 	"github.com/Yata-Dash/Yata-Dash/internal/scrape"
+	"github.com/Yata-Dash/Yata-Dash/internal/stats"
 )
 
 const maskedKey = "••••••••"
@@ -54,6 +57,9 @@ func registerTrackers(r chi.Router, d *Deps) {
 // toView converts a Tracker into its safe public representation, enriched
 // with def-derived metadata.
 func toView(d *Deps, t models.Tracker) models.TrackerView {
+	// The page measures group targets against what the definition says now,
+	// the same as alerts and the digest (see resolvedTargets).
+	t = withResolvedTargets(d, t)
 	v := models.TrackerView{
 		ID:                       t.ID,
 		Name:                     t.Name,
@@ -129,6 +135,7 @@ func toView(d *Deps, t models.Tracker) models.TrackerView {
 	rs := d.Reg.ResolveScrape(t.URL, t.Type)
 	v.SupportsHTMLScrape = !rs.SkipHTMLScrape && !rs.DisableScraping
 	v.ScrapeDisabledByTracker = rs.DisableScraping
+	v.NoAPI = d.Reg.APIKind(t.URL, t.Type) == "none" && !rs.Retired
 	if rs.OptedOut {
 		v.OptedOut = true
 		v.OptOutNote = rs.OptOut.Note
@@ -221,6 +228,22 @@ type trackerPayload struct {
 	MockScenario             *string            `json:"mock_scenario"`
 	JoinDate                 *string            `json:"join_date"`
 	ManualStats              *map[string]string `json:"manual_stats"`
+	// ExpectedURL is the address the edit form showed. Never stored: an update
+	// carrying a new key or cookie is refused if the tracker has since moved to
+	// another origin (see errOriginMoved).
+	ExpectedURL *string `json:"expected_url"`
+}
+
+// errOriginMoved refuses a typed key or cookie meant for an address the
+// tracker no longer has: another tab moved it to another origin, and storing
+// the secret would send it there on the next refresh.
+var errOriginMoved = errors.New("this tracker's address was changed elsewhere since the form was opened; nothing was saved — reopen it and enter the key or cookie again")
+
+// sendsNewSecret reports whether p carries a key or cookie the user typed, as
+// opposed to the mask (unchanged) or "" (clear).
+func sendsNewSecret(p trackerPayload) bool {
+	typed := func(s *string) bool { return s != nil && *s != maskedKey && strings.TrimSpace(*s) != "" }
+	return typed(p.APIKey) || typed(p.SessionCookie)
 }
 
 func createTracker(d *Deps) http.HandlerFunc {
@@ -279,7 +302,7 @@ func createTracker(d *Deps) http.HandlerFunc {
 			return
 		}
 		syncManualLayer(d, t)
-		d.logInfof("tracker: added %s (%s, type %s)", t.Name, t.ID, t.Type)
+		d.logInfof("tracker: added %s (%s, type %s)", trackerLabel(d, t), t.ID, t.Type)
 		jsonStatus(w, http.StatusCreated, toView(d, t))
 	}
 }
@@ -326,7 +349,12 @@ func updateTracker(d *Deps) http.HandlerFunc {
 			jsonError(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		err := d.Cfg.UpdateTracker(id, func(t *models.Tracker) {
+		t, err := d.Cfg.EditTracker(id, func(t *models.Tracker) error {
+			// Checked against what is stored now, under the same lock as the
+			// write, so no move can land between the check and the save.
+			if p.ExpectedURL != nil && sendsNewSecret(p) && !storedSecretFollows(*p.ExpectedURL, t.URL) {
+				return errOriginMoved
+			}
 			applyPayload(t, p)
 			// A tracker Yata has a definition for takes its type from that
 			// definition. The type picker is only offered for undefined
@@ -336,18 +364,26 @@ func updateTracker(d *Deps) http.HandlerFunc {
 				t.Type = td.Type
 			}
 			clampTrackerScrape(d, t)
+			return nil
 		})
-		if err != nil {
+		switch {
+		case errors.Is(err, errOriginMoved):
+			jsonError(w, err.Error(), http.StatusConflict)
+			return
+		case errors.Is(err, config.ErrTrackerNotFound):
 			jsonError(w, err.Error(), http.StatusNotFound)
 			return
+		case err != nil:
+			d.logWarnf("tracker: saving %s failed: %v", id, err)
+			jsonError(w, "could not save the tracker", http.StatusInternalServerError)
+			return
 		}
-		t, _ := d.Cfg.Tracker(id)
 		syncManualLayer(d, t)
 		// A pending test result (tested unsaved credentials, see testTracker)
 		// graduates to the official cached result only if what was just saved
 		// matches what was tested — otherwise it's discarded as stale.
 		promoteOrDiscardPendingTest(d, t)
-		d.logInfof("tracker: updated %s (%s)", t.Name, t.ID)
+		d.logInfof("tracker: updated %s (%s)", trackerLabel(d, t), t.ID)
 		jsonOK(w, toView(d, t))
 	}
 }
@@ -426,9 +462,9 @@ func recordLogin(d *Deps) http.HandlerFunc {
 		t, _ := d.Cfg.Tracker(id)
 		syncManualLayer(d, t)
 		if cleared {
-			d.logInfof("tracker: cleared recorded login for %s (%s)", t.Name, t.ID)
+			d.logInfof("tracker: cleared recorded login for %s (%s)", trackerLabel(d, t), t.ID)
 		} else {
-			d.logInfof("tracker: recorded login for %s (%s) at %s", t.Name, t.ID, at)
+			d.logInfof("tracker: recorded login for %s (%s) at %s", trackerLabel(d, t), t.ID, at)
 		}
 		jsonOK(w, toView(d, t))
 	}
@@ -538,19 +574,40 @@ func clampTrackerScrape(d *Deps, t *models.Tracker) {
 	}
 }
 
-// syncManualLayer mirrors the tracker's user-entered values (currently just
-// the join date) into the lowest-priority "manual" stats layer, so they fill
-// gaps the API and scrape leave empty. Called after every create/update.
+// syncManualLayer mirrors the tracker's user-entered values (typed-in stats,
+// join date, recorded login) into the lowest-priority "manual" stats layer, so
+// they fill gaps the API and scrape leave empty. Called after every
+// create/update.
+//
+// For a manual-entry tracker this is also where history is recorded: a save
+// that changes the numbers is the only new datapoint such a tracker ever gets.
+// A save that leaves them alone (a rename, a recorded login) records nothing,
+// and neither do the startup and import re-syncs, which bypass this function.
 func syncManualLayer(d *Deps, t models.Tracker) {
+	var before map[string]float64
+	if t.Type == models.TypeManual {
+		// A tracker switched to manual keeps its old API and scrape layers,
+		// which outrank the typed numbers and would hide every change to them.
+		clearStaleLayers(d, t.ID, manualStaleSources(d, t)...)
+		if merged, err := d.Stats.Merged(t.ID); err == nil {
+			before = stats.NumericSnapshot(merged)
+		}
+	}
 	_ = d.Stats.SaveManual(t.ID, t.ManualLayer()) // empty map clears the layer
+	if t.Type != models.TypeManual {
+		return
+	}
+	if merged, err := d.Stats.Merged(t.ID); err == nil && !maps.Equal(before, stats.NumericSnapshot(merged)) {
+		_ = d.Stats.RecordHistory(t.ID, merged)
+	}
 }
 
 func deleteTracker(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := chi.URLParam(r, "id")
-		name := ""
+		name := id
 		if t, ok := d.Cfg.Tracker(id); ok {
-			name = t.Name
+			name = trackerLabel(d, t)
 		}
 		if err := d.Cfg.DeleteTracker(id); err != nil {
 			jsonError(w, err.Error(), http.StatusNotFound)

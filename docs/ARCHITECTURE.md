@@ -128,7 +128,9 @@ should mean deleting one file.
   requirements and perks, account `rules` (ratio floor, seed days, login gap),
   invite requirements, scrape limits and labels, and its API differences from
   the type: `api_field_map`, `api_drop_fields`, `capabilities.api_stats_add` /
-  `_omit`, or a full custom `api` block.
+  `_omit`, or a full custom `api` block. On a UNIT3D def, an `api` block's
+  path mappings (`field_map`, `byte_fields`, `age_fields`, …) read nested
+  `/api/user` values and fill only fields the top level doesn't report.
 - **Resolution** (`internal/defs/resolve.go`): built-in defaults → type →
   tracker → user config. Rate limits combine conservatively: the longest
   interval and the smallest daily cap win, and any disable flag wins.
@@ -164,6 +166,25 @@ A def with its own `api.path` always uses `custom`, whatever its type.
 | `auth`, `sessions`, `recovery_codes`, `api_tokens` | Login account, sessions, 2FA recovery codes, integration tokens. |
 
 A housekeeping loop prunes these on their retention windows every six hours.
+
+Settings are changed with `PATCH /api/settings`, which takes only the fields to change and applies
+them under one lock (`config.PatchSettings`); a full-object `PUT` is refused. Code that changes a few
+settings uses `PatchSettings` too, never "read `Settings()`, edit, `UpdateSettings`", which would put
+back anything changed in between. Tracker edits follow the same rule: `PUT /api/trackers/{id}`
+leaves any field missing from the body as stored, and the Edit form sends only the fields changed
+since it opened. The one exception: a `url` on another origin clears a key or cookie that is
+omitted or masked, so a credential never follows the tracker to a new host.
+
+The reverse holds too: a typed key or cookie is meant for the address the form showed. The Edit
+form sends that address as `expected_url`, and the settings page sends `expected: {"qui_url": …}`
+with a typed qui key. If the stored address has since moved to another origin, the write is
+refused with 409 and nothing changes (`config.EditTracker` checks under the same lock as the save).
+
+Alerts work the same way. The editor saves with `PATCH /api/notifications`: the rules and
+destinations it changed (whole items, matched by id), the ids it deleted, and the digest fields
+it changed. `config.PatchNotifications` applies them to the stored config under the lock and keeps
+nothing if the save fails. `PUT /api/notifications` still replaces everything, which is what Import
+means.
 
 ## Frontend
 

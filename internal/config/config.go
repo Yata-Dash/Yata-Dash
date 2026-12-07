@@ -12,8 +12,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -411,9 +413,7 @@ func (m *Manager) Server() models.ServerConfig {
 func (m *Manager) Settings() models.Settings {
 	m.mu.RLock()
 	defer m.mu.RUnlock()
-	s := m.cfg.Settings
-	s.QUIEnabledInstances = append([]int(nil), s.QUIEnabledInstances...)
-	return s
+	return copySettings(m.cfg.Settings)
 }
 
 // Trackers returns a copy of all trackers.
@@ -456,6 +456,35 @@ func (m *Manager) UpdateTracker(id string, mutate func(*models.Tracker)) error {
 	return fmt.Errorf("tracker %q not found", id)
 }
 
+// ErrTrackerNotFound is EditTracker's error for an id no tracker has.
+var ErrTrackerNotFound = errors.New("tracker not found")
+
+// EditTracker changes the tracker with the given id under the lock, so a check
+// in mutate sees what is stored now and not a copy read earlier. mutate gets a
+// copy: if it returns an error, or the save fails, nothing changes. Returns the
+// tracker as saved.
+func (m *Manager) EditTracker(id string, mutate func(*models.Tracker) error) (models.Tracker, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range m.cfg.Trackers {
+		if m.cfg.Trackers[i].ID != id {
+			continue
+		}
+		t := copyTracker(m.cfg.Trackers[i])
+		if err := mutate(&t); err != nil {
+			return models.Tracker{}, err
+		}
+		old := m.cfg.Trackers[i]
+		m.cfg.Trackers[i] = t
+		if err := m.saveLocked(); err != nil {
+			m.cfg.Trackers[i] = old
+			return models.Tracker{}, err
+		}
+		return copyTracker(t), nil
+	}
+	return models.Tracker{}, fmt.Errorf("%w: %q", ErrTrackerNotFound, id)
+}
+
 // DeleteTracker removes a tracker by id.
 func (m *Manager) DeleteTracker(id string) error {
 	m.mu.Lock()
@@ -476,10 +505,11 @@ func (m *Manager) Notifications() models.NotificationConfig {
 	return copyNotifications(m.cfg.Notifications)
 }
 
-// UpdateNotifications replaces the notification config and persists.
-func (m *Manager) UpdateNotifications(n models.NotificationConfig) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
+// fillNotificationDefaults runs on every write: empty lists rather than null,
+// and the notification centre always present. A save that dropped the centre
+// would leave rules resolving to nothing with no visible cause; its Enabled
+// state is kept, so turning it off still works.
+func fillNotificationDefaults(n *models.NotificationConfig) {
 	if n.Destinations == nil {
 		n.Destinations = []models.NotifyDestination{}
 	}
@@ -489,11 +519,36 @@ func (m *Manager) UpdateNotifications(n models.NotificationConfig) error {
 	if n.Digest.Destinations == nil {
 		n.Digest.Destinations = []string{}
 	}
-	// On every write, not just at load: the destination list arrives from the
-	// editor, and a save that dropped the notification centre would leave rules
-	// resolving to nothing with no visible cause. Its Enabled state is
-	// preserved, so turning it off still works.
-	ensureInAppDestination(&n)
+	ensureInAppDestination(n)
+}
+
+// PatchNotifications changes the stored notification config in place, under
+// the lock, so an edit lands on what is stored now and not on a copy read
+// earlier. mutate gets a copy: if it returns an error, or the save fails,
+// nothing changes. Returns the config as saved.
+func (m *Manager) PatchNotifications(mutate func(*models.NotificationConfig) error) (models.NotificationConfig, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	n := copyNotifications(m.cfg.Notifications)
+	if err := mutate(&n); err != nil {
+		return models.NotificationConfig{}, err
+	}
+	fillNotificationDefaults(&n)
+	old := m.cfg.Notifications
+	m.cfg.Notifications = n
+	if err := m.saveLocked(); err != nil {
+		m.cfg.Notifications = old
+		return models.NotificationConfig{}, err
+	}
+	return copyNotifications(n), nil
+}
+
+// UpdateNotifications replaces the notification config and persists. If the
+// save fails, nothing changes.
+func (m *Manager) UpdateNotifications(n models.NotificationConfig) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	fillNotificationDefaults(&n)
 	// Carried forward so a save can never re-trigger seeding — the editor sends
 	// the whole config back, and a client that omits the counter would
 	// otherwise re-inject every starter rule the user has deleted.
@@ -504,8 +559,13 @@ func (m *Manager) UpdateNotifications(n models.NotificationConfig) error {
 	// this lock, or a send since the caller's read would be rolled back.
 	n.Digest.LastSentAt = m.cfg.Notifications.Digest.LastSentAt
 	n.Digest.LastReadyTargets = append([]string(nil), m.cfg.Notifications.Digest.LastReadyTargets...)
+	old := m.cfg.Notifications
 	m.cfg.Notifications = n
-	return m.saveLocked()
+	if err := m.saveLocked(); err != nil {
+		m.cfg.Notifications = old
+		return err
+	}
+	return nil
 }
 
 // UpdateDigestState persists only the weekly digest's server-maintained
@@ -534,6 +594,7 @@ func copyNotifications(n models.NotificationConfig) models.NotificationConfig {
 	for i, r := range n.Rules {
 		r.Conditions = append([]models.Condition(nil), r.Conditions...)
 		r.Destinations = append([]string(nil), r.Destinations...)
+		r.TrackerIDs = append([]string(nil), r.TrackerIDs...)
 		out.Rules[i] = r
 	}
 	out.Digest.Destinations = append([]string(nil), n.Digest.Destinations...)
@@ -542,6 +603,9 @@ func copyNotifications(n models.NotificationConfig) models.NotificationConfig {
 }
 
 // UpdateSettings replaces the settings (server config untouched) and persists.
+// It is for code that owns the whole object (tests, migrations). Anything
+// changing a few fields of the live settings uses PatchSettings, so that a
+// write never carries back values someone else changed since it read them.
 func (m *Manager) UpdateSettings(s models.Settings) error {
 	cleaned, err := CleanAllowedHosts(s.AllowedHosts)
 	if err != nil {
@@ -550,6 +614,45 @@ func (m *Manager) UpdateSettings(s models.Settings) error {
 	s.AllowedHosts = cleaned
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	normalizeSettings(&s)
+	m.cfg.Settings = s
+	return m.saveLocked()
+}
+
+// ErrInvalidSettings wraps a patch the settings rules refuse (a bad hostname,
+// or the mutate func's own complaint), as opposed to a failure to save.
+var ErrInvalidSettings = errors.New("invalid settings")
+
+// PatchSettings changes the settings in one locked step: mutate gets a private
+// copy of the current settings, the result is checked, normalised and saved,
+// and before/after are the exact states either side of this write. A mutate
+// error or a refused hostname list (both wrapped in ErrInvalidSettings) or a
+// failed save leaves the settings as they were. mutate must not call back
+// into the Manager.
+func (m *Manager) PatchSettings(mutate func(*models.Settings) error) (before, after models.Settings, err error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	prev := m.cfg.Settings
+	draft := copySettings(prev)
+	if err := mutate(&draft); err != nil {
+		return before, after, fmt.Errorf("%w: %w", ErrInvalidSettings, err)
+	}
+	cleaned, err := CleanAllowedHosts(draft.AllowedHosts)
+	if err != nil {
+		return before, after, fmt.Errorf("%w: %w", ErrInvalidSettings, err)
+	}
+	draft.AllowedHosts = cleaned
+	normalizeSettings(&draft)
+	m.cfg.Settings = draft
+	if err := m.saveLocked(); err != nil {
+		m.cfg.Settings = prev
+		return before, after, err
+	}
+	return copySettings(prev), copySettings(draft), nil
+}
+
+// normalizeSettings applies the floors and defaults every settings write gets.
+func normalizeSettings(s *models.Settings) {
 	if s.ScrapeIntervalMinutes < 60 {
 		s.ScrapeIntervalMinutes = 60
 	}
@@ -559,9 +662,7 @@ func (m *Manager) UpdateSettings(s models.Settings) error {
 	if s.QUISeedsizeMode != "missing" && s.QUISeedsizeMode != "prefer" {
 		s.QUISeedsizeMode = "off"
 	}
-	normalizeBackup(&s)
-	m.cfg.Settings = s
-	return m.saveLocked()
+	normalizeBackup(s)
 }
 
 // CleanAllowedHosts tidies and checks a Settings.AllowedHosts list on its way
@@ -713,8 +814,36 @@ func (m *Manager) saveLocked() error {
 func (m *Manager) copyLocked() models.Config {
 	c := m.cfg
 	c.Trackers = copyTrackers(m.cfg.Trackers)
-	c.Settings.QUIEnabledInstances = append([]int(nil), m.cfg.Settings.QUIEnabledInstances...)
+	c.Settings = copySettings(m.cfg.Settings)
 	return c
+}
+
+// copySettings is a copy that shares no memory with s. Its slices and *bool
+// fields would otherwise alias the live config, so a caller editing its copy
+// (or json-decoding a patch onto it, which writes through a non-nil pointer)
+// would change the stored settings without the lock.
+func copySettings(s models.Settings) models.Settings {
+	s.AllowedHosts = slices.Clone(s.AllowedHosts)
+	s.QUIEnabledInstances = slices.Clone(s.QUIEnabledInstances)
+	s.PathwayFavorites = slices.Clone(s.PathwayFavorites)
+	s.PathwayNotInterested = slices.Clone(s.PathwayNotInterested)
+	if s.PathwayPins != nil {
+		pins := make([]models.PathwayPin, len(s.PathwayPins))
+		for i, p := range s.PathwayPins {
+			pins[i] = models.PathwayPin{Hops: slices.Clone(p.Hops)}
+		}
+		s.PathwayPins = pins
+	}
+	v := reflect.ValueOf(&s).Elem()
+	for i := 0; i < v.NumField(); i++ {
+		f := v.Field(i)
+		if f.Kind() == reflect.Pointer && !f.IsNil() && f.CanSet() {
+			c := reflect.New(f.Type().Elem())
+			c.Elem().Set(f.Elem())
+			f.Set(c)
+		}
+	}
+	return s
 }
 
 func copyTrackers(in []models.Tracker) []models.Tracker {
@@ -726,12 +855,8 @@ func copyTrackers(in []models.Tracker) []models.Tracker {
 }
 
 func copyTracker(t models.Tracker) models.Tracker {
-	if t.Targets != nil {
-		targets := make(map[string]string, len(t.Targets))
-		for k, v := range t.Targets {
-			targets[k] = v
-		}
-		t.Targets = targets
-	}
+	t.Targets = maps.Clone(t.Targets)
+	t.TargetDeadlines = maps.Clone(t.TargetDeadlines)
+	t.ManualStats = maps.Clone(t.ManualStats)
 	return t
 }

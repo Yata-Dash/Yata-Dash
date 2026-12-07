@@ -12,8 +12,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -165,14 +167,19 @@ func (c *Client) Fetch(t models.Tracker) (map[string]any, *Error) {
 		delete(data, k)
 	}
 	fieldMap := c.Registry.ResolveAPIFieldMap(t.URL, t.Type)
-	return dropNested(normalizeStrings(defs.NormalizeAPIFields(fieldMap, data))), nil
+	data = defs.NormalizeAPIFields(fieldMap, data)
+	// Once more, now that every source has been merged and mapped: an extended
+	// endpoint or a field map can also deliver active_events, and the list must
+	// never reach the store unvalidated. Idempotent on an already-shaped list.
+	normalizeActiveEvents(data)
+	return dropNested(normalizeStrings(data)), nil
 }
 
 // dropNested removes list and object values from a fetcher's output. A stat
 // is a single value: a nested one reaching the stat layer is stored, then
 // listed on the tracker's page as "[object Object]" — which is what an
 // unmapped UNIT3D extra (a list of next ranks) did. active_events is the one
-// structured field Yata reads, and normalizeActiveEvents has already shaped it.
+// structured field Yata reads, and Fetch has just run normalizeActiveEvents on it.
 func dropNested(data map[string]any) map[string]any {
 	for k, v := range data {
 		if k == activeEventsField {
@@ -223,8 +230,17 @@ func (c *Client) fetchUnit3D(t models.Tracker) (map[string]any, *Error) {
 	// unread mail and notifications as COUNTS (Aither: "unread_pms": 0,
 	// "unread_notifications": 1) where Yata's canonical fields are true/false
 	// flags, so without this the envelope and bell never light.
-	if api := c.Registry.ResolveCustomAPI(t.URL, t.Type); api != nil && len(api.BoolFields) > 0 {
+	api := c.Registry.ResolveCustomAPI(t.URL, t.Type)
+	if api != nil && len(api.BoolFields) > 0 {
 		applyBoolFields(data, api.BoolFields)
+	}
+	// The def's own path mappings, read from the response as the API sent it
+	// (before any rename), for values a fork nests where the flat
+	// api_field_map can't reach: Nightbloom reports account age only inside
+	// its class-progress objects. They fill gaps only, below.
+	var mapped map[string]any
+	if api != nil {
+		mapped, _ = mapPaths(data, api)
 	}
 	// Rename fork field names to canonical ones FIRST. Everything below is
 	// keyed on canonical names — convertCoreBytes converts "seed_size", not
@@ -233,6 +249,13 @@ func (c *Client) fetchUnit3D(t models.Tracker) (map[string]any, *Error) {
 	// seeding_size reached the UI as the raw byte count 17001700882929
 	// instead of 15.46 TiB. Fetch's own pass then finds nothing left to do.
 	data = defs.NormalizeAPIFields(c.Registry.ResolveAPIFieldMap(t.URL, t.Type), data)
+	// A value /api/user reports itself wins over a mapped one: the mapping
+	// is there for what the top level lacks, not to second-guess it.
+	for k, v := range mapped {
+		if _, ok := data[k]; !ok {
+			data[k] = v
+		}
+	}
 	convertCoreBytes(data)
 	// Site events from their own endpoint (opt-in per def), before the
 	// normalisation below turns the list into the flat banner fields.
@@ -505,10 +528,20 @@ func normalizeActiveEvents(data map[string]any) {
 		if !ok {
 			continue
 		}
+		if len(events) >= maxActiveEvents {
+			break
+		}
 		clean := make(map[string]any, len(ev))
 		for k, v := range ev {
 			if v == nil {
 				continue
+			}
+			// The fields the UI prints as text must be text: a number or an
+			// object there is not a name, and would only break rendering.
+			if eventTextFields[k] {
+				if _, ok := v.(string); !ok {
+					continue
+				}
 			}
 			clean[k] = v
 		}
@@ -520,11 +553,18 @@ func normalizeActiveEvents(data map[string]any) {
 			// dropped here rather than shown as "Ended" indefinitely.
 			continue
 		}
+		// A time that doesn't parse is dropped, never passed through: the UI
+		// only ever receives unix seconds here, and a tracker's raw string in
+		// their place would reach the page as markup.
 		if endsAt > 0 {
 			clean["ends_at"] = endsAt
+		} else {
+			delete(clean, "ends_at")
 		}
 		if startsAt := eventUnix(clean["starts_at"]); startsAt > 0 {
 			clean["starts_at"] = startsAt
+		} else {
+			delete(clean, "starts_at")
 		}
 		// The display label, derived once here rather than re-derived by every
 		// consumer. The flat active_event banner already used eventName; the
@@ -563,6 +603,17 @@ func normalizeActiveEvents(data map[string]any) {
 		// expire rather than an outer window that is still weeks away.
 		data["active_event_ends_at"] = soonestEnd
 	}
+}
+
+// maxActiveEvents caps the list kept from one response; a tracker running more
+// promotions than this at once is sending something other than promotions.
+const maxActiveEvents = 50
+
+// eventTextFields are the event keys the UI shows as text. Anything else in an
+// event passes through untouched.
+var eventTextFields = map[string]bool{
+	"type": true, "name": true, "title": true, "label": true,
+	"description": true, "icon": true, "status": true, "url": true,
 }
 
 // eventGrace is how long a finished event is still listed (as "Ended") before
@@ -1203,74 +1254,7 @@ func (c *Client) fetchCustom(t models.Tracker) (map[string]any, *Error) {
 		return nil, errf("api_error", fmt.Errorf("unexpected %s value", api.SuccessField))
 	}
 
-	out := map[string]any{}
-
-	// Direct field mappings (dot-notation paths).
-	for jsonPath, canonical := range api.FieldMap {
-		v := nested(raw, jsonPath)
-		if v == nil {
-			continue
-		}
-		switch val := v.(type) {
-		case string:
-			out[canonical] = normalizeCanonicalString(canonical, val)
-		case float64:
-			// Ratio/points fields stay float; other numerics are counts.
-			// seeding_points is NexusPHP's second bonus currency (做种积分),
-			// fractional like bonus_points.
-			if canonical == "ratio" || canonical == "bonus_points" || canonical == "seeding_points" || canonical == "fl_tokens" {
-				out[canonical] = val
-			} else {
-				out[canonical] = int(val)
-			}
-		}
-	}
-
-	// Summed count fields.
-	for canonical, paths := range api.SumFields {
-		var total float64
-		for _, p := range paths {
-			if v := nested(raw, p); v != nil {
-				total += parse.AnyFloat(v)
-			}
-		}
-		out[canonical] = int(total)
-	}
-
-	// Unix-second fields → YYYY-MM-DD.
-	for jsonPath, canonical := range api.UnixFields {
-		v := nested(raw, jsonPath)
-		if v == nil {
-			continue
-		}
-		seconds := int64(parse.AnyFloat(v))
-		if seconds > 0 {
-			out[canonical] = time.Unix(seconds, 0).UTC().Format("2006-01-02")
-		}
-	}
-
-	// Byte fields → size strings (raw values kept for buffer calc).
-	rawBytes := map[string]int64{}
-	for jsonPath, canonical := range api.ByteFields {
-		v := nested(raw, jsonPath)
-		if v == nil {
-			continue
-		}
-		b := int64(parse.AnyFloat(v))
-		rawBytes[canonical] = b
-		out[canonical] = parse.BytesToSize(b)
-	}
-
-	// Summed byte fields → size strings.
-	for canonical, paths := range api.SumBytesFields {
-		var total int64
-		for _, p := range paths {
-			if v := nested(raw, p); v != nil {
-				total += int64(parse.AnyFloat(v))
-			}
-		}
-		out[canonical] = parse.BytesToSize(total)
-	}
+	out, rawBytes := mapPaths(raw, api)
 
 	if api.BufferFromBytes {
 		out["buffer"] = parse.BytesToSize(max(rawBytes["uploaded"]-rawBytes["downloaded"], 0))
@@ -1318,6 +1302,107 @@ func (c *Client) fetchCustom(t models.Tracker) (map[string]any, *Error) {
 		}
 	}
 	return out, nil
+}
+
+// mapPaths reads a def's path mappings out of a JSON response: field_map,
+// sum_fields, unix_fields, age_fields, byte_fields and sum_bytes_fields, in
+// that order, a later kind overwriting an earlier one. It returns the mapped
+// values plus the raw byte counts behind byte_fields, which buffer_from_bytes
+// and ratio_from_bytes work from.
+//
+// Shared by the custom fetcher, where it builds the whole result, and the
+// UNIT3D one, where it reads nested values a fork adds to /api/user. Within
+// one map the paths are read in sorted order and the first one present wins,
+// so two paths naming the same field ("class.requirements.age.have" and
+// "next_class.requirements.age.have", either of which may be missing) give
+// the same answer on every fetch.
+func mapPaths(raw map[string]any, api *defs.CustomAPI) (map[string]any, map[string]int64) {
+	out := map[string]any{}
+	// each calls set for every path in m that is present, in sorted order,
+	// skipping a field an earlier path of the same map already filled. set
+	// reports whether it filled the field.
+	each := func(m map[string]string, set func(canonical string, v any) bool) {
+		done := map[string]bool{}
+		for _, jsonPath := range slices.Sorted(maps.Keys(m)) {
+			canonical := m[jsonPath]
+			if done[canonical] {
+				continue
+			}
+			if v := nested(raw, jsonPath); v != nil {
+				done[canonical] = set(canonical, v)
+			}
+		}
+	}
+
+	// Direct field mappings (dot-notation paths).
+	each(api.FieldMap, func(canonical string, v any) bool {
+		switch val := v.(type) {
+		case string:
+			out[canonical] = normalizeCanonicalString(canonical, val)
+		case float64:
+			// Ratio/points fields stay float; other numerics are counts.
+			// seeding_points is NexusPHP's second bonus currency (做种积分),
+			// fractional like bonus_points.
+			if canonical == "ratio" || canonical == "bonus_points" || canonical == "seeding_points" || canonical == "fl_tokens" {
+				out[canonical] = val
+			} else {
+				out[canonical] = int(val)
+			}
+		default:
+			return false
+		}
+		return true
+	})
+
+	// Summed count fields.
+	for canonical, paths := range api.SumFields {
+		var total float64
+		for _, p := range paths {
+			if v := nested(raw, p); v != nil {
+				total += parse.AnyFloat(v)
+			}
+		}
+		out[canonical] = int(total)
+	}
+
+	// Unix-second fields → YYYY-MM-DD.
+	each(api.UnixFields, func(canonical string, v any) bool {
+		seconds := int64(parse.AnyFloat(v))
+		if seconds > 0 {
+			out[canonical] = time.Unix(seconds, 0).UTC().Format("2006-01-02")
+		}
+		return seconds > 0
+	})
+
+	// Account-age seconds → the YYYY-MM-DD that long ago.
+	each(api.AgeFields, func(canonical string, v any) bool {
+		seconds := int64(parse.AnyFloat(v))
+		if seconds > 0 {
+			out[canonical] = now().Add(-time.Duration(seconds) * time.Second).UTC().Format("2006-01-02")
+		}
+		return seconds > 0
+	})
+
+	// Byte fields → size strings (raw values kept for buffer calc).
+	rawBytes := map[string]int64{}
+	each(api.ByteFields, func(canonical string, v any) bool {
+		b := int64(parse.AnyFloat(v))
+		rawBytes[canonical] = b
+		out[canonical] = parse.BytesToSize(b)
+		return true
+	})
+
+	// Summed byte fields → size strings.
+	for canonical, paths := range api.SumBytesFields {
+		var total int64
+		for _, p := range paths {
+			if v := nested(raw, p); v != nil {
+				total += int64(parse.AnyFloat(v))
+			}
+		}
+		out[canonical] = parse.BytesToSize(total)
+	}
+	return out, rawBytes
 }
 
 // classKey renders a class value as a ClassMap lookup key: a JSON number

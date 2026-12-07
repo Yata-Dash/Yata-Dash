@@ -83,6 +83,7 @@ func TestResolveCustomAPIMerge(t *testing.T) {
 		APIKeyHint:      "tracker hint",
 		FieldMap:        map[string]string{"b": "TWO", "c": "three"},
 		BufferFromBytes: true,
+		AgeFields:       map[string]string{"account.age": "join_date"},
 	}
 	merged := *base
 	mergeCustomAPI(&merged, over)
@@ -104,6 +105,9 @@ func TestResolveCustomAPIMerge(t *testing.T) {
 	}
 	if merged.ByteFields["up"] != "uploaded" {
 		t.Error("inherited byte fields were lost")
+	}
+	if merged.AgeFields["account.age"] != "join_date" {
+		t.Error("the tracker's age fields were dropped")
 	}
 	if !merged.RatioFromBytes || !merged.BufferFromBytes {
 		t.Error("boolean flags should be the union of both levels")

@@ -4,7 +4,49 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 `Beta-YYYYMMDD[letter]`.
 
 
-## [Unreleased]
+## [Beta-20261207]
+
+### Added
+
+- **Nightbloom** (API only, approval pending), with its two-road class ladder; its API reports seed size and average seed time, and the join date comes from the class progress.
+- **UNIT3D defs can read nested `/api/user` values** with the custom API's path mappings, and `age_fields` turns an account age in seconds into a join date.
+- **Ranks can require real upload** (`min_real_uploaded`) alongside total upload, for trackers where upload bought with bonus points counts toward the total.
+
+### Changed
+
+- **OldToonsWorld's upload ranks also need real upload**, per its December 2026 announcement: from 0.5 TiB for PowerUser to 5 TiB for Veteran.
+- **Invite pathways use the December 2026 community data**: 594 routes, with Periodical gone as a destination and new routes such as Orpheus to LST.
+
+### Security
+
+- **2FA holds up to simultaneous requests**: turning it on is one step, so two requests can't leave different recovery codes or a half-enabled 2FA, and each authenticator code works for one sign-in only.
+- **Docker builds leave local secrets out**: `.env` files, config backups, databases, logs, the test instance and a self-hosted Font Awesome folder no longer reach the build context or a locally built image.
+- **Requests for unknown hostnames can't grow memory or the log without limit**: Yata remembers at most 256 refused names for an hour, logs one summary line beyond that, and trims long hostnames.
+- **A key or cookie typed in an older tab can't follow a tracker to another host**: if another tab has since moved the tracker (or qui) to a different address, the save is refused and nothing changes.
+- **A tracker's event list can no longer inject markup into the Detail page.** Event times that don't parse are dropped, text fields must be text, the list is capped at 50, and the page escapes and type-checks events stored before this fix.
+
+### Fixed
+
+- **qui seed sizes work again with qui v1.37 and later**, which moved per-tracker sizes to a new endpoint; every qui seed size had gone blank. A failure to read them is now logged as a warning.
+- **Targets loaded from a rank follow its definition**: a requirement the definition adds or changes counts at once, instead of the copy taken when the rank was chosen (which could say "Eligible now" too early).
+- **Saving from an older tab no longer reverts changes made since** (#94): Settings, tracker Edit and Alerts now send only what you changed (Alerts through a new `PATCH /api/notifications`; Import still replaces everything). Reload a Settings page left open across the upgrade before saving.
+- **Alerts can't bring back what a save or import replaced**: a load that overlaps a save reads again after it, an import whose reply is lost reloads before editing resumes, and an import that can't be written to disk changes nothing.
+- **A failed Alerts load can no longer wipe your alerts.** The tab shows an error with Retry and keeps Save and Import off until the rules have loaded, instead of offering an empty editor whose Save replaced them.
+- **Average seed time alerts compare in days**, as the Alerts tab asks; a bare threshold was read as seconds, so a rule like "at least 30" fired almost at once. A threshold entered in seconds to work around it (2592000 for 30 days) needs changing to days. Alert messages now show both sides in days.
+- **A tracker's session cookie can be removed again**: emptying the field and saving now clears it, instead of reporting success and keeping it.
+- **MyAnonamouse shows its seeding counts again**: MAM nests them under `snatch_summary` and the def read them from the top level, so seeding, seed size, leeching and H&R counts all showed 0.
+- **Trackers without a custom name are named in logs, alerts and the digest**
+  by their definition's name (or host), instead of a blank (#95).
+- **Scrape-only trackers no longer log API contact that never happened** in
+  Connection Health or the card's "API" time, and `/api/summary` reports them,
+  and manual trackers, as `no_api`, counted in a new `totals.no_api` (so `ok`
+  can be below `enabled` with nothing wrong).
+- **Manual and scrape-only trackers record history only when there is new
+  data** (a save, or a new scrape), so their charts and growth rates are no
+  longer flattened by every refresh restamping the same values.
+
+
+## [Beta-20261116]
 
 ### Security
 

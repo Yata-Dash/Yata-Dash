@@ -246,6 +246,8 @@ export async function detectTrackerType(): Promise<void> {
   }
   const sel = document.getElementById('modal-edit-type') as HTMLSelectElement | null;
   if (sel) sel.value = data.detected;
+  // Detection saved the type itself.
+  if (_editBaseline) _editBaseline.type = data.detected;
   const hit = (data.attempts ?? []).find((a: DetectAttempt) => a.type === data.detected);
   show(`Detected <strong>${esc(data.label ?? data.detected)}</strong> — ${hit?.fields ?? 0} stats returned. Saved.`, 'green');
   _sd?.toast(`Type detected: ${data.label ?? data.detected}`, 'success');
@@ -367,6 +369,16 @@ export function checkTrackerOptOut(): void {
 
 /** URL the open Edit panel's tracker is saved with ("" in Add mode). */
 let _editStoredUrl = '';
+/** The Edit form as it read when it opened, advanced as saves land. A save
+ *  sends only the fields that differ from it, so a panel left open while
+ *  another tab changed the tracker can't put the old values back, and a key
+ *  field that was empty and still is can't clear a key added since. */
+let _editBaseline: TrackerPayload | null = null;
+/** Bumped each time the panel is cleared for an open, so a save's reply can
+ *  tell whether the panel that sent it is still the one on screen. */
+let _editPanel = 0;
+/** An add or edit request is in flight. */
+let _trackerSaving = false;
 
 /** Warn that moving the tracker to another host drops its saved key and
  *  cookie (the server won't carry them to a new origin). */
@@ -1464,6 +1476,12 @@ export function openEditModal(
   // stripped of them after all of that, not before.
   applyManualCredentialsUI(t.type === MANUAL_TYPE);
 
+  _editBaseline = readTrackerForm(false, false, getVal('modal-name'), getVal('modal-url'));
+  // These two pickers fill in after a fetch, so read what they will show.
+  if (_editTypeTrackerId && t.type) _editBaseline.type = t.type;
+  else delete _editBaseline.type;
+  if (_editBaseline.mock_scenario !== undefined) _editBaseline.mock_scenario = t.mock_scenario || 'healthy';
+
   openTrackerPanel();
   setTimeout(() => (document.getElementById('modal-name') as HTMLInputElement)?.focus(), 80);
 }
@@ -1739,62 +1757,35 @@ function markSaved(): void {
   }, 1600));
 }
 
-/** After a save the stored key and cookie are what the fields showed, so put
- *  the panel back into the state a fresh open would give it: the mask
- *  sentinel, meaning "unchanged". Without this a second save re-sends the
- *  plaintext, and the panel keeps a secret on screen for as long as it is
- *  left open. A secret the server no longer holds (`saved`) empties its field. */
-function remaskSecrets(saved?: Tracker): void {
-  const fields: [string, boolean | undefined, string][] = [
-    ['modal-key', saved?.has_key, 'Your API token'],
-    ['modal-session-cookie', saved?.has_session, 'Paste cookie string from browser DevTools'],
+/** After a save the stored key and cookie are what was sent, so put the
+ *  panel back into the state a fresh open would give it: the mask sentinel,
+ *  meaning "unchanged". Without this a second save re-sends the plaintext, and
+ *  the panel keeps a secret on screen for as long as it is left open. A secret
+ *  the server no longer holds (`saved`) empties its field. A field edited while
+ *  the save was in flight keeps the new edit. Returns each field's new
+ *  "unchanged" value, for the baseline. */
+function remaskSecrets(saved: Tracker | undefined, sent: { key: string; cookie: string }): { key: string; cookie: string } {
+  const fields: [string, boolean | undefined, string, string][] = [
+    ['modal-key', saved?.has_key, 'Your API token', sent.key],
+    ['modal-session-cookie', saved?.has_session, 'Paste cookie string from browser DevTools', sent.cookie],
   ];
-  for (const [id, stored, emptyPlaceholder] of fields) {
+  const now: string[] = [];
+  for (const [id, stored, emptyPlaceholder, submitted] of fields) {
+    const v = stored === false ? '' : (submitted ? MASKED_KEY : '');
+    now.push(v);
     const el = document.getElementById(id) as HTMLInputElement | null;
-    if (!el) continue;
-    if (stored === false) { el.value = ''; el.placeholder = emptyPlaceholder; }
-    else if (el.value) el.value = MASKED_KEY;
+    if (!el || el.value !== submitted) continue;
+    el.value = v;
+    if (stored === false) el.placeholder = emptyPlaceholder;
   }
   if (saved) _editStoredUrl = saved.url;
   checkUrlCredentialHint();
+  return { key: now[0] ?? '', cookie: now[1] ?? '' };
 }
 
-export async function saveTracker(deps: ModalDeps) {
-  const id    = getVal('modal-tracker-id');
-  const isNew = !id;
-  const isDemo = isNew
-    ? (_selectedDef?.type === 'test' || _selectedTypeKey === 'test')
-    : false;
-
-  const name = getVal('modal-name') || (_selectedDef?.name ?? '');
-  let url  = getVal('modal-url');
-  if (isDemo && !url) url = '//test.local'; // backend requires a URL; demo trackers never call it
-
-  if (!name)           { deps.toast('Name is required', 'error'); return; }
-  if (!isNew && !url)  { deps.toast('URL is required',  'error'); return; }
-  if (isNew && !url)   { deps.toast('URL is required',  'error'); return; }
-
-  // Required fields enforcement (e.g. gazelle: the API call needs a username)
-  if (!isDemo && _requiredFields.includes('username') && !getVal('modal-username')) {
-    deps.toast('Username is required by this tracker type', 'error');
-    return;
-  }
-  if (!isDemo && _requiredFields.includes('join_date') && !getVal('modal-joindate')) {
-    deps.toast('Join date is required — this tracker doesn\'t report one', 'error');
-    return;
-  }
-
-  // Opt-out backstop — the notice/disabled Save already block this normally
-  const optEntry = findOptOut(_defsCache?.opt_outs, url);
-  if (optEntry) { deps.toast(optOutMessage(optEntry), 'error'); return; }
-
-  // A target or stat still open with a value that failed its shape: it is
-  // flagged under its row, and the server would refuse it anyway.
-  if (!closeOpenChipEdits()) {
-    deps.toast('Fix the highlighted value first', 'error');
-    return;
-  }
-
+/** The tracker form as a request body: every field it shows. Reads only;
+ *  saveTracker does the checks and messages first. */
+function readTrackerForm(isNew: boolean, isDemo: boolean, name: string, url: string): TrackerPayload {
   // Build the targets map. Group selected → the group's base requirements
   // from the def (nothing to type); manual → the builder rows. In add mode
   // the section is hidden and targets start empty — set them later from the
@@ -1832,28 +1823,19 @@ export async function saveTracker(deps: ModalDeps) {
     ? (_selectedDef?.type || _selectedTypeKey || undefined)
     : (_editTypeTrackerId ? (getVal('modal-edit-type') || undefined) : undefined);
   const minScrape   = parseInt(getVal('modal-min-scrape-interval'), 10);
-
-  // Block a too-low scrape interval (also red-flagged on the field).
   const scrapeVisible = document.getElementById('modal-scrape-section')?.style.display !== 'none';
   // Only send manual stats when the editor is on screen. A hidden section has
   // no rows, and sending an empty map would wipe stored values for every
   // tracker that doesn't show it.
   const manualVisible = document.getElementById('modal-manual-section')?.style.display !== 'none';
-  if (scrapeVisible && !modalValidateInterval()) {
-    deps.toast(`Scrape interval must be at least ${_scrapeFloor} min`, 'error');
-    return;
-  }
-  // Block a daily cap above the tracker operator's maximum.
-  if (scrapeVisible && !modalValidateMaxScrapes()) {
-    deps.toast(`Max scrapes must be at most ${_scrapeCap} per day`, 'error');
-    return;
-  }
 
   const payload: TrackerPayload = {
     name, url, enabled: _modalEnabled,
     api_key:  getVal('modal-key'),        // MASKED_KEY sentinel = unchanged
     username: getVal('modal-username'),
-    ...(cookieVal ? { session_cookie: cookieVal } : {}),
+    // MASKED_KEY = unchanged; '' clears. On edit the field is always read and
+    // the baseline decides whether it is sent.
+    ...(cookieVal || !isNew ? { session_cookie: cookieVal } : {}),
     min_scrape_interval_minutes: !isNaN(minScrape) && minScrape > 0 ? minScrape : 0,
     ...(targets !== undefined ? { targets } : {}),
     target_group: chosenGroup,
@@ -1886,9 +1868,88 @@ export async function saveTracker(deps: ModalDeps) {
     payload.mock_scenario =
       (document.getElementById('modal-mock-scenario') as HTMLSelectElement)?.value || 'healthy';
   }
+  return payload;
+}
+
+/** The fields of `form` that differ from `base` (all of them without one).
+ *  Fields left out are kept as stored, whoever changed them last. */
+function changedTrackerFields(form: TrackerPayload, base: TrackerPayload | null): TrackerPayload {
+  if (!base) return form;
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(form)) {
+    if (JSON.stringify(v) !== JSON.stringify((base as Record<string, unknown>)[k])) out[k] = v;
+  }
+  return out as TrackerPayload;
+}
+
+export async function saveTracker(deps: ModalDeps) {
+  // One save at a time: each builds on the baseline the one before it left.
+  if (_trackerSaving) return;
+  const id    = getVal('modal-tracker-id');
+  const isNew = !id;
+  const isDemo = isNew
+    ? (_selectedDef?.type === 'test' || _selectedTypeKey === 'test')
+    : false;
+
+  const name = getVal('modal-name') || (_selectedDef?.name ?? '');
+  let url  = getVal('modal-url');
+  if (isDemo && !url) url = '//test.local'; // backend requires a URL; demo trackers never call it
+
+  if (!name)           { deps.toast('Name is required', 'error'); return; }
+  if (!isNew && !url)  { deps.toast('URL is required',  'error'); return; }
+  if (isNew && !url)   { deps.toast('URL is required',  'error'); return; }
+
+  // Required fields enforcement (e.g. gazelle: the API call needs a username)
+  if (!isDemo && _requiredFields.includes('username') && !getVal('modal-username')) {
+    deps.toast('Username is required by this tracker type', 'error');
+    return;
+  }
+  if (!isDemo && _requiredFields.includes('join_date') && !getVal('modal-joindate')) {
+    deps.toast('Join date is required — this tracker doesn\'t report one', 'error');
+    return;
+  }
+
+  // Opt-out backstop — the notice/disabled Save already block this normally
+  const optEntry = findOptOut(_defsCache?.opt_outs, url);
+  if (optEntry) { deps.toast(optOutMessage(optEntry), 'error'); return; }
+
+  // A target or stat still open with a value that failed its shape: it is
+  // flagged under its row, and the server would refuse it anyway.
+  if (!closeOpenChipEdits()) {
+    deps.toast('Fix the highlighted value first', 'error');
+    return;
+  }
+
+  // Block a too-low scrape interval (also red-flagged on the field).
+  const scrapeVisible = document.getElementById('modal-scrape-section')?.style.display !== 'none';
+  if (scrapeVisible && !modalValidateInterval()) {
+    deps.toast(`Scrape interval must be at least ${_scrapeFloor} min`, 'error');
+    return;
+  }
+  // Block a daily cap above the tracker operator's maximum.
+  if (scrapeVisible && !modalValidateMaxScrapes()) {
+    deps.toast(`Max scrapes must be at most ${_scrapeCap} per day`, 'error');
+    return;
+  }
+
+  const form = readTrackerForm(isNew, isDemo, name, url);
+  const keyVal = form.api_key ?? '';
+  const cookieVal = form.session_cookie ?? '';
+  // An edit sends only what changed since the panel opened or last saved.
+  // Nothing changed still saves: that is what promotes a pending test result.
+  const payload = isNew ? form : changedTrackerFields(form, _editBaseline);
 
   if (!isNew) {
-    const { ok, status, data } = await api.updateTracker(id, payload);
+    const panel = _editPanel;
+    _trackerSaving = true;
+    let res: Awaited<ReturnType<typeof api.updateTracker>>;
+    // The address this panel shows: a typed key or cookie is meant for it,
+    // and the server refuses one if another tab has moved the tracker.
+    const sent = _editBaseline?.url ? { ...payload, expected_url: _editBaseline.url } : payload;
+    try { res = await api.updateTracker(id, sent); } finally { _trackerSaving = false; }
+    const { ok, status, data } = res;
+    // The reply belongs to the panel that sent it, not one opened since.
+    const samePanel = panel === _editPanel;
     if (ok) {
       deps.toast(`${name} updated`, 'success');
       // Saving is not the same as being finished. Editing a tracker is a
@@ -1896,21 +1957,37 @@ export async function saveTracker(deps: ModalDeps) {
       // closing on every save made Save mean "save and leave", so the only way
       // to keep a change was to postpone it. Adding a tracker still closes:
       // that one IS finished, and the next thing to do is look at the list.
-      markSaved();
       // A move to another host cleared masked secrets; say so, it's easy to miss.
-      if (data && ((payload.api_key === MASKED_KEY && !data.has_key)
+      if (data && ((keyVal === MASKED_KEY && !data.has_key)
         || (cookieVal === MASKED_KEY && !data.has_session))) {
         deps.toast('The new address is a different host, so the saved key/cookie were cleared — re-enter them', 'warning');
       }
-      remaskSecrets(data ?? undefined);
+      if (samePanel) {
+        markSaved();
+        // What was sent is now stored; the secrets' "unchanged" is the mask
+        // or nothing.
+        const secrets = remaskSecrets(data ?? undefined, { key: keyVal, cookie: cookieVal });
+        _editBaseline = {
+          ...(_editBaseline ?? {}), ...payload,
+          api_key: secrets.key, session_cookie: secrets.cookie,
+        };
+      }
       await deps.loadTrackers();
       await deps.refreshSingle(id);
       await deps.loadScrapeStatus(); // a saved cookie/key/enabled change can flip scrape-blocked badges
       await deps.loadTestStatus(); // a pending test (unsaved-value test, see modalTestTracker) may have just been promoted
     }
+    else if (status === 409) {
+      // Moved elsewhere: what was typed stays in the panel; the list catches up.
+      deps.toast(serverError(data) || 'This tracker changed elsewhere — reopen it', 'error');
+      await deps.loadTrackers();
+    }
     else    { deps.toast(status === 400 && serverError(data) ? serverError(data) : 'Failed to update tracker', 'error'); }
   } else {
-    const { ok, status, data } = await api.addTracker(payload);
+    _trackerSaving = true;
+    let res: Awaited<ReturnType<typeof api.addTracker>>;
+    try { res = await api.addTracker(payload); } finally { _trackerSaving = false; }
+    const { ok, status, data } = res;
     if (ok) {
       deps.toast(`${name} added`, 'success');
       closeModal();
@@ -2827,8 +2904,11 @@ export async function toggleAutoUpdate(): Promise<void> {
   const cb = document.getElementById('s-update-auto') as HTMLInputElement | null;
   const on = cb?.checked ?? false;
   appSettings.update_check_auto = on;
-  const { ok } = await api.saveSettings({ ...appSettings, update_check_auto: on });
+  const { ok } = await patchSettingsNow({ update_check_auto: on });
   if (ok) {
+    // Queued behind a form save, whose reload may have put the old value back.
+    appSettings.update_check_auto = on;
+    if (cb) cb.checked = on;
     _sd.toast(on ? 'Daily update check on' : 'Daily update check off', 'success');
   } else {
     appSettings.update_check_auto = !on;
@@ -2901,13 +2981,16 @@ export async function addAllowedHost(): Promise<void> {
     _sd?.toast('Already on the list', 'error');
     return;
   }
-  if (await commitAllowedHosts(merged)) input.value = '';
+  if (await commitAllowedHosts(list => {
+    const next = [...list];
+    for (const p of parts) if (!next.some(h => h.toLowerCase() === p)) next.push(p);
+    return next;
+  })) input.value = '';
   input.focus();
 }
 
 export async function removeAllowedHost(host: string): Promise<void> {
-  const current = appSettings.allowed_hosts ?? [];
-  await commitAllowedHosts(current.filter(h => h !== host));
+  await commitAllowedHosts(list => list.filter(h => h !== host));
 }
 
 /** Save a hostname list, redrawing from whatever actually stuck.
@@ -2915,19 +2998,19 @@ export async function removeAllowedHost(host: string): Promise<void> {
  *  Worth getting right: someone typing their domain here is usually doing it
  *  BEFORE they travel, and will not find out it failed until they are away
  *  from the machine. So a rejection has to be visible now, not silent. */
-async function commitAllowedHosts(hosts: string[]): Promise<boolean> {
+async function commitAllowedHosts(edit: (current: string[]) => string[]): Promise<boolean> {
   if (!_sd) return false;
-  const previous = appSettings.allowed_hosts ?? [];
-  const { ok, data } = await api.saveSettings({ ...appSettings, allowed_hosts: hosts });
+  // The edit is applied when this save's turn comes, to the list as the saves
+  // before it left it: removing a then b from [a, b] quickly must end at [].
+  const { ok, data } = await patchSettingsNow(() => ({ allowed_hosts: edit(appSettings.allowed_hosts ?? []) }));
+  const hosts = appSettings.allowed_hosts ?? [];
   if (ok) {
-    appSettings.allowed_hosts = hosts;
     renderAllowedHosts();
     _sd.toast(hosts.length
       ? `Yata will answer to ${hosts.join(', ')}`
       : 'Hostnames cleared — IP and localhost access still work', 'success');
     return true;
   }
-  appSettings.allowed_hosts = previous;
   renderAllowedHosts();
   _sd.toast((data as { error?: string })?.error ?? 'Could not save the hostname list', 'error');
   return false;
@@ -2938,8 +3021,10 @@ export async function toggleTrustProxy(): Promise<void> {
   const cb = document.getElementById('s-trust-proxy') as HTMLInputElement | null;
   const on = cb?.checked ?? false;
   appSettings.trust_proxy_headers = on;
-  const { ok } = await api.saveSettings({ ...appSettings, trust_proxy_headers: on });
+  const { ok } = await patchSettingsNow({ trust_proxy_headers: on });
   if (ok) {
+    appSettings.trust_proxy_headers = on;
+    if (cb) cb.checked = on;
     _sd.toast(on ? 'Proxy headers trusted' : 'Proxy headers ignored', 'success');
   } else {
     appSettings.trust_proxy_headers = !on;
@@ -3100,6 +3185,9 @@ export function openSettingsPage(settings: AppSettings, _meta: unknown[], deps: 
   // an inline fallback in index.html and registered on window by the bundle).
   (window as unknown as { _applyScrapeLockouts?: () => void })._applyScrapeLockouts?.();
 
+  // What the form showed when it opened: saves send only what differs.
+  _formBaseline = { ...readSettingsForm(), qui_enabled_instances: [...(settings.qui_enabled_instances ?? [])].sort((a, b) => a - b) };
+
   setTimeout(() => deps.renderQUIInstanceChecklist(), 80);
 }
 
@@ -3257,10 +3345,8 @@ export function wireSettingsAutoSave(): void {
   }
 }
 
-export async function saveSettings(deps: SettingsDeps) {
-  const btn = document.getElementById('s-save-btn') as HTMLButtonElement | null;
-  if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
-
+/** Every setting the form controls, as currently shown. */
+function readSettingsForm(): Partial<AppSettings> {
   const enabledIds: number[] = [];
   document.querySelectorAll<HTMLInputElement>('.qui-inst-toggle:checked')
     .forEach(cb => enabledIds.push(parseInt(cb.value)));
@@ -3275,13 +3361,9 @@ export async function saveSettings(deps: SettingsDeps) {
   // replaces it, and an EMPTY field clears it. Send the field value as-is.
   const quiKey = (document.getElementById('s-qui-key') as HTMLInputElement).value.trim();
 
-  // PUT /api/settings is a FULL REPLACE — start from the current settings so
-  // nothing gets zeroed, then overlay every form value.
-  const payload: AppSettings = {
-    ...appSettings,
+  const form: Partial<AppSettings> = {
     qui_url:               (document.getElementById('s-qui-url') as HTMLInputElement).value.trim(),
     qui_api_key:           quiKey,
-    qui_enabled_instances: enabledIds,
     qui_bars_visible:      isOn('s-qui-bars-track', true),
     qui_seedsize_mode:     ((document.getElementById('s-qui-seedsize-mode') as HTMLSelectElement)?.value ?? 'off') as AppSettings['qui_seedsize_mode'],
     qui_alerts_enabled:    isOn('s-qui-alerts-track', false),
@@ -3317,20 +3399,79 @@ export async function saveSettings(deps: SettingsDeps) {
     max_scrapes_per_day:     Math.max(0, parseInt((document.getElementById('s-max-scrapes') as HTMLInputElement | null)?.value ?? '0', 10) || 0),
     refresh_interval_minutes: Math.max(15, parseInt((document.getElementById('s-refresh-interval') as HTMLInputElement | null)?.value ?? '30', 10) || 30),
     qui_refresh_seconds:      Math.max(1,  parseInt((document.getElementById('s-qui-refresh') as HTMLInputElement | null)?.value ?? '10', 10) || 10),
-    // Must be included: this PUT replaces the whole settings object, so
-    // omitting it would clear the list every time any other setting is
-    // saved — locking the user out of their own domain from a distance.
     allowed_hosts:            readAllowedHostsField(),
   };
+  // The instance list is drawn after a qui round trip; until it is on screen
+  // there is nothing to read, and reading [] would switch every instance off.
+  if (document.querySelector('.qui-inst-toggle')) form.qui_enabled_instances = enabledIds.sort((a, b) => a - b);
+  return form;
+}
 
-  const { ok } = await api.saveSettings(payload);
+
+/** The form's values when it opened, advanced as saves land. A save sends
+ *  only the settings that differ from it, so a tab open since before another
+ *  tab (or a restart with an edited config) changed something can't put the
+ *  old value back (#94). */
+let _formBaseline: Partial<AppSettings> | null = null;
+/** Saves from this tab run one at a time, in order. */
+let _saveChain: Promise<void> = Promise.resolve();
+
+export function saveSettings(deps: SettingsDeps): Promise<void> {
+  _saveChain = _saveChain.then(() => saveSettingsNow(deps), () => saveSettingsNow(deps));
+  return _saveChain;
+}
+
+/** Save a few settings straight away (a toggle, the hostname list), queued
+ *  behind this tab's form saves. On success they join the baseline, so a later
+ *  save of something else doesn't resend them over another tab's change. */
+export function patchSettingsNow(
+  changes: Partial<AppSettings> | (() => Partial<AppSettings>),
+): ReturnType<typeof api.patchSettings> {
+  const run = async () => {
+    // A function is evaluated now, at this save's turn, so an edit builds on
+    // the saves queued before it rather than on what the page showed earlier.
+    const c = typeof changes === 'function' ? changes() : changes;
+    const res = await api.patchSettings(c);
+    if (res.ok) {
+      // Applied here, before the next queued save runs, not by the caller.
+      Object.assign(appSettings, JSON.parse(JSON.stringify(c)));
+      if (_formBaseline) Object.assign(_formBaseline, JSON.parse(JSON.stringify(c)));
+    }
+    return res;
+  };
+  const result = _saveChain.then(run, run);
+  _saveChain = result.then(() => undefined, () => undefined);
+  return result;
+}
+
+async function saveSettingsNow(deps: SettingsDeps) {
+  const btn = document.getElementById('s-save-btn') as HTMLButtonElement | null;
+  const form = readSettingsForm();
+  const base = _formBaseline ?? {};
+  const changes: Partial<AppSettings> = {};
+  for (const [k, v] of Object.entries(form)) {
+    if (JSON.stringify(v) !== JSON.stringify((base as Record<string, unknown>)[k])) {
+      (changes as Record<string, unknown>)[k] = v;
+    }
+  }
+  if (!Object.keys(changes).length) return;
+  const quiKey = form.qui_api_key ?? '';
+  if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
+
+  // A typed key is meant for the address this page showed; the server
+  // refuses it if another tab has since moved qui elsewhere.
+  const typedKey = changes.qui_api_key !== undefined && quiKey !== '' && quiKey !== MASKED_KEY;
+  const { ok, data } = await api.patchSettings(typedKey && base.qui_url !== undefined
+    ? { ...changes, expected: { qui_url: base.qui_url } } : changes);
   if (btn) { btn.disabled = false; btn.textContent = 'Save Settings'; }
   if (ok) {
+    _formBaseline = { ...(_formBaseline ?? base), ...changes };
     deps.toast('Settings saved', 'success');
     await deps.loadSettings();
     // Re-sync the key field with the (re)masked value so a second save
     // round-trips safely instead of wiping the stored key.
     setVal('s-qui-key', appSettings.qui_api_key ?? '');
+    if (_formBaseline) _formBaseline.qui_api_key = appSettings.qui_api_key ?? '';
     setPlaceholder('s-qui-key', appSettings.qui_api_key ? `${MASKED_KEY} = keep current key` : 'Your qui API key');
     // A move to another host cleared the masked key; say so, it's easy to miss.
     if (quiKey === MASKED_KEY && !appSettings.qui_api_key) {
@@ -3346,7 +3487,7 @@ export async function saveSettings(deps: SettingsDeps) {
     // Full-page settings: stay on the page — the toast is the confirmation.
     await deps.refreshQuiStatsWrapper();
   } else {
-    deps.toast('Failed to save settings', 'error');
+    deps.toast((data as { error?: string } | null)?.error ?? 'Failed to save settings', 'error');
   }
 }
 
@@ -3370,6 +3511,7 @@ export async function switchMockScenario(
     deps.toast(`Scenario → ${prettyScenario(scenario)}`, 'success');
     const t = trackers.find(x => x.id === trackerId);
     if (t) t.mock_scenario = scenario;
+    if (_editBaseline && getVal('modal-tracker-id') === trackerId) _editBaseline.mock_scenario = scenario;
     await deps.refreshSingle(trackerId);
   } else {
     deps.toast('Failed to switch scenario', 'error');
@@ -3391,6 +3533,8 @@ function clearModal() {
     if (el) el.value = '';
   });
   _editStoredUrl = ''; // Add mode has no saved secrets to warn about
+  _editBaseline = null;
+  _editPanel++;
   hide('modal-url-cred-hint');
   // Reset the target builder + group summary between trackers.
   _editTargets = {};
@@ -3426,6 +3570,7 @@ function hide(id: string) { const el = document.getElementById(id); if (el) el.s
 function requirementPairs(req: GroupRequirements): [string, string][] {
   const pairs: [string, string][] = [];
   if (req.min_uploaded)     pairs.push(['Uploaded', displaySize(req.min_uploaded)]);
+  if (req.min_real_uploaded) pairs.push(['Real Uploaded', displaySize(req.min_real_uploaded)]);
   if (req.min_downloaded)   pairs.push(['Downloaded', displaySize(req.min_downloaded)]);
   if (req.min_total_transfer) pairs.push(['Total Transfer', displaySize(req.min_total_transfer)]);
   if (req.min_ratio)        pairs.push(['Ratio', String(req.min_ratio)]);

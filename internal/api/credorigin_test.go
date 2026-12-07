@@ -218,7 +218,7 @@ func TestTrackerCreateKeepsItsCredentials(t *testing.T) {
 func putSettingsJSON(t *testing.T, router http.Handler, s models.Settings) models.Settings {
 	t.Helper()
 	b, _ := json.Marshal(s)
-	req := httptest.NewRequest(http.MethodPut, "/api/settings", bytes.NewReader(b))
+	req := httptest.NewRequest(http.MethodPatch, "/api/settings", bytes.NewReader(b))
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
@@ -294,5 +294,125 @@ func TestSettingsSaveTakesAFreshSecretWithTheMove(t *testing.T) {
 
 	if got := d.Cfg.Settings().QUIAPIKey; got != "new-qui-key" {
 		t.Errorf("qui key = %q, want the one sent with the move", got)
+	}
+}
+
+// sendJSON sends body and returns the status, without asserting it.
+func sendJSON(t *testing.T, router http.Handler, method, path, body string) int {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(method, path, strings.NewReader(body)))
+	return rec.Code
+}
+
+// A key or cookie typed in an edit panel that still shows the old address is
+// refused once another tab has moved the tracker to another origin: stored,
+// it would go to the new host on the next refresh. Nothing changes.
+func TestTrackerSaveRefusesATypedSecretAfterAMoveElsewhere(t *testing.T) {
+	for _, field := range []string{"api_key", "session_cookie"} {
+		t.Run(field, func(t *testing.T) {
+			d := testDeps(t)
+			addSecretTracker(t, d, "tstale", "http://tracker.invalid")
+			router := NewRouter(d)
+			putTracker(t, router, "tstale", `{"url":"http://elsewhere.invalid"}`) // the other tab
+
+			code := sendJSON(t, router, http.MethodPut, "/api/trackers/tstale",
+				`{"`+field+`":"typed-for-the-old-host","expected_url":"http://tracker.invalid"}`)
+			if code != http.StatusConflict {
+				t.Fatalf("stale-address secret = %d, want 409", code)
+			}
+			got := mustTracker(t, d, "tstale")
+			if got.URL != "http://elsewhere.invalid" || got.APIKey != "" || got.SessionCookie != "" {
+				t.Errorf("after the refusal: url=%q key=%q cookie=%q", got.URL, got.APIKey, got.SessionCookie)
+			}
+		})
+	}
+}
+
+func TestTrackerSaveTakesATypedSecretForTheShownOrigin(t *testing.T) {
+	cases := []struct {
+		name, otherTab, body, wantURL string
+	}{
+		{"unchanged address", "",
+			`{"api_key":"typed","expected_url":"http://tracker.invalid"}`, "http://tracker.invalid"},
+		{"moved within the origin", `{"url":"http://tracker.invalid/sub"}`,
+			`{"api_key":"typed","expected_url":"http://tracker.invalid"}`, "http://tracker.invalid/sub"},
+		// The user's own move: the key goes with the address they typed.
+		{"address and key together", "",
+			`{"url":"http://elsewhere.invalid","api_key":"typed","expected_url":"http://tracker.invalid"}`, "http://elsewhere.invalid"},
+		// Without expected_url (a hand-made request) there is nothing to check.
+		{"no expected address", "", `{"api_key":"typed"}`, "http://tracker.invalid"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			d := testDeps(t)
+			addSecretTracker(t, d, "tshown", "http://tracker.invalid")
+			router := NewRouter(d)
+			if c.otherTab != "" {
+				putTracker(t, router, "tshown", c.otherTab)
+			}
+			putTracker(t, router, "tshown", c.body)
+			if got := mustTracker(t, d, "tshown"); got.URL != c.wantURL || got.APIKey != "typed" {
+				t.Errorf("url=%q key=%q, want %q and the typed key", got.URL, got.APIKey, c.wantURL)
+			}
+		})
+	}
+}
+
+// Edits without a new secret are not tied to the shown address: a stale panel
+// can still rename, set targets, keep the mask or clear a secret.
+func TestTrackerSaveWithoutANewSecretIgnoresAMoveElsewhere(t *testing.T) {
+	d := testDeps(t)
+	addSecretTracker(t, d, "tother", "http://tracker.invalid")
+	router := NewRouter(d)
+	putTracker(t, router, "tother", `{"url":"http://elsewhere.invalid"}`)
+
+	const shown = `,"expected_url":"http://tracker.invalid"}`
+	putTracker(t, router, "tother", `{"name":"Renamed"`+shown)
+	putTracker(t, router, "tother", `{"targets":{"ratio":"1"}`+shown)
+	putTracker(t, router, "tother", `{"api_key":"`+maskedKey+`"`+shown)
+	putTracker(t, router, "tother", `{"session_cookie":""`+shown)
+	if got := mustTracker(t, d, "tother"); got.Name != "Renamed" || got.Targets["ratio"] == "" || got.URL != "http://elsewhere.invalid" {
+		t.Errorf("after the edits: name=%q targets=%v url=%q", got.Name, got.Targets, got.URL)
+	}
+}
+
+// The same for a key typed on the settings page: refused once that service's
+// address has moved elsewhere, and nothing else in the patch is applied.
+func TestSettingsSaveRefusesATypedKeyAfterAMoveElsewhere(t *testing.T) {
+	d := testDeps(t)
+	storeIntegrationSecrets(t, d)
+	router := NewRouter(d)
+	if code := sendJSON(t, router, http.MethodPatch, "/api/settings", `{"qui_url":"http://qui.elsewhere:7476"}`); code != http.StatusOK {
+		t.Fatalf("move = %d", code)
+	}
+
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodPatch, "/api/settings", strings.NewReader(
+		`{"qui_api_key":"typed-for-the-old-host","show_favicons":true,"expected":{"qui_url":"http://qui.internal:7476"}}`)))
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("stale-address key = %d, want 409", rec.Code)
+	}
+	var reply struct{ Error string }
+	_ = json.Unmarshal(rec.Body.Bytes(), &reply)
+	if reply.Error != errSettingsOriginMoved.Error() {
+		t.Errorf("message = %q, want the conflict on its own", reply.Error)
+	}
+	got := d.Cfg.Settings()
+	if got.QUIAPIKey != "" || got.ShowFavicons {
+		t.Errorf("after the refusal: qui key=%q show_favicons=%v", got.QUIAPIKey, got.ShowFavicons)
+	}
+
+	// Same origin as shown: accepted, and "expected" is not a stored setting.
+	code := sendJSON(t, router, http.MethodPatch, "/api/settings",
+		`{"qui_api_key":"typed","expected":{"qui_url":"http://qui.elsewhere:7476/"}}`)
+	if code != http.StatusOK || d.Cfg.Settings().QUIAPIKey != "typed" {
+		t.Errorf("same-origin key: status %d, key %q", code, d.Cfg.Settings().QUIAPIKey)
+	}
+	// Other settings from a stale page are unaffected by the shown address.
+	code = sendJSON(t, router, http.MethodPatch, "/api/settings",
+		`{"show_favicons":true,"expected":{"qui_url":"http://qui.internal:7476"}}`)
+	if code != http.StatusOK || !d.Cfg.Settings().ShowFavicons {
+		t.Errorf("unrelated setting: status %d", code)
 	}
 }
