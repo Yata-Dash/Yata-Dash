@@ -387,10 +387,16 @@ func TestSettingsSaveRefusesATypedKeyAfterAMoveElsewhere(t *testing.T) {
 		t.Fatalf("move = %d", code)
 	}
 
-	code := sendJSON(t, router, http.MethodPatch, "/api/settings",
-		`{"qui_api_key":"typed-for-the-old-host","show_favicons":true,"expected":{"qui_url":"http://qui.internal:7476"}}`)
-	if code != http.StatusConflict {
-		t.Fatalf("stale-address key = %d, want 409", code)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodPatch, "/api/settings", strings.NewReader(
+		`{"qui_api_key":"typed-for-the-old-host","show_favicons":true,"expected":{"qui_url":"http://qui.internal:7476"}}`)))
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("stale-address key = %d, want 409", rec.Code)
+	}
+	var reply struct{ Error string }
+	_ = json.Unmarshal(rec.Body.Bytes(), &reply)
+	if reply.Error != errSettingsOriginMoved.Error() {
+		t.Errorf("message = %q, want the conflict on its own", reply.Error)
 	}
 	got := d.Cfg.Settings()
 	if got.QUIAPIKey != "" || got.ShowFavicons {
@@ -398,7 +404,7 @@ func TestSettingsSaveRefusesATypedKeyAfterAMoveElsewhere(t *testing.T) {
 	}
 
 	// Same origin as shown: accepted, and "expected" is not a stored setting.
-	code = sendJSON(t, router, http.MethodPatch, "/api/settings",
+	code := sendJSON(t, router, http.MethodPatch, "/api/settings",
 		`{"qui_api_key":"typed","expected":{"qui_url":"http://qui.elsewhere:7476/"}}`)
 	if code != http.StatusOK || d.Cfg.Settings().QUIAPIKey != "typed" {
 		t.Errorf("same-origin key: status %d, key %q", code, d.Cfg.Settings().QUIAPIKey)
