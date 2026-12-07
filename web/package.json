@@ -2,9 +2,11 @@
   "name": "yata-web",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "test": "node --experimental-strip-types --test \"test/*.test.ts\"",
     "watch": "vite build --watch"
   },
   "devDependencies": {

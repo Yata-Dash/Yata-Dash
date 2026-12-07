@@ -91,6 +91,11 @@ jobs:
         run: npm ci
         working-directory: web
 
+      # Logic tests under web/test, on node's built-in runner (no dependencies).
+      - name: Test frontend
+        run: npm test
+        working-directory: web
+
       # Runs tsc then vite build — type errors fail here.
       - name: Build frontend
         run: npm run build
