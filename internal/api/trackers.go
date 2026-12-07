@@ -11,6 +11,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/Yata-Dash/Yata-Dash/internal/config"
 	"github.com/Yata-Dash/Yata-Dash/internal/defs"
 	"github.com/Yata-Dash/Yata-Dash/internal/models"
 	"github.com/Yata-Dash/Yata-Dash/internal/netguard"
@@ -227,6 +228,22 @@ type trackerPayload struct {
 	MockScenario             *string            `json:"mock_scenario"`
 	JoinDate                 *string            `json:"join_date"`
 	ManualStats              *map[string]string `json:"manual_stats"`
+	// ExpectedURL is the address the edit form showed. Never stored: an update
+	// carrying a new key or cookie is refused if the tracker has since moved to
+	// another origin (see errOriginMoved).
+	ExpectedURL *string `json:"expected_url"`
+}
+
+// errOriginMoved refuses a typed key or cookie meant for an address the
+// tracker no longer has: another tab moved it to another origin, and storing
+// the secret would send it there on the next refresh.
+var errOriginMoved = errors.New("this tracker's address was changed elsewhere since the form was opened; nothing was saved — reopen it and enter the key or cookie again")
+
+// sendsNewSecret reports whether p carries a key or cookie the user typed, as
+// opposed to the mask (unchanged) or "" (clear).
+func sendsNewSecret(p trackerPayload) bool {
+	typed := func(s *string) bool { return s != nil && *s != maskedKey && strings.TrimSpace(*s) != "" }
+	return typed(p.APIKey) || typed(p.SessionCookie)
 }
 
 func createTracker(d *Deps) http.HandlerFunc {
@@ -332,7 +349,12 @@ func updateTracker(d *Deps) http.HandlerFunc {
 			jsonError(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		err := d.Cfg.UpdateTracker(id, func(t *models.Tracker) {
+		t, err := d.Cfg.EditTracker(id, func(t *models.Tracker) error {
+			// Checked against what is stored now, under the same lock as the
+			// write, so no move can land between the check and the save.
+			if p.ExpectedURL != nil && sendsNewSecret(p) && !storedSecretFollows(*p.ExpectedURL, t.URL) {
+				return errOriginMoved
+			}
 			applyPayload(t, p)
 			// A tracker Yata has a definition for takes its type from that
 			// definition. The type picker is only offered for undefined
@@ -342,12 +364,20 @@ func updateTracker(d *Deps) http.HandlerFunc {
 				t.Type = td.Type
 			}
 			clampTrackerScrape(d, t)
+			return nil
 		})
-		if err != nil {
+		switch {
+		case errors.Is(err, errOriginMoved):
+			jsonError(w, err.Error(), http.StatusConflict)
+			return
+		case errors.Is(err, config.ErrTrackerNotFound):
 			jsonError(w, err.Error(), http.StatusNotFound)
 			return
+		case err != nil:
+			d.logWarnf("tracker: saving %s failed: %v", id, err)
+			jsonError(w, "could not save the tracker", http.StatusInternalServerError)
+			return
 		}
-		t, _ := d.Cfg.Tracker(id)
 		syncManualLayer(d, t)
 		// A pending test result (tested unsaved credentials, see testTracker)
 		// graduates to the official cached result only if what was just saved

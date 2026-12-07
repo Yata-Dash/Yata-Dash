@@ -1943,7 +1943,10 @@ export async function saveTracker(deps: ModalDeps) {
     const panel = _editPanel;
     _trackerSaving = true;
     let res: Awaited<ReturnType<typeof api.updateTracker>>;
-    try { res = await api.updateTracker(id, payload); } finally { _trackerSaving = false; }
+    // The address this panel shows: a typed key or cookie is meant for it,
+    // and the server refuses one if another tab has moved the tracker.
+    const sent = _editBaseline?.url ? { ...payload, expected_url: _editBaseline.url } : payload;
+    try { res = await api.updateTracker(id, sent); } finally { _trackerSaving = false; }
     const { ok, status, data } = res;
     // The reply belongs to the panel that sent it, not one opened since.
     const samePanel = panel === _editPanel;
@@ -1973,6 +1976,11 @@ export async function saveTracker(deps: ModalDeps) {
       await deps.refreshSingle(id);
       await deps.loadScrapeStatus(); // a saved cookie/key/enabled change can flip scrape-blocked badges
       await deps.loadTestStatus(); // a pending test (unsaved-value test, see modalTestTracker) may have just been promoted
+    }
+    else if (status === 409) {
+      // Moved elsewhere: what was typed stays in the panel; the list catches up.
+      deps.toast(serverError(data) || 'This tracker changed elsewhere — reopen it', 'error');
+      await deps.loadTrackers();
     }
     else    { deps.toast(status === 400 && serverError(data) ? serverError(data) : 'Failed to update tracker', 'error'); }
   } else {
@@ -3450,7 +3458,11 @@ async function saveSettingsNow(deps: SettingsDeps) {
   const quiKey = form.qui_api_key ?? '';
   if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
 
-  const { ok, data } = await api.patchSettings(changes);
+  // A typed key is meant for the address this page showed; the server
+  // refuses it if another tab has since moved qui elsewhere.
+  const typedKey = changes.qui_api_key !== undefined && quiKey !== '' && quiKey !== MASKED_KEY;
+  const { ok, data } = await api.patchSettings(typedKey && base.qui_url !== undefined
+    ? { ...changes, expected: { qui_url: base.qui_url } } : changes);
   if (btn) { btn.disabled = false; btn.textContent = 'Save Settings'; }
   if (ok) {
     _formBaseline = { ...(_formBaseline ?? base), ...changes };

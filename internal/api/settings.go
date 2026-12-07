@@ -52,6 +52,27 @@ func putSettings(_ *Deps) http.HandlerFunc {
 	}
 }
 
+// errSettingsOriginMoved refuses a typed key meant for a service address that
+// has since been changed to another origin elsewhere (see errOriginMoved).
+var errSettingsOriginMoved = errors.New("an address on this page was changed elsewhere since it was loaded; nothing was saved — reload the page and enter the key again")
+
+// takeExpectedURLs removes the optional "expected" object from a settings
+// patch: the service addresses the page showed, by setting name ("qui_url"),
+// checked against a typed key but never stored. Returns the body without it.
+func takeExpectedURLs(present map[string]json.RawMessage, body []byte) (map[string]string, []byte, error) {
+	raw, ok := present["expected"]
+	if !ok {
+		return nil, body, nil
+	}
+	var expected map[string]string
+	if err := json.Unmarshal(raw, &expected); err != nil {
+		return nil, nil, errors.New("expected must map setting names to addresses")
+	}
+	delete(present, "expected")
+	body, err := json.Marshal(present)
+	return expected, body, err
+}
+
 // patchSettings changes only the settings named in the body; everything else
 // keeps its current value, so two tabs editing different settings can't undo
 // each other. Read, change and save happen under one lock (PatchSettings).
@@ -67,12 +88,30 @@ func patchSettings(d *Deps) http.HandlerFunc {
 			jsonError(w, "invalid JSON", http.StatusBadRequest)
 			return
 		}
+		expected, body, err := takeExpectedURLs(present, body)
+		if err != nil {
+			jsonError(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 		stored, ns, err := d.Cfg.PatchSettings(func(s *models.Settings) error {
 			prev := *s
 			dec := json.NewDecoder(bytes.NewReader(body))
 			dec.DisallowUnknownFields()
 			if err := dec.Decode(s); err != nil {
 				return err
+			}
+			// A typed secret belongs to the address the page showed: refused if
+			// that service has since moved to another origin.
+			for _, c := range []struct{ urlKey, secretKey, sent, oldURL string }{
+				{"qui_url", "qui_api_key", s.QUIAPIKey, prev.QUIURL},
+				{"prowlarr_url", "prowlarr_api_key", s.ProwlarrAPIKey, prev.ProwlarrURL},
+				{"jackett_url", "jackett_admin_password", s.JackettAdminPassword, prev.JackettURL},
+			} {
+				_, sent := present[c.secretKey]
+				typed := sent && c.sent != maskedKey && strings.TrimSpace(c.sent) != ""
+				if want, ok := expected[c.urlKey]; ok && typed && !storedSecretFollows(want, c.oldURL) {
+					return errSettingsOriginMoved
+				}
 			}
 			// A secret left out of the patch counts as the mask ("keep it"),
 			// so moving qui/Prowlarr/Jackett to another host still clears it.
@@ -87,6 +126,10 @@ func patchSettings(d *Deps) http.HandlerFunc {
 			s.JackettAdminPassword = secret("jackett_admin_password", s.JackettAdminPassword, prev.JackettAdminPassword, s.JackettURL, prev.JackettURL)
 			return nil
 		})
+		if errors.Is(err, errSettingsOriginMoved) {
+			jsonError(w, err.Error(), http.StatusConflict)
+			return
+		}
 		if errors.Is(err, config.ErrInvalidSettings) {
 			jsonError(w, strings.TrimPrefix(err.Error(), config.ErrInvalidSettings.Error()+": "), http.StatusBadRequest)
 			return

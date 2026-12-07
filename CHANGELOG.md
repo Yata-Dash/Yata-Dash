@@ -22,6 +22,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 - **2FA holds up to simultaneous requests**: turning it on is one step, so two requests can't leave different recovery codes or a half-enabled 2FA, and each authenticator code works for one sign-in only.
 - **Docker builds leave local secrets out**: `.env` files, config backups, databases, logs, the test instance and a self-hosted Font Awesome folder no longer reach the build context or a locally built image.
 - **Requests for unknown hostnames can't grow memory or the log without limit**: Yata remembers at most 256 refused names for an hour, logs one summary line beyond that, and trims long hostnames.
+- **A key or cookie typed in an older tab can't follow a tracker to another host**: if another tab has since moved the tracker (or qui) to a different address, the save is refused and nothing changes.
 - **A tracker's event list can no longer inject markup into the Detail page.** Event times that don't parse are dropped, text fields must be text, the list is capped at 50, and the page escapes and type-checks events stored before this fix.
 
 ### Fixed
