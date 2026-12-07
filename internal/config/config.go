@@ -12,6 +12,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -455,6 +456,35 @@ func (m *Manager) UpdateTracker(id string, mutate func(*models.Tracker)) error {
 	return fmt.Errorf("tracker %q not found", id)
 }
 
+// ErrTrackerNotFound is EditTracker's error for an id no tracker has.
+var ErrTrackerNotFound = errors.New("tracker not found")
+
+// EditTracker changes the tracker with the given id under the lock, so a check
+// in mutate sees what is stored now and not a copy read earlier. mutate gets a
+// copy: if it returns an error, or the save fails, nothing changes. Returns the
+// tracker as saved.
+func (m *Manager) EditTracker(id string, mutate func(*models.Tracker) error) (models.Tracker, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for i := range m.cfg.Trackers {
+		if m.cfg.Trackers[i].ID != id {
+			continue
+		}
+		t := copyTracker(m.cfg.Trackers[i])
+		if err := mutate(&t); err != nil {
+			return models.Tracker{}, err
+		}
+		old := m.cfg.Trackers[i]
+		m.cfg.Trackers[i] = t
+		if err := m.saveLocked(); err != nil {
+			m.cfg.Trackers[i] = old
+			return models.Tracker{}, err
+		}
+		return copyTracker(t), nil
+	}
+	return models.Tracker{}, fmt.Errorf("%w: %q", ErrTrackerNotFound, id)
+}
+
 // DeleteTracker removes a tracker by id.
 func (m *Manager) DeleteTracker(id string) error {
 	m.mu.Lock()
@@ -819,12 +849,8 @@ func copyTrackers(in []models.Tracker) []models.Tracker {
 }
 
 func copyTracker(t models.Tracker) models.Tracker {
-	if t.Targets != nil {
-		targets := make(map[string]string, len(t.Targets))
-		for k, v := range t.Targets {
-			targets[k] = v
-		}
-		t.Targets = targets
-	}
+	t.Targets = maps.Clone(t.Targets)
+	t.TargetDeadlines = maps.Clone(t.TargetDeadlines)
+	t.ManualStats = maps.Clone(t.ManualStats)
 	return t
 }

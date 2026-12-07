@@ -175,6 +175,11 @@ leaves any field missing from the body as stored, and the Edit form sends only t
 since it opened. The one exception: a `url` on another origin clears a key or cookie that is
 omitted or masked, so a credential never follows the tracker to a new host.
 
+The reverse holds too: a typed key or cookie is meant for the address the form showed. The Edit
+form sends that address as `expected_url`, and the settings page sends `expected: {"qui_url": …}`
+with a typed qui key. If the stored address has since moved to another origin, the write is
+refused with 409 and nothing changes (`config.EditTracker` checks under the same lock as the save).
+
 Alerts work the same way. The editor saves with `PATCH /api/notifications`: the rules and
 destinations it changed (whole items, matched by id), the ids it deleted, and the digest fields
 it changed. `config.PatchNotifications` applies them to the stored config under the lock and keeps
