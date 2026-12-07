@@ -353,7 +353,7 @@ func trackerDigestLine(d *Deps, t models.Tracker, merged models.MergedStats, rat
 	if frag := digestTargetFragment(d, t, merged); frag != "" {
 		line += " · " + frag
 	}
-	if frag := digestGoalFragment(t, merged, rates, now); frag != "" {
+	if frag := digestGoalFragment(withResolvedTargets(d, t), merged, rates, now); frag != "" {
 		line += " · " + frag
 	}
 	return line, moved
