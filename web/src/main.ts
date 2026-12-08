@@ -27,6 +27,7 @@ import { FEATURES } from './config';
 import { initPathways, refreshPinned } from './views/pathways';
 import { setCapsOpen } from './components/capabilities';
 import { localStore, sessionStore } from './utils/storage';
+import { refreshStamp } from './utils/freshness';
 import type { ColPref, HistoryPoint, ScrapeBlocked, TrackerStatsResponse, ViewMode } from './types';
 
 // modals.ts is loaded dynamically (it's large); store the promise so route
@@ -487,14 +488,16 @@ async function refreshAllStats(force = false): Promise<boolean> {
     renderTable();
     // An open Tracker Detail page re-renders with the fresh stats (no-op otherwise).
     void import('./views/detail').then(m => m.redrawDetail());
+    lastRefreshAt = Date.now();
   } else {
-    // Server unreachable — keep everything currently displayed.
+    // Server unreachable — keep everything currently displayed, and keep the
+    // stamp on the last refresh that worked rather than calling this fresh.
     state.trackers.forEach(t => setCardLoading(t.id, false));
+    lastRefreshFailedAt = Date.now();
   }
 
   icon?.classList.remove('spinning');
   if (btn) btn.disabled = false;
-  lastRefreshAt = Date.now();
   renderLastRefresh();
   updateSummary();
   renderAggCards(state.trackers, state.statsCache, state.historyData, state.appSettings);
@@ -503,18 +506,20 @@ async function refreshAllStats(force = false): Promise<boolean> {
 
 // Relative freshness stamp — "Updated 2m ago" reads faster than a clock
 // time; the absolute timestamp lives in the hover title. Re-rendered on a
-// timer so it stays honest between refreshes.
+// timer so it stays honest between refreshes. Only a refresh that reached
+// Yata moves it; one that didn't is said, not counted as fresh.
 let lastRefreshAt = 0;
+let lastRefreshFailedAt = 0;
 function renderLastRefresh() {
   const lr = document.getElementById('last-refresh');
-  if (!lr || !lastRefreshAt) return;
-  const s = Math.floor((Date.now() - lastRefreshAt) / 1000);
-  const rel = s < 10 ? 'just now'
-    : s < 60 ? `${s}s ago`
-    : s < 3600 ? `${Math.floor(s / 60)}m ago`
-    : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m ago`;
-  lr.textContent = `Updated ${rel}`;
-  lr.title = new Date(lastRefreshAt).toLocaleString();
+  const stamp = refreshStamp(lastRefreshAt, lastRefreshFailedAt, Date.now());
+  if (!lr || !stamp) return;
+  lr.textContent = stamp.text;
+  lr.style.color = stamp.failed ? 'var(--amber)' : 'var(--text3)';
+  lr.title = [
+    lastRefreshAt ? `Last refresh: ${new Date(lastRefreshAt).toLocaleString()}` : '',
+    stamp.failed ? `Could not reach Yata: ${new Date(lastRefreshFailedAt).toLocaleString()}` : '',
+  ].filter(Boolean).join('\n');
 }
 setInterval(renderLastRefresh, 15_000);
 
