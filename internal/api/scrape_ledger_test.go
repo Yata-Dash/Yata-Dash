@@ -1,15 +1,19 @@
 package api
 
 import (
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
 
 	"github.com/Yata-Dash/Yata-Dash/internal/models"
+	"github.com/Yata-Dash/Yata-Dash/internal/stats"
+	"github.com/Yata-Dash/Yata-Dash/internal/store"
 )
 
 // profileServer answers a UNIT3D API and counts requests for anything else,
@@ -74,5 +78,70 @@ func TestTrackerTestRefusesToScrapeWithoutTheLedger(t *testing.T) {
 	}
 	if n := profileHits.Load(); n != 0 {
 		t.Errorf("profile page requested %d times without a readable scrape log", n)
+	}
+}
+
+// scrapeLogBreaker gives d a database of its own and returns funcs that make
+// every write of the scrape log fail, as a full disk would, and undo that.
+func scrapeLogBreaker(t *testing.T, d *Deps) (breakWrites, repair func()) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "yata.db")
+	db, err := store.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	d.DB, d.Stats = db, stats.New(db)
+	exec := func(q string) {
+		raw, err := sql.Open("sqlite", path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer raw.Close()
+		if _, err := raw.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return func() {
+			exec(`CREATE TRIGGER fail_scrape_log BEFORE INSERT ON scrape_log
+				BEGIN SELECT RAISE(ABORT, 'disk full'); END`)
+		}, func() {
+			exec(`DROP TRIGGER fail_scrape_log`)
+		}
+}
+
+// A scrape the scrape log couldn't record holds back the next one: the
+// tracker received a request the log doesn't show, so the cooldown can't be
+// checked until the log takes it. Once it does, the cooldown counts it.
+func TestUnrecordedScrapeHoldsBackTheNext(t *testing.T) {
+	ts, profileHits := profileServer(t)
+	d := testDeps(t)
+	laddered(t, d, ts.URL)
+	breakWrites, repair := scrapeLogBreaker(t, d)
+	tr := models.Tracker{ID: "unrecorded", Name: "Ladder", URL: ts.URL, Type: "unit3d", APIKey: "k",
+		Username: "alice", SessionCookie: "session=abc", Enabled: true}
+	if err := d.Cfg.AddTracker(tr); err != nil {
+		t.Fatal(err)
+	}
+	breakWrites()
+
+	if res := runTrackerTest(d, tr); profileHits.Load() != 1 {
+		t.Fatalf("first Test: scrape %+v after %d profile requests, want 1", res.Scrape, profileHits.Load())
+	}
+	res := runTrackerTest(d, tr)
+	if res.Scrape.Status != "blocked" || res.Scrape.Detail != "ledger_error" {
+		t.Errorf("Test after an unrecorded scrape: scrape %+v, want blocked/ledger_error", res.Scrape)
+	}
+	if n := profileHits.Load(); n != 1 {
+		t.Errorf("profile page requested %d times, want 1: the unrecorded request has no cooldown behind it", n)
+	}
+
+	repair()
+	res = runTrackerTest(d, tr)
+	if res.Scrape.Status != "blocked" || res.Scrape.Detail != "cooldown" {
+		t.Errorf("Test once the log takes writes again: scrape %+v, want blocked/cooldown", res.Scrape)
+	}
+	if n := profileHits.Load(); n != 1 {
+		t.Errorf("profile page requested %d times, want 1", n)
 	}
 }

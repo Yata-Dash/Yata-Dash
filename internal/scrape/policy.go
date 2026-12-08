@@ -74,8 +74,9 @@ func EffectiveMaxPerDay(set models.Settings, t models.Tracker, rs defs.ResolvedS
 
 // Evaluate runs the full policy check for a tracker. Counters and last-scrape
 // times come from the persistent scrape log in SQLite. If that log can't be
-// read, the scrape is refused (ledger_error): without it there is no knowing
-// whether a request now would break the cooldown or the daily cap.
+// read, or an attempt couldn't be written to it, the scrape is refused
+// (ledger_error): without it there is no knowing whether a request now would
+// break the cooldown or the daily cap.
 func Evaluate(set models.Settings, t models.Tracker, rs defs.ResolvedScrape, db *store.DB, now time.Time) Policy {
 	p := Policy{
 		EffectiveIntervalMinutes: EffectiveInterval(set, t, rs),

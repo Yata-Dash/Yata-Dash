@@ -662,7 +662,7 @@ async function scrapeProfile(id: string, silent = false): Promise<void> {
       scrape_disabled:   'scraping disabled by tracker operator',
       no_username:       'add your username first (Settings → Trackers)',
       no_cookie:         'add your session cookie first (Settings → Trackers)',
-      ledger_error:      'the scrape log could not be read',
+      ledger_error:      'the scrape log can’t be read or written',
       daily_limit:       'daily scrape limit reached',
       cooldown:          'scrape cooldown active',
     };

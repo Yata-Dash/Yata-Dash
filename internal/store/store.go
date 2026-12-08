@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -18,6 +19,11 @@ import (
 // DB wraps the SQLite handle.
 type DB struct {
 	sql *sql.DB
+
+	// Scrape attempts RecordScrape couldn't write, per tracker, kept until a
+	// later write of the log succeeds (see RecordScrape).
+	scrapeMu  sync.Mutex
+	unwritten map[string][]scrapeAttempt
 }
 
 // Open opens (creating if needed) the database at path and migrates the schema.
@@ -781,14 +787,46 @@ func (d *DB) queryPoints(q string, args []any) ([]HistoryPoint, error) {
 // RecordScrape logs one scrape attempt — success or failure — at time at.
 // Every attempt counts toward the rate-limit ledger; the outcome feeds the
 // scrape-health view (failure streaks, dead-cookie detection).
+//
+// An attempt that can't be written is kept, and LastScrape and ScrapesSince
+// write it before they read. While that still fails they fail too, so the
+// scrape policy refuses (ledger_error) rather than counting from a log that
+// is missing a request the tracker received.
 func (d *DB) RecordScrape(trackerID string, at time.Time, ok bool, errorKind string) error {
 	if ok {
 		errorKind = ""
 	}
-	_, err := d.sql.Exec(
-		`INSERT INTO scrape_log (tracker_id, scraped_at, ok, error_kind) VALUES (?, ?, ?, ?)`,
-		trackerID, at.Unix(), ok, errorKind)
-	return err
+	d.scrapeMu.Lock()
+	defer d.scrapeMu.Unlock()
+	if d.unwritten == nil {
+		d.unwritten = map[string][]scrapeAttempt{}
+	}
+	d.unwritten[trackerID] = append(d.unwritten[trackerID], scrapeAttempt{at.Unix(), ok, errorKind})
+	return d.writeScrapesLocked(trackerID)
+}
+
+type scrapeAttempt struct {
+	at   int64
+	ok   bool
+	kind string
+}
+
+// writeScrapesLocked writes a tracker's unwritten scrape attempts in order and
+// keeps the ones it couldn't. The caller holds scrapeMu.
+func (d *DB) writeScrapesLocked(trackerID string) error {
+	q := d.unwritten[trackerID]
+	for len(q) > 0 {
+		a := q[0]
+		if _, err := d.sql.Exec(
+			`INSERT INTO scrape_log (tracker_id, scraped_at, ok, error_kind) VALUES (?, ?, ?, ?)`,
+			trackerID, a.at, a.ok, a.kind); err != nil {
+			d.unwritten[trackerID] = q
+			return err
+		}
+		q = q[1:]
+	}
+	delete(d.unwritten, trackerID)
+	return nil
 }
 
 // ScrapeHealth is the outcome summary of a tracker's recent scrape attempts.
@@ -837,7 +875,13 @@ func (d *DB) GetScrapeHealth(trackerID string) (ScrapeHealth, error) {
 }
 
 // LastScrape returns the unix time of the most recent scrape (0 if none).
+// It fails while an attempt RecordScrape couldn't write still can't be.
 func (d *DB) LastScrape(trackerID string) (int64, error) {
+	d.scrapeMu.Lock()
+	defer d.scrapeMu.Unlock()
+	if err := d.writeScrapesLocked(trackerID); err != nil {
+		return 0, err
+	}
 	var ts sql.NullInt64
 	err := d.sql.QueryRow(`SELECT MAX(scraped_at) FROM scrape_log WHERE tracker_id = ?`, trackerID).Scan(&ts)
 	if err != nil {
@@ -847,7 +891,13 @@ func (d *DB) LastScrape(trackerID string) (int64, error) {
 }
 
 // ScrapesSince counts scrapes at or after since (used for the UTC daily cap).
+// It fails while an attempt RecordScrape couldn't write still can't be.
 func (d *DB) ScrapesSince(trackerID string, since time.Time) (int, error) {
+	d.scrapeMu.Lock()
+	defer d.scrapeMu.Unlock()
+	if err := d.writeScrapesLocked(trackerID); err != nil {
+		return 0, err
+	}
 	var n int
 	err := d.sql.QueryRow(
 		`SELECT COUNT(*) FROM scrape_log WHERE tracker_id = ? AND scraped_at >= ?`,

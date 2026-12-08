@@ -23,7 +23,7 @@ export function friendlyDetail(detail?: string): string {
     // Blocked (rate limits — no request was sent)
     cooldown: 'Scrape cooldown active — testing now would exceed the tracker’s rate limit',
     daily_limit: 'Daily scrape cap reached — try again tomorrow',
-    ledger_error: 'Couldn’t read the scrape log, so no request was sent — try again shortly',
+    ledger_error: 'The scrape log can’t be read or written, so no request was sent — scraping resumes once it can',
     // Not tried
     save_to_test: 'Not requested until the tracker is added — Test it then, so the request counts toward its scrape limits',
     // Failures
