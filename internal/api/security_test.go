@@ -2,9 +2,11 @@ package api
 
 import (
 	"bytes"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -275,5 +277,41 @@ func TestTrackerContactingGETsRefuseCrossSite(t *testing.T) {
 	router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/scrape/nope", nil))
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Errorf("GET /api/scrape/{id} = %d, want 405: a scrape is POST only", rec.Code)
+	}
+}
+
+// The qui stats poll sends the stored qui key to the qui instance, so a page
+// the user visits must not be able to start it either.
+func TestQUIStatsRefusesCrossSite(t *testing.T) {
+	var hits atomic.Int32
+	qui := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		hits.Add(1)
+		fmt.Fprint(w, `{"counts":{"total":1}}`)
+	}))
+	t.Cleanup(qui.Close)
+	d := testDeps(t)
+	s := d.Cfg.Settings()
+	s.QUIURL, s.QUIAPIKey = qui.URL, "qui-key-invented"
+	if err := d.Cfg.UpdateSettings(s); err != nil {
+		t.Fatal(err)
+	}
+	router := NewRouter(d)
+	for _, c := range []struct {
+		site string
+		want bool // refused
+	}{{"cross-site", true}, {"same-origin", false}, {"none", false}, {"", false}} {
+		before := hits.Load()
+		req := httptest.NewRequest(http.MethodGet, "/api/qui/stats?id=1", nil)
+		if c.site != "" {
+			req.Header.Set("Sec-Fetch-Site", c.site)
+		}
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, req)
+		if refused := rec.Code == http.StatusForbidden; refused != c.want {
+			t.Errorf("Sec-Fetch-Site %q: status %d, refused=%v, want %v", c.site, rec.Code, refused, c.want)
+		}
+		if sent := hits.Load() > before; sent == c.want {
+			t.Errorf("Sec-Fetch-Site %q: request to qui sent=%v, want %v", c.site, sent, !c.want)
+		}
 	}
 }

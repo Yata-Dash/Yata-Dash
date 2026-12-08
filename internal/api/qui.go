@@ -26,7 +26,9 @@ func registerQUI(r chi.Router, d *Deps) {
 	// /api/qui/instances?url=http://attacker/ and collect the QUI API key from
 	// its own logs. As a POST it is covered by the cross-site check.
 	r.Post("/qui/instances", quiInstances(d))
-	r.Get("/qui/stats", quiStats(d))
+	// A GET, but it sends the stored key to qui: refused cross-site like the
+	// stats refresh (see sameSiteOnly).
+	r.With(sameSiteOnly(d)).Get("/qui/stats", quiStats(d))
 }
 
 // quiPolicy: QUI is a companion app, normally on localhost or the LAN, so
