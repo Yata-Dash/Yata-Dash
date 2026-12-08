@@ -17,6 +17,7 @@ import { parseAgeDays, parseSeedTime, parseSize } from '../utils/parse';
 import { displaySize, manualShape, normalizeInput, targetShape } from '../utils/units';
 import { findGroupDef, groupRequirementsToTargets, renderGroupBadge, renderUsername } from '../utils/group';
 import { findOptOut, optOutMessage } from '../utils/optout';
+import { addHosts, parseHosts, removeHost } from '../utils/hostList';
 import { defaultGoalDeadline } from '../utils/pacing';
 import { commonDeadline, fanDeadline, goalDateControlHtml, wireGoalDateUI } from './goalDate';
 import { renderTestDetail } from './trackerTest';
@@ -2980,38 +2981,37 @@ function wireHostList(list: HTMLElement): void {
 export async function addAllowedHost(): Promise<void> {
   const input = document.getElementById('s-host-input') as HTMLInputElement | null;
   if (!input) return;
-  const parts = input.value.split(/[,\s]+/).map(h => h.trim().toLowerCase()).filter(Boolean);
+  const parts = parseHosts(input.value);
   if (!parts.length) { input.focus(); return; }
-  const current = appSettings.allowed_hosts ?? [];
-  const merged = [...current];
-  for (const p of parts) if (!merged.some(h => h.toLowerCase() === p)) merged.push(p);
-  if (merged.length === current.length) {
-    input.value = '';
-    _sd?.toast('Already on the list', 'error');
-    return;
-  }
-  if (await commitAllowedHosts(list => {
-    const next = [...list];
-    for (const p of parts) if (!next.some(h => h.toLowerCase() === p)) next.push(p);
-    return next;
-  })) input.value = '';
+  // Whether a name is new is decided at this save's turn, on the list the
+  // saves queued before it left: a removal still in flight is not on it.
+  const saved = await commitAllowedHosts(list => addHosts(list, parts));
+  if (saved === null) _sd?.toast('Already on the list', 'error');
+  if (saved !== false) input.value = '';
   input.focus();
 }
 
 export async function removeAllowedHost(host: string): Promise<void> {
-  await commitAllowedHosts(list => list.filter(h => h !== host));
+  await commitAllowedHosts(list => removeHost(list, host));
 }
 
-/** Save a hostname list, redrawing from whatever actually stuck.
+/** Save a hostname list, redrawing from whatever actually stuck. Resolves
+ *  true when saved, false when refused, null when the edit had nothing to do.
  *
  *  Worth getting right: someone typing their domain here is usually doing it
  *  BEFORE they travel, and will not find out it failed until they are away
  *  from the machine. So a rejection has to be visible now, not silent. */
-async function commitAllowedHosts(edit: (current: string[]) => string[]): Promise<boolean> {
+async function commitAllowedHosts(edit: (current: string[]) => string[] | null): Promise<boolean | null> {
   if (!_sd) return false;
   // The edit is applied when this save's turn comes, to the list as the saves
   // before it left it: removing a then b from [a, b] quickly must end at [].
-  const { ok, data } = await patchSettingsNow(() => ({ allowed_hosts: edit(appSettings.allowed_hosts ?? []) }));
+  // An edit returning null changes nothing, and nothing is sent.
+  const res = await patchSettingsNow(() => {
+    const next = edit(appSettings.allowed_hosts ?? []);
+    return next ? { allowed_hosts: next } : null;
+  });
+  if (!res) return null;
+  const { ok, data } = res;
   const hosts = appSettings.allowed_hosts ?? [];
   if (ok) {
     renderAllowedHosts();
@@ -3432,14 +3432,21 @@ export function saveSettings(deps: SettingsDeps): Promise<void> {
 
 /** Save a few settings straight away (a toggle, the hostname list), queued
  *  behind this tab's form saves. On success they join the baseline, so a later
- *  save of something else doesn't resend them over another tab's change. */
+ *  save of something else doesn't resend them over another tab's change.
+ *  A function returning null at its turn has nothing left to change: no
+ *  request is sent, and the result is null. */
+export function patchSettingsNow(changes: Partial<AppSettings>): ReturnType<typeof api.patchSettings>;
 export function patchSettingsNow(
-  changes: Partial<AppSettings> | (() => Partial<AppSettings>),
-): ReturnType<typeof api.patchSettings> {
+  changes: () => Partial<AppSettings> | null,
+): Promise<Awaited<ReturnType<typeof api.patchSettings>> | null>;
+export function patchSettingsNow(
+  changes: Partial<AppSettings> | (() => Partial<AppSettings> | null),
+): Promise<Awaited<ReturnType<typeof api.patchSettings>> | null> {
   const run = async () => {
     // A function is evaluated now, at this save's turn, so an edit builds on
     // the saves queued before it rather than on what the page showed earlier.
     const c = typeof changes === 'function' ? changes() : changes;
+    if (c === null) return null;
     const res = await api.patchSettings(c);
     if (res.ok) {
       // Applied here, before the next queued save runs, not by the caller.
