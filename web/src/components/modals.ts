@@ -18,6 +18,7 @@ import { displaySize, manualShape, normalizeInput, targetShape } from '../utils/
 import { findGroupDef, groupRequirementsToTargets, renderGroupBadge, renderUsername } from '../utils/group';
 import { findOptOut, optOutMessage } from '../utils/optout';
 import { addHosts, parseHosts, removeHost } from '../utils/hostList';
+import { SaveQueue, queuePatch } from '../utils/saveQueue';
 import { defaultGoalDeadline } from '../utils/pacing';
 import { commonDeadline, fanDeadline, goalDateControlHtml, wireGoalDateUI } from './goalDate';
 import { renderTestDetail } from './trackerTest';
@@ -3424,11 +3425,10 @@ function readSettingsForm(): Partial<AppSettings> {
  *  old value back (#94). */
 let _formBaseline: Partial<AppSettings> | null = null;
 /** Saves from this tab run one at a time, in order. */
-let _saveChain: Promise<void> = Promise.resolve();
+const _saves = new SaveQueue();
 
 export function saveSettings(deps: SettingsDeps): Promise<void> {
-  _saveChain = _saveChain.then(() => saveSettingsNow(deps), () => saveSettingsNow(deps));
-  return _saveChain;
+  return _saves.run(() => saveSettingsNow(deps));
 }
 
 /** Save a few settings straight away (a toggle, the hostname list), queued
@@ -3443,22 +3443,11 @@ export function patchSettingsNow(
 export function patchSettingsNow(
   changes: Partial<AppSettings> | (() => Partial<AppSettings> | null),
 ): Promise<Awaited<ReturnType<typeof api.patchSettings>> | null> {
-  const run = async () => {
-    // A function is evaluated now, at this save's turn, so an edit builds on
-    // the saves queued before it rather than on what the page showed earlier.
-    const c = typeof changes === 'function' ? changes() : changes;
-    if (c === null) return null;
-    const res = await api.patchSettings(c);
-    if (res.ok) {
-      // Applied here, before the next queued save runs, not by the caller.
-      Object.assign(appSettings, JSON.parse(JSON.stringify(c)));
-      if (_formBaseline) Object.assign(_formBaseline, JSON.parse(JSON.stringify(c)));
-    }
-    return res;
-  };
-  const result = _saveChain.then(run, run);
-  _saveChain = result.then(() => undefined, () => undefined);
-  return result;
+  // Applied by the queue before the next save runs, not by the caller.
+  return queuePatch(_saves, changes, c => api.patchSettings(c), c => {
+    Object.assign(appSettings, JSON.parse(JSON.stringify(c)));
+    if (_formBaseline) Object.assign(_formBaseline, JSON.parse(JSON.stringify(c)));
+  });
 }
 
 async function saveSettingsNow(deps: SettingsDeps) {
