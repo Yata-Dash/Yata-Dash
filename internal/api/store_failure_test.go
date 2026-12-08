@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -201,5 +202,52 @@ func TestTrackerDeleteReportsHistoryItCouldNotDelete(t *testing.T) {
 	}
 	if layer, err := d.DB.Layer("kept", "api"); err != nil || len(layer) == 0 {
 		t.Errorf("part of the stored data was deleted: api layer %v, %v", layer, err)
+	}
+}
+
+// A Test whose answer can't be stored says so: the tracker works, but what it
+// sent was not kept, which plain "Working" would hide.
+func TestTrackerTestReportsAFailedStore(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, "/api/") {
+			fmt.Fprint(w, `{"username":"alice","group":"User","uploaded":400,"downloaded":100,"ratio":4}`)
+			return
+		}
+		fmt.Fprint(w, `<html><body><table>
+			<tr><td>Uploaded</td><td>1.00 TiB</td></tr>
+			<tr><td>Ratio</td><td>2.50</td></tr>
+		</table></body></html>`)
+	}))
+	t.Cleanup(ts.Close)
+	d := testDeps(t)
+	laddered(t, d, ts.URL)
+	path := filepath.Join(t.TempDir(), "yata.db")
+	db, err := store.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	d.DB, d.Stats = db, stats.New(db)
+	tr := models.Tracker{ID: "unstored", Name: "Ladder", URL: ts.URL, Type: "unit3d", APIKey: "k",
+		Username: "alice", SessionCookie: "session=abc", Enabled: true}
+	if err := d.Cfg.AddTracker(tr); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	if _, err := raw.Exec(`CREATE TRIGGER fail_layers BEFORE INSERT ON stat_layers
+		BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+		t.Fatal(err)
+	}
+
+	res := runTrackerTest(d, tr)
+	if res.API.Status != "ok" || res.API.Detail != "store_error" {
+		t.Errorf("API check = %+v, want ok/store_error", res.API)
+	}
+	if res.Scrape.Status != "ok" || res.Scrape.Detail != "store_error" {
+		t.Errorf("scrape check = %+v, want ok/store_error", res.Scrape)
 	}
 }

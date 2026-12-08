@@ -19,7 +19,8 @@ import (
 
 // CheckResult is the outcome of one connectivity check (API or scrape).
 //
-//	ok             — the request succeeded
+//	ok             — the request succeeded (Detail = store_error when what
+//	                 came back could not be stored)
 //	fail           — a request was made but failed (Detail = error kind)
 //	not_configured — a required credential is missing (Detail = which one)
 //	not_applicable — this tracker doesn't use this method (Detail = why)
@@ -441,7 +442,10 @@ func testAPI(d *Deps, t models.Tracker, persist bool) CheckResult {
 	}
 	if persist {
 		if err := d.Stats.SaveAPI(t.ID, fields); err != nil {
-			d.logWarnf("test: %s (%s) — could not save the fetched stats: %v", trackerLabel(d, t), t.ID, err)
+			// The tracker answered, so the channel works; what it sent is not
+			// stored, and the result says so rather than plain success.
+			d.logErrorf("test: %s (%s) — could not save the fetched stats: %v", trackerLabel(d, t), t.ID, err)
+			return CheckResult{Status: "ok", Detail: "store_error", Fields: len(fields)}
 		}
 	}
 	return CheckResult{Status: "ok", Fields: len(fields)}
@@ -495,7 +499,10 @@ func testScrape(d *Deps, t models.Tracker, persist bool) CheckResult {
 		return CheckResult{Status: "fail", Detail: serr.Kind}
 	}
 	if len(result) > 0 {
-		_, _ = saveScrapeResult(d, t, result)
+		if _, err := saveScrapeResult(d, t, result); err != nil {
+			d.logErrorf("test: %s (%s) — could not save the scraped stats: %v", trackerLabel(d, t), t.ID, err)
+			return CheckResult{Status: "ok", Detail: "store_error", Fields: len(result)}
+		}
 	}
 	return CheckResult{Status: "ok", Fields: len(result)}
 }

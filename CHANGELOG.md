@@ -22,6 +22,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 - **A tracker's `active_events` that isn't a list is dropped** instead of stored; the page already ignored it.
 - **2FA setup in a tab whose setup was restarted elsewhere says so**, instead of claiming 2FA is already on while it is still off.
 - **Removing a tracker whose history can't be deleted says so**, and keeps all of that history rather than part of it.
+- **A Test whose results can't be stored says so**, instead of a plain "Working".
 - **A hostname can be added back straight after removing it**: "Already on the list" now waits for the removal to save instead of checking the list the page showed.
 
 
