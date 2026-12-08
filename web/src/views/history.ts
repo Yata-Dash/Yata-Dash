@@ -11,10 +11,11 @@ import {
   smoothSeries, targetRefLinesFor, toRateSeries, valueAt,
 } from '../utils/series';
 import type { HistoryRangeKey, SeriesUnit } from '../utils/series';
-import { connectionEventText, esc, fmtTrackerName, isConnectionKind } from '../utils/format';
+import { connectionEventText, esc, fmtStamp, fmtTrackerName, isConnectionKind } from '../utils/format';
 import type { HistorySeriesResponse, Tracker } from '../types';
 import { appSettings, groupDefs, statsCache } from '../state';
 import { localStore } from '../utils/storage';
+import { LastGood } from '../utils/freshness';
 
 // Tracker line colors, assigned by position in the enabled-tracker list so a
 // tracker keeps its color across metric/range switches.
@@ -76,6 +77,9 @@ const ui = loadUIState();
 
 let allTrackers: Tracker[] = [];
 let lastResp: HistorySeriesResponse | null = null;
+/** The series across reloads: a failed reload keeps the last good chart,
+ *  marked, while the selection is unchanged (see LastGood). */
+const seriesState = new LastGood<HistorySeriesResponse>();
 let pins: number[] = [];
 let hoverT: number | null = null;
 let fetchSeq = 0;
@@ -129,6 +133,7 @@ export function renderHistory(trackers: Tracker[]): void {
         <div class="history-trackers" id="hist-trackers"></div>
       </div>
       <div class="history-chart-card">
+        <div class="history-stale" id="hist-stale" hidden style="font-size:12px;color:var(--amber);margin-bottom:6px"></div>
         <div id="hist-chart"></div>
         <div class="history-readout" id="hist-readout"></div>
       </div>`;
@@ -344,7 +349,8 @@ async function refetch() {
     range: ui.range,
   });
   if (seq !== fetchSeq || !isActive()) return; // stale response / view left
-  lastResp = ok ? data : null;
+  seriesState.take(`${selectedIds().join(',')}|${ui.metric}|${ui.range}`, ok, ok ? data : null);
+  lastResp = seriesState.data;
   pins = pins.filter(p => lastResp && p >= lastResp.range.from && p <= lastResp.range.to);
   drawChart();
 }
@@ -502,6 +508,19 @@ function effectiveWindow(): { from: number; to: number } {
 
 function drawChart() {
   const chartEl = document.getElementById('hist-chart');
+  const note = document.getElementById('hist-stale');
+  if (note) {
+    note.hidden = !seriesState.stale;
+    note.textContent = seriesState.stale
+      ? `Couldn't refresh the history; this chart is from ${fmtStamp(Math.floor(seriesState.at / 1000))}.` : '';
+  }
+  if (chartEl && !lastResp && seriesState.failed) {
+    // Not "Loading…" for ever, and not the chart of another selection.
+    chartEl.innerHTML = '<div class="history-empty">Couldn’t load the history. Change the selection, or come back to this view, to try again.</div>';
+    const out = document.getElementById('hist-readout');
+    if (out) out.innerHTML = '';
+    return;
+  }
   if (!chartEl || !lastResp) return;
   if (selectedIds().length === 0) {
     chartEl.innerHTML = `<div class="history-empty">No trackers selected — pick one or more above, or hit “All”.</div>`;
