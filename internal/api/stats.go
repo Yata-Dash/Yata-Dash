@@ -22,8 +22,10 @@ import (
 )
 
 func registerStats(r chi.Router, d *Deps) {
-	r.Get("/stats", bulkStats(d))
-	r.Get("/stats/{id}", singleStats(d))
+	// GETs because the page polls them, but they can contact every tracker:
+	// refused when a browser marks them cross-site (see sameSiteOnly).
+	r.With(sameSiteOnly(d)).Get("/stats", bulkStats(d))
+	r.With(sameSiteOnly(d)).Get("/stats/{id}", singleStats(d))
 }
 
 // refreshTracker fetches fresh API data for one tracker, persists it to the

@@ -65,7 +65,7 @@ loss than a leaked session cookie.
 network out, but not your own browser, which runs scripts from every site you
 open. A page can't read Yata's responses, but it can *cause* requests — and a
 trick called DNS rebinding can even make its requests look same-origin. Yata
-blocks cross-site requests that change anything, scopes the session cookie
+blocks cross-site requests that change anything or make it contact your trackers, scopes the session cookie
 (`SameSite=Lax`, `HttpOnly`), and refuses requests under hostnames it wasn't
 told to answer to (`--allowed-hosts`). *Not covered:* an instance with no
 account has nothing behind these checks. Set one up if the port is reachable
