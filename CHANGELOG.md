@@ -24,6 +24,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 - **Removing a tracker is all or nothing**: if its history can't be deleted the tracker stays with all of it, and a refresh or scrape still running can no longer write back data for a tracker just removed.
 - **A Test or refresh whose results can't be stored shows "Not stored"** in the trackers table, sorted with the problems and still there after a reload, instead of a plain "Working".
 - **A hostname can be added back straight after removing it**: "Already on the list" now waits for the removal to save instead of checking the list the page showed.
+- **Definitions are checked when they load**: Yata won't start without the definitions' `types/` and `trackers/` folders, a def whose API would be sent without usable credentials is skipped with the reason, and a malformed date, `identify` or approval status is listed as a warning.
 
 
 ## [Beta-20261207]

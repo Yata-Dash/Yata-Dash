@@ -22,7 +22,9 @@ Trackers are data, not code: one JSON file each in `defs/trackers/`.
 1. Copy `defs/templates/tracker.template.jsonc` — every field is documented
    there — to `defs/trackers/<key>.json` and strip the comments.
 2. **Settings → Trackers → Reload Definitions** picks it up live. A def that
-   fails to parse is skipped and reported; it never crashes the app.
+   fails to parse or check is skipped and listed with the reason; a mistake it
+   survives, such as a malformed date, is listed as a warning. Neither crashes
+   the app.
 3. Run `go run ./tools/defsdoc` to regenerate the tracker table in the
    README from the definitions.
 

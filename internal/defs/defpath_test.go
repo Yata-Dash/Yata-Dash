@@ -119,6 +119,11 @@ func loadDefDir(t *testing.T, typeJSON, trackerJSON string) *Registry {
 	if err := os.WriteFile(filepath.Join(dir, "types", key+".json"), []byte(typeJSON), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	// A second, valid type: a folder whose only type is skipped doesn't load.
+	ok := `{"key":"ok","label":"OK","api":{"kind":"unit3d"}}`
+	if err := os.WriteFile(filepath.Join(dir, "types", "ok.json"), []byte(ok), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	r, err := Load(dir)
 	if err != nil {
 		t.Fatalf("Load: %v", err)

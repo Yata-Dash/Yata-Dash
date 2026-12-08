@@ -14,6 +14,18 @@ func TestShippedDefsLoadClean(t *testing.T) {
 	if issues := r.Issues(); len(issues) > 0 {
 		t.Fatalf("defs load issues: %+v", issues)
 	}
+	// Left out, schema_version reads as current without a warning, so the
+	// shipped defs are held to stating it.
+	for _, d := range r.Trackers() {
+		if d.SchemaVersion != SchemaVersion {
+			t.Errorf("trackers/%s: schema_version %d, want %d", d.Key, d.SchemaVersion, SchemaVersion)
+		}
+	}
+	for _, d := range r.Types() {
+		if d.SchemaVersion != SchemaVersion {
+			t.Errorf("types/%s: schema_version %d, want %d", d.Key, d.SchemaVersion, SchemaVersion)
+		}
+	}
 
 	td, ok := r.TrackerByURL("https://hawke.uno")
 	if !ok {

@@ -181,19 +181,33 @@ func (r *Registry) ResolveCustomAPI(trackerURL, typeKey string) *CustomAPI {
 	if hasDef && td.Type != "" {
 		typeKey = td.Type
 	}
+	var typeAPI, defAPI *CustomAPI
+	if tt, ok := r.Type(typeKey); ok {
+		typeAPI = tt.CustomAPI
+	}
+	if hasDef {
+		defAPI = td.API
+	}
+	return mergedCustomAPI(typeAPI, defAPI)
+}
+
+// mergedCustomAPI is the type's block with the def's merged over it, or
+// whichever of the two exists (nil when neither does). Shared by the fetch
+// path and load-time validation, so a def is checked as it will be used.
+func mergedCustomAPI(typeAPI, defAPI *CustomAPI) *CustomAPI {
 	var base *CustomAPI
-	if tt, ok := r.Type(typeKey); ok && tt.CustomAPI != nil {
-		clone := *tt.CustomAPI
+	if typeAPI != nil {
+		clone := *typeAPI
 		base = &clone
 	}
-	if !hasDef || td.API == nil {
+	if defAPI == nil {
 		return base
 	}
 	if base == nil {
-		return td.API
+		return defAPI
 	}
 	merged := *base
-	mergeCustomAPI(&merged, td.API)
+	mergeCustomAPI(&merged, defAPI)
 	return &merged
 }
 
