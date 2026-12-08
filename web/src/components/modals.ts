@@ -2546,6 +2546,15 @@ export async function twoFactorEnable(): Promise<void> {
   if (!code) { twoFactorError('Enter the code from your authenticator app.'); return; }
   const { ok, data } = await api.authTOTPEnable(code);
   if (!ok || !data.ok) {
+    // Another tab got there first: redraw the section so it shows the real
+    // state, then say what happened (the redraw clears the old message).
+    if (data.error === 'totp_already_enabled' || data.error === 'totp_setup_changed') {
+      await renderAccountSection();
+      twoFactorError(data.error === 'totp_already_enabled'
+        ? 'Two-factor authentication was already turned on, in another tab or window.'
+        : 'Setup was restarted or cancelled in another tab, so this key no longer applies. Two-factor authentication is still off.');
+      return;
+    }
     twoFactorError(data.error === 'totp_invalid'
       ? 'That code did not match. Codes change every 30 seconds — try the one showing now.'
       : 'Could not enable two-factor authentication.');
