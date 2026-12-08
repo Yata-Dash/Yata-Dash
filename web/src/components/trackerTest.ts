@@ -37,6 +37,8 @@ export function friendlyDetail(detail?: string): string {
     api_error: 'The tracker API returned an error',
     read_error: 'Could not read the response',
     no_def: 'No matching tracker definition',
+    // With Working: the tracker answered, Yata's own storage failed
+    store_error: 'the tracker answered, but Yata couldn’t store the result — check the disk and the server log',
     blocked_destination:
       'Refused — this tracker’s definition points its API at an address that is not on the public internet. That is a bug in the definition, not in your setup; please report it.',
   };
