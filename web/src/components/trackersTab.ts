@@ -322,10 +322,9 @@ export async function trkConfirmDelete(id: string): Promise<void> {
   if (!_deps) return;
   const t = _trackers.find(x => x.id === id);
   _pendingRowDelete = null;
-  const { ok, data } = await api.deleteTracker(id);
+  const { ok } = await api.deleteTracker(id);
   if (ok) {
-    if (data.history_kept) _deps.toast(`${t?.name ?? 'Tracker'} removed, but its stored history couldn’t be deleted — see the log`, 'warning');
-    else _deps.toast(`${t?.name ?? 'Tracker'} removed`, 'success');
+    _deps.toast(`${t?.name ?? 'Tracker'} removed`, 'success');
     await _deps.loadTrackers();
     await _deps.loadScrapeStatus();
     // Redraw an open detail page for this tracker — closing it rather than

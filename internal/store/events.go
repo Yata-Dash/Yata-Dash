@@ -21,7 +21,12 @@ type TrackerEvent struct {
 
 // AddEvent records one tracker event.
 func (d *DB) AddEvent(trackerID string, at time.Time, kind, detail string) error {
-	_, err := d.sql.Exec(
+	done, err := d.writing(trackerID)
+	if err != nil {
+		return err
+	}
+	defer done()
+	_, err = d.sql.Exec(
 		`INSERT INTO tracker_events (tracker_id, at, kind, detail) VALUES (?, ?, ?, ?)`,
 		trackerID, at.Unix(), kind, detail)
 	return err

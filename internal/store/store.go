@@ -6,6 +6,7 @@ package store
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 	"sync"
@@ -20,10 +21,35 @@ import (
 type DB struct {
 	sql *sql.DB
 
+	// TrackerExists reports whether a tracker is still configured. A write of
+	// a tracker's data is refused once it is not (ErrTrackerGone), so a
+	// refresh or scrape still running when the tracker is removed can't store
+	// what it brings back. Nil accepts every tracker: tools and tests that
+	// store data with no config. Set it before the first write.
+	TrackerExists func(trackerID string) bool
+
+	// life orders those writes against RemoveTracker: a write holds it shared
+	// from its TrackerExists check to its commit, a removal exclusively.
+	life sync.RWMutex
+
 	// Scrape attempts RecordScrape couldn't write, per tracker, kept until a
 	// later write of the log succeeds (see RecordScrape).
 	scrapeMu  sync.Mutex
 	unwritten map[string][]scrapeAttempt
+}
+
+// ErrTrackerGone is returned by a write of a removed tracker's data.
+var ErrTrackerGone = errors.New("the tracker has been removed")
+
+// writing holds off RemoveTracker for one write of a tracker's data, and
+// refuses a tracker that is gone. The caller calls done once it has written.
+func (d *DB) writing(trackerID string) (done func(), err error) {
+	d.life.RLock()
+	if d.TrackerExists != nil && !d.TrackerExists(trackerID) {
+		d.life.RUnlock()
+		return nil, ErrTrackerGone
+	}
+	return d.life.RUnlock, nil
 }
 
 // Open opens (creating if needed) the database at path and migrates the schema.
@@ -356,6 +382,11 @@ type FieldValue struct {
 // A fetch/scrape always produces a full snapshot of what that source knows,
 // so stale fields from previous runs must not linger.
 func (d *DB) ReplaceLayer(trackerID, source string, fields map[string]any, at time.Time) error {
+	done, err := d.writing(trackerID)
+	if err != nil {
+		return err
+	}
+	defer done()
 	tx, err := d.sql.Begin()
 	if err != nil {
 		return err
@@ -475,9 +506,33 @@ func (d *DB) WipeData() error {
 	return nil
 }
 
+// RemoveTracker removes a tracker and everything stored for it, all or
+// nothing. Writes of any tracker's data wait while it runs, and once the
+// tracker is gone from the config TrackerExists refuses them, so nothing a
+// refresh or scrape was still doing can bring the data back.
+//
+// The data is deleted in a transaction that commits only after removeConfig
+// has taken the tracker out of the config. If either fails, nothing has
+// changed: the tracker is still there with all its history, and removing it
+// can simply be tried again. If the commit itself fails (a full disk shows
+// there), restoreConfig puts the tracker back, for the same outcome. Only if
+// that fails too is the history left without a tracker; the error says so.
+func (d *DB) RemoveTracker(trackerID string, removeConfig, restoreConfig func() error) error {
+	return d.removeTracker(trackerID, removeConfig, restoreConfig)
+}
+
 // DeleteTracker removes all stored data for a tracker (layers, history, log)
 // in one transaction: if any of it can't be deleted, none of it is.
 func (d *DB) DeleteTracker(trackerID string) error {
+	return d.removeTracker(trackerID, nil, nil)
+}
+
+// commit is (*sql.Tx).Commit, replaced by tests to fail a removal's commit.
+var commit = (*sql.Tx).Commit
+
+func (d *DB) removeTracker(trackerID string, removeConfig, restoreConfig func() error) error {
+	d.life.Lock()
+	defer d.life.Unlock()
 	tx, err := d.sql.Begin()
 	if err != nil {
 		return err
@@ -497,7 +552,17 @@ func (d *DB) DeleteTracker(trackerID string) error {
 			return err
 		}
 	}
-	if err := tx.Commit(); err != nil {
+	if removeConfig != nil {
+		if err := removeConfig(); err != nil {
+			return err
+		}
+	}
+	if err := commit(tx); err != nil {
+		if restoreConfig != nil {
+			if rerr := restoreConfig(); rerr != nil {
+				return errors.Join(err, fmt.Errorf("%w: %w", ErrHistoryOrphaned, rerr))
+			}
+		}
 		return err
 	}
 	// An attempt still waiting to be written belongs to the deleted log.
@@ -506,6 +571,10 @@ func (d *DB) DeleteTracker(trackerID string) error {
 	d.scrapeMu.Unlock()
 	return nil
 }
+
+// ErrHistoryOrphaned is part of RemoveTracker's error when the tracker is gone
+// but its history could be neither deleted nor kept with it.
+var ErrHistoryOrphaned = errors.New("the tracker could not be put back")
 
 // ─────────────────────────────────────────────────────────────────────────────
 // History (sparklines)
@@ -524,6 +593,11 @@ func (d *DB) AddHistory(trackerID string, at time.Time, fields map[string]float6
 	if len(fields) == 0 {
 		return nil
 	}
+	done, err := d.writing(trackerID)
+	if err != nil {
+		return err
+	}
+	defer done()
 	tx, err := d.sql.Begin()
 	if err != nil {
 		return err
@@ -631,6 +705,11 @@ func (d *DB) RecordDaily(trackerID string, at time.Time, fields map[string]float
 		return nil
 	}
 	day := utcDay(at)
+	done, err := d.writing(trackerID)
+	if err != nil {
+		return err
+	}
+	defer done()
 	tx, err := d.sql.Begin()
 	if err != nil {
 		return err
@@ -809,6 +888,12 @@ func (d *DB) RecordScrape(trackerID string, at time.Time, ok bool, errorKind str
 	if ok {
 		errorKind = ""
 	}
+	// Refused, not kept: a removed tracker's attempts have no log to go in.
+	done, err := d.writing(trackerID)
+	if err != nil {
+		return err
+	}
+	defer done()
 	d.scrapeMu.Lock()
 	defer d.scrapeMu.Unlock()
 	if d.unwritten == nil {
@@ -825,7 +910,8 @@ type scrapeAttempt struct {
 }
 
 // writeScrapesLocked writes a tracker's unwritten scrape attempts in order and
-// keeps the ones it couldn't. The caller holds scrapeMu.
+// keeps the ones it couldn't. The caller holds scrapeMu, and life at least
+// shared, so a removal can't land between its write and its bookkeeping.
 func (d *DB) writeScrapesLocked(trackerID string) error {
 	q := d.unwritten[trackerID]
 	for len(q) > 0 {
@@ -890,6 +976,8 @@ func (d *DB) GetScrapeHealth(trackerID string) (ScrapeHealth, error) {
 // LastScrape returns the unix time of the most recent scrape (0 if none).
 // It fails while an attempt RecordScrape couldn't write still can't be.
 func (d *DB) LastScrape(trackerID string) (int64, error) {
+	d.life.RLock()
+	defer d.life.RUnlock()
 	d.scrapeMu.Lock()
 	defer d.scrapeMu.Unlock()
 	if err := d.writeScrapesLocked(trackerID); err != nil {
@@ -906,6 +994,8 @@ func (d *DB) LastScrape(trackerID string) (int64, error) {
 // ScrapesSince counts scrapes at or after since (used for the UTC daily cap).
 // It fails while an attempt RecordScrape couldn't write still can't be.
 func (d *DB) ScrapesSince(trackerID string, since time.Time) (int, error) {
+	d.life.RLock()
+	defer d.life.RUnlock()
 	d.scrapeMu.Lock()
 	defer d.scrapeMu.Unlock()
 	if err := d.writeScrapesLocked(trackerID); err != nil {

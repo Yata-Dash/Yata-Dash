@@ -444,7 +444,9 @@ func testAPI(d *Deps, t models.Tracker, persist bool) CheckResult {
 		if err := d.Stats.SaveAPI(t.ID, fields); err != nil {
 			// The tracker answered, so the channel works; what it sent is not
 			// stored, and the result says so rather than plain success.
-			d.logErrorf("test: %s (%s) — could not save the fetched stats: %v", trackerLabel(d, t), t.ID, err)
+			if !gone(err) {
+				d.logErrorf("test: %s (%s) — could not save the fetched stats: %v", trackerLabel(d, t), t.ID, err)
+			}
 			return CheckResult{Status: "ok", Detail: "store_error", Fields: len(fields)}
 		}
 	}
@@ -478,6 +480,9 @@ func testScrape(d *Deps, t models.Tracker, persist bool) CheckResult {
 	// rate limits protect users' accounts and must stay airtight.
 	mu := lockScrape(t.ID)
 	defer mu.Unlock()
+	if removed(d, t.ID) {
+		return CheckResult{Status: "not_applicable", Detail: "removed"}
+	}
 	pol := scrape.Evaluate(d.Cfg.Settings(), t, rs, d.DB, time.Now())
 	if !pol.Allowed {
 		return policyCheck(pol)
@@ -500,7 +505,9 @@ func testScrape(d *Deps, t models.Tracker, persist bool) CheckResult {
 	}
 	if len(result) > 0 {
 		if _, err := saveScrapeResult(d, t, result); err != nil {
-			d.logErrorf("test: %s (%s) — could not save the scraped stats: %v", trackerLabel(d, t), t.ID, err)
+			if !gone(err) {
+				d.logErrorf("test: %s (%s) — could not save the scraped stats: %v", trackerLabel(d, t), t.ID, err)
+			}
 			return CheckResult{Status: "ok", Detail: "store_error", Fields: len(result)}
 		}
 	}

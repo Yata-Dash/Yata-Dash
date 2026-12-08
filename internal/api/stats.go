@@ -3,6 +3,7 @@ package api
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"maps"
 	"net/http"
 	"runtime/debug"
@@ -19,6 +20,7 @@ import (
 	"github.com/Yata-Dash/Yata-Dash/internal/pathways"
 	"github.com/Yata-Dash/Yata-Dash/internal/scrape"
 	"github.com/Yata-Dash/Yata-Dash/internal/stats"
+	"github.com/Yata-Dash/Yata-Dash/internal/store"
 )
 
 func registerStats(r chi.Router, d *Deps) {
@@ -135,6 +137,10 @@ func refreshTrackerInCycle(d *Deps, t models.Tracker, force bool, cyc *refreshCy
 	// take it too, so they read the group the previous refresh stored.
 	mu := lockRefresh(t.ID)
 	defer mu.Unlock()
+	if removed(d, t.ID) {
+		resp.ErrorKind, resp.Error = "removed", "removed"
+		return resp
+	}
 
 	// No API at all (scrape-only, "unknown" and placeholder types): the fetcher
 	// returns an empty map without sending anything, so treating that as a
@@ -197,6 +203,13 @@ func refreshTrackerInCycle(d *Deps, t models.Tracker, force bool, cyc *refreshCy
 		resp.OK = true
 	} else {
 		fetchAPI(d, t, conn, &resp)
+	}
+	// Removed while it fetched: the store refused what came back, so there is
+	// no history to record and nothing to alert on.
+	if removed(d, t.ID) {
+		resp.OK = false
+		resp.ErrorKind, resp.Error = "removed", "removed"
+		return resp
 	}
 
 	merged, err := d.Stats.Merged(t.ID)
@@ -269,7 +282,9 @@ func fetchAPI(d *Deps, t models.Tracker, conn string, resp *models.TrackerStatsR
 		// gate repeats that until the next fetch.
 		attempt := fetchAttempt{at: time.Now(), conn: conn}
 		if err := d.Stats.SaveAPI(t.ID, data); err != nil {
-			d.logErrorf("fetch: %s (%s) answered, but its stats could not be saved: %v", trackerLabel(d, t), t.ID, err)
+			if !gone(err) {
+				d.logErrorf("fetch: %s (%s) answered, but its stats could not be saved: %v", trackerLabel(d, t), t.ID, err)
+			}
 			resp.ErrorKind, resp.Error = "store_error", "store_error"
 			attempt.errKind, attempt.err = resp.ErrorKind, resp.Error
 		} else {
@@ -576,6 +591,19 @@ func connFingerprint(t models.Tracker) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
+// removed reports whether a tracker has been removed since the caller read it.
+// A refresh or scrape that waited for its lock checks it before contacting
+// the tracker; what one already under way brings back, the store refuses
+// (store.ErrTrackerGone).
+func removed(d *Deps, id string) bool {
+	_, ok := d.Cfg.Tracker(id)
+	return !ok
+}
+
+// gone reports whether a store error only means the tracker was removed while
+// the caller ran: expected, and not worth an error in the log.
+func gone(err error) bool { return errors.Is(err, store.ErrTrackerGone) }
+
 // refreshLocks serialises refreshTracker per tracker (see where it is taken).
 var refreshLocks sync.Map // trackerID → *sync.Mutex
 
@@ -719,6 +747,9 @@ func tryScrapeFallback(d *Deps, t models.Tracker) {
 	}
 	mu := lockScrape(t.ID)
 	defer mu.Unlock()
+	if removed(d, t.ID) {
+		return
+	}
 
 	// Policy MUST be evaluated inside the lock — a concurrent scrape may have
 	// just recorded an attempt that puts us in cooldown.
@@ -775,7 +806,7 @@ func recordScrapeAttempt(d *Deps, t models.Tracker, serr *scrape.Error, fieldsSc
 	if serr != nil {
 		kind = serr.Kind
 	}
-	if err := d.DB.RecordScrape(t.ID, time.Now().UTC(), serr == nil, kind); err != nil {
+	if err := d.DB.RecordScrape(t.ID, time.Now().UTC(), serr == nil, kind); err != nil && !gone(err) {
 		d.logErrorf("scrape: %s (%s) — could not record the attempt in the scrape log, so scraping is paused until it can be: %v", trackerLabel(d, t), t.ID, err)
 	}
 	recordConnection(d, t, "scrape", kind)

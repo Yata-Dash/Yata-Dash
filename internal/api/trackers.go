@@ -17,6 +17,7 @@ import (
 	"github.com/Yata-Dash/Yata-Dash/internal/netguard"
 	"github.com/Yata-Dash/Yata-Dash/internal/scrape"
 	"github.com/Yata-Dash/Yata-Dash/internal/stats"
+	"github.com/Yata-Dash/Yata-Dash/internal/store"
 )
 
 const maskedKey = "••••••••"
@@ -610,24 +611,41 @@ func syncManualLayer(d *Deps, t models.Tracker) {
 	}
 }
 
+// RefuseRemovedTrackers makes the store refuse a removed tracker's data, so a
+// refresh or scrape still running when it is removed can't store anything for
+// it. Call it once, before anything is written.
+func RefuseRemovedTrackers(d *Deps) {
+	d.DB.TrackerExists = func(id string) bool { _, ok := d.Cfg.Tracker(id); return ok }
+}
+
 func deleteTracker(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := chi.URLParam(r, "id")
-		name := id
-		if t, ok := d.Cfg.Tracker(id); ok {
-			name = trackerLabel(d, t)
-		}
-		// A failed delete keeps the tracker, so its history stays too.
-		if err := d.Cfg.DeleteTracker(id); err != nil {
-			trackerWriteError(d, w, id, err)
+		t, ok := d.Cfg.Tracker(id)
+		if !ok {
+			trackerWriteError(d, w, id, config.ErrTrackerNotFound)
 			return
 		}
-		// The tracker is gone either way. If its stored data can't be deleted
-		// (it is all kept, see store.DeleteTracker), say so rather than claim it
-		// was: history_kept lets the page tell the user.
-		if err := d.DB.DeleteTracker(id); err != nil {
-			d.logErrorf("tracker: removed %s (%s), but its history and scrape log could not be deleted: %v", name, id, err)
-			jsonOK(w, map[string]bool{"ok": true, "history_kept": true})
+		name := trackerLabel(d, t)
+		// The tracker and its stored data go together or not at all, with
+		// every write held off meanwhile, so a refresh or scrape still running
+		// can't store anything for it afterwards (see store.RemoveTracker).
+		// Put back, it goes at the end of the list.
+		var cfgErr error
+		err := d.DB.RemoveTracker(id,
+			func() error { cfgErr = d.Cfg.DeleteTracker(id); return cfgErr },
+			func() error { return d.Cfg.AddTracker(t) })
+		switch {
+		case errors.Is(err, store.ErrHistoryOrphaned):
+			d.logErrorf("tracker: removed %s (%s), but its history and scrape log could not be deleted, and the tracker could not be put back: %v", name, id, err)
+			jsonError(w, "store_error", http.StatusInternalServerError)
+			return
+		case cfgErr != nil:
+			trackerWriteError(d, w, id, cfgErr) // nothing was deleted
+			return
+		case err != nil:
+			d.logErrorf("tracker: could not remove %s (%s): its history and scrape log could not be deleted, so it was kept with them: %v", name, id, err)
+			jsonError(w, "store_error", http.StatusInternalServerError)
 			return
 		}
 		d.logInfof("tracker: removed %s (%s) — history and scrape log deleted", name, id)

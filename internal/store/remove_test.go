@@ -1,0 +1,155 @@
+package store
+
+import (
+	"database/sql"
+	"errors"
+	"path/filepath"
+	"sync"
+	"testing"
+	"time"
+)
+
+// trackers is a config in miniature for TrackerExists.
+type trackers struct {
+	mu  sync.Mutex
+	ids map[string]bool
+}
+
+func (c *trackers) exists(id string) bool { c.mu.Lock(); defer c.mu.Unlock(); return c.ids[id] }
+func (c *trackers) set(id string, on bool) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.ids[id] = on
+	return nil
+}
+
+func openWithTrackers(t *testing.T, ids ...string) (*DB, *trackers) {
+	t.Helper()
+	db, err := Open(filepath.Join(t.TempDir(), "yata.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	c := &trackers{ids: map[string]bool{}}
+	for _, id := range ids {
+		c.ids[id] = true
+	}
+	db.TrackerExists = c.exists
+	return db, c
+}
+
+// Every write of a removed tracker's data is refused, so nothing still running
+// when it was removed can store anything for it.
+func TestRemovedTrackerTakesNoWrites(t *testing.T) {
+	db, c := openWithTrackers(t, "t1")
+	at := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	if err := db.ReplaceLayer("t1", "api", map[string]any{"uploaded": 400.0}, at); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.RemoveTracker("t1", func() error { return c.set("t1", false) }, nil); err != nil {
+		t.Fatal(err)
+	}
+
+	writes := map[string]error{
+		"layer":      db.ReplaceLayer("t1", "api", map[string]any{"uploaded": 500.0}, at),
+		"history":    db.AddHistory("t1", at, map[string]float64{"uploaded": 500}),
+		"daily":      db.RecordDaily("t1", at, map[string]float64{"uploaded": 500}),
+		"scrape log": db.RecordScrape("t1", at, true, ""),
+		"event":      db.AddEvent("t1", at, "group_change", "User → Power User"),
+		"connection": db.RecordConnection("t1", at, true, "", "api"),
+		"check":      db.RecordCheck(Check{TrackerID: "t1", Channel: "api", At: at.Unix(), Status: "ok"}),
+		"ladder":     db.SaveGroupLadder("t1", []byte(`[]`), at),
+	}
+	for what, err := range writes {
+		if !errors.Is(err, ErrTrackerGone) {
+			t.Errorf("%s write for a removed tracker: %v, want ErrTrackerGone", what, err)
+		}
+	}
+	if layers, _ := db.Layers("t1"); len(layers) != 0 {
+		t.Errorf("stat layers after the removal: %v", layers)
+	}
+	if last, err := db.LastScrape("t1"); err != nil || last != 0 {
+		t.Errorf("scrape log after the removal: %d, %v", last, err)
+	}
+}
+
+// A write that comes while a removal runs waits for it, and is then refused:
+// it can't land between the data's deletion and the tracker's.
+func TestWriteDuringRemovalWaitsAndIsRefused(t *testing.T) {
+	db, c := openWithTrackers(t, "t1")
+	at := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	wrote := make(chan error, 1)
+	err := db.RemoveTracker("t1", func() error {
+		go func() { wrote <- db.ReplaceLayer("t1", "api", map[string]any{"uploaded": 500.0}, at) }()
+		select {
+		case err := <-wrote:
+			t.Errorf("a write landed during the removal: %v", err)
+		case <-time.After(100 * time.Millisecond):
+		}
+		return c.set("t1", false)
+	}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-wrote; !errors.Is(err, ErrTrackerGone) {
+		t.Errorf("the waiting write: %v, want ErrTrackerGone", err)
+	}
+}
+
+// A removal whose config change fails, or whose commit fails, leaves the
+// tracker with all its history; only if putting it back fails too is the
+// history left without one, and the error says so.
+func TestFailedRemovalKeepsTheTrackerAndItsHistory(t *testing.T) {
+	at := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
+	cfgFull := errors.New("config: disk full")
+	commitFull := errors.New("commit: disk full")
+	for _, tc := range []struct {
+		name         string
+		removeFails  bool
+		commitFails  bool
+		restoreFails bool
+		wantExists   bool
+		wantOrphaned bool
+		wantErrIs    error
+	}{
+		{name: "config", removeFails: true, wantExists: true, wantErrIs: cfgFull},
+		{name: "commit", commitFails: true, wantExists: true, wantErrIs: commitFull},
+		{name: "commit and restore", commitFails: true, restoreFails: true, wantOrphaned: true, wantErrIs: ErrHistoryOrphaned},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			db, c := openWithTrackers(t, "t1")
+			if err := db.ReplaceLayer("t1", "api", map[string]any{"uploaded": 400.0}, at); err != nil {
+				t.Fatal(err)
+			}
+			if tc.commitFails {
+				commit = func(tx *sql.Tx) error { _ = tx.Rollback(); return commitFull }
+				t.Cleanup(func() { commit = (*sql.Tx).Commit })
+			}
+			err := db.RemoveTracker("t1",
+				func() error {
+					if tc.removeFails {
+						return cfgFull
+					}
+					return c.set("t1", false)
+				},
+				func() error {
+					if tc.restoreFails {
+						return errors.New("config: still full")
+					}
+					return c.set("t1", true)
+				})
+			if !errors.Is(err, tc.wantErrIs) {
+				t.Fatalf("RemoveTracker = %v, want %v", err, tc.wantErrIs)
+			}
+			if got := c.exists("t1"); got != tc.wantExists {
+				t.Errorf("tracker configured = %v, want %v", got, tc.wantExists)
+			}
+			if layer, err := db.Layer("t1", "api"); err != nil || len(layer) == 0 {
+				t.Errorf("the failed removal deleted the history: %v, %v", layer, err)
+			}
+			if !tc.wantOrphaned && errors.Is(err, ErrHistoryOrphaned) {
+				t.Error("reported as orphaned although the tracker was kept")
+			}
+		})
+	}
+}

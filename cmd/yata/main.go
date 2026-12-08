@@ -188,6 +188,7 @@ func main() {
 		// live per request (see allowedHostsFor), so they need no restart.
 		AllowedHosts: splitHosts(*allowedHosts),
 	}
+	api.RefuseRemovedTrackers(deps)
 
 	// The app itself is a destination: every alert the engine raises is recorded
 	// for the in-app panel, whether or not a webhook is configured. Without this

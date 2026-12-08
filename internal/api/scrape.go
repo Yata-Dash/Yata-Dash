@@ -179,6 +179,10 @@ func runScrape(d *Deps) http.HandlerFunc {
 		// double-hit the tracker. Policy is evaluated INSIDE the lock.
 		mu := lockScrape(t.ID)
 		defer mu.Unlock()
+		if removed(d, t.ID) {
+			jsonError(w, "tracker not found", http.StatusNotFound)
+			return
+		}
 
 		rs := d.Reg.ResolveScrape(t.URL, t.Type)
 		pol := scrape.Evaluate(d.Cfg.Settings(), t, rs, d.DB, time.Now())
