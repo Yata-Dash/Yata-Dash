@@ -36,6 +36,11 @@ type DB struct {
 	// later write of the log succeeds (see RecordScrape).
 	scrapeMu  sync.Mutex
 	unwritten map[string][]scrapeAttempt
+
+	// Last outcomes RecordCheck couldn't write, by tracker then channel, kept
+	// until a later write for that channel succeeds (see RecordCheck).
+	checkMu         sync.Mutex
+	unwrittenChecks map[string]map[string]Check
 }
 
 // ErrTrackerGone is returned by a write of a removed tracker's data.
@@ -642,10 +647,13 @@ func (d *DB) deleteData(trackerID string, then func() error) error {
 	if err := commit(tx); err != nil {
 		return fmt.Errorf("%w: %w", errCommit, err)
 	}
-	// An attempt still waiting to be written belongs to the deleted log.
+	// What is still waiting to be written belongs to the deleted tracker.
 	d.scrapeMu.Lock()
 	delete(d.unwritten, trackerID)
 	d.scrapeMu.Unlock()
+	d.checkMu.Lock()
+	delete(d.unwrittenChecks, trackerID)
+	d.checkMu.Unlock()
 	return nil
 }
 

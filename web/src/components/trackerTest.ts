@@ -4,6 +4,7 @@
 // test requests live in trackersTab.ts (table) and modals.ts (edit panel).
 import type { CheckResult, TrackerTestResult } from '../types';
 import { esc, fmtAgo, fmtStamp } from '../utils/format';
+import { notStored } from '../utils/checkStatus';
 
 /** Human-readable explanation for a check's detail code (error or reason). */
 export function friendlyDetail(detail?: string): string {
@@ -51,6 +52,9 @@ export function friendlyDetail(detail?: string): string {
 interface PillMeta { cls: string; icon: string; word: string; }
 
 function pillMeta(c: CheckResult): PillMeta {
+  // The tracker works, but Yata's storage doesn't: amber like "Not set up",
+  // since it wants action, with its own word and icon.
+  if (notStored(c)) return { cls: 'cfg', icon: 'fa-triangle-exclamation', word: 'Not stored' };
   switch (c.status) {
     case 'ok':             return { cls: 'ok',   icon: 'fa-circle-check',  word: 'Working' };
     case 'fail':           return { cls: 'fail', icon: 'fa-circle-xmark',  word: 'Failed' };
