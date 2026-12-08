@@ -6,8 +6,8 @@ import "time"
 // Tracker Detail timelines (`kind` leaves room for freeleech windows etc.).
 type TrackerEvent struct {
 	TrackerID string `json:"tracker_id"`
-	At   int64  `json:"at"`
-	Kind string `json:"kind"`
+	At        int64  `json:"at"`
+	Kind      string `json:"kind"`
 	// group_change:        "Seeker→PowerPool"
 	// connection_api,
 	// connection_scrape:   "up" | "down:<errorKind>" — written on state CHANGES
