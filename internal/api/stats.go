@@ -231,7 +231,10 @@ func refreshTrackerInCycle(d *Deps, t models.Tracker, force bool, cyc *refreshCy
 	// every refresh path (frontend poll, single, or the background loop);
 	// edge-triggering + per-tracker priming keep it from spamming.
 	if d.Alerts != nil {
-		d.Alerts.Evaluate(labelled(d, t), resp.Fields, resp.OK, trends)
+		// Reachable is about the tracker: one that answered when its stats
+		// then couldn't be stored is not down.
+		reachable := resp.OK || resp.ErrorKind == "store_error"
+		d.Alerts.Evaluate(labelled(d, t), resp.Fields, reachable, trends)
 		// Target-met events need fresh data to mean anything — a failed
 		// refresh serves the last stored fields, which would just re-diff the
 		// same values against themselves.
@@ -257,9 +260,20 @@ func fetchAPI(d *Deps, t models.Tracker, conn string, resp *models.TrackerStatsR
 	}
 	recordRefreshCheck(d, t.ID, "api", kind, n)
 	if ferr == nil {
-		lastFetchAt.Store(t.ID, fetchAttempt{at: time.Now(), conn: conn}) // gate future non-forced fetches
-		_ = d.Stats.SaveAPI(t.ID, data)
-		resp.OK = true
+		// The tracker answered, so the gate, the log and Connection Health
+		// record a success either way. Failing to store the answer is Yata's
+		// fault, not the tracker's: it is reported as store_error rather than
+		// OK, so the card doesn't present the stored stats as fresh, and the
+		// gate repeats that until the next fetch.
+		attempt := fetchAttempt{at: time.Now(), conn: conn}
+		if err := d.Stats.SaveAPI(t.ID, data); err != nil {
+			d.logErrorf("fetch: %s (%s) answered, but its stats could not be saved: %v", trackerLabel(d, t), t.ID, err)
+			resp.ErrorKind, resp.Error = "store_error", "store_error"
+			attempt.errKind, attempt.err = resp.ErrorKind, resp.Error
+		} else {
+			resp.OK = true
+		}
+		lastFetchAt.Store(t.ID, attempt) // gate future non-forced fetches
 		logFetchTransition(d, t, "")
 		recordConnection(d, t, "api", "")
 		// Keeps hand-written capability declarations honest — reports only,
@@ -276,7 +290,9 @@ func fetchAPI(d *Deps, t models.Tracker, conn string, resp *models.TrackerStatsR
 
 		// Auto-save username/join date the first time the API reveals them.
 		if u, ok := data["username"].(string); ok && u != "" && t.Username == "" {
-			_ = d.Cfg.UpdateTracker(t.ID, func(tr *models.Tracker) { tr.Username = u })
+			if err := d.Cfg.UpdateTracker(t.ID, func(tr *models.Tracker) { tr.Username = u }); err != nil {
+				d.logWarnf("fetch: could not save the username for %s (%s): %v", trackerLabel(d, t), t.ID, err)
+			}
 		}
 	} else {
 		resp.ErrorKind = ferr.Kind

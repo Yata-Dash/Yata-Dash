@@ -234,6 +234,18 @@ type trackerPayload struct {
 	ExpectedURL *string `json:"expected_url"`
 }
 
+// trackerWriteError answers a tracker write the config refused: 404 for an id
+// no tracker has, otherwise a 500 whose cause goes to the log, not the reply.
+// Either way the config is as it was before the write.
+func trackerWriteError(d *Deps, w http.ResponseWriter, id string, err error) {
+	if errors.Is(err, config.ErrTrackerNotFound) {
+		jsonError(w, err.Error(), http.StatusNotFound)
+		return
+	}
+	d.logWarnf("tracker: saving %s failed: %v", id, err)
+	jsonError(w, "could not save the tracker", http.StatusInternalServerError)
+}
+
 // errOriginMoved refuses a typed key or cookie meant for an address the
 // tracker no longer has: another tab moved it to another origin, and storing
 // the secret would send it there on the next refresh.
@@ -298,7 +310,7 @@ func createTracker(d *Deps) http.HandlerFunc {
 		applyScrapeDefault(d, &t, approval, p.APIOnly != nil)
 		clampTrackerScrape(d, &t)
 		if err := d.Cfg.AddTracker(t); err != nil {
-			jsonError(w, err.Error(), http.StatusInternalServerError)
+			trackerWriteError(d, w, t.ID, err)
 			return
 		}
 		syncManualLayer(d, t)
@@ -366,16 +378,12 @@ func updateTracker(d *Deps) http.HandlerFunc {
 			clampTrackerScrape(d, t)
 			return nil
 		})
-		switch {
-		case errors.Is(err, errOriginMoved):
+		if errors.Is(err, errOriginMoved) {
 			jsonError(w, err.Error(), http.StatusConflict)
 			return
-		case errors.Is(err, config.ErrTrackerNotFound):
-			jsonError(w, err.Error(), http.StatusNotFound)
-			return
-		case err != nil:
-			d.logWarnf("tracker: saving %s failed: %v", id, err)
-			jsonError(w, "could not save the tracker", http.StatusInternalServerError)
+		}
+		if err != nil {
+			trackerWriteError(d, w, id, err)
 			return
 		}
 		syncManualLayer(d, t)
@@ -456,7 +464,7 @@ func recordLogin(d *Deps) http.HandlerFunc {
 		if err := d.Cfg.UpdateTracker(id, func(t *models.Tracker) {
 			t.LastLoginAt = at
 		}); err != nil {
-			jsonError(w, err.Error(), http.StatusNotFound)
+			trackerWriteError(d, w, id, err)
 			return
 		}
 		t, _ := d.Cfg.Tracker(id)
@@ -609,8 +617,9 @@ func deleteTracker(d *Deps) http.HandlerFunc {
 		if t, ok := d.Cfg.Tracker(id); ok {
 			name = trackerLabel(d, t)
 		}
+		// A failed delete keeps the tracker, so its history stays too.
 		if err := d.Cfg.DeleteTracker(id); err != nil {
-			jsonError(w, err.Error(), http.StatusNotFound)
+			trackerWriteError(d, w, id, err)
 			return
 		}
 		_ = d.DB.DeleteTracker(id)

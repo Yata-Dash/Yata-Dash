@@ -199,8 +199,13 @@ func (m *Manager) Import(data []byte) error {
 			incoming.Notifications.Digest.LastReadyTargets = append([]string(nil), m.cfg.Notifications.Digest.LastReadyTargets...)
 		}
 	}
+	old := m.cfg
 	m.cfg = incoming
 	// Same migrations as a startup load. Saved regardless: the import is the change.
 	m.normalizeLoaded()
-	return m.saveLocked()
+	if err := m.saveLocked(); err != nil {
+		m.cfg = old
+		return err
+	}
+	return nil
 }

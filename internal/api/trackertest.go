@@ -438,7 +438,9 @@ func testAPI(d *Deps, t models.Tracker, persist bool) CheckResult {
 		return CheckResult{Status: "fail", Detail: ferr.Kind}
 	}
 	if persist {
-		_ = d.Stats.SaveAPI(t.ID, fields)
+		if err := d.Stats.SaveAPI(t.ID, fields); err != nil {
+			d.logWarnf("test: %s (%s) — could not save the fetched stats: %v", trackerLabel(d, t), t.ID, err)
+		}
 	}
 	return CheckResult{Status: "ok", Fields: len(fields)}
 }
