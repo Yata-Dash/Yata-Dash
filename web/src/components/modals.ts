@@ -19,6 +19,7 @@ import { findGroupDef, groupRequirementsToTargets, renderGroupBadge, renderUsern
 import { findOptOut, optOutMessage } from '../utils/optout';
 import { addHosts, parseHosts, removeHost } from '../utils/hostList';
 import { SettingsSaves } from '../utils/saveQueue';
+import { Generation } from '../utils/inflight';
 import { defaultGoalDeadline } from '../utils/pacing';
 import { commonDeadline, fanDeadline, goalDateControlHtml, wireGoalDateUI } from './goalDate';
 import { renderTestDetail } from './trackerTest';
@@ -376,9 +377,9 @@ let _editStoredUrl = '';
  *  another tab changed the tracker can't put the old values back, and a key
  *  field that was empty and still is can't clear a key added since. */
 let _editBaseline: TrackerPayload | null = null;
-/** Bumped each time the panel is cleared for an open, so a save's reply can
- *  tell whether the panel that sent it is still the one on screen. */
-let _editPanel = 0;
+/** Opened each time the panel is cleared for an open, so a save's or a Test's
+ *  reply can tell whether the panel that sent it is still the one on screen. */
+const _panel = new Generation();
 /** An add or edit request is in flight. */
 let _trackerSaving = false;
 
@@ -1729,9 +1730,13 @@ export async function modalTestTracker(): Promise<void> {
   panel.style.display = '';
   panel.innerHTML = `<div class="trk-test-row"><i class="fas fa-spinner fa-spin"></i> <span class="trk-test-word">Testing API &amp; profile scrape…</span></div>`;
   if (btn) btn.disabled = true;
+  const ticket = _panel.ticket();
   const { ok, data } = id
     ? await api.testTracker(id, gatherTestOverrides())
     : await api.testTrackerAdhoc(gatherAdhocPayload());
+  // Closed, or another tracker opened, while it ran: the result is not this
+  // panel's, and its button already belongs to the new one.
+  if (!_panel.current(ticket)) return;
   if (btn) btn.disabled = false;
   panel.innerHTML = (ok && data)
     ? renderTestDetail(data)
@@ -1942,7 +1947,7 @@ export async function saveTracker(deps: ModalDeps) {
   const payload = isNew ? form : changedTrackerFields(form, _editBaseline);
 
   if (!isNew) {
-    const panel = _editPanel;
+    const ticket = _panel.ticket();
     _trackerSaving = true;
     let res: Awaited<ReturnType<typeof api.updateTracker>>;
     // The address this panel shows: a typed key or cookie is meant for it,
@@ -1951,7 +1956,7 @@ export async function saveTracker(deps: ModalDeps) {
     try { res = await api.updateTracker(id, sent); } finally { _trackerSaving = false; }
     const { ok, status, data } = res;
     // The reply belongs to the panel that sent it, not one opened since.
-    const samePanel = panel === _editPanel;
+    const samePanel = _panel.current(ticket);
     if (ok) {
       deps.toast(`${name} updated`, 'success');
       // Saving is not the same as being finished. Editing a tracker is a
@@ -3045,6 +3050,8 @@ export async function toggleTrustProxy(): Promise<void> {
 }
 
 /** Populate the settings page form from current settings (no modal — full page). */
+const onPreviewToggle = (): void => renderThemePreview();
+
 export function openSettingsPage(settings: AppSettings, _meta: unknown[], deps: SettingsDeps) {
   _sd = deps;
   (document.getElementById('s-qui-url') as HTMLInputElement).value = settings.qui_url ?? 'http://localhost:7476';
@@ -3164,8 +3171,10 @@ export function openSettingsPage(settings: AppSettings, _meta: unknown[], deps: 
   // they do. The inline onclick flips the class first (it is an attribute
   // handler, so it runs before listeners added here), and previewSettings()
   // then reads the new state.
+  // One shared handler: adding the same function again on the next visit is
+  // a no-op, where a new arrow each time stacked one more per visit.
   for (const id of PREVIEW_TOGGLE_IDS) {
-    document.getElementById(id)?.addEventListener('click', () => renderThemePreview());
+    document.getElementById(id)?.addEventListener('click', onPreviewToggle);
   }
 
   // Versions + update check (General tab). Loads cached status (no network).
@@ -3530,7 +3539,10 @@ function clearModal() {
   });
   _editStoredUrl = ''; // Add mode has no saved secrets to warn about
   _editBaseline = null;
-  _editPanel++;
+  _panel.open();
+  // A Test still running for the panel before this one no longer owns it.
+  const testBtn = document.getElementById('modal-test-btn') as HTMLButtonElement | null;
+  if (testBtn) testBtn.disabled = false;
   hide('modal-url-cred-hint');
   // Reset the target builder + group summary between trackers.
   _editTargets = {};
