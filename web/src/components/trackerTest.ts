@@ -23,6 +23,9 @@ export function friendlyDetail(detail?: string): string {
     // Blocked (rate limits — no request was sent)
     cooldown: 'Scrape cooldown active — testing now would exceed the tracker’s rate limit',
     daily_limit: 'Daily scrape cap reached — try again tomorrow',
+    ledger_error: 'Couldn’t read the scrape log, so no request was sent — try again shortly',
+    // Not tried
+    save_to_test: 'Not requested until the tracker is added — Test it then, so the request counts toward its scrape limits',
     // Failures
     session_expired: 'Session cookie expired — log in again and re-copy it',
     empty_scrape: 'Profile page returned no recognisable stats — likely an anti-bot or maintenance page',

@@ -175,6 +175,7 @@ export function buildScrapeRefreshBtn(tracker: Tracker): string {
       case 'retired':           tip = 'Tracker has shut down — your history is kept'; break;
       case 'api_only':          tip = 'API only mode — scraping disabled'; break;
       case 'scrape_disabled':   tip = 'Scrape disabled by tracker operator'; break;
+      case 'ledger_error':      tip = 'Scrape log unreadable — scraping paused until it can be read'; break;
       case 'daily_limit':       tip = 'Daily scrape limit reached'; break;
       case 'cooldown': {
         if (ss.next_allowed_at) {

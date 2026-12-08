@@ -10,6 +10,10 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 - **Nightbloom is approved** by its owner, so Yata no longer warns that its approval is pending.
 
+### Security
+
+- **Scrape limits hold when the scrape log can't be read, and for every Test**: an unreadable log now refuses the scrape instead of reading as "never scraped", Test on a tracker that isn't added yet no longer requests its profile page, and type detection's scrape now counts toward the limits.
+
 ### Fixed
 
 - **A change that can't be saved is undone**: when `config.json` can't be written, adding, editing or removing a tracker, settings, a config import or a reset leave everything as it was, and a refresh whose stats can't be stored reports a storage error instead of success.

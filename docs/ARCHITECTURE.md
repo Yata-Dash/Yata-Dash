@@ -88,7 +88,9 @@ each enabled tracker, `refreshTracker` (`internal/api/stats.go`):
 Profile scrapes also run on their own, through `POST /api/scrape/{id}`, which
 the frontend's per-tracker button and auto-sync call. Every scrape, whatever
 triggered it, goes through the same policy check (`internal/scrape/policy.go`)
-and the persistent `scrape_log`, so nothing can hammer a tracker's site.
+and the persistent `scrape_log`, so nothing can hammer a tracker's site. If the log can't be read,
+the scrape is refused (`ledger_error`). A Test of a tracker that isn't saved yet never scrapes: it
+has no log to count against.
 
 ## Stat layers and the merge
 

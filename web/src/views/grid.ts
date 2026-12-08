@@ -471,6 +471,7 @@ export function renderCard(
           tip = 'API only';
         else if (ss.reason === 'no_cookie')   { tip = 'Profile scraping off — add your session cookie (Settings → Trackers)'; setup = true; }
         else if (ss.reason === 'no_username') { tip = 'Profile scraping off — add your username (Settings → Trackers)'; setup = true; }
+        else if (ss.reason === 'ledger_error')      tip = 'Scrape log unreadable';
         else if (ss.reason === 'daily_limit')       tip = 'Daily limit reached';
         else if (ss.reason === 'cooldown' && ss.next_allowed_at) {
           const d = new Date(ss.next_allowed_at * 1000);

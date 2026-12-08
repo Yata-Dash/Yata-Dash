@@ -69,7 +69,7 @@ The effective interval is the **maximum** of every layer — nothing can undercu
 | Tracker def | **tracker operator** | e.g. "≥ 120 min, max 6/day" |
 | Per-tracker setting | you (tracker edit) | can only make it stricter |
 
-The daily cap takes the most restrictive non-zero value, and an operator's `disable_scraping` can never be overridden. Trackers on the opt-out list (`defs/optout.json`) cannot be added at all.
+The daily cap takes the most restrictive non-zero value, and an operator's `disable_scraping` can never be overridden. Every scrape, including a Test, counts toward these limits, and none is sent while Yata can't read its scrape log. Trackers on the opt-out list (`defs/optout.json`) cannot be added at all.
 
 ### Themes & display
 
