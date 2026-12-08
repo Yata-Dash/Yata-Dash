@@ -228,13 +228,15 @@
     //   api_key_header — sends "Authorization: Bearer <user's API key>"
     //   api_key_json_rpc — POSTs JSON-RPC 2.0 with the API key as params[0]
     "auth_method": "api_key_query",
-    // Required only for api_key_json_rpc.
+    // json_rpc_method is required with api_key_json_rpc, cookie_name with
+    // session_cookie; a def missing either is skipped when it loads.
     "json_rpc_method": "userInfo",
     "cookie_name": "",
     "api_key_param": "token",
 
     // Optional response-envelope validation. When set, a response is accepted
     // only if this dot-notation field equals the configured string value.
+    // Set both or neither.
     "success_field": "status",
     "success_value": "success",
 

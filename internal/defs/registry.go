@@ -2,14 +2,18 @@ package defs
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"net"
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/Yata-Dash/Yata-Dash/internal/netguard"
 )
@@ -64,15 +68,34 @@ func (r *Registry) Reload() error {
 	trackers := map[string]TrackerDef{}
 	var issues []LoadIssue
 
+	// Both folders must be there. Without this a wrong path or an empty volume
+	// mount loads as a registry with nothing in it, and every tracker then
+	// fails later for reasons that don't mention the definitions at all.
+	for _, sub := range []string{"types", "trackers"} {
+		p := filepath.Join(r.dir, sub)
+		fi, err := os.Stat(p)
+		if errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("definitions folder %s has no %s directory", r.dir, sub)
+		}
+		if err != nil {
+			return fmt.Errorf("definitions folder %s: %w", r.dir, err)
+		}
+		if !fi.IsDir() {
+			return fmt.Errorf("definitions folder %s: %s is not a directory", r.dir, sub)
+		}
+	}
+
 	typeFiles, err := filepath.Glob(filepath.Join(r.dir, "types", "*.json"))
 	if err != nil {
 		return err
 	}
+	var typeErrors []string
 	for _, f := range typeFiles {
 		var td TypeDef
 		warn, err := readJSON(f, &td)
 		if err != nil {
 			issues = append(issues, LoadIssue{File: filepath.Base(f), Error: err.Error()})
+			typeErrors = append(typeErrors, filepath.Base(f)+": "+err.Error())
 			continue
 		}
 		if warn != "" {
@@ -80,13 +103,25 @@ func (r *Registry) Reload() error {
 		}
 		if err := validateType(td); err != nil {
 			issues = append(issues, LoadIssue{File: filepath.Base(f), Error: err.Error()})
+			typeErrors = append(typeErrors, filepath.Base(f)+": "+err.Error())
 			continue
 		}
 		if _, dup := types[td.Key]; dup {
 			issues = append(issues, LoadIssue{File: filepath.Base(f), Error: fmt.Sprintf("duplicate type key %q", td.Key)})
 			continue
 		}
+		for _, w := range typeWarnings(td) {
+			issues = append(issues, LoadIssue{File: filepath.Base(f), Error: w, Warning: true})
+		}
 		types[td.Key] = td
+	}
+	// Every tracker def names a type, so with none loaded nothing can work.
+	if len(types) == 0 {
+		if len(typeErrors) == 0 {
+			return fmt.Errorf("no type definitions (*.json) in %s", filepath.Join(r.dir, "types"))
+		}
+		return fmt.Errorf("no type definition in %s could be loaded: %s",
+			filepath.Join(r.dir, "types"), strings.Join(typeErrors, "; "))
 	}
 
 	trackerFiles, err := filepath.Glob(filepath.Join(r.dir, "trackers", "*.json"))
@@ -120,6 +155,9 @@ func (r *Registry) Reload() error {
 			if err := validateDefBaseURL(td.API.BaseURL); err != nil {
 				issues = append(issues, LoadIssue{File: filepath.Base(f), Error: err.Error(), Warning: true})
 			}
+		}
+		for _, w := range trackerWarnings(td) {
+			issues = append(issues, LoadIssue{File: filepath.Base(f), Error: w, Warning: true})
 		}
 		trackers[td.Key] = td
 	}
@@ -237,6 +275,15 @@ func validateType(td TypeDef) error {
 	default:
 		return fmt.Errorf("api.kind must be one of unit3d|gazelle_json|gazelle_games|custom|demo|none, got %q", td.API.Kind)
 	}
+	if td.CustomAPI != nil {
+		// A type's block with a path is a whole API on its own: a tracker of
+		// this type with no def of its own fetches through it as it stands.
+		// Without a path it is a shared part that tracker defs complete, and
+		// is checked with them.
+		if err := validateCustomAPI("custom_api", td.CustomAPI, td.CustomAPI.Path != ""); err != nil {
+			return err
+		}
+	}
 	paths := map[string]string{"scrape.profile_path": td.Scrape.ProfilePath}
 	if td.CustomAPI != nil {
 		paths["custom_api.path"] = td.CustomAPI.Path
@@ -245,6 +292,103 @@ func validateType(td TypeDef) error {
 		paths["group_api.path"] = td.GroupAPI.Path
 	}
 	return validateDefPaths(paths)
+}
+
+// AuthMethods are the values auth_method takes; applyCustomAuth in the fetch
+// package handles each.
+var AuthMethods = []string{"session_cookie", "api_key_query", "api_key_header", "api_key_json_rpc"}
+
+// validateCustomAPI checks the auth settings of a custom API block. complete
+// means the block is what a fetch will use, so what an auth method depends on
+// must be there too; a partial block only needs what it sets to be valid.
+//
+// An auth_method the fetcher doesn't know sends no credentials at all, and the
+// tracker's refusal then reads as a bad key: refused here, where it is a
+// def problem.
+func validateCustomAPI(field string, api *CustomAPI, complete bool) error {
+	if api.AuthMethod != "" && !slices.Contains(AuthMethods, api.AuthMethod) {
+		return fmt.Errorf("%s.auth_method must be one of %s, got %q", field, strings.Join(AuthMethods, "|"), api.AuthMethod)
+	}
+	if !complete {
+		return nil
+	}
+	switch api.AuthMethod {
+	case "":
+		return fmt.Errorf("%s.auth_method is required (one of %s)", field, strings.Join(AuthMethods, "|"))
+	case "session_cookie":
+		if strings.TrimSpace(api.CookieName) == "" {
+			return fmt.Errorf("%s.cookie_name is required with auth_method session_cookie", field)
+		}
+	case "api_key_json_rpc":
+		if strings.TrimSpace(api.JSONRPCMethod) == "" {
+			return fmt.Errorf("%s.json_rpc_method is required with auth_method api_key_json_rpc", field)
+		}
+	}
+	if api.SuccessField != "" && api.SuccessValue == "" {
+		return fmt.Errorf("%s.success_value is required with success_field", field)
+	}
+	return nil
+}
+
+// Warnings: things a def survives (it loads, and nothing is sent wrongly),
+// but which are mistakes worth seeing in the Definitions list.
+
+func typeWarnings(td TypeDef) []string {
+	var out []string
+	out = appendSchemaWarning(out, td.SchemaVersion)
+	out = appendDateWarning(out, "last_updated", td.LastUpdated)
+	return appendIdentifyWarning(out, td.Scrape.Identify)
+}
+
+func trackerWarnings(td TrackerDef) []string {
+	var out []string
+	out = appendSchemaWarning(out, td.SchemaVersion)
+	out = appendDateWarning(out, "last_updated", td.LastUpdated)
+	if a := td.ApprovedBy; a != nil {
+		out = appendDateWarning(out, "approved_by.date", a.Date)
+		switch a.Status {
+		case "", ApprovalInformal, ApprovalPending:
+		default:
+			out = append(out, fmt.Sprintf("approved_by.status must be %q or %q, got %q; "+
+				"leave it out for an approval, which name and date record", ApprovalInformal, ApprovalPending, a.Status))
+		}
+	}
+	if td.Retired != nil {
+		out = appendDateWarning(out, "retired.date", td.Retired.Date)
+	}
+	return appendIdentifyWarning(out, td.Scrape.Identify)
+}
+
+// SchemaVersion is the def format this build reads.
+const SchemaVersion = 1
+
+func appendSchemaWarning(out []string, v int) []string {
+	// Left out is read as the current version; the shipped defs all state it
+	// (TestShippedDefsLoadClean).
+	if v == 0 || v == SchemaVersion {
+		return out
+	}
+	return append(out, fmt.Sprintf("schema_version %d is not the one this Yata reads (%d): "+
+		"fields may be ignored or read differently", v, SchemaVersion))
+}
+
+func appendDateWarning(out []string, field, v string) []string {
+	if v == "" {
+		return out
+	}
+	if _, err := time.Parse("2006-01-02", v); err != nil {
+		return append(out, fmt.Sprintf("%s must be a date as YYYY-MM-DD, got %q", field, v))
+	}
+	return out
+}
+
+func appendIdentifyWarning(out []string, v string) []string {
+	switch v {
+	case "", "ua", "header", "none":
+		return out
+	}
+	return append(out, fmt.Sprintf("scrape.identify must be ua, header or none, got %q; "+
+		"Yata identifies itself in the User-Agent (ua) instead", v))
 }
 
 // validateDefPaths checks every def field appended to the tracker's URL.
@@ -288,12 +432,24 @@ func validateTracker(td TrackerDef, types map[string]TypeDef) error {
 	// A custom type needs a path from somewhere: either the tracker def's own
 	// "api" block, or the type's shared "custom_api" for a family of trackers
 	// running the same endpoint.
-	if tt := types[td.Type]; tt.API.Kind == "custom" {
-		typeHasPath := tt.CustomAPI != nil && tt.CustomAPI.Path != ""
-		defHasPath := td.API != nil && td.API.Path != ""
-		if !typeHasPath && !defHasPath {
-			return fmt.Errorf("type %q requires an \"api\" object with a path in the tracker def "+
-				"(or a \"custom_api\" block on the type)", td.Type)
+	tt := types[td.Type]
+	typeHasPath := tt.CustomAPI != nil && tt.CustomAPI.Path != ""
+	defHasPath := td.API != nil && td.API.Path != ""
+	if tt.API.Kind == "custom" && !typeHasPath && !defHasPath {
+		return fmt.Errorf("type %q requires an \"api\" object with a path in the tracker def "+
+			"(or a \"custom_api\" block on the type)", td.Type)
+	}
+	if td.API != nil {
+		if err := validateCustomAPI("api", td.API, false); err != nil {
+			return err
+		}
+	}
+	// Checked as the fetch will use it: the type's block with this def's merged
+	// over it, whenever either gives a path (see APIKind). A retired tracker
+	// is never contacted, so its API no longer matters.
+	if td.Retired == nil && (typeHasPath || defHasPath) {
+		if err := validateCustomAPI("api", mergedCustomAPI(tt.CustomAPI, td.API), true); err != nil {
+			return err
 		}
 	}
 	paths := map[string]string{"scrape.profile_path": td.Scrape.ProfilePath}

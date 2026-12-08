@@ -144,7 +144,7 @@ config.json → { "server": { "host": "127.0.0.1", "port": 9000 } }
 | `--host` | `YATA_HOST` | `0.0.0.0` | Listen address — `127.0.0.1` to keep it to this machine |
 | `--config` | `YATA_CONFIG` | `./config.json` | Trackers, settings, credentials |
 | `--data` | `YATA_DATA` | `./yata.db` | SQLite database (stats, history, sessions) |
-| `--defs` | `YATA_DEFS` | `./defs` | Tracker definitions |
+| `--defs` | `YATA_DEFS` | `./defs` | Tracker definitions; Yata won't start without its `types/` and `trackers/` folders |
 | `--log` | `YATA_LOG` | `yata.log` next to the database | Log file |
 | `--base` | `YATA_BASE` | `.` | Directory holding `static/` and `templates/`, if not the working directory |
 | `--allowed-hosts` | `YATA_ALLOWED_HOSTS` | — | See [hostnames](#reaching-yata-by-a-hostname) |

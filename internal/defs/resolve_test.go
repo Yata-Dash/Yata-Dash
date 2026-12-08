@@ -163,7 +163,7 @@ func TestUnknownFieldIsReportedNotSwallowed(t *testing.T) {
 	// "filed_map" is the realistic typo: one transposition away from correct.
 	typeJSON := `{"schema_version":1,"key":"fam","label":"Family",
 		"api":{"kind":"custom"},
-		"custom_api":{"path":"/api.php","filed_map":{"a":"username"}}}`
+		"custom_api":{"path":"/api.php","auth_method":"api_key_query","filed_map":{"a":"username"}}}`
 	if err := os.WriteFile(filepath.Join(dir, "types", "fam.json"), []byte(typeJSON), 0o644); err != nil {
 		t.Fatal(err)
 	}
