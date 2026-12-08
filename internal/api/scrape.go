@@ -14,8 +14,9 @@ import (
 )
 
 func registerScrape(r chi.Router, d *Deps) {
+	// POST only: a scrape contacts the tracker, and blockCrossSite covers
+	// POSTs. The page has always used POST.
 	r.Post("/scrape/{id}", runScrape(d))
-	r.Get("/scrape/{id}", runScrape(d)) // convenience for the frontend refresh button
 	r.Get("/scrape-status", scrapeStatus(d))
 }
 

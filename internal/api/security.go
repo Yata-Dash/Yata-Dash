@@ -41,15 +41,40 @@ func blockCrossSite(d *Deps) func(http.Handler) http.Handler {
 				next.ServeHTTP(w, r)
 				return
 			}
-			if crossSite(r) {
-				d.logWarnf("security: blocked cross-site %s %s from %s (origin %q)",
-					r.Method, r.URL.Path, clientIP(d, r), r.Header.Get("Origin"))
-				jsonError(w, "cross_site_request_blocked", http.StatusForbidden)
+			if refusedCrossSite(d, w, r) {
 				return
 			}
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+// sameSiteOnly applies the same check to a GET that makes Yata contact
+// trackers (the stats refresh the page polls). Only the page calls these:
+// they take the login session, never an API token. A cross-site navigation
+// carries the Lax session cookie, so without this any page the user visited
+// could make Yata contact every tracker whenever it liked.
+func sameSiteOnly(d *Deps) func(http.Handler) http.Handler {
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if refusedCrossSite(d, w, r) {
+				return
+			}
+			next.ServeHTTP(w, r)
+		})
+	}
+}
+
+// refusedCrossSite answers 403 to a request a browser marks as cross-site
+// and reports whether it did.
+func refusedCrossSite(d *Deps, w http.ResponseWriter, r *http.Request) bool {
+	if !crossSite(r) {
+		return false
+	}
+	d.logWarnf("security: blocked cross-site %s %s from %s (origin %q)",
+		r.Method, r.URL.Path, clientIP(d, r), r.Header.Get("Origin"))
+	jsonError(w, "cross_site_request_blocked", http.StatusForbidden)
+	return true
 }
 
 // crossSite reports whether the request originated from another site.
