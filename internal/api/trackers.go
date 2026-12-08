@@ -627,18 +627,24 @@ func deleteTracker(d *Deps) http.HandlerFunc {
 			return
 		}
 		name := trackerLabel(d, t)
+		// Waits for a refresh or scrape that is recording a group change or
+		// deciding alerts for it, so none is decided after the removal.
+		removals.Lock()
+		defer removals.Unlock()
 		// The tracker and its stored data go together or not at all, with
 		// every write held off meanwhile, so a refresh or scrape still running
 		// can't store anything for it afterwards (see store.RemoveTracker).
-		// Put back, it goes at the end of the list.
+		// Put back, it goes at the end of the list, exactly as it was removed.
 		var cfgErr error
+		var taken models.Tracker
 		err := d.DB.RemoveTracker(id,
-			func() error { cfgErr = d.Cfg.DeleteTracker(id); return cfgErr },
-			func() error { return d.Cfg.AddTracker(t) })
+			func() error { taken, cfgErr = d.Cfg.RemoveTracker(id); return cfgErr },
+			func() error { return d.Cfg.AddTracker(taken) })
 		switch {
-		case errors.Is(err, store.ErrHistoryOrphaned):
-			d.logErrorf("tracker: removed %s (%s), but its history and scrape log could not be deleted, and the tracker could not be put back: %v", name, id, err)
-			jsonError(w, "store_error", http.StatusInternalServerError)
+		case errors.Is(err, store.ErrRemovalPending):
+			// Removed, but its data stays until FinishRemovals deletes it.
+			d.logErrorf("tracker: removed %s (%s), but its history and scrape log could not be deleted yet; Yata will retry: %v", name, id, err)
+			jsonOK(w, map[string]bool{"ok": true, "history_pending": true})
 			return
 		case cfgErr != nil:
 			trackerWriteError(d, w, id, cfgErr) // nothing was deleted

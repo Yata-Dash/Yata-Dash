@@ -97,8 +97,10 @@ func TestWriteDuringRemovalWaitsAndIsRefused(t *testing.T) {
 }
 
 // A removal whose config change fails, or whose commit fails, leaves the
-// tracker with all its history; only if putting it back fails too is the
-// history left without one, and the error says so.
+// tracker with all its history. Only if putting it back fails too is the
+// tracker gone with its history still here: the error says the removal is
+// pending, and FinishRemovals completes it. A kept tracker keeps its history
+// through FinishRemovals.
 func TestFailedRemovalKeepsTheTrackerAndItsHistory(t *testing.T) {
 	at := time.Date(2026, 12, 9, 10, 0, 0, 0, time.UTC)
 	cfgFull := errors.New("config: disk full")
@@ -109,12 +111,11 @@ func TestFailedRemovalKeepsTheTrackerAndItsHistory(t *testing.T) {
 		commitFails  bool
 		restoreFails bool
 		wantExists   bool
-		wantOrphaned bool
 		wantErrIs    error
 	}{
 		{name: "config", removeFails: true, wantExists: true, wantErrIs: cfgFull},
 		{name: "commit", commitFails: true, wantExists: true, wantErrIs: commitFull},
-		{name: "commit and restore", commitFails: true, restoreFails: true, wantOrphaned: true, wantErrIs: ErrHistoryOrphaned},
+		{name: "commit and restore", commitFails: true, restoreFails: true, wantErrIs: ErrRemovalPending},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			db, c := openWithTrackers(t, "t1")
@@ -144,11 +145,27 @@ func TestFailedRemovalKeepsTheTrackerAndItsHistory(t *testing.T) {
 			if got := c.exists("t1"); got != tc.wantExists {
 				t.Errorf("tracker configured = %v, want %v", got, tc.wantExists)
 			}
+			if tc.wantExists && errors.Is(err, ErrRemovalPending) {
+				t.Error("reported as pending although the tracker was kept")
+			}
 			if layer, err := db.Layer("t1", "api"); err != nil || len(layer) == 0 {
 				t.Errorf("the failed removal deleted the history: %v, %v", layer, err)
 			}
-			if !tc.wantOrphaned && errors.Is(err, ErrHistoryOrphaned) {
-				t.Error("reported as orphaned although the tracker was kept")
+
+			commit = (*sql.Tx).Commit
+			if err := db.FinishRemovals(); err != nil {
+				t.Fatal(err)
+			}
+			layer, _ := db.Layer("t1", "api")
+			if tc.wantExists && len(layer) == 0 {
+				t.Error("FinishRemovals deleted the history of a tracker that was kept")
+			}
+			if !tc.wantExists && len(layer) != 0 {
+				t.Errorf("FinishRemovals left the removed tracker's history: %v", layer)
+			}
+			var notes int
+			if err := db.sql.QueryRow(`SELECT COUNT(*) FROM removed_trackers`).Scan(&notes); err != nil || notes != 0 {
+				t.Errorf("removal notes left: %d, %v", notes, err)
 			}
 		})
 	}

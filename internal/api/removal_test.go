@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/Yata-Dash/Yata-Dash/internal/models"
+	"github.com/Yata-Dash/Yata-Dash/internal/notify"
 )
 
 // heldSite is a tracker whose answers wait until release is called, so a test
@@ -18,6 +19,7 @@ import (
 type heldSite struct {
 	*httptest.Server
 	arrived chan string // "api" or "profile", as each request comes in
+	apiBody string      // what the API answers, if not the default
 	hits    atomic.Int32
 	free    chan struct{}
 	once    sync.Once
@@ -31,6 +33,10 @@ func newHeldSite(t *testing.T) *heldSite {
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			s.arrived <- "api"
 			<-s.free
+			if s.apiBody != "" {
+				fmt.Fprint(w, s.apiBody)
+				return
+			}
 			fmt.Fprint(w, `{"username":"alice","group":"User","uploaded":400,"downloaded":100,"ratio":4}`)
 			return
 		}
@@ -162,6 +168,68 @@ func TestRefreshQueuedBehindRemovalSendsNothing(t *testing.T) {
 	<-done
 	if n := site.hits.Load(); n != 0 {
 		t.Errorf("the removed tracker got %d requests", n)
+	}
+	assertNothingStored(t, d, tr.ID)
+}
+
+// heldRecorder holds a refresh in its alert step until free is closed.
+type heldRecorder struct{ in, free chan struct{} }
+
+func (r heldRecorder) RecordAlert(_, _, _, _, _, _ string) {
+	r.in <- struct{}{}
+	<-r.free
+}
+
+// A removal waits for a refresh that is deciding alerts for the tracker, so no
+// alert is decided after the tracker is gone.
+func TestRemovalWaitsForARefreshDecidingAlerts(t *testing.T) {
+	site := newHeldSite(t)
+	site.apiBody = `{"username":"alice","group":"Power User","uploaded":400,"downloaded":100,"ratio":4}`
+	site.release()
+	d, tr := removalDeps(t, site, "alerting")
+	if err := d.Cfg.UpdateNotifications(models.NotificationConfig{Rules: []models.AlertRule{{
+		ID: "r1", Name: "Promotions", Enabled: true, Match: "any",
+		Conditions: []models.Condition{{Field: "promoted", Op: "is_true"}},
+	}}}); err != nil {
+		t.Fatal(err)
+	}
+	rec := heldRecorder{in: make(chan struct{}, 1), free: make(chan struct{})}
+	d.Alerts = notify.New(d.Cfg, nil)
+	d.Alerts.SetRecorder(rec)
+	// The group the last refresh saw, so this one is a promotion.
+	if err := d.Stats.SaveAPI(tr.ID, map[string]any{"group": "User"}); err != nil {
+		t.Fatal(err)
+	}
+
+	refreshed := make(chan struct{})
+	go func() { defer close(refreshed); refreshTracker(d, tr, true) }()
+	select {
+	case <-rec.in:
+	case <-time.After(10 * time.Second):
+		t.Fatal("the promotion raised no alert")
+	}
+	deleted := make(chan int, 1)
+	go func() {
+		w := httptest.NewRecorder()
+		NewRouter(d).ServeHTTP(w, httptest.NewRequest(http.MethodDelete, "/api/trackers/"+tr.ID, nil))
+		deleted <- w.Code
+	}()
+	select {
+	case code := <-deleted:
+		close(rec.free)
+		<-refreshed
+		t.Fatalf("the removal (%d) went ahead while the refresh was deciding an alert", code)
+	case <-time.After(150 * time.Millisecond):
+	}
+	close(rec.free)
+	<-refreshed
+	select {
+	case code := <-deleted:
+		if code != http.StatusOK {
+			t.Fatalf("delete = %d", code)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("the removal never finished")
 	}
 	assertNothingStored(t, d, tr.ID)
 }

@@ -204,13 +204,16 @@ func refreshTrackerInCycle(d *Deps, t models.Tracker, force bool, cyc *refreshCy
 	} else {
 		fetchAPI(d, t, conn, &resp)
 	}
-	// Removed while it fetched: the store refused what came back, so there is
-	// no history to record and nothing to alert on.
-	if removed(d, t.ID) {
+	// From here on a removal waits, so history, the group change and alerts
+	// are recorded while the tracker still exists, or not at all. Removed
+	// while it fetched, the store refused what came back.
+	release, ok := whileExists(d, t.ID)
+	if !ok {
 		resp.OK = false
 		resp.ErrorKind, resp.Error = "removed", "removed"
 		return resp
 	}
+	defer release()
 
 	merged, err := d.Stats.Merged(t.ID)
 	if err == nil {
@@ -282,9 +285,12 @@ func fetchAPI(d *Deps, t models.Tracker, conn string, resp *models.TrackerStatsR
 		// gate repeats that until the next fetch.
 		attempt := fetchAttempt{at: time.Now(), conn: conn}
 		if err := d.Stats.SaveAPI(t.ID, data); err != nil {
-			if !gone(err) {
-				d.logErrorf("fetch: %s (%s) answered, but its stats could not be saved: %v", trackerLabel(d, t), t.ID, err)
+			if gone(err) {
+				// Removed while it fetched: nothing more to do for it, and in
+				// particular no further request (a group ladder) to send.
+				return
 			}
+			d.logErrorf("fetch: %s (%s) answered, but its stats could not be saved: %v", trackerLabel(d, t), t.ID, err)
 			resp.ErrorKind, resp.Error = "store_error", "store_error"
 			attempt.errKind, attempt.err = resp.ErrorKind, resp.Error
 		} else {
@@ -598,6 +604,24 @@ func connFingerprint(t models.Tracker) string {
 func removed(d *Deps, id string) bool {
 	_, ok := d.Cfg.Tracker(id)
 	return !ok
+}
+
+// removals orders the step where a refresh or scrape records a group change
+// and evaluates alerts against removing a tracker: that step holds it shared,
+// a removal exclusively. It is short — no request to the tracker is made
+// under it, and webhooks are sent after — so a removal never waits on a slow
+// tracker. Never take it twice in one goroutine.
+var removals sync.RWMutex
+
+// whileExists holds off removals until release is called, if the tracker
+// still exists.
+func whileExists(d *Deps, id string) (release func(), ok bool) {
+	removals.RLock()
+	if removed(d, id) {
+		removals.RUnlock()
+		return nil, false
+	}
+	return removals.RUnlock, true
 }
 
 // gone reports whether a store error only means the tracker was removed while

@@ -631,6 +631,9 @@ func TestScrapeRecordsGroupChange(t *testing.T) {
 	d := testDeps(t)
 	tr := models.Tracker{ID: "so3", Name: "Scrape Only", URL: "https://scrapeonly.example",
 		Type: "scrape_only", Enabled: true}
+	if err := d.Cfg.AddTracker(tr); err != nil {
+		t.Fatal(err)
+	}
 	if err := d.Stats.SaveScrape(tr.ID, map[string]any{"group": "User"}); err != nil {
 		t.Fatal(err)
 	}

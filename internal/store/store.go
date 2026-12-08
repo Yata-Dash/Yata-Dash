@@ -259,6 +259,12 @@ func (d *DB) migrate() error {
 		)`,
 		// Last outcome per contact channel (checks.go) — the Trackers table's
 		// status column. A snapshot, replaced on every attempt.
+		// Removals that may have stopped half-way, the tracker gone and its
+		// data still here (see RemoveTracker); FinishRemovals completes them.
+		`CREATE TABLE IF NOT EXISTS removed_trackers (
+			tracker_id TEXT PRIMARY KEY,
+			at         INTEGER NOT NULL  -- unix seconds
+		)`,
 		`CREATE TABLE IF NOT EXISTS tracker_checks (
 			tracker_id TEXT NOT NULL,
 			channel    TEXT NOT NULL,             -- api | scrape
@@ -515,24 +521,99 @@ func (d *DB) WipeData() error {
 // has taken the tracker out of the config. If either fails, nothing has
 // changed: the tracker is still there with all its history, and removing it
 // can simply be tried again. If the commit itself fails (a full disk shows
-// there), restoreConfig puts the tracker back, for the same outcome. Only if
-// that fails too is the history left without a tracker; the error says so.
+// there), restoreConfig puts the tracker back, for the same outcome.
+//
+// Only if that fails too is the tracker gone with its data still here. The
+// error then wraps ErrRemovalPending, and FinishRemovals deletes the data
+// later: the removal was noted in removed_trackers before it began.
 func (d *DB) RemoveTracker(trackerID string, removeConfig, restoreConfig func() error) error {
-	return d.removeTracker(trackerID, removeConfig, restoreConfig)
+	d.life.Lock()
+	defer d.life.Unlock()
+	if _, err := d.sql.Exec(`INSERT OR REPLACE INTO removed_trackers (tracker_id, at) VALUES (?, ?)`,
+		trackerID, time.Now().Unix()); err != nil {
+		return err
+	}
+	err := d.deleteData(trackerID, removeConfig)
+	if err == nil {
+		return nil
+	}
+	if !errors.Is(err, errCommit) {
+		// Rolled back, the tracker still configured: the note is stale.
+		_, _ = d.sql.Exec(`DELETE FROM removed_trackers WHERE tracker_id = ?`, trackerID)
+		return err
+	}
+	rerr := errors.New("no way to put it back")
+	if restoreConfig != nil {
+		rerr = restoreConfig()
+	}
+	if rerr != nil {
+		return errors.Join(err, fmt.Errorf("%w: putting the tracker back: %w", ErrRemovalPending, rerr))
+	}
+	_, _ = d.sql.Exec(`DELETE FROM removed_trackers WHERE tracker_id = ?`, trackerID)
+	return err
+}
+
+// ErrRemovalPending is part of RemoveTracker's error when the tracker is gone
+// but its data could not be deleted yet; FinishRemovals will.
+var ErrRemovalPending = errors.New("the tracker is removed, but its data is not deleted yet")
+
+// FinishRemovals completes removals that stopped half-way: a tracker that is
+// no longer configured has its data deleted, and one that was put back keeps
+// it. It does nothing until TrackerExists is set.
+func (d *DB) FinishRemovals() error {
+	if d.TrackerExists == nil {
+		return nil
+	}
+	d.life.Lock()
+	defer d.life.Unlock()
+	rows, err := d.sql.Query(`SELECT tracker_id FROM removed_trackers`)
+	if err != nil {
+		return err
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	var errs []error
+	for _, id := range ids {
+		if d.TrackerExists(id) {
+			_, err = d.sql.Exec(`DELETE FROM removed_trackers WHERE tracker_id = ?`, id)
+		} else {
+			err = d.deleteData(id, nil)
+		}
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
 }
 
 // DeleteTracker removes all stored data for a tracker (layers, history, log)
 // in one transaction: if any of it can't be deleted, none of it is.
 func (d *DB) DeleteTracker(trackerID string) error {
-	return d.removeTracker(trackerID, nil, nil)
+	d.life.Lock()
+	defer d.life.Unlock()
+	return d.deleteData(trackerID, nil)
 }
 
 // commit is (*sql.Tx).Commit, replaced by tests to fail a removal's commit.
 var commit = (*sql.Tx).Commit
 
-func (d *DB) removeTracker(trackerID string, removeConfig, restoreConfig func() error) error {
-	d.life.Lock()
-	defer d.life.Unlock()
+// errCommit marks deleteData's error as the commit's, after then (if given)
+// had already run.
+var errCommit = errors.New("commit failed")
+
+// deleteData deletes a tracker's data, and its removal note, in one
+// transaction. then, if given, runs before the commit, and its error rolls
+// everything back. The caller holds life exclusively.
+func (d *DB) deleteData(trackerID string, then func() error) error {
 	tx, err := d.sql.Begin()
 	if err != nil {
 		return err
@@ -547,23 +628,19 @@ func (d *DB) removeTracker(trackerID string, removeConfig, restoreConfig func() 
 		`DELETE FROM connection_daily WHERE tracker_id = ?`,
 		`DELETE FROM tracker_checks WHERE tracker_id = ?`,
 		`DELETE FROM group_ladders WHERE tracker_id = ?`,
+		`DELETE FROM removed_trackers WHERE tracker_id = ?`,
 	} {
 		if _, err := tx.Exec(q, trackerID); err != nil {
 			return err
 		}
 	}
-	if removeConfig != nil {
-		if err := removeConfig(); err != nil {
+	if then != nil {
+		if err := then(); err != nil {
 			return err
 		}
 	}
 	if err := commit(tx); err != nil {
-		if restoreConfig != nil {
-			if rerr := restoreConfig(); rerr != nil {
-				return errors.Join(err, fmt.Errorf("%w: %w", ErrHistoryOrphaned, rerr))
-			}
-		}
-		return err
+		return fmt.Errorf("%w: %w", errCommit, err)
 	}
 	// An attempt still waiting to be written belongs to the deleted log.
 	d.scrapeMu.Lock()
@@ -571,10 +648,6 @@ func (d *DB) removeTracker(trackerID string, removeConfig, restoreConfig func() 
 	d.scrapeMu.Unlock()
 	return nil
 }
-
-// ErrHistoryOrphaned is part of RemoveTracker's error when the tracker is gone
-// but its history could be neither deleted nor kept with it.
-var ErrHistoryOrphaned = errors.New("the tracker could not be put back")
 
 // ─────────────────────────────────────────────────────────────────────────────
 // History (sparklines)
