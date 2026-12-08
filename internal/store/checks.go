@@ -31,7 +31,12 @@ func (d *DB) RecordCheck(c Check) error {
 	if c.At == 0 {
 		c.At = time.Now().Unix()
 	}
-	_, err := d.sql.Exec(
+	done, err := d.writing(c.TrackerID)
+	if err != nil {
+		return err
+	}
+	defer done()
+	_, err = d.sql.Exec(
 		`INSERT INTO tracker_checks (tracker_id, channel, at, status, detail, fields, source)
 		   VALUES (?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT(tracker_id, channel) DO UPDATE SET

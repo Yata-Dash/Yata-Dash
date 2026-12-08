@@ -2038,7 +2038,7 @@ export async function confirmDeletePopup(
   const t = trackers.find(x => x.id === deletedId);
   const { ok, data } = await api.deleteTracker(deletedId);
   if (ok) {
-    if (data.history_kept) deps.toast(`${t?.name ?? 'Tracker'} removed, but its stored history couldn’t be deleted — see the log`, 'warning');
+    if (data.history_pending) deps.toast(`${t?.name ?? 'Tracker'} removed — its history couldn’t be deleted yet; Yata will try again`, 'warning');
     else deps.toast(`${t?.name ?? 'Tracker'} removed`, 'success');
     delete statsMap[deletedId];
     expandedRows.delete(deletedId);

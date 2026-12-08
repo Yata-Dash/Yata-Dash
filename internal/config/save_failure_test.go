@@ -89,3 +89,27 @@ func TestUnknownTrackerIsNotFound(t *testing.T) {
 		t.Errorf("DeleteTracker: err = %v, want ErrTrackerNotFound", err)
 	}
 }
+
+// RemoveTracker hands back the tracker as it was stored when it was removed,
+// an edit saved after the caller's own read included, so putting it back
+// can't undo that edit.
+func TestRemoveTrackerReturnsTheStoredTracker(t *testing.T) {
+	m := openTemp(t)
+	if err := m.AddTracker(models.Tracker{ID: "t1", Name: "alpha", URL: "https://alpha.example.com", APIKey: "old"}); err != nil {
+		t.Fatal(err)
+	}
+	read, _ := m.Tracker("t1")
+	if err := m.UpdateTracker("t1", func(tr *models.Tracker) { tr.APIKey = "new" }); err != nil {
+		t.Fatal(err)
+	}
+	got, err := m.RemoveTracker("t1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.APIKey != "new" || read.APIKey != "old" {
+		t.Errorf("removed tracker has key %q, want the edited %q", got.APIKey, "new")
+	}
+	if _, ok := m.Tracker("t1"); ok {
+		t.Error("the tracker is still there")
+	}
+}

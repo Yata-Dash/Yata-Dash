@@ -38,10 +38,15 @@ type GroupLadder struct {
 func (d *DB) SaveGroupLadder(trackerID string, payload []byte, now time.Time) error {
 	sum := sha256.Sum256(payload)
 	hash := hex.EncodeToString(sum[:])
+	done, err := d.writing(trackerID)
+	if err != nil {
+		return err
+	}
+	defer done()
 
 	var id int64
 	var prev string
-	err := d.sql.QueryRow(
+	err = d.sql.QueryRow(
 		`SELECT id, hash FROM group_ladders WHERE tracker_id = ? ORDER BY id DESC LIMIT 1`,
 		trackerID).Scan(&id, &prev)
 	switch {

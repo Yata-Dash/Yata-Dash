@@ -3,6 +3,7 @@ package api
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"maps"
 	"net/http"
 	"runtime/debug"
@@ -19,6 +20,7 @@ import (
 	"github.com/Yata-Dash/Yata-Dash/internal/pathways"
 	"github.com/Yata-Dash/Yata-Dash/internal/scrape"
 	"github.com/Yata-Dash/Yata-Dash/internal/stats"
+	"github.com/Yata-Dash/Yata-Dash/internal/store"
 )
 
 func registerStats(r chi.Router, d *Deps) {
@@ -135,6 +137,10 @@ func refreshTrackerInCycle(d *Deps, t models.Tracker, force bool, cyc *refreshCy
 	// take it too, so they read the group the previous refresh stored.
 	mu := lockRefresh(t.ID)
 	defer mu.Unlock()
+	if removed(d, t.ID) {
+		resp.ErrorKind, resp.Error = "removed", "removed"
+		return resp
+	}
 
 	// No API at all (scrape-only, "unknown" and placeholder types): the fetcher
 	// returns an empty map without sending anything, so treating that as a
@@ -198,6 +204,16 @@ func refreshTrackerInCycle(d *Deps, t models.Tracker, force bool, cyc *refreshCy
 	} else {
 		fetchAPI(d, t, conn, &resp)
 	}
+	// From here on a removal waits, so history, the group change and alerts
+	// are recorded while the tracker still exists, or not at all. Removed
+	// while it fetched, the store refused what came back.
+	release, ok := whileExists(d, t.ID)
+	if !ok {
+		resp.OK = false
+		resp.ErrorKind, resp.Error = "removed", "removed"
+		return resp
+	}
+	defer release()
 
 	merged, err := d.Stats.Merged(t.ID)
 	if err == nil {
@@ -269,6 +285,11 @@ func fetchAPI(d *Deps, t models.Tracker, conn string, resp *models.TrackerStatsR
 		// gate repeats that until the next fetch.
 		attempt := fetchAttempt{at: time.Now(), conn: conn}
 		if err := d.Stats.SaveAPI(t.ID, data); err != nil {
+			if gone(err) {
+				// Removed while it fetched: nothing more to do for it, and in
+				// particular no further request (a group ladder) to send.
+				return
+			}
 			d.logErrorf("fetch: %s (%s) answered, but its stats could not be saved: %v", trackerLabel(d, t), t.ID, err)
 			resp.ErrorKind, resp.Error = "store_error", "store_error"
 			attempt.errKind, attempt.err = resp.ErrorKind, resp.Error
@@ -576,6 +597,37 @@ func connFingerprint(t models.Tracker) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
+// removed reports whether a tracker has been removed since the caller read it.
+// A refresh or scrape that waited for its lock checks it before contacting
+// the tracker; what one already under way brings back, the store refuses
+// (store.ErrTrackerGone).
+func removed(d *Deps, id string) bool {
+	_, ok := d.Cfg.Tracker(id)
+	return !ok
+}
+
+// removals orders the step where a refresh or scrape records a group change
+// and evaluates alerts against removing a tracker: that step holds it shared,
+// a removal exclusively. It is short — no request to the tracker is made
+// under it, and webhooks are sent after — so a removal never waits on a slow
+// tracker. Never take it twice in one goroutine.
+var removals sync.RWMutex
+
+// whileExists holds off removals until release is called, if the tracker
+// still exists.
+func whileExists(d *Deps, id string) (release func(), ok bool) {
+	removals.RLock()
+	if removed(d, id) {
+		removals.RUnlock()
+		return nil, false
+	}
+	return removals.RUnlock, true
+}
+
+// gone reports whether a store error only means the tracker was removed while
+// the caller ran: expected, and not worth an error in the log.
+func gone(err error) bool { return errors.Is(err, store.ErrTrackerGone) }
+
 // refreshLocks serialises refreshTracker per tracker (see where it is taken).
 var refreshLocks sync.Map // trackerID → *sync.Mutex
 
@@ -719,6 +771,9 @@ func tryScrapeFallback(d *Deps, t models.Tracker) {
 	}
 	mu := lockScrape(t.ID)
 	defer mu.Unlock()
+	if removed(d, t.ID) {
+		return
+	}
 
 	// Policy MUST be evaluated inside the lock — a concurrent scrape may have
 	// just recorded an attempt that puts us in cooldown.
@@ -775,7 +830,7 @@ func recordScrapeAttempt(d *Deps, t models.Tracker, serr *scrape.Error, fieldsSc
 	if serr != nil {
 		kind = serr.Kind
 	}
-	if err := d.DB.RecordScrape(t.ID, time.Now().UTC(), serr == nil, kind); err != nil {
+	if err := d.DB.RecordScrape(t.ID, time.Now().UTC(), serr == nil, kind); err != nil && !gone(err) {
 		d.logErrorf("scrape: %s (%s) — could not record the attempt in the scrape log, so scraping is paused until it can be: %v", trackerLabel(d, t), t.ID, err)
 	}
 	recordConnection(d, t, "scrape", kind)

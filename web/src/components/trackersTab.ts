@@ -324,7 +324,7 @@ export async function trkConfirmDelete(id: string): Promise<void> {
   _pendingRowDelete = null;
   const { ok, data } = await api.deleteTracker(id);
   if (ok) {
-    if (data.history_kept) _deps.toast(`${t?.name ?? 'Tracker'} removed, but its stored history couldn’t be deleted — see the log`, 'warning');
+    if (data.history_pending) _deps.toast(`${t?.name ?? 'Tracker'} removed — its history couldn’t be deleted yet; Yata will try again`, 'warning');
     else _deps.toast(`${t?.name ?? 'Tracker'} removed`, 'success');
     await _deps.loadTrackers();
     await _deps.loadScrapeStatus();

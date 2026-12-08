@@ -187,9 +187,10 @@ export const addTracker = (payload: TrackerPayload) =>
 export const updateTracker = (id: string, payload: TrackerPayload) =>
   call<Tracker>(`/api/trackers/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
 
-/** history_kept: the tracker is removed, but its stored history couldn't be deleted. */
+/** Removes the tracker and its stored history, or neither. history_pending:
+ *  the tracker is removed, and Yata deletes its history later. */
 export const deleteTracker = (id: string) =>
-  call<{ ok: boolean; history_kept?: boolean }>(`/api/trackers/${id}`, { method: 'DELETE' });
+  call<{ ok: boolean; history_pending?: boolean }>(`/api/trackers/${id}`, { method: 'DELETE' });
 
 /** Actively test a tracker's API + profile scrape (real requests). Optional
  *  overrides test the CURRENT edit-panel form values (e.g. an unsaved

@@ -493,6 +493,14 @@ func (m *Manager) EditTracker(id string, mutate func(*models.Tracker) error) (mo
 // DeleteTracker removes a tracker by id. If the save fails, nothing changes;
 // an unknown id returns an error wrapping ErrTrackerNotFound.
 func (m *Manager) DeleteTracker(id string) error {
+	_, err := m.RemoveTracker(id)
+	return err
+}
+
+// RemoveTracker is DeleteTracker returning the tracker exactly as it was
+// removed, read under the same lock, so putting it back can't undo an edit
+// saved since the caller last read it.
+func (m *Manager) RemoveTracker(id string) (models.Tracker, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for i := range m.cfg.Trackers {
@@ -502,12 +510,12 @@ func (m *Manager) DeleteTracker(id string) error {
 			m.cfg.Trackers = slices.Delete(slices.Clone(old), i, i+1)
 			if err := m.saveLocked(); err != nil {
 				m.cfg.Trackers = old
-				return err
+				return models.Tracker{}, err
 			}
-			return nil
+			return copyTracker(old[i]), nil
 		}
 	}
-	return fmt.Errorf("%w: %q", ErrTrackerNotFound, id)
+	return models.Tracker{}, fmt.Errorf("%w: %q", ErrTrackerNotFound, id)
 }
 
 // Notifications returns a copy of the notification config (destinations + rules).

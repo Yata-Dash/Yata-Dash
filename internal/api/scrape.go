@@ -179,6 +179,10 @@ func runScrape(d *Deps) http.HandlerFunc {
 		// double-hit the tracker. Policy is evaluated INSIDE the lock.
 		mu := lockScrape(t.ID)
 		defer mu.Unlock()
+		if removed(d, t.ID) {
+			jsonError(w, "tracker not found", http.StatusNotFound)
+			return
+		}
 
 		rs := d.Reg.ResolveScrape(t.URL, t.Type)
 		pol := scrape.Evaluate(d.Cfg.Settings(), t, rs, d.DB, time.Now())
@@ -219,6 +223,10 @@ func runScrape(d *Deps) http.HandlerFunc {
 		d.logInfof("scrape: %s (%s) ok — %d fields", trackerLabel(d, t), t.ID, len(result))
 
 		merged, err := saveScrapeResult(d, t, result)
+		if gone(err) {
+			jsonError(w, "tracker not found", http.StatusNotFound)
+			return
+		}
 		if err != nil {
 			jsonError(w, "store_error", http.StatusInternalServerError)
 			return
@@ -245,6 +253,12 @@ func runScrape(d *Deps) http.HandlerFunc {
 // by then already holds the new one — so a scrape-only tracker, whose group
 // only ever arrives this way, never recorded a promotion.
 func saveScrapeResult(d *Deps, t models.Tracker, result map[string]string) (models.MergedStats, error) {
+	// Like a refresh's recording step: a removal waits for it (see removals).
+	release, ok := whileExists(d, t.ID)
+	if !ok {
+		return nil, store.ErrTrackerGone
+	}
+	defer release()
 	oldGroup := mergedString(d, t.ID, "group")
 	if err := d.Stats.SaveScrape(t.ID, toAnyMap(result)); err != nil {
 		return nil, err
