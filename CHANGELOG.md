@@ -13,7 +13,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 ### Security
 
 - **Another website can't make Yata contact your trackers or qui**: a cross-site request for the stats refresh or the qui stats is refused, and `GET /api/scrape/{id}` is gone (the page always used POST).
-- **Scrape limits hold when the scrape log can't be read, and for every Test**: an unreadable log now refuses the scrape instead of reading as "never scraped", Test on a tracker that isn't added yet no longer requests its profile page, and type detection's scrape now counts toward the limits.
+- **Scrape limits hold when the scrape log can't be read or written, and for every Test**: an unreadable log, or a scrape it couldn't record, now holds back the next scrape instead of reading as "never scraped", Test on a tracker that isn't added yet no longer requests its profile page, and type detection's scrape now counts toward the limits.
 
 ### Fixed
 

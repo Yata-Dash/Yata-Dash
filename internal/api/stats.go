@@ -725,6 +725,10 @@ func tryScrapeFallback(d *Deps, t models.Tracker) {
 	rs := d.Reg.ResolveScrape(t.URL, t.Type)
 	pol := scrape.Evaluate(d.Cfg.Settings(), t, rs, d.DB, time.Now())
 	if !pol.Allowed {
+		if pol.Reason == "ledger_error" {
+			// Every background scrape stops while this lasts, so say why.
+			d.logErrorf("scrape: %s (%s) — skipped: the scrape log can't be read or written, so the limits can't be checked", trackerLabel(d, t), t.ID)
+		}
 		return
 	}
 	spec := scrape.Spec{
@@ -772,7 +776,7 @@ func recordScrapeAttempt(d *Deps, t models.Tracker, serr *scrape.Error, fieldsSc
 		kind = serr.Kind
 	}
 	if err := d.DB.RecordScrape(t.ID, time.Now().UTC(), serr == nil, kind); err != nil {
-		d.logErrorf("scrape: %s (%s) — could not record the attempt in the scrape log: %v", trackerLabel(d, t), t.ID, err)
+		d.logErrorf("scrape: %s (%s) — could not record the attempt in the scrape log, so scraping is paused until it can be: %v", trackerLabel(d, t), t.ID, err)
 	}
 	recordConnection(d, t, "scrape", kind)
 	recordRefreshCheck(d, t.ID, "scrape", kind, fieldsScraped)
