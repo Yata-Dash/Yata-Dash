@@ -17,6 +17,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 ### Fixed
 
 - **A change that can't be saved is undone**: when `config.json` can't be written, adding, editing or removing a tracker, settings, a config import or a reset leave everything as it was, and a refresh whose stats can't be stored reports a storage error instead of success.
+- **A tracker's `active_events` that isn't a list is dropped** instead of stored; the page already ignored it.
 
 
 ## [Beta-20261207]
