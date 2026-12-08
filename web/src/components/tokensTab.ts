@@ -5,6 +5,7 @@ import * as api from '../api';
 import type { ApiTokenInfo } from '../types';
 import { jsId, esc } from '../utils/format';
 import { toast } from './toast';
+import { OneAtATime } from '../utils/inflight';
 
 function el(id: string): HTMLElement | null { return document.getElementById(id); }
 
@@ -51,8 +52,16 @@ function renderList(tokens: ApiTokenInfo[]) {
     </div>`).join('');
 }
 
+/** A token being created: a second click or Enter meanwhile would make a
+ *  second token, and its reveal would replace the first one's. */
+const _creating = new OneAtATime();
+
 /** "Create token" button — POSTs the name, reveals the plaintext once. */
 export async function createApiToken(): Promise<void> {
+  await _creating.run(createToken);
+}
+
+async function createToken(): Promise<void> {
   const input = el('s-token-name') as HTMLInputElement | null;
   const name = input?.value.trim() ?? '';
   if (!name) {
