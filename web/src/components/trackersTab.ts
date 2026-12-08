@@ -2,7 +2,7 @@
 // Configured-trackers table (enabled toggle / edit / inline-confirm delete)
 // plus the collapsible "Import from Prowlarr" / "Import from Jackett" sections.
 import type {
-  CheckResult, OptOutEntry, ProwlarrIndexer, TestStatusMap, Tracker, TrackerTestResult,
+  OptOutEntry, ProwlarrIndexer, TestStatusMap, Tracker,
 } from '../types';
 import { MASKED_KEY, UNKNOWN_TYPE } from '../types';
 import * as api from '../api';
@@ -15,6 +15,7 @@ import { renderTestPills } from './trackerTest';
 import { capabilityRow } from './capabilities';
 import type { ToastType } from './toast';
 import { localStore } from '../utils/storage';
+import { testRank, testToast } from '../utils/checkStatus';
 
 interface TabDeps {
   loadTrackers: () => Promise<void>;
@@ -40,25 +41,6 @@ type SortKey = 'enabled' | 'name' | 'type' | 'caps' | 'def' | 'test';
 
 let _sortKey: SortKey | null = null; // null = the order trackers were added in
 let _sortAsc = true;
-
-/** Worst-first severity for the Test Status column. Sorting it alphabetically
- *  would be useless — the only reason to sort this column is "show me what's
- *  broken", so ascending puts failures at the top. A tracker's rank is that of
- *  its worst check, since one broken channel is what you want to see. */
-function testRank(res: TrackerTestResult | undefined): number {
-  if (!res) return 3; // nothing known — after real problems, before healthy
-  const rank = (c: CheckResult): number => {
-    switch (c.status) {
-      case 'fail':           return 0;
-      case 'not_configured': return 1;
-      case 'blocked':        return 2;
-      case 'ok':             return 5;
-      case 'untested':       return 3;
-      default:               return 4; // not_applicable / unknown
-    }
-  };
-  return Math.min(rank(res.api), rank(res.scrape));
-}
 
 /** Ladder coverage as a fraction, for the Capabilities column. Ascending puts
  *  the least-covered trackers first, which is the only reason to sort this
@@ -263,8 +245,8 @@ export async function trkTest(id: string): Promise<void> {
   _testing.delete(id);
   if (ok && data) {
     _testStatus[id] = data;
-    const failed = data.api.status === 'fail' || data.scrape.status === 'fail';
-    _deps.toast(`${t?.name ?? 'Tracker'}: API ${data.api.status}, scrape ${data.scrape.status}`, failed ? 'error' : 'success');
+    const { text, type } = testToast(data);
+    _deps.toast(`${t?.name ?? 'Tracker'}: ${text}`, type);
   } else {
     _deps.toast(`Could not test ${t?.name ?? 'tracker'}`, 'error');
   }

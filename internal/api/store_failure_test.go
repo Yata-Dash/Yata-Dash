@@ -219,6 +219,22 @@ func TestFailedTrackerRemovalCanBeRetried(t *testing.T) {
 // A Test whose answer can't be stored says so: the tracker works, but what it
 // sent was not kept, which plain "Working" would hide.
 func TestTrackerTestReportsAFailedStore(t *testing.T) {
+	d, tr, raw := storeFailureFixture(t, "unstored")
+	failInserts(t, raw, "stat_layers")
+
+	res := runTrackerTest(d, tr)
+	if res.API.Status != "ok" || res.API.Detail != "store_error" {
+		t.Errorf("API check = %+v, want ok/store_error", res.API)
+	}
+	if res.Scrape.Status != "ok" || res.Scrape.Detail != "store_error" {
+		t.Errorf("scrape check = %+v, want ok/store_error", res.Scrape)
+	}
+}
+
+// storeFailureFixture is a tracker at a site that answers its API and profile
+// page, with a database of its own that the test can break.
+func storeFailureFixture(t *testing.T, id string) (*Deps, models.Tracker, *sql.DB) {
+	t.Helper()
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") {
 			fmt.Fprint(w, `{"username":"alice","group":"User","uploaded":400,"downloaded":100,"ratio":4}`)
@@ -239,26 +255,62 @@ func TestTrackerTestReportsAFailedStore(t *testing.T) {
 	}
 	t.Cleanup(func() { db.Close() })
 	d.DB, d.Stats = db, stats.New(db)
-	tr := models.Tracker{ID: "unstored", Name: "Ladder", URL: ts.URL, Type: "unit3d", APIKey: "k",
+	tr := models.Tracker{ID: id, Name: "Ladder", URL: ts.URL, Type: "unit3d", APIKey: "k",
 		Username: "alice", SessionCookie: "session=abc", Enabled: true}
 	if err := d.Cfg.AddTracker(tr); err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(func() { lastFetchAt.Delete(id) })
 	raw, err := sql.Open("sqlite", path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer raw.Close()
-	if _, err := raw.Exec(`CREATE TRIGGER fail_layers BEFORE INSERT ON stat_layers
+	t.Cleanup(func() { raw.Close() })
+	return d, tr, raw
+}
+
+// failInserts makes every insert into table fail, as a full disk would.
+func failInserts(t *testing.T, raw *sql.DB, table string) {
+	t.Helper()
+	if _, err := raw.Exec(`CREATE TRIGGER fail_` + table + ` BEFORE INSERT ON ` + table + `
 		BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
 		t.Fatal(err)
 	}
+}
 
-	res := runTrackerTest(d, tr)
-	if res.API.Status != "ok" || res.API.Detail != "store_error" {
-		t.Errorf("API check = %+v, want ok/store_error", res.API)
+// A Test whose results can't be stored, and whose outcome can't be recorded
+// either, still reads "not stored" when the table reloads, instead of going
+// back to the earlier outcome as if nothing had happened.
+func TestUnrecordedTestOutcomeSurvivesAReload(t *testing.T) {
+	d, tr, raw := storeFailureFixture(t, "unrecorded")
+	router := NewRouter(d)
+	if rec := postJSON(t, router, "/api/trackers/unrecorded/test", ""); rec.Code != http.StatusOK {
+		t.Fatalf("first Test = %d %s", rec.Code, rec.Body.String())
 	}
-	if res.Scrape.Status != "ok" || res.Scrape.Detail != "store_error" {
-		t.Errorf("scrape check = %+v, want ok/store_error", res.Scrape)
+	if api := currentTestStatus(d)[tr.ID].API; api.Status != "ok" || api.Detail != "" {
+		t.Fatalf("after a Test that worked: %+v", api)
+	}
+
+	failInserts(t, raw, "stat_layers")
+	failInserts(t, raw, "tracker_checks")
+	lastFetchAt.Delete(tr.ID)
+	if rec := postJSON(t, router, "/api/trackers/unrecorded/test", ""); rec.Code != http.StatusOK {
+		t.Fatalf("second Test = %d %s", rec.Code, rec.Body.String())
+	}
+	if api := currentTestStatus(d)[tr.ID].API; api.Status != "ok" || api.Detail != "store_error" {
+		t.Errorf("the table reloads %+v, want the Test's ok/store_error", api)
+	}
+}
+
+// A refresh whose stats can't be stored shows in the table as not stored,
+// like a Test does, rather than as plain Working.
+func TestRefreshThatCannotStoreShowsInTheTable(t *testing.T) {
+	d, tr, raw := storeFailureFixture(t, "refresh-unstored")
+	failInserts(t, raw, "stat_layers")
+	if r := refreshTracker(d, tr, true); r.ErrorKind != "store_error" {
+		t.Fatalf("refresh = %+v, want store_error", r)
+	}
+	if api := currentTestStatus(d)[tr.ID].API; api.Status != "ok" || api.Detail != "store_error" {
+		t.Errorf("the table shows %+v, want ok/store_error", api)
 	}
 }

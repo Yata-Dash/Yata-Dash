@@ -147,19 +147,25 @@ func recordCheck(d *Deps, id, channel string, c CheckResult, source string, at i
 	default:
 		return
 	}
-	_ = d.DB.RecordCheck(store.Check{
+	// Kept by the store when it can't be written, so the table still shows it.
+	if err := d.DB.RecordCheck(store.Check{
 		TrackerID: id, Channel: channel, At: at,
 		Status: c.Status, Detail: c.Detail, Fields: c.Fields, Source: source,
-	})
+	}); err != nil && !gone(err) {
+		d.logErrorf("checks: could not store the %s outcome for %s: %v", channel, id, err)
+	}
 }
 
 // recordRefreshCheck is recordCheck for an ordinary refresh's API fetch: a
 // pre-flight failure (no key, no username) is a configuration state, not a
-// failed contact, and reads as "Not set up" like it does in a Test.
+// failed contact, and reads as "Not set up" like it does in a Test. A
+// store_error is a tracker that answered, as in a Test.
 func recordRefreshCheck(d *Deps, id, channel, errKind string, fields int) {
 	c := CheckResult{Status: "ok", Fields: fields}
 	switch {
 	case errKind == "":
+	case errKind == "store_error":
+		c.Detail = errKind
 	case isPreflightKind(errKind):
 		c = CheckResult{Status: "not_configured", Detail: errKind}
 	default:

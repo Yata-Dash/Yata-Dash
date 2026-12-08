@@ -228,6 +228,8 @@ func runScrape(d *Deps) http.HandlerFunc {
 			return
 		}
 		if err != nil {
+			d.logErrorf("scrape: %s (%s) — could not save the scraped stats: %v", trackerLabel(d, t), t.ID, err)
+			recordRefreshCheck(d, t.ID, "scrape", "store_error", len(result))
 			jsonError(w, "store_error", http.StatusInternalServerError)
 			return
 		}

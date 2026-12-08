@@ -275,8 +275,8 @@ func fetchAPI(d *Deps, t models.Tracker, conn string, resp *models.TrackerStatsR
 	kind, n := "", len(data)
 	if ferr != nil {
 		kind = ferr.Kind
+		recordRefreshCheck(d, t.ID, "api", kind, n)
 	}
-	recordRefreshCheck(d, t.ID, "api", kind, n)
 	if ferr == nil {
 		// The tracker answered, so the gate, the log and Connection Health
 		// record a success either way. Failing to store the answer is Yata's
@@ -296,6 +296,7 @@ func fetchAPI(d *Deps, t models.Tracker, conn string, resp *models.TrackerStatsR
 		} else {
 			resp.OK = true
 		}
+		recordRefreshCheck(d, t.ID, "api", resp.ErrorKind, n)
 		lastFetchAt.Store(t.ID, attempt) // gate future non-forced fetches
 		logFetchTransition(d, t, "")
 		recordConnection(d, t, "api", "")
@@ -801,7 +802,10 @@ func tryScrapeFallback(d *Deps, t models.Tracker) {
 	if serr != nil || len(result) == 0 {
 		return
 	}
-	_ = d.Stats.SaveScrape(t.ID, toAnyMap(result))
+	if err := d.Stats.SaveScrape(t.ID, toAnyMap(result)); err != nil && !gone(err) {
+		d.logErrorf("scrape: %s (%s) — could not save the scraped stats: %v", trackerLabel(d, t), t.ID, err)
+		recordRefreshCheck(d, t.ID, "scrape", "store_error", len(result))
+	}
 }
 
 // isPreflightKind reports whether an error kind means "we never sent a
