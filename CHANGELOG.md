@@ -8,7 +8,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 ### Added
 
-- **Nightbloom** (API only, approval pending), with its two-road class ladder; its API reports seed size and average seed time, and the join date comes from the class progress.
+- **Nightbloom** (API only, approved by its owner), with its two-road class ladder; its API reports seed size and average seed time, and the join date comes from the class progress.
 - **UNIT3D defs can read nested `/api/user` values** with the custom API's path mappings, and `age_fields` turns an account age in seconds into a join date.
 - **Ranks can require real upload** (`min_real_uploaded`) alongside total upload, for trackers where upload bought with bonus points counts toward the total.
 
