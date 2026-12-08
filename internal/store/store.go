@@ -475,8 +475,14 @@ func (d *DB) WipeData() error {
 	return nil
 }
 
-// DeleteTracker removes all stored data for a tracker (layers, history, log).
+// DeleteTracker removes all stored data for a tracker (layers, history, log)
+// in one transaction: if any of it can't be deleted, none of it is.
 func (d *DB) DeleteTracker(trackerID string) error {
+	tx, err := d.sql.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
 	for _, q := range []string{
 		`DELETE FROM stat_layers WHERE tracker_id = ?`,
 		`DELETE FROM history WHERE tracker_id = ?`,
@@ -487,10 +493,17 @@ func (d *DB) DeleteTracker(trackerID string) error {
 		`DELETE FROM tracker_checks WHERE tracker_id = ?`,
 		`DELETE FROM group_ladders WHERE tracker_id = ?`,
 	} {
-		if _, err := d.sql.Exec(q, trackerID); err != nil {
+		if _, err := tx.Exec(q, trackerID); err != nil {
 			return err
 		}
 	}
+	if err := tx.Commit(); err != nil {
+		return err
+	}
+	// An attempt still waiting to be written belongs to the deleted log.
+	d.scrapeMu.Lock()
+	delete(d.unwritten, trackerID)
+	d.scrapeMu.Unlock()
 	return nil
 }
 

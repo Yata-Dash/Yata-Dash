@@ -622,7 +622,14 @@ func deleteTracker(d *Deps) http.HandlerFunc {
 			trackerWriteError(d, w, id, err)
 			return
 		}
-		_ = d.DB.DeleteTracker(id)
+		// The tracker is gone either way. If its stored data can't be deleted
+		// (it is all kept, see store.DeleteTracker), say so rather than claim it
+		// was: history_kept lets the page tell the user.
+		if err := d.DB.DeleteTracker(id); err != nil {
+			d.logErrorf("tracker: removed %s (%s), but its history and scrape log could not be deleted: %v", name, id, err)
+			jsonOK(w, map[string]bool{"ok": true, "history_kept": true})
+			return
+		}
 		d.logInfof("tracker: removed %s (%s) — history and scrape log deleted", name, id)
 		jsonOK(w, map[string]bool{"ok": true})
 	}

@@ -2,6 +2,7 @@ package api
 
 import (
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -9,6 +10,7 @@ import (
 	"path/filepath"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	_ "modernc.org/sqlite"
 
@@ -145,5 +147,59 @@ func TestTrackerWritesReportAFailedConfigSave(t *testing.T) {
 	}
 	if got, _ := d.Cfg.Tracker("t1"); got.LastLoginAt != "" {
 		t.Errorf("a login that was never saved is recorded: %q", got.LastLoginAt)
+	}
+}
+
+// Removing a tracker whose stored data can't be deleted still removes it,
+// but says the history was kept instead of claiming it was deleted.
+func TestTrackerDeleteReportsHistoryItCouldNotDelete(t *testing.T) {
+	d := testDeps(t)
+	path := filepath.Join(t.TempDir(), "yata.db")
+	db, err := store.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	d.DB, d.Stats = db, stats.New(db)
+	if err := d.Cfg.AddTracker(models.Tracker{ID: "kept", Name: "Kept", URL: "https://kept.example.com", Type: "unit3d"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Stats.SaveAPI("kept", map[string]any{"uploaded": 400.0}); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.DB.RecordScrape("kept", time.Now(), true, ""); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	// The stat layers are deleted first, the scrape log later: fail the later.
+	if _, err := raw.Exec(`CREATE TRIGGER keep_scrape_log BEFORE DELETE ON scrape_log
+		BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := httptest.NewRecorder()
+	NewRouter(d).ServeHTTP(rec, httptest.NewRequest(http.MethodDelete, "/api/trackers/kept", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("delete = %d %s, want 200: the tracker itself was removed", rec.Code, rec.Body.String())
+	}
+	var resp struct {
+		OK          bool `json:"ok"`
+		HistoryKept bool `json:"history_kept"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if !resp.OK || !resp.HistoryKept {
+		t.Errorf("delete answered %s, want ok with history_kept", rec.Body.String())
+	}
+	if _, ok := d.Cfg.Tracker("kept"); ok {
+		t.Error("the tracker is still in the config")
+	}
+	if layer, err := d.DB.Layer("kept", "api"); err != nil || len(layer) == 0 {
+		t.Errorf("part of the stored data was deleted: api layer %v, %v", layer, err)
 	}
 }
