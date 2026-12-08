@@ -9,6 +9,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 ### Changed
 
 - **Nightbloom is approved** by its owner, so Yata no longer warns that its approval is pending.
+- **Type detection keeps the profile scrape it runs**, as a Test does, so a rank change it finds can raise an alert.
 
 ### Security
 
