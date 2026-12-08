@@ -210,8 +210,8 @@ func main() {
 				Destinations: []string{"demodest00000001"}},
 			{ID: "demorule00000002", Name: "Freeleech spotter", Enabled: true,
 				TrackerMode: "include", Match: "any", CooldownMins: 720,
-				TrackerIDs:  []string{"demoaither000001", "demolst000000001"},
-				Conditions:  []models.Condition{{Field: "freeleech_active", Op: "is_true"}}},
+				TrackerIDs: []string{"demoaither000001", "demolst000000001"},
+				Conditions: []models.Condition{{Field: "freeleech_active", Op: "is_true"}}},
 		},
 	}
 	out, err := json.MarshalIndent(cfg, "", "  ")
@@ -303,7 +303,7 @@ func seedHistory(db *store.DB, dm demo, now time.Time) {
 		if start < cur*0.03 {
 			start = cur * 0.03
 		}
-		v := cur - (cur - start) * ageDays / span
+		v := cur - (cur-start)*ageDays/span
 		return v * (1 + 0.008*math.Sin(ageDays/4.5))
 	}
 	fields := func(ageDays float64) map[string]float64 {

@@ -40,10 +40,26 @@ func requestLogger(lg *logging.Logger) func(http.Handler) http.Handler {
 
 // Nil-safe log helpers so handlers (and tests that build Deps without a
 // logger) can log without guarding every call site.
-func (d *Deps) logInfof(format string, a ...any)  { if d.Log != nil { d.Log.Infof(format, a...) } }
-func (d *Deps) logWarnf(format string, a ...any)  { if d.Log != nil { d.Log.Warnf(format, a...) } }
-func (d *Deps) logErrorf(format string, a ...any) { if d.Log != nil { d.Log.Errorf(format, a...) } }
-func (d *Deps) logDebugf(format string, a ...any) { if d.Log != nil { d.Log.Debugf(format, a...) } }
+func (d *Deps) logInfof(format string, a ...any) {
+	if d.Log != nil {
+		d.Log.Infof(format, a...)
+	}
+}
+func (d *Deps) logWarnf(format string, a ...any) {
+	if d.Log != nil {
+		d.Log.Warnf(format, a...)
+	}
+}
+func (d *Deps) logErrorf(format string, a ...any) {
+	if d.Log != nil {
+		d.Log.Errorf(format, a...)
+	}
+}
+func (d *Deps) logDebugf(format string, a ...any) {
+	if d.Log != nil {
+		d.Log.Debugf(format, a...)
+	}
+}
 
 func registerLogs(r chi.Router, d *Deps) {
 	r.Get("/logs", getLogs(d))

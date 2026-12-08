@@ -14,11 +14,11 @@ import (
 // global default 60 < tracker def 120 → 120; user setting 240 → 240.
 func TestIntervalCascade(t *testing.T) {
 	cases := []struct {
-		name    string
-		global  int
-		def     int
-		user    int
-		want    int
+		name   string
+		global int
+		def    int
+		user   int
+		want   int
 	}{
 		{"hard floor", 0, 0, 0, 60},
 		{"global below tracker def", 60, 120, 0, 120},
