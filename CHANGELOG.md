@@ -4,6 +4,13 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 `Beta-YYYYMMDD[letter]`.
 
 
+## [Unreleased]
+
+### Changed
+
+- **Nightbloom is approved** by its owner, so Yata no longer warns that its approval is pending.
+
+
 ## [Beta-20261207]
 
 ### Added

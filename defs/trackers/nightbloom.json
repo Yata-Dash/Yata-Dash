@@ -23,10 +23,12 @@
       "seed_size"
     ]
   },
-  "last_updated": "2026-12-07",
+  "last_updated": "2026-12-08",
   "approved_by": {
-    "status": "pending",
-    "note": "Accepted after applying as the Yata dev asking to add support; no formal approval yet."
+    "name": "nightbloom",
+    "role": "Owner",
+    "date": "2026-12-08",
+    "note": "Written approval for members to use Yata."
   },
   "rules": {
     "min_ratio": 0.4
