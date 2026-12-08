@@ -18,7 +18,7 @@ import { displaySize, manualShape, normalizeInput, targetShape } from '../utils/
 import { findGroupDef, groupRequirementsToTargets, renderGroupBadge, renderUsername } from '../utils/group';
 import { findOptOut, optOutMessage } from '../utils/optout';
 import { addHosts, parseHosts, removeHost } from '../utils/hostList';
-import { SaveQueue, queuePatch } from '../utils/saveQueue';
+import { SettingsSaves } from '../utils/saveQueue';
 import { defaultGoalDeadline } from '../utils/pacing';
 import { commonDeadline, fanDeadline, goalDateControlHtml, wireGoalDateUI } from './goalDate';
 import { renderTestDetail } from './trackerTest';
@@ -3197,7 +3197,7 @@ export function openSettingsPage(settings: AppSettings, _meta: unknown[], deps: 
   (window as unknown as { _applyScrapeLockouts?: () => void })._applyScrapeLockouts?.();
 
   // What the form showed when it opened: saves send only what differs.
-  _formBaseline = { ...readSettingsForm(), qui_enabled_instances: [...(settings.qui_enabled_instances ?? [])].sort((a, b) => a - b) };
+  _settings.opened({ ...readSettingsForm(), qui_enabled_instances: [...(settings.qui_enabled_instances ?? [])].sort((a, b) => a - b) });
 
   setTimeout(() => deps.renderQUIInstanceChecklist(), 80);
 }
@@ -3419,16 +3419,12 @@ function readSettingsForm(): Partial<AppSettings> {
 }
 
 
-/** The form's values when it opened, advanced as saves land. A save sends
- *  only the settings that differ from it, so a tab open since before another
- *  tab (or a restart with an edited config) changed something can't put the
- *  old value back (#94). */
-let _formBaseline: Partial<AppSettings> | null = null;
-/** Saves from this tab run one at a time, in order. */
-const _saves = new SaveQueue();
+/** This tab's settings saves: one at a time, in order, each sending only what
+ *  differs from the form's baseline (see SettingsSaves, where it is tested). */
+const _settings = new SettingsSaves<AppSettings>();
 
 export function saveSettings(deps: SettingsDeps): Promise<void> {
-  return _saves.run(() => saveSettingsNow(deps));
+  return _settings.run(() => saveSettingsNow(deps));
 }
 
 /** Save a few settings straight away (a toggle, the hostname list), queued
@@ -3444,22 +3440,16 @@ export function patchSettingsNow(
   changes: Partial<AppSettings> | (() => Partial<AppSettings> | null),
 ): Promise<Awaited<ReturnType<typeof api.patchSettings>> | null> {
   // Applied by the queue before the next save runs, not by the caller.
-  return queuePatch(_saves, changes, c => api.patchSettings(c), c => {
+  return _settings.patch(changes, c => api.patchSettings(c), c => {
     Object.assign(appSettings, JSON.parse(JSON.stringify(c)));
-    if (_formBaseline) Object.assign(_formBaseline, JSON.parse(JSON.stringify(c)));
   });
 }
 
 async function saveSettingsNow(deps: SettingsDeps) {
   const btn = document.getElementById('s-save-btn') as HTMLButtonElement | null;
   const form = readSettingsForm();
-  const base = _formBaseline ?? {};
-  const changes: Partial<AppSettings> = {};
-  for (const [k, v] of Object.entries(form)) {
-    if (JSON.stringify(v) !== JSON.stringify((base as Record<string, unknown>)[k])) {
-      (changes as Record<string, unknown>)[k] = v;
-    }
-  }
+  const base = _settings.base();
+  const changes = _settings.changes(form);
   if (!Object.keys(changes).length) return;
   const quiKey = form.qui_api_key ?? '';
   if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
@@ -3471,13 +3461,13 @@ async function saveSettingsNow(deps: SettingsDeps) {
     ? { ...changes, expected: { qui_url: base.qui_url } } : changes);
   if (btn) { btn.disabled = false; btn.textContent = 'Save Settings'; }
   if (ok) {
-    _formBaseline = { ...(_formBaseline ?? base), ...changes };
+    _settings.landed(changes);
     deps.toast('Settings saved', 'success');
     await deps.loadSettings();
     // Re-sync the key field with the (re)masked value so a second save
     // round-trips safely instead of wiping the stored key.
     setVal('s-qui-key', appSettings.qui_api_key ?? '');
-    if (_formBaseline) _formBaseline.qui_api_key = appSettings.qui_api_key ?? '';
+    _settings.set('qui_api_key', appSettings.qui_api_key ?? '');
     setPlaceholder('s-qui-key', appSettings.qui_api_key ? `${MASKED_KEY} = keep current key` : 'Your qui API key');
     // A move to another host cleared the masked key; say so, it's easy to miss.
     if (quiKey === MASKED_KEY && !appSettings.qui_api_key) {
