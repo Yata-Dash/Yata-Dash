@@ -24,7 +24,10 @@ import (
 //	not_configured — a required credential is missing (Detail = which one)
 //	not_applicable — this tracker doesn't use this method (Detail = why)
 //	blocked        — testing now would break the scrape rate limits
-//	                 (Detail = cooldown | daily_limit); try again later
+//	                 (Detail = cooldown | daily_limit), or they can't be
+//	                 checked (ledger_error); try again later
+//	untested       — nothing was sent (Detail = save_to_test: an unsaved
+//	                 tracker's profile page is only tested once it is saved)
 type CheckResult struct {
 	Status string `json:"status"`
 	Detail string `json:"detail,omitempty"`
@@ -355,11 +358,10 @@ func runTrackerTest(d *Deps, t models.Tracker) TrackerTestResult {
 }
 
 // runAdhocTest runs the same two checks for a tracker that was never added
-// (POST /api/trackers/test-adhoc). persist=false on testAPI/testScrape skips
-// every bit of bookkeeping that's keyed by Tracker.ID — the rate-limit lock,
-// the scrape-log entry, and the cached API/scrape stats — so an ad-hoc test
-// can never corrupt a real tracker's history, and never needs cleaning up
-// afterwards because it never wrote anything.
+// (POST /api/trackers/test-adhoc). persist=false keeps the API result out of
+// every store keyed by Tracker.ID, so an ad-hoc test can never corrupt a real
+// tracker's history and never needs cleaning up. Its scrape check sends
+// nothing (see testScrape).
 func runAdhocTest(d *Deps, t models.Tracker) TrackerTestResult {
 	return TrackerTestResult{
 		API:      testAPI(d, t, false),
@@ -451,30 +453,30 @@ func testScrape(d *Deps, t models.Tracker, persist bool) CheckResult {
 		return CheckResult{Status: "not_applicable", Detail: "no_scrape_support"}
 	}
 
+	rs := d.Reg.ResolveScrape(t.URL, t.Type)
+
+	// An unsaved tracker (persist=false, the Add form's Test) has no scrape
+	// log of its own, so its profile page is never requested: each click
+	// would reach the tracker outside every cooldown and daily cap. The
+	// policy still runs, so what can be said without a request (scraping
+	// disabled, no cookie) is said.
+	if !persist {
+		if pol := scrape.Evaluate(d.Cfg.Settings(), t, rs, d.DB, time.Now()); !pol.Allowed {
+			return policyCheck(pol)
+		}
+		return CheckResult{Status: "untested", Detail: "save_to_test"}
+	}
+
 	// Hold the per-tracker lock across evaluate→scrape→record (same contract
 	// as runScrape) so a test can never race a refresh into double-hitting the
 	// tracker — and evaluate the SAME policy cascade. A test that bypassed
 	// cooldowns or daily caps would let the Test button hammer a tracker;
-	// rate limits protect users' accounts and must stay airtight. An ad-hoc
-	// test (persist=false) has no real tracker/ID to race against — and must
-	// not leave an entry in the lock map for an ID that will never recur —
-	// so it skips the lock entirely.
-	if persist {
-		mu := lockScrape(t.ID)
-		defer mu.Unlock()
-	}
-
-	rs := d.Reg.ResolveScrape(t.URL, t.Type)
+	// rate limits protect users' accounts and must stay airtight.
+	mu := lockScrape(t.ID)
+	defer mu.Unlock()
 	pol := scrape.Evaluate(d.Cfg.Settings(), t, rs, d.DB, time.Now())
 	if !pol.Allowed {
-		switch pol.Reason {
-		case "opted_out", "api_only", "no_scrape_support", "scrape_disabled":
-			return CheckResult{Status: "not_applicable", Detail: pol.Reason}
-		case "no_username", "no_cookie":
-			return CheckResult{Status: "not_configured", Detail: pol.Reason}
-		default: // cooldown | daily_limit — a request now would break the limits
-			return CheckResult{Status: "blocked", Detail: pol.Reason}
-		}
+		return policyCheck(pol)
 	}
 
 	spec := scrape.Spec{
@@ -488,14 +490,24 @@ func testScrape(d *Deps, t models.Tracker, persist bool) CheckResult {
 		KnownUserID:     mergedString(d, t.ID, "user_id"),
 	}
 	result, serr := scrape.Profile(t, spec)
-	if persist {
-		recordScrapeAttempt(d, t, serr, len(result))
-	}
+	recordScrapeAttempt(d, t, serr, len(result))
 	if serr != nil {
 		return CheckResult{Status: "fail", Detail: serr.Kind}
 	}
-	if persist && len(result) > 0 {
+	if len(result) > 0 {
 		_, _ = saveScrapeResult(d, t, result)
 	}
 	return CheckResult{Status: "ok", Fields: len(result)}
+}
+
+// policyCheck is a refused scrape policy as a check result.
+func policyCheck(pol scrape.Policy) CheckResult {
+	switch pol.Reason {
+	case "opted_out", "retired", "api_only", "no_scrape_support", "scrape_disabled":
+		return CheckResult{Status: "not_applicable", Detail: pol.Reason}
+	case "no_username", "no_cookie":
+		return CheckResult{Status: "not_configured", Detail: pol.Reason}
+	default: // cooldown | daily_limit | ledger_error — a request now could break the limits
+		return CheckResult{Status: "blocked", Detail: pol.Reason}
+	}
 }

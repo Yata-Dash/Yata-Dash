@@ -769,7 +769,9 @@ func recordScrapeAttempt(d *Deps, t models.Tracker, serr *scrape.Error, fieldsSc
 	if serr != nil {
 		kind = serr.Kind
 	}
-	_ = d.DB.RecordScrape(t.ID, time.Now().UTC(), serr == nil, kind)
+	if err := d.DB.RecordScrape(t.ID, time.Now().UTC(), serr == nil, kind); err != nil {
+		d.logErrorf("scrape: %s (%s) — could not record the attempt in the scrape log: %v", trackerLabel(d, t), t.ID, err)
+	}
 	recordConnection(d, t, "scrape", kind)
 	recordRefreshCheck(d, t.ID, "scrape", kind, fieldsScraped)
 }
