@@ -25,6 +25,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 - **A Test or refresh whose results can't be stored shows "Not stored"** in the trackers table, sorted with the problems and still there after a reload, instead of a plain "Working".
 - **A hostname can be added back straight after removing it**: "Already on the list" now waits for the removal to save instead of checking the list the page showed.
 - **Definitions are checked when they load**: Yata won't start without the definitions' `types/` and `trackers/` folders, a def whose API would be sent without usable credentials is skipped with the reason, and a malformed date, `identify` or approval status is listed as a warning.
+- **A qui pass already running can't undo a qui settings change**: its results are dropped, and removing qui or switching a qui feature off now removes the seed size or problem counts it left behind.
 
 
 ## [Beta-20261207]
