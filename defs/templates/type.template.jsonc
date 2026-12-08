@@ -4,9 +4,10 @@
 //
 // A tracker TYPE describes a class of tracker software (Unit3D, Gazelle, …).
 // Individual trackers reference a type and inherit its defaults.
-// Most users never need to create a type — the built-ins (unit3d, gazelle,
-// gazelle_json, gazelle_games, custom, test) cover nearly everything. Create one only for genuinely new
-// tracker software.
+// Most users never need to create a type — the built-ins (unit3d,
+// gazelle_json, gazelle_games, gazelle_antneb, nexusphp, custom, scrape_only,
+// test, …) cover nearly everything. Create one only for genuinely new tracker
+// software.
 //
 // To add: copy to defs/types/<key>.json, strip ALL comments (must be plain
 // JSON), then reload definitions.
@@ -25,7 +26,6 @@
 
   // [REQUIRED] Which built-in fetcher this type uses.
   //   "unit3d"  — GET {url}/api/user?api_token={key}
-  //   "gazelle" — GET {url}/api.php?action=user&apikey={key}&method=getuserinfo&type=username&user={username}
   //   "gazelle_json" — scoped ajax.php API using a raw Authorization header
   //   "gazelle_games" — scoped api.php API using an X-API-Key header
   //   "custom"  — fully described by each tracker def's "api" object
@@ -35,7 +35,7 @@
     "kind": "unit3d",
 
     // [OPTIONAL] Extra config fields users MUST fill at tracker setup.
-    // Valid: "username"       (gazelle needs it for the API call),
+    // Valid: "username"       (an API that needs it in the request),
     //        "session_cookie" (API needs a cookie, not a key),
     //        "join_date"      (API reports no join date — the user enters it
     //                          once for account-age tracking, e.g. MAM).

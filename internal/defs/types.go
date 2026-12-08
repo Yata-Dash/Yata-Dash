@@ -103,16 +103,15 @@ type GroupAPISpec struct {
 
 // TypeAPI selects the built-in fetcher used for a tracker type.
 type TypeAPI struct {
-	// Kind is one of: "unit3d", "gazelle", "gazelle_json", "gazelle_games",
-	// "custom", "demo", "none".
+	// Kind is one of: "unit3d", "gazelle_json", "gazelle_games", "custom",
+	// "demo", "none" (validateType refuses anything else).
 	//   unit3d  — GET {url}/api/user?api_token={key}
 	//   gazelle_json — ajax.php, the STANDARD Gazelle API endpoint (upstream,
 	//                  present on essentially every fork). Raw Authorization
 	//                  header. Reach for this first for a new Gazelle site.
-	//   gazelle — a fork's own api.php (?action=user&method=getuserinfo),
-	//             key + username. NOT upstream and not a shared "legacy"
-	//             standard: forks that ship an api.php each invented their
-	//             own grammar, so this fits only sites matching Anthelion's.
+	//   (Anthelion's own api.php, once the "gazelle" kind, is now the
+	//   gazelle_antneb type, a custom API: forks that ship an api.php each
+	//   invented their own grammar, so it never was a shared standard.)
 	//   gazelle_games — GazelleGames' own api.php (?request=…), X-API-Key
 	//                   header, three chained calls. Shares nothing with the
 	//                   above but the filename and the response envelope.

@@ -34,7 +34,8 @@ approved it in `approved_by`. Without it, leave the def API-only. Trackers on
 
 ## Building and running
 
-Prerequisites: [Go 1.23+](https://go.dev/dl/) and [Node.js 22.12+](https://nodejs.org/).
+Prerequisites: [Go 1.25+](https://go.dev/dl/) and [Node.js 22.12+](https://nodejs.org/); CI and the
+Docker image build with Go 1.26 and Node 24.
 
 ```bash
 make build && ./yata        # Linux / macOS — builds the frontend, then the binary

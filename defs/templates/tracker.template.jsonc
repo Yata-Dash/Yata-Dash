@@ -35,8 +35,9 @@
   "aliases": ["https://mytracker-mirror.example"],
 
   // [REQUIRED] Tracker type key — must match a file in defs/types/.
-  // Built-in types: "unit3d", "gazelle", "gazelle_json", "gazelle_json_cookie",
-  // "gazelle_games", "custom", "test".
+  // Built-in types: "unit3d", "gazelle_json", "gazelle_games",
+  // "gazelle_antneb", "nexusphp", "traxary", "custom", "scrape_only",
+  // "manual", "test".
   "type": "unit3d",
 
   // [OPTIONAL — recommended] Date (YYYY-MM-DD) this def's data was last
@@ -199,12 +200,10 @@
   },
 
   // [OPTIONAL — REQUIRED for type "custom"] Describes a non-standard API
-  // entirely as data. Omit for unit3d/gazelle/gazelle_json/gazelle_games/test
-  // trackers. A "gazelle_json_cookie" tracker may ALSO set a minimal api
-  // block containing only "cookie_name" (no "path") to override the type's
-  // default cookie name — e.g. GreatPosterWall uses PHPSESSID where Orpheus/
-  // AlphaRatio use the WhatCD/Gazelle-framework default "session"; omitting
-  // "path" here keeps the fetcher on gazelle_json_cookie instead of custom.
+  // entirely as data. Omit for unit3d/gazelle_json/gazelle_games/test
+  // trackers, or set only what differs (api_key_hint, required_fields; on a
+  // unit3d tracker also field mappings): without a "path" the type's own
+  // fetcher is kept.
   "api": {
     // Endpoint path appended to the base URL. Use {username} when an API
     // needs the configured tracker username in its query; Yata URL-encodes

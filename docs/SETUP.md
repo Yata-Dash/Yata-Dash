@@ -113,7 +113,8 @@ Settings → Privacy & Security.
 
 ## From source
 
-Prerequisites: [Go 1.23+](https://go.dev/dl/) and [Node.js 22.12+](https://nodejs.org/).
+Prerequisites: [Go 1.25+](https://go.dev/dl/) and [Node.js 22.12+](https://nodejs.org/); CI and the
+Docker image build with Go 1.26 and Node 24.
 
 ```bash
 # Linux / macOS
