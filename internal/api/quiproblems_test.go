@@ -209,7 +209,7 @@ func TestClearingQUIProblemCountsKeepsSeedSize(t *testing.T) {
 	if err := d.Stats.SaveQUI(tr.ID, map[string]any{"seed_size": "1.00 TiB", "qui_unregistered": 3, "qui_errored": 0}); err != nil {
 		t.Fatal(err)
 	}
-	clearQUIProblemCounts(d)
+	stripQUIFields(d, true, false)
 	layers, _ := d.Stats.DB.Layers(tr.ID)
 	qui := layers["qui"]
 	if _, ok := qui["qui_unregistered"]; ok {

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"strings"
+	"sync"
 
 	"github.com/Yata-Dash/Yata-Dash/internal/models"
 	"github.com/Yata-Dash/Yata-Dash/internal/parse"
@@ -44,6 +45,45 @@ type quiSnapshot struct {
 	problems map[string]quiProblemCounts // announce host → counts (alerts on only)
 }
 
+// quiMu serializes everything that writes qui layers: a refresh pass, and
+// settling them after a settings change. It is held across the pass's qui
+// requests (10 s timeout each), so a settings change waits for the pass in
+// flight instead of racing it. Only background work takes it.
+var quiMu sync.Mutex
+
+// quiWork counts the settle passes a settings save has started.
+var quiWork sync.WaitGroup
+
+// quiConf is what a qui pass depends on. A pass whose settings changed while
+// it ran drops its results: it would write the old address's numbers, or
+// counts that were just switched off, and nothing after it would correct them.
+type quiConf struct {
+	url, key, seedMode, instances string
+	alerts                        bool
+}
+
+func quiConfOf(s models.Settings) quiConf {
+	return quiConf{url: s.QUIURL, key: s.QUIAPIKey, seedMode: s.QUISeedsizeMode,
+		instances: fmt.Sprint(s.QUIEnabledInstances), alerts: s.QUIAlertsEnabled}
+}
+
+func quiSeedOn(s models.Settings) bool {
+	return s.QUISeedsizeMode == "missing" || s.QUISeedsizeMode == "prefer"
+}
+
+// settleQUI brings every tracker's qui layer in line with the current
+// settings, after any pass in flight: a fresh pass when qui is set up, then
+// whatever a feature switched off (or a qui no longer set up) left behind is
+// removed. Started by a settings save that changed anything qui reads.
+func settleQUI(d *Deps) {
+	quiMu.Lock()
+	defer quiMu.Unlock()
+	refreshQUILocked(d)
+	set := d.Cfg.Settings()
+	configured := set.QUIURL != ""
+	stripQUIFields(d, configured && quiSeedOn(set), configured && set.QUIAlertsEnabled)
+}
+
 // refreshQUI polls every enabled qui instance once and rewrites the qui stat
 // layer of every enabled tracker with whatever is switched on: seed size
 // (Settings.QUISeedsizeMode) and the per-tracker problem counts the alert
@@ -58,8 +98,15 @@ type quiSnapshot struct {
 // instances that did would under-report exactly when the user most needs the
 // number — and the previous counts are carried across otherwise.
 func refreshQUI(d *Deps) {
+	quiMu.Lock()
+	defer quiMu.Unlock()
+	refreshQUILocked(d)
+}
+
+func refreshQUILocked(d *Deps) {
 	set := d.Cfg.Settings()
-	seedOn := set.QUISeedsizeMode == "missing" || set.QUISeedsizeMode == "prefer"
+	conf := quiConfOf(set)
+	seedOn := quiSeedOn(set)
 	alertsOn := set.QUIAlertsEnabled
 	if (!seedOn && !alertsOn) || set.QUIURL == "" {
 		return
@@ -202,6 +249,11 @@ func refreshQUI(d *Deps) {
 				layer["qui_errored"] = c.Errored
 			}
 		}
+		if quiConfOf(d.Cfg.Settings()) != conf {
+			// The settle pass the change started runs after this one.
+			d.logDebugf("qui: settings changed during the pass; its results are dropped")
+			return
+		}
 		_ = d.Stats.SaveQUI(t.ID, layer)
 	}
 	d.logDebugf("qui: refreshed from %d instance(s)", len(snaps))
@@ -296,11 +348,12 @@ func quiCustomizations(base, key string) func() (map[string][]string, error) {
 	}
 }
 
-// clearQUIProblemCounts strips the qui_* fields from every tracker's qui
-// layer, keeping seed size. For the moment problem counts are switched off:
-// refreshQUI stops writing them, but a value already stored would otherwise
-// go on being merged — and matching rules — as though it were still current.
-func clearQUIProblemCounts(d *Deps) {
+// stripQUIFields removes from every tracker's qui layer the seed size unless
+// keepSeed, and the qui_* problem counts unless keepCounts. A pass stops
+// writing a switched-off field, but a value already stored would otherwise go
+// on being merged (the counts matching rules) as though it were current, and
+// a pass that can't reach qui writes nothing at all. Call with quiMu held.
+func stripQUIFields(d *Deps, keepSeed, keepCounts bool) {
 	for _, t := range d.Cfg.Trackers() {
 		layers, err := d.Stats.DB.Layers(t.ID)
 		if err != nil {
@@ -309,7 +362,7 @@ func clearQUIProblemCounts(d *Deps) {
 		layer := map[string]any{}
 		had := false
 		for k, fv := range layers[string(models.SourceQUI)] {
-			if strings.HasPrefix(k, "qui_") {
+			if (k == "seed_size" && !keepSeed) || (strings.HasPrefix(k, "qui_") && !keepCounts) {
 				had = true
 				continue
 			}
