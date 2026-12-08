@@ -1,9 +1,12 @@
 package api
 
 import (
+	"errors"
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/Yata-Dash/Yata-Dash/internal/store"
 )
 
 // Two-factor enrolment. The flow is deliberately two-stage — start, then
@@ -108,13 +111,17 @@ func totpEnable(d *Deps) http.HandlerFunc {
 		// replayed against the login form) and the recovery codes stored, or
 		// none of it. Losing a race to another enable is a conflict, not a
 		// second set of codes.
-		enabled, err := d.DB.EnableTOTP(u.TOTPSecret, step, hashes, now)
-		if err != nil {
-			jsonError(w, "store_error", http.StatusInternalServerError)
-			return
-		}
-		if !enabled {
+		switch err := d.DB.EnableTOTP(u.TOTPSecret, step, hashes, now); {
+		case errors.Is(err, store.ErrTOTPAlreadyEnabled):
 			jsonError(w, "totp_already_enabled", http.StatusConflict)
+			return
+		case errors.Is(err, store.ErrTOTPSetupChanged):
+			// Set up again or cancelled in another tab: the code was right for
+			// a secret that is no longer the pending one, and 2FA is still off.
+			jsonError(w, "totp_setup_changed", http.StatusConflict)
+			return
+		case err != nil:
+			jsonError(w, "store_error", http.StatusInternalServerError)
 			return
 		}
 		// Security: other sessions got in on the password alone (possibly
