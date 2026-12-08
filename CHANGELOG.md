@@ -10,6 +10,10 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 - **Nightbloom is approved** by its owner, so Yata no longer warns that its approval is pending.
 
+### Fixed
+
+- **A change that can't be saved is undone**: when `config.json` can't be written, adding, editing or removing a tracker, settings, a config import or a reset leave everything as it was, and a refresh whose stats can't be stored reports a storage error instead of success.
+
 
 ## [Beta-20261207]
 

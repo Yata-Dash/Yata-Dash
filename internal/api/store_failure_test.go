@@ -1,0 +1,149 @@
+package api
+
+import (
+	"database/sql"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"sync/atomic"
+	"testing"
+
+	_ "modernc.org/sqlite"
+
+	"github.com/Yata-Dash/Yata-Dash/internal/models"
+	"github.com/Yata-Dash/Yata-Dash/internal/notify"
+	"github.com/Yata-Dash/Yata-Dash/internal/stats"
+	"github.com/Yata-Dash/Yata-Dash/internal/store"
+)
+
+// apiLayerWriteBreaker gives d a database of its own and returns a func that,
+// once called, makes every write of a tracker's API layer fail, as a full disk
+// or a locked database would.
+func apiLayerWriteBreaker(t *testing.T, d *Deps) (breakWrites func()) {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "yata.db")
+	db, err := store.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	d.DB, d.Stats = db, stats.New(db)
+	return func() {
+		raw, err := sql.Open("sqlite", path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer raw.Close()
+		if _, err := raw.Exec(`CREATE TRIGGER fail_api_layer BEFORE INSERT ON stat_layers
+			WHEN NEW.source = 'api' BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// breakConfigSaves puts a non-empty folder where config.json is, so every
+// config save fails at the final rename.
+func breakConfigSaves(t *testing.T, d *Deps) {
+	t.Helper()
+	p := d.Cfg.Path()
+	if err := os.Remove(p); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(p, "keep"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A tracker that answers when its stats can't be stored is reported as a
+// local store error, not as a fresh success, and the refresh gate repeats that
+// until the next fetch. The tracker itself answered, so an "unreachable" rule
+// doesn't fire.
+func TestRefreshReportsAFailedStoreOfFetchedStats(t *testing.T) {
+	var hits atomic.Int32
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/user" {
+			http.NotFound(w, r)
+			return
+		}
+		hits.Add(1)
+		fmt.Fprint(w, `{"username":"alice","group":"User","uploaded":400,"downloaded":100,"ratio":4}`)
+	}))
+	defer ts.Close()
+
+	d := testDeps(t)
+	breakWrites := apiLayerWriteBreaker(t, d)
+	laddered(t, d, ts.URL)
+	if err := d.Cfg.UpdateNotifications(models.NotificationConfig{Rules: []models.AlertRule{{
+		ID: "down", Name: "Tracker down", Enabled: true, Match: "any",
+		Conditions: []models.Condition{{Field: "reachable", Op: "is_false"}},
+	}}}); err != nil {
+		t.Fatal(err)
+	}
+	d.Alerts = notify.New(d.Cfg, nil)
+	d.Alerts.SetRecorder(NewAlertRecorder(d))
+	tr := models.Tracker{ID: "store-fail", Name: "Ladder", URL: ts.URL, Type: "unit3d", APIKey: "k", Username: "alice", Enabled: true}
+	if err := d.Cfg.AddTracker(tr); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { lastFetchAt.Delete(tr.ID); lastFetchState.Delete(tr.ID) })
+
+	if r := refreshTracker(d, tr, true); !r.OK {
+		t.Fatalf("refresh before the failure: %+v", r)
+	}
+	breakWrites()
+
+	r := refreshTracker(d, tr, true)
+	if r.OK || r.ErrorKind != "store_error" {
+		t.Errorf("refresh whose stats weren't stored: ok=%v error_kind=%q, want ok=false store_error", r.OK, r.ErrorKind)
+	}
+	if mergedFieldString(r.Fields, "group") != "User" {
+		t.Errorf("the stored stats should still be served: %+v", r.Fields)
+	}
+	if n := decodeAlerts(t, getJSON(t, d, "/api/alerts")).Total; n != 0 {
+		t.Errorf("%d alerts recorded; a tracker that answered is not unreachable", n)
+	}
+
+	again := refreshTracker(d, tr, false)
+	if hits.Load() != 2 {
+		t.Errorf("tracker hit %d times, want 2: the gate should hold the non-forced refresh", hits.Load())
+	}
+	if again.OK || again.ErrorKind != "store_error" {
+		t.Errorf("gated refresh after the failure: ok=%v error_kind=%q, want ok=false store_error", again.OK, again.ErrorKind)
+	}
+}
+
+// A tracker write whose config save fails answers 500, not "not found", and
+// leaves the tracker as it was; a failed delete keeps its history too.
+func TestTrackerWritesReportAFailedConfigSave(t *testing.T) {
+	d := testDeps(t)
+	router := NewRouter(d)
+	if err := d.Cfg.AddTracker(models.Tracker{ID: "t1", Name: "alpha", URL: "https://alpha.example.com", Type: "unit3d", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Stats.SaveAPI("t1", map[string]any{"ratio": 2.5}); err != nil {
+		t.Fatal(err)
+	}
+	if code := sendJSON(t, router, http.MethodDelete, "/api/trackers/nope", ""); code != http.StatusNotFound {
+		t.Errorf("delete of an unknown tracker = %d, want 404", code)
+	}
+
+	breakConfigSaves(t, d)
+	if code := sendJSON(t, router, http.MethodDelete, "/api/trackers/t1", ""); code != http.StatusInternalServerError {
+		t.Errorf("delete with a failing save = %d, want 500", code)
+	}
+	if _, ok := d.Cfg.Tracker("t1"); !ok {
+		t.Error("the tracker is gone although its removal was never saved")
+	}
+	if d.Stats.LayerUpdatedAt("t1", models.SourceAPI) == 0 {
+		t.Error("the tracker's stats were deleted although the tracker was kept")
+	}
+
+	if code := sendJSON(t, router, http.MethodPost, "/api/trackers/t1/logged-in", ""); code != http.StatusInternalServerError {
+		t.Errorf("recording a login with a failing save = %d, want 500", code)
+	}
+	if got, _ := d.Cfg.Tracker("t1"); got.LastLoginAt != "" {
+		t.Errorf("a login that was never saved is recorded: %q", got.LastLoginAt)
+	}
+}

@@ -152,7 +152,7 @@ func detectTrackerType(d *Deps) http.HandlerFunc {
 				tr.Type = resp.Detected
 				clampTrackerScrape(d, tr)
 			}); err != nil {
-				jsonError(w, err.Error(), http.StatusInternalServerError)
+				trackerWriteError(d, w, id, err)
 				return
 			}
 			resp.Applied = true

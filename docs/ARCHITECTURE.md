@@ -186,6 +186,10 @@ it changed. `config.PatchNotifications` applies them to the stored config under 
 nothing if the save fails. `PUT /api/notifications` still replaces everything, which is what Import
 means.
 
+Every write to `config.json` works like that: if the save fails, the in-memory config is put back,
+so a 500 is never followed by requests that use a change the disk never got. On the database side, a
+refresh whose fetched stats can't be stored reports `store_error`, not a fresh success.
+
 ## Frontend
 
 `web/src` is plain TypeScript built by Vite (`npm run build` in `web/`) into
