@@ -2221,6 +2221,37 @@ func TestFetchUnit3DEnvelopeOnExtendedEndpoint(t *testing.T) {
 
 // An event list arriving from the extended endpoint gets the same validation
 // and cap as one from /api/user; it used to be merged in after the check (QV-03).
+// active_events that isn't a list is dropped, whichever endpoint sent it.
+func TestNonListActiveEventsAreDropped(t *testing.T) {
+	freezeNow(t, "2026-09-15T12:00:00Z")
+	for _, raw := range []string{`{"name":"Freeleech","status":"live"}`, `"Freeleech"`, `null`, `3`} {
+		data := fetchUnit3DBody(t, `{"username":"alice","active_events":`+raw+`}`)
+		if v, present := data["active_events"]; present {
+			t.Errorf("active_events %s from /api/user was stored as %#v", raw, v)
+		}
+	}
+
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/user":
+			fmt.Fprint(w, `{"username":"alice","group":"User"}`)
+		case "/api/user/stats":
+			fmt.Fprint(w, `{"active_events":{"name":"Freeleech","status":"live"}}`)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer ts.Close()
+	c := NewClient(unit3dExtendedRegistry(t, ts.URL), "")
+	data, ferr := c.Fetch(models.Tracker{URL: ts.URL, Type: "unit3d", APIKey: "sekrit"})
+	if ferr != nil {
+		t.Fatalf("Fetch: %v", ferr)
+	}
+	if v, present := data["active_events"]; present {
+		t.Errorf("an object from the extended endpoint was stored as active_events: %#v", v)
+	}
+}
+
 func TestEventsFromExtendedEndpointAreValidated(t *testing.T) {
 	freezeNow(t, "2026-09-15T12:00:00Z")
 	var events strings.Builder
