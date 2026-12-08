@@ -27,3 +27,7 @@ test('a name removed by a save queued earlier can be added again', () => {
 test('removing a name that is already gone changes nothing', () => {
   assert.equal(removeHost(['a.example.com'], 'b.example.com'), null);
 });
+
+test('a name is removed whatever its case, as it is compared when added', () => {
+  assert.deepEqual(removeHost(['A.example.com', 'b.example.com'], 'a.example.com'), ['b.example.com']);
+});

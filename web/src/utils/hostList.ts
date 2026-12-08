@@ -16,8 +16,10 @@ export function addHosts(list: string[], names: string[]): string[] | null {
   return next.length > list.length ? next : null;
 }
 
-/** list without host, or null when it isn't on the list (already removed). */
+/** list without host, or null when it isn't on the list (already removed).
+ *  Compared without case, like addHosts. */
 export function removeHost(list: string[], host: string): string[] | null {
-  const next = list.filter(h => h !== host);
+  const name = host.toLowerCase();
+  const next = list.filter(h => h.toLowerCase() !== name);
   return next.length < list.length ? next : null;
 }
