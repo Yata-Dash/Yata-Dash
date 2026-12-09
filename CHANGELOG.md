@@ -22,7 +22,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 - **A change that can't be saved is undone**: when `config.json` can't be written, adding, editing or removing a tracker, settings, a config import or a reset leave everything as it was, and a refresh whose stats can't be stored reports a storage error instead of success.
 - **A tracker's `active_events` that isn't a list is dropped** instead of stored; the page already ignored it.
 - **2FA setup in a tab whose setup was restarted elsewhere says so**, instead of claiming 2FA is already on while it is still off.
-- **Removing a tracker is all or nothing**: if its history can't be deleted the tracker stays with all of it, and a refresh or scrape still running can no longer write back data for a tracker just removed.
+- **Removing a tracker is all or nothing**: if its history can't be deleted the tracker stays with all of it, and a refresh or scrape still running can no longer write back data for a tracker just removed, nor can saving an alert rule raise an alert for it.
 - **A Test or refresh whose results can't be stored shows "Not stored"** in the trackers table, sorted with the problems and still there after a reload, instead of a plain "Working".
 - **A hostname can be added back straight after removing it**: "Already on the list" now waits for the removal to save instead of checking the list the page showed.
 - **Definitions are checked when they load**: Yata won't start without the definitions' `types/` and `trackers/` folders, a def whose API would be sent without usable credentials is skipped with the reason, and a malformed date, `identify`, approval status or `required_fields` value is listed as a warning.

@@ -7,6 +7,9 @@ import (
 	"github.com/Yata-Dash/Yata-Dash/internal/models"
 )
 
+// holdAny lets Announce decide every tracker.
+func holdAny(string) (func(), bool) { return func() {}, true }
+
 // TestAnnounceFiresAlreadyTrueRules: a new rule fires at once where already
 // true and records state only for in-scope, enabled trackers.
 func TestAnnounceFiresAlreadyTrueRules(t *testing.T) {
@@ -30,7 +33,7 @@ func TestAnnounceFiresAlreadyTrueRules(t *testing.T) {
 
 	e.Announce([]models.AlertRule{low, onlyB, off}, trackers,
 		func(id string) models.MergedStats { return merged(map[string]any{"ratio": ratios[id]}) },
-		func(string) TrendContext { return TrendContext{} })
+		func(string) TrendContext { return TrendContext{} }, holdAny)
 
 	if len(rec.got) != 1 || rec.got[0].ruleID != "low" || rec.got[0].trackerID != "a" {
 		t.Fatalf("recorded %+v, want exactly low|a", rec.got)
@@ -54,14 +57,35 @@ func TestAnnounceFiresAlreadyTrueRules(t *testing.T) {
 	// Already firing → a second Announce does not repeat it.
 	e.Announce([]models.AlertRule{low}, trackers,
 		func(id string) models.MergedStats { return merged(map[string]any{"ratio": ratios[id]}) },
-		func(string) TrendContext { return TrendContext{} })
+		func(string) TrendContext { return TrendContext{} }, holdAny)
 	if len(rec.got) != 1 {
 		t.Fatalf("re-announce recorded %d alerts, want still 1", len(rec.got))
 	}
 }
 
+// TestAnnounceSkipsRemovedTracker: a tracker hold refuses raises nothing and
+// leaves no firing state, whatever its stats said.
+func TestAnnounceSkipsRemovedTracker(t *testing.T) {
+	rec := &fakeRecorder{}
+	e := New(staticCfg{models.NotificationConfig{}}, nil)
+	e.SetRecorder(rec)
+	low := models.AlertRule{ID: "low", Name: "Low ratio", Enabled: true, Match: "all",
+		Conditions: []models.Condition{{Field: "ratio", Op: "lt", Value: "1.0"}}}
+	e.Announce([]models.AlertRule{low}, []models.Tracker{{ID: "gone", Enabled: true}, {ID: "here", Enabled: true}},
+		func(string) models.MergedStats { return merged(map[string]any{"ratio": "0.5"}) },
+		func(string) TrendContext { return TrendContext{} },
+		func(id string) (func(), bool) { return func() {}, id == "here" })
+	if len(rec.got) != 1 || rec.got[0].trackerID != "here" {
+		t.Errorf("recorded %+v, want only the tracker still here", rec.got)
+	}
+	if _, ok := e.firing["low|gone"]; ok {
+		t.Error("firing state recorded for a removed tracker")
+	}
+}
+
 // TestAnnounceComputesOncePerTrackerOutsideLock: stats and trends are computed
-// once per in-scope tracker, without the engine mutex held.
+// once per in-scope tracker, without the engine mutex held; nor is it held
+// when a tracker's removal is held off, and every hold is released.
 func TestAnnounceComputesOncePerTrackerOutsideLock(t *testing.T) {
 	e := New(staticCfg{models.NotificationConfig{}}, nil)
 	e.SetRecorder(&fakeRecorder{})
@@ -76,7 +100,7 @@ func TestAnnounceComputesOncePerTrackerOutsideLock(t *testing.T) {
 		{ID: "a", Enabled: true}, {ID: "b", Enabled: true},
 		{ID: "unreferenced", Enabled: true}, {ID: "disabled", Enabled: false},
 	}
-	mergedCalls, trendCalls := map[string]int{}, map[string]int{}
+	mergedCalls, trendCalls, held := map[string]int{}, map[string]int{}, map[string]int{}
 	lockFree := func(fn string) {
 		if !e.mu.TryLock() {
 			t.Errorf("%s called with the engine mutex held", fn)
@@ -94,11 +118,19 @@ func TestAnnounceComputesOncePerTrackerOutsideLock(t *testing.T) {
 			lockFree("trendFn")
 			trendCalls[id]++
 			return TrendContext{}
+		},
+		func(id string) (func(), bool) {
+			lockFree("hold")
+			held[id]++
+			return func() { held[id]-- }, true
 		})
 
 	for _, id := range []string{"a", "b"} {
 		if mergedCalls[id] != 1 || trendCalls[id] != 1 {
 			t.Errorf("tracker %s: mergedFn %d, trendFn %d calls; want 1 each", id, mergedCalls[id], trendCalls[id])
+		}
+		if n, ok := held[id]; !ok || n != 0 {
+			t.Errorf("tracker %s: held %d times over (held at all: %v)", id, n, ok)
 		}
 	}
 	for _, id := range []string{"unreferenced", "disabled"} {
@@ -134,7 +166,7 @@ func BenchmarkAnnounce(b *testing.B) {
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		e := New(staticCfg{models.NotificationConfig{}}, nil)
-		e.Announce(rules, trackers, func(string) models.MergedStats { return m }, trend)
+		e.Announce(rules, trackers, func(string) models.MergedStats { return m }, trend, holdAny)
 	}
 	b.ReportMetric(float64(trendCalls)/float64(b.N), "trendFn-calls/op")
 }

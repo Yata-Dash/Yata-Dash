@@ -608,10 +608,11 @@ func removed(d *Deps, id string) bool {
 }
 
 // removals orders the step where a refresh or scrape records a group change
-// and evaluates alerts against removing a tracker: that step holds it shared,
-// a removal exclusively. It is short — no request to the tracker is made
-// under it, and webhooks are sent after — so a removal never waits on a slow
-// tracker. Never take it twice in one goroutine.
+// and evaluates alerts, or a new alert rule is checked against a tracker,
+// against removing a tracker: that step holds it shared, a removal
+// exclusively. It is short — no request to the tracker is made under it, and
+// webhooks are sent after — so a removal never waits on a slow tracker. Take
+// it before the alert engine's lock, never twice in one goroutine.
 var removals sync.RWMutex
 
 // whileExists holds off removals until release is called, if the tracker

@@ -119,22 +119,28 @@ func putNotifications(d *Deps) http.HandlerFunc {
 		}
 		d.logInfof("notifications: saved (%d destinations, %d rules)", len(n.Destinations), len(n.Rules))
 
-		if d.Alerts != nil {
-			var newRules []models.AlertRule
-			for _, r := range d.Cfg.Notifications().Rules {
-				if !oldIDs[r.ID] {
-					newRules = append(newRules, r)
-				}
-			}
-			if len(newRules) > 0 {
-				d.Alerts.Announce(newRules, labelledAll(d, d.Cfg.Trackers()), func(id string) models.MergedStats {
-					m, _ := d.Stats.Merged(id)
-					return m
-				}, trendFnFor(d))
+		var newRules []models.AlertRule
+		for _, r := range d.Cfg.Notifications().Rules {
+			if !oldIDs[r.ID] {
+				newRules = append(newRules, r)
 			}
 		}
+		announceRules(d, newRules)
 		jsonOK(w, d.Cfg.Notifications())
 	}
+}
+
+// announceRules raises the alerts newly added rules already meet. A tracker
+// removed meanwhile raises none: like a refresh's recording step, deciding a
+// tracker's alerts holds off its removal (see removals).
+func announceRules(d *Deps, rules []models.AlertRule) {
+	if d.Alerts == nil || len(rules) == 0 {
+		return
+	}
+	d.Alerts.Announce(rules, labelledAll(d, d.Cfg.Trackers()), func(id string) models.MergedStats {
+		m, _ := d.Stats.Merged(id)
+		return m
+	}, trendFnFor(d), func(id string) (func(), bool) { return whileExists(d, id) })
 }
 
 // backfillSecrets gives a destination arriving with no URL, token or chat id
@@ -263,12 +269,7 @@ func patchNotifications(d *Deps) http.HandlerFunc {
 		}
 		d.logInfof("notifications: saved changes (%d destinations, %d rules)", len(n.Destinations), len(n.Rules))
 		// Same as PUT: a new rule that is already met says so now.
-		if d.Alerts != nil && len(added) > 0 {
-			d.Alerts.Announce(added, labelledAll(d, d.Cfg.Trackers()), func(id string) models.MergedStats {
-				m, _ := d.Stats.Merged(id)
-				return m
-			}, trendFnFor(d))
-		}
+		announceRules(d, added)
 		jsonOK(w, n)
 	}
 }

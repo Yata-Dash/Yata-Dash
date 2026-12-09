@@ -191,7 +191,12 @@ func (e *Engine) Evaluate(t models.Tracker, merged models.MergedStats, reachable
 // stats. This gives the user instant confirmation on setup instead of waiting
 // for a future transition. It records firing state so the normal edge-triggered
 // evaluation won't re-fire the same already-true condition.
-func (e *Engine) Announce(rules []models.AlertRule, trackers []models.Tracker, mergedFn func(string) models.MergedStats, trendFn func(string) TrendContext) {
+//
+// hold keeps a tracker from being removed while its rules are decided, until
+// release; ok is false for one removed since trackers was read, which is
+// skipped. It is called without the engine's lock, which a refresh takes while
+// it holds off removals itself: the other order could deadlock.
+func (e *Engine) Announce(rules []models.AlertRule, trackers []models.Tracker, mergedFn func(string) models.MergedStats, trendFn func(string) TrendContext, hold func(trackerID string) (release func(), ok bool)) {
 	cfg := e.cfg.Notifications()
 
 	// Gather each in-scope tracker's stats and trends once, BEFORE taking the
@@ -219,20 +224,21 @@ func (e *Engine) Announce(rules []models.AlertRule, trackers []models.Tracker, m
 		}
 	}
 
-	e.mu.Lock()
-	defer e.mu.Unlock()
-	for _, rule := range rules {
-		if !rule.Enabled || len(rule.Conditions) == 0 {
-			continue
+	decide := func(t models.Tracker, s snapshot) {
+		release, ok := hold(t.ID)
+		if !ok {
+			return
 		}
-		for _, t := range trackers {
-			if !t.Enabled || !rule.Matches(t.ID) {
+		defer release()
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		prev := e.prevVals[t.ID]
+		if prev == nil {
+			prev = map[string]string{}
+		}
+		for _, rule := range rules {
+			if !rule.Enabled || len(rule.Conditions) == 0 || !rule.Matches(t.ID) {
 				continue
-			}
-			s := snaps[t.ID]
-			prev := e.prevVals[t.ID]
-			if prev == nil {
-				prev = map[string]string{}
 			}
 			matched := evalRule(rule, s.merged, s.cur, prev, true, s.trends)
 			key := rule.ID + "|" + t.ID
@@ -242,6 +248,11 @@ func (e *Engine) Announce(rules []models.AlertRule, trackers []models.Tracker, m
 			// Record state but DON'T mark the tracker primed — let normal
 			// priming baseline the OTHER (existing) rules silently.
 			e.firing[key] = matched
+		}
+	}
+	for _, t := range trackers {
+		if s, ok := snaps[t.ID]; ok {
+			decide(t, s)
 		}
 	}
 }

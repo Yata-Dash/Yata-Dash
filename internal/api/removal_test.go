@@ -233,3 +233,77 @@ func TestRemovalWaitsForARefreshDecidingAlerts(t *testing.T) {
 	}
 	assertNothingStored(t, d, tr.ID)
 }
+
+// removingRecorder removes a tracker during the first alert raised: it waits
+// until the removal is done or is waiting its turn.
+type removingRecorder struct {
+	d      *Deps
+	remove string
+	got    []string // the trackers alerts were raised for
+	done   chan int // the removal's status
+}
+
+func (r *removingRecorder) RecordAlert(_, _, trackerID, _, _, _ string) {
+	r.got = append(r.got, trackerID)
+	if len(r.got) > 1 {
+		return
+	}
+	go func() {
+		w := httptest.NewRecorder()
+		NewRouter(r.d).ServeHTTP(w, httptest.NewRequest(http.MethodDelete, "/api/trackers/"+r.remove, nil))
+		r.done <- w.Code
+	}()
+	for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(time.Millisecond) {
+		if len(r.done) > 0 {
+			return
+		}
+		if !removals.TryRLock() {
+			return
+		}
+		removals.RUnlock()
+	}
+}
+
+// Saving a new alert rule checks it against every tracker. One removed while
+// it does raises no alert, though its stats were read before it went.
+func TestRemovalDuringRuleSaveRaisesNoAlert(t *testing.T) {
+	const rule = `{"id":"low","name":"Low ratio","enabled":true,"match":"all",
+		"conditions":[{"field":"ratio","op":"lt","value":"1"}]}`
+	for method, body := range map[string]string{
+		http.MethodPatch: `{"upsert_rules":[` + rule + `]}`,
+		http.MethodPut:   `{"destinations":[],"rules":[` + rule + `]}`,
+	} {
+		t.Run(method, func(t *testing.T) {
+			d := testDeps(t)
+			RefuseRemovedTrackers(d)
+			for _, id := range []string{"first", "second"} {
+				if err := d.Cfg.AddTracker(models.Tracker{ID: id, Name: id, Type: models.TypeManual, Enabled: true}); err != nil {
+					t.Fatal(err)
+				}
+				if err := d.Stats.SaveManual(id, map[string]any{"ratio": "0.5"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			rec := &removingRecorder{d: d, remove: "second", done: make(chan int, 1)}
+			d.Alerts = notify.New(d.Cfg, nil)
+			d.Alerts.SetRecorder(rec)
+
+			w := httptest.NewRecorder()
+			NewRouter(d).ServeHTTP(w, httptest.NewRequest(method, "/api/notifications", strings.NewReader(body)))
+			if w.Code != http.StatusOK {
+				t.Fatalf("save = %d %s", w.Code, w.Body.String())
+			}
+			select {
+			case code := <-rec.done:
+				if code != http.StatusOK {
+					t.Fatalf("delete = %d", code)
+				}
+			case <-time.After(10 * time.Second):
+				t.Fatal("the removal never finished")
+			}
+			if len(rec.got) != 1 || rec.got[0] != "first" {
+				t.Errorf("alerts raised for %v, want only first: second was removed", rec.got)
+			}
+		})
+	}
+}
