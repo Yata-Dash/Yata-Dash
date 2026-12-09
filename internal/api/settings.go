@@ -6,7 +6,6 @@ import (
 	"errors"
 	"io"
 	"net/http"
-	"slices"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -103,15 +102,20 @@ func takeHostEdits(present map[string]json.RawMessage, body []byte) (hostEdits, 
 // apply returns hosts with the edits made, comparing names without case. A
 // name already on the list isn't added again.
 func (e hostEdits) apply(hosts []string) []string {
-	on := func(list []string, name string) bool {
-		return slices.ContainsFunc(list, func(h string) bool {
-			return strings.EqualFold(strings.TrimSpace(h), strings.TrimSpace(name))
-		})
+	key := func(h string) string { return strings.ToLower(strings.TrimSpace(h)) }
+	gone, on := map[string]bool{}, map[string]bool{}
+	for _, h := range e.Remove {
+		gone[key(h)] = true
 	}
-	out := slices.DeleteFunc(slices.Clone(hosts), func(h string) bool { return on(e.Remove, h) })
-	for _, name := range e.Add {
-		if !on(out, name) {
-			out = append(out, name)
+	var out []string
+	for _, h := range hosts {
+		if !gone[key(h)] {
+			out, on[key(h)] = append(out, h), true
+		}
+	}
+	for _, h := range e.Add {
+		if !on[key(h)] {
+			out, on[key(h)] = append(out, h), true
 		}
 	}
 	return out

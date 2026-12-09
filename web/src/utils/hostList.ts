@@ -13,8 +13,3 @@ export interface HostEdits {
 export function parseHosts(input: string): string[] {
   return input.split(/[,\s]+/).map(h => h.trim().toLowerCase()).filter(Boolean);
 }
-
-/** Whether every name is on the list, compared without case. */
-export function hasHosts(list: string[], names: string[]): boolean {
-  return names.every(n => list.some(h => h.toLowerCase() === n.toLowerCase()));
-}

@@ -19,7 +19,7 @@ import type { TargetSpec } from '../utils/targets';
 import { displaySize, manualShape, normalizeInput, targetShape } from '../utils/units';
 import { findGroupDef, groupRequirementsToTargets, renderGroupBadge, renderUsername } from '../utils/group';
 import { findOptOut, optOutMessage } from '../utils/optout';
-import { hasHosts, parseHosts } from '../utils/hostList';
+import { parseHosts } from '../utils/hostList';
 import type { HostEdits } from '../utils/hostList';
 import { SettingsSaves } from '../utils/saveQueue';
 import { Generation } from '../utils/inflight';
@@ -2900,17 +2900,15 @@ async function commitAllowedHosts(edit: HostEdits): Promise<boolean> {
   if (!_sd) return false;
   // In turn with this tab's other saves, so a name removed and added again
   // quickly ends up on the list.
-  const { ok, data, known } = await _settings.run(async () => {
-    const known = !!edit.allowed_hosts_add && hasHosts(appSettings.allowed_hosts ?? [], edit.allowed_hosts_add);
+  const { ok, data } = await _settings.run(async () => {
     const res = await api.patchSettings(edit);
     if (res.ok) appSettings.allowed_hosts = res.data.allowed_hosts ?? [];
-    return { ...res, known };
+    return res;
   });
   const hosts = appSettings.allowed_hosts ?? [];
   if (ok) {
     renderAllowedHosts();
-    if (known) _sd.toast('Already on the list', 'error');
-    else _sd.toast(hosts.length
+    _sd.toast(hosts.length
       ? `Yata will answer to ${hosts.join(', ')}`
       : 'Hostnames cleared — IP and localhost access still work', 'success');
     return true;
