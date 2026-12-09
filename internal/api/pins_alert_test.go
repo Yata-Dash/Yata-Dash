@@ -24,7 +24,7 @@ func TestPinnedPathReadyFiresOnceOnTheTransition(t *testing.T) {
 		"schema_version": 1,
 		"source": {"name": "test", "url": "https://test.invalid", "license": "test"},
 		"routes": [
-			{"from": "Aura4K", "to": "TargetX", "days": 0, "reqs": "1 TiB", "active": true}
+			{"from": "QuietHarbor", "to": "TargetX", "days": 0, "reqs": "1 TiB", "active": true}
 		],
 		"unlocks": {}
 	}`
@@ -37,12 +37,12 @@ func TestPinnedPathReadyFiresOnceOnTheTransition(t *testing.T) {
 	}
 	d.Paths = data
 
-	owner := models.Tracker{ID: "own1", Name: "Owner", URL: "https://aura4k.net", Enabled: true}
+	owner := models.Tracker{ID: "own1", Name: "Owner", URL: "https://quietharbor.invalid", Enabled: true}
 	if err := d.Cfg.AddTracker(owner); err != nil {
 		t.Fatal(err)
 	}
 	s := d.Cfg.Settings()
-	s.PathwayPins = []models.PathwayPin{{Hops: []string{"Aura4K", "TargetX"}}}
+	s.PathwayPins = []models.PathwayPin{{Hops: []string{"QuietHarbor", "TargetX"}}}
 	if err := d.Cfg.UpdateSettings(s); err != nil {
 		t.Fatal(err)
 	}
@@ -95,7 +95,7 @@ func TestUnpinningEverythingForgetsPinState(t *testing.T) {
 	d := testDeps(t)
 	d.Alerts = notify.New(d.Cfg, nil)
 	d.Alerts.SetRecorder(NewAlertRecorder(d))
-	owner := models.Tracker{ID: "own1", Name: "Owner", URL: "https://aura4k.net", Enabled: true}
+	owner := models.Tracker{ID: "own1", Name: "Owner", URL: "https://quietharbor.invalid", Enabled: true}
 	_ = d.Cfg.AddTracker(owner)
 
 	// Seed the engine with a remembered "not ready" for a chain.

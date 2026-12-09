@@ -228,10 +228,9 @@ func TestBuildDigestEventsWithDirection(t *testing.T) {
 // it — a small controlled fixture instead of depending on the large, real
 // community dataset in defs/pathways/routes.json.
 //
-// "Aura4K" is deliberately a name with NO def behind it (the tracker shut down
-// and its def was removed). The owner tracker below resolves to it through the
-// host-label fallback in pathwayNameFor, so the route's plain "None"
-// requirement reaches the engine unaugmented — where a def like Aither would
+// "QuietHarbor" is made up, with NO def behind it. The owner tracker below
+// resolves to it through the host-label fallback in pathwayNameFor, so the
+// route's plain "None" requirement reaches the engine unaugmented — where a def like Aither would
 // have contributed its own invite_requirements on top and this fixture's
 // "always ready" route would stop being always ready.
 func fixturePathwaysData(t *testing.T) *pathways.Data {
@@ -242,7 +241,7 @@ func fixturePathwaysData(t *testing.T) *pathways.Data {
 		"schema_version": 1,
 		"source": {"name": "test", "url": "https://test.invalid", "license": "test"},
 		"routes": [
-			{"from": "Aura4K", "to": "TargetX", "days": 0, "reqs": "None", "active": true}
+			{"from": "QuietHarbor", "to": "TargetX", "days": 0, "reqs": "None", "active": true}
 		],
 		"unlocks": {}
 	}`
@@ -263,7 +262,7 @@ func TestBuildDigestNewlyMetPathwaysAndSnapshot(t *testing.T) {
 	d := testDeps(t)
 	d.Paths = fixturePathwaysData(t)
 
-	owner := models.Tracker{ID: "own1", Name: "Owner", URL: "https://aura4k.net", Enabled: true}
+	owner := models.Tracker{ID: "own1", Name: "Owner", URL: "https://quietharbor.invalid", Enabled: true}
 	if err := d.Cfg.AddTracker(owner); err != nil {
 		t.Fatal(err)
 	}
