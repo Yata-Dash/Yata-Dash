@@ -103,20 +103,21 @@ type GroupAPISpec struct {
 
 // TypeAPI selects the built-in fetcher used for a tracker type.
 type TypeAPI struct {
-	// Kind is one of: "unit3d", "gazelle", "gazelle_json", "gazelle_games",
-	// "custom", "demo", "none".
+	// Kind is one of: "unit3d", "gazelle_json", "gazelle_games", "custom",
+	// "demo", "none" (validateType refuses anything else).
 	//   unit3d  — GET {url}/api/user?api_token={key}
 	//   gazelle_json — ajax.php, the STANDARD Gazelle API endpoint (upstream,
 	//                  present on essentially every fork). Raw Authorization
 	//                  header. Reach for this first for a new Gazelle site.
-	//   gazelle — a fork's own api.php (?action=user&method=getuserinfo),
-	//             key + username. NOT upstream and not a shared "legacy"
-	//             standard: forks that ship an api.php each invented their
-	//             own grammar, so this fits only sites matching Anthelion's.
+	//   (Anthelion's own api.php, once the "gazelle" kind, is now the
+	//   gazelle_antneb type, a custom API: forks that ship an api.php each
+	//   invented their own grammar, so it never was a shared standard.)
 	//   gazelle_games — GazelleGames' own api.php (?request=…), X-API-Key
 	//                   header, three chained calls. Shares nothing with the
 	//                   above but the filename and the response envelope.
-	//   custom  — fully described by the tracker def's "api" object
+	//   custom  — described by a custom_api block: the type's own (a whole
+	//             API, or the part its trackers share), completed or
+	//             overridden by the tracker def's "api" object
 	//   demo    — local mock data, no HTTP
 	//   none    — no API; scrape-only tracker type
 	//
@@ -136,10 +137,11 @@ type TypeAPI struct {
 	APIKeyHint string `json:"api_key_hint,omitempty"`
 
 	// RequiredFields lists tracker-config fields the user MUST fill at setup.
-	// Valid values: "username" (gazelle needs it for the API call),
-	// "session_cookie", "join_date" (API-only types like custom that report
-	// no join date — needed for account-age tracking). Surfaced in the UI as
-	// required inputs with explanatory hints.
+	// Valid values (RequiredFieldNames; any other is a load warning):
+	// "username" (gazelle needs it for the API call), "session_cookie",
+	// "join_date" (API-only types like custom that report no join date —
+	// needed for account-age tracking). Surfaced in the UI as required inputs
+	// with explanatory hints.
 	RequiredFields []string `json:"required_fields,omitempty"`
 }
 

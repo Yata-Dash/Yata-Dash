@@ -4,7 +4,7 @@
 build: web backend
 
 web:
-	cd web && npm install && npm run build
+	cd web && npm ci && npm run build
 
 backend:
 	go build -o yata ./cmd/yata

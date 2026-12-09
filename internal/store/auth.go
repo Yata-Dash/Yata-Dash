@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"errors"
 	"time"
 )
 
@@ -120,35 +121,56 @@ func (d *DB) DisableTOTP() error {
 	return tx.Commit()
 }
 
+// EnableTOTP's refusals, for a pending secret read before another request
+// changed things: 2FA is already on, or the pending secret was replaced or
+// cleared (setup restarted or cancelled elsewhere), so the code just checked
+// belongs to a secret that no longer applies.
+var (
+	ErrTOTPAlreadyEnabled = errors.New("two-factor authentication is already enabled")
+	ErrTOTPSetupChanged   = errors.New("two-factor setup changed since the code was checked")
+)
+
 // EnableTOTP switches 2FA on for the pending secret in one transaction: it
 // spends the enrolment step and replaces the recovery codes together, or does
-// nothing. It reports false when 2FA was already on or the pending secret has
-// changed, so of two racing enables only one issues recovery codes.
-func (d *DB) EnableTOTP(secret string, step int64, hashes []string, now time.Time) (bool, error) {
+// nothing. Of two racing enables only one issues recovery codes; the other
+// gets ErrTOTPAlreadyEnabled, and an enable for a replaced secret gets
+// ErrTOTPSetupChanged.
+func (d *DB) EnableTOTP(secret string, step int64, hashes []string, now time.Time) error {
 	tx, err := d.sql.Begin()
 	if err != nil {
-		return false, err
+		return err
 	}
 	defer tx.Rollback()
 	res, err := tx.Exec(
 		`UPDATE auth SET totp_enabled = 1, totp_last_step = ? WHERE id = 1 AND totp_enabled = 0 AND totp_secret = ?`,
 		step, secret)
 	if err != nil {
-		return false, err
+		return err
 	}
-	if n, err := res.RowsAffected(); err != nil || n != 1 {
-		return false, err
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		var enabled bool
+		if err := tx.QueryRow(`SELECT totp_enabled FROM auth WHERE id = 1`).Scan(&enabled); err != nil {
+			return err
+		}
+		if enabled {
+			return ErrTOTPAlreadyEnabled
+		}
+		return ErrTOTPSetupChanged
 	}
 	if _, err := tx.Exec(`DELETE FROM recovery_codes`); err != nil {
-		return false, err
+		return err
 	}
 	for _, h := range hashes {
 		if _, err := tx.Exec(
 			`INSERT INTO recovery_codes (hash, created_at) VALUES (?, ?)`, h, now.Unix()); err != nil {
-			return false, err
+			return err
 		}
 	}
-	return true, tx.Commit()
+	return tx.Commit()
 }
 
 // ReplaceRecoveryCodes swaps the whole set for a freshly generated one. Codes

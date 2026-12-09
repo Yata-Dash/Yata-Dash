@@ -24,6 +24,7 @@ import {
 } from './modals';
 import type { TargetSpec } from './modals';
 import { localStore } from '../utils/storage';
+import { PopoverFocus } from '../utils/dialog';
 
 interface PopoverDeps {
   trackers: () => Tracker[];
@@ -69,6 +70,8 @@ function ensureEl(): HTMLDivElement {
   const el = document.createElement('div');
   el.id = 'targets-popover';
   el.className = 'targets-popover';
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-label', 'Edit targets');
   el.style.display = 'none';
   el.addEventListener('mousedown', e => e.stopPropagation());
   el.addEventListener('click', e => e.stopPropagation());
@@ -163,10 +166,11 @@ export function openTargetsPopover(trackerId: string, anchor: HTMLElement): void
   if (!startManual) updateGroupGoalDefault(t, t.target_group);
 
   positionPopover(el, anchor);
-  (startManual
-    ? (el.querySelector('#targets-popover-add-select') as HTMLElement | null)
-    : sel)?.focus();
+  _focus.open(anchor, startManual ? el.querySelector<HTMLElement>('#targets-popover-add-select') : sel);
 }
+
+/** Focus back on the card's pencil when the popover closes from inside. */
+const _focus = new PopoverFocus(() => _el);
 
 function positionPopover(el: HTMLDivElement, anchor: HTMLElement): void {
   el.style.display = 'block';
@@ -334,6 +338,7 @@ function collectDeadlines(): Record<string, string> {
 }
 
 export function closeTargetsPopover(): void {
+  _focus.close();
   if (_el) _el.style.display = 'none';
   _trackerId = '';
 }

@@ -6,8 +6,10 @@ package store
 import (
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
+	"sync"
 	"time"
 
 	_ "modernc.org/sqlite"
@@ -18,6 +20,41 @@ import (
 // DB wraps the SQLite handle.
 type DB struct {
 	sql *sql.DB
+
+	// TrackerExists reports whether a tracker is still configured. A write of
+	// a tracker's data is refused once it is not (ErrTrackerGone), so a
+	// refresh or scrape still running when the tracker is removed can't store
+	// what it brings back. Nil accepts every tracker: tools and tests that
+	// store data with no config. Set it before the first write.
+	TrackerExists func(trackerID string) bool
+
+	// life orders those writes against RemoveTracker: a write holds it shared
+	// from its TrackerExists check to its commit, a removal exclusively.
+	life sync.RWMutex
+
+	// Scrape attempts RecordScrape couldn't write, per tracker, kept until a
+	// later write of the log succeeds (see RecordScrape).
+	scrapeMu  sync.Mutex
+	unwritten map[string][]scrapeAttempt
+
+	// Last outcomes RecordCheck couldn't write, by tracker then channel, kept
+	// until a later write for that channel succeeds (see RecordCheck).
+	checkMu         sync.Mutex
+	unwrittenChecks map[string]map[string]Check
+}
+
+// ErrTrackerGone is returned by a write of a removed tracker's data.
+var ErrTrackerGone = errors.New("the tracker has been removed")
+
+// writing holds off RemoveTracker for one write of a tracker's data, and
+// refuses a tracker that is gone. The caller calls done once it has written.
+func (d *DB) writing(trackerID string) (done func(), err error) {
+	d.life.RLock()
+	if d.TrackerExists != nil && !d.TrackerExists(trackerID) {
+		d.life.RUnlock()
+		return nil, ErrTrackerGone
+	}
+	return d.life.RUnlock, nil
 }
 
 // Open opens (creating if needed) the database at path and migrates the schema.
@@ -227,6 +264,12 @@ func (d *DB) migrate() error {
 		)`,
 		// Last outcome per contact channel (checks.go) — the Trackers table's
 		// status column. A snapshot, replaced on every attempt.
+		// Removals that may have stopped half-way, the tracker gone and its
+		// data still here (see RemoveTracker); FinishRemovals completes them.
+		`CREATE TABLE IF NOT EXISTS removed_trackers (
+			tracker_id TEXT PRIMARY KEY,
+			at         INTEGER NOT NULL  -- unix seconds
+		)`,
 		`CREATE TABLE IF NOT EXISTS tracker_checks (
 			tracker_id TEXT NOT NULL,
 			channel    TEXT NOT NULL,             -- api | scrape
@@ -350,6 +393,11 @@ type FieldValue struct {
 // A fetch/scrape always produces a full snapshot of what that source knows,
 // so stale fields from previous runs must not linger.
 func (d *DB) ReplaceLayer(trackerID, source string, fields map[string]any, at time.Time) error {
+	done, err := d.writing(trackerID)
+	if err != nil {
+		return err
+	}
+	defer done()
 	tx, err := d.sql.Begin()
 	if err != nil {
 		return err
@@ -469,8 +517,113 @@ func (d *DB) WipeData() error {
 	return nil
 }
 
-// DeleteTracker removes all stored data for a tracker (layers, history, log).
+// RemoveTracker removes a tracker and everything stored for it, all or
+// nothing. Writes of any tracker's data wait while it runs, and once the
+// tracker is gone from the config TrackerExists refuses them, so nothing a
+// refresh or scrape was still doing can bring the data back.
+//
+// The data is deleted in a transaction that commits only after removeConfig
+// has taken the tracker out of the config. If either fails, nothing has
+// changed: the tracker is still there with all its history, and removing it
+// can simply be tried again. If the commit itself fails (a full disk shows
+// there), restoreConfig puts the tracker back, for the same outcome.
+//
+// Only if that fails too is the tracker gone with its data still here. The
+// error then wraps ErrRemovalPending, and FinishRemovals deletes the data
+// later: the removal was noted in removed_trackers before it began.
+func (d *DB) RemoveTracker(trackerID string, removeConfig, restoreConfig func() error) error {
+	d.life.Lock()
+	defer d.life.Unlock()
+	if _, err := d.sql.Exec(`INSERT OR REPLACE INTO removed_trackers (tracker_id, at) VALUES (?, ?)`,
+		trackerID, time.Now().Unix()); err != nil {
+		return err
+	}
+	err := d.deleteData(trackerID, removeConfig)
+	if err == nil {
+		return nil
+	}
+	if !errors.Is(err, errCommit) {
+		// Rolled back, the tracker still configured: the note is stale.
+		_, _ = d.sql.Exec(`DELETE FROM removed_trackers WHERE tracker_id = ?`, trackerID)
+		return err
+	}
+	rerr := errors.New("no way to put it back")
+	if restoreConfig != nil {
+		rerr = restoreConfig()
+	}
+	if rerr != nil {
+		return errors.Join(err, fmt.Errorf("%w: putting the tracker back: %w", ErrRemovalPending, rerr))
+	}
+	_, _ = d.sql.Exec(`DELETE FROM removed_trackers WHERE tracker_id = ?`, trackerID)
+	return err
+}
+
+// ErrRemovalPending is part of RemoveTracker's error when the tracker is gone
+// but its data could not be deleted yet; FinishRemovals will.
+var ErrRemovalPending = errors.New("the tracker is removed, but its data is not deleted yet")
+
+// FinishRemovals completes removals that stopped half-way: a tracker that is
+// no longer configured has its data deleted, and one that was put back keeps
+// it. It does nothing until TrackerExists is set.
+func (d *DB) FinishRemovals() error {
+	if d.TrackerExists == nil {
+		return nil
+	}
+	d.life.Lock()
+	defer d.life.Unlock()
+	rows, err := d.sql.Query(`SELECT tracker_id FROM removed_trackers`)
+	if err != nil {
+		return err
+	}
+	var ids []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			rows.Close()
+			return err
+		}
+		ids = append(ids, id)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	var errs []error
+	for _, id := range ids {
+		if d.TrackerExists(id) {
+			_, err = d.sql.Exec(`DELETE FROM removed_trackers WHERE tracker_id = ?`, id)
+		} else {
+			err = d.deleteData(id, nil)
+		}
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
+}
+
+// DeleteTracker removes all stored data for a tracker (layers, history, log)
+// in one transaction: if any of it can't be deleted, none of it is.
 func (d *DB) DeleteTracker(trackerID string) error {
+	d.life.Lock()
+	defer d.life.Unlock()
+	return d.deleteData(trackerID, nil)
+}
+
+// commit is (*sql.Tx).Commit, replaced by tests to fail a removal's commit.
+var commit = (*sql.Tx).Commit
+
+// errCommit marks deleteData's error as the commit's, after then (if given)
+// had already run.
+var errCommit = errors.New("commit failed")
+
+// deleteData deletes a tracker's data, and its removal note, in one
+// transaction. then, if given, runs before the commit, and its error rolls
+// everything back. The caller holds life exclusively.
+func (d *DB) deleteData(trackerID string, then func() error) error {
+	tx, err := d.sql.Begin()
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
 	for _, q := range []string{
 		`DELETE FROM stat_layers WHERE tracker_id = ?`,
 		`DELETE FROM history WHERE tracker_id = ?`,
@@ -480,11 +633,27 @@ func (d *DB) DeleteTracker(trackerID string) error {
 		`DELETE FROM connection_daily WHERE tracker_id = ?`,
 		`DELETE FROM tracker_checks WHERE tracker_id = ?`,
 		`DELETE FROM group_ladders WHERE tracker_id = ?`,
+		`DELETE FROM removed_trackers WHERE tracker_id = ?`,
 	} {
-		if _, err := d.sql.Exec(q, trackerID); err != nil {
+		if _, err := tx.Exec(q, trackerID); err != nil {
 			return err
 		}
 	}
+	if then != nil {
+		if err := then(); err != nil {
+			return err
+		}
+	}
+	if err := commit(tx); err != nil {
+		return fmt.Errorf("%w: %w", errCommit, err)
+	}
+	// What is still waiting to be written belongs to the deleted tracker.
+	d.scrapeMu.Lock()
+	delete(d.unwritten, trackerID)
+	d.scrapeMu.Unlock()
+	d.checkMu.Lock()
+	delete(d.unwrittenChecks, trackerID)
+	d.checkMu.Unlock()
 	return nil
 }
 
@@ -505,6 +674,11 @@ func (d *DB) AddHistory(trackerID string, at time.Time, fields map[string]float6
 	if len(fields) == 0 {
 		return nil
 	}
+	done, err := d.writing(trackerID)
+	if err != nil {
+		return err
+	}
+	defer done()
 	tx, err := d.sql.Begin()
 	if err != nil {
 		return err
@@ -612,6 +786,11 @@ func (d *DB) RecordDaily(trackerID string, at time.Time, fields map[string]float
 		return nil
 	}
 	day := utcDay(at)
+	done, err := d.writing(trackerID)
+	if err != nil {
+		return err
+	}
+	defer done()
 	tx, err := d.sql.Begin()
 	if err != nil {
 		return err
@@ -781,14 +960,53 @@ func (d *DB) queryPoints(q string, args []any) ([]HistoryPoint, error) {
 // RecordScrape logs one scrape attempt — success or failure — at time at.
 // Every attempt counts toward the rate-limit ledger; the outcome feeds the
 // scrape-health view (failure streaks, dead-cookie detection).
+//
+// An attempt that can't be written is kept, and LastScrape and ScrapesSince
+// write it before they read. While that still fails they fail too, so the
+// scrape policy refuses (ledger_error) rather than counting from a log that
+// is missing a request the tracker received.
 func (d *DB) RecordScrape(trackerID string, at time.Time, ok bool, errorKind string) error {
 	if ok {
 		errorKind = ""
 	}
-	_, err := d.sql.Exec(
-		`INSERT INTO scrape_log (tracker_id, scraped_at, ok, error_kind) VALUES (?, ?, ?, ?)`,
-		trackerID, at.Unix(), ok, errorKind)
-	return err
+	// Refused, not kept: a removed tracker's attempts have no log to go in.
+	done, err := d.writing(trackerID)
+	if err != nil {
+		return err
+	}
+	defer done()
+	d.scrapeMu.Lock()
+	defer d.scrapeMu.Unlock()
+	if d.unwritten == nil {
+		d.unwritten = map[string][]scrapeAttempt{}
+	}
+	d.unwritten[trackerID] = append(d.unwritten[trackerID], scrapeAttempt{at.Unix(), ok, errorKind})
+	return d.writeScrapesLocked(trackerID)
+}
+
+type scrapeAttempt struct {
+	at   int64
+	ok   bool
+	kind string
+}
+
+// writeScrapesLocked writes a tracker's unwritten scrape attempts in order and
+// keeps the ones it couldn't. The caller holds scrapeMu, and life at least
+// shared, so a removal can't land between its write and its bookkeeping.
+func (d *DB) writeScrapesLocked(trackerID string) error {
+	q := d.unwritten[trackerID]
+	for len(q) > 0 {
+		a := q[0]
+		if _, err := d.sql.Exec(
+			`INSERT INTO scrape_log (tracker_id, scraped_at, ok, error_kind) VALUES (?, ?, ?, ?)`,
+			trackerID, a.at, a.ok, a.kind); err != nil {
+			d.unwritten[trackerID] = q
+			return err
+		}
+		q = q[1:]
+	}
+	delete(d.unwritten, trackerID)
+	return nil
 }
 
 // ScrapeHealth is the outcome summary of a tracker's recent scrape attempts.
@@ -837,7 +1055,15 @@ func (d *DB) GetScrapeHealth(trackerID string) (ScrapeHealth, error) {
 }
 
 // LastScrape returns the unix time of the most recent scrape (0 if none).
+// It fails while an attempt RecordScrape couldn't write still can't be.
 func (d *DB) LastScrape(trackerID string) (int64, error) {
+	d.life.RLock()
+	defer d.life.RUnlock()
+	d.scrapeMu.Lock()
+	defer d.scrapeMu.Unlock()
+	if err := d.writeScrapesLocked(trackerID); err != nil {
+		return 0, err
+	}
 	var ts sql.NullInt64
 	err := d.sql.QueryRow(`SELECT MAX(scraped_at) FROM scrape_log WHERE tracker_id = ?`, trackerID).Scan(&ts)
 	if err != nil {
@@ -847,7 +1073,15 @@ func (d *DB) LastScrape(trackerID string) (int64, error) {
 }
 
 // ScrapesSince counts scrapes at or after since (used for the UTC daily cap).
+// It fails while an attempt RecordScrape couldn't write still can't be.
 func (d *DB) ScrapesSince(trackerID string, since time.Time) (int, error) {
+	d.life.RLock()
+	defer d.life.RUnlock()
+	d.scrapeMu.Lock()
+	defer d.scrapeMu.Unlock()
+	if err := d.writeScrapesLocked(trackerID); err != nil {
+		return 0, err
+	}
 	var n int
 	err := d.sql.QueryRow(
 		`SELECT COUNT(*) FROM scrape_log WHERE tracker_id = ? AND scraped_at >= ?`,

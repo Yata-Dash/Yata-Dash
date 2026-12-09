@@ -25,6 +25,7 @@ import type { HistoryRangeKey, SeriesUnit } from '../utils/series';
 import type { ActiveEvent, HistoryEvent, HistorySeriesResponse, PathwayStep, Tracker, TrackerStatsResponse } from '../types';
 import { isPinned, pinTitle, togglePin } from '../utils/pins';
 import { localStore } from '../utils/storage';
+import { dataStamp, LastGood } from '../utils/freshness';
 
 // ── State (not persisted except the per-tracker chart picks) ────────────────
 
@@ -59,6 +60,9 @@ let range: HistoryRangeKey = (localStore.get(RANGE_KEY) as HistoryRangeKey) || '
 let projection = localStore.get(PROJECTION_KEY) === '1';
 let deltas = localStore.get(DELTAS_KEY) !== '0'; // default ON
 let lastResp: HistorySeriesResponse | null = null;
+/** The series across reloads: a failed reload keeps the last good charts,
+ *  marked, while the tracker and range are unchanged. */
+const seriesState = new LastGood<HistorySeriesResponse>();
 let lastRoutes: PathwayStep[] | null = null; // null = pathways unavailable
 let fetchSeq = 0;
 let menuCloserWired = false; // document-level close handler, wired once
@@ -121,6 +125,7 @@ function chartMetrics(t: Tracker): string[] {
 export function openTrackerDetail(id: string): void {
   trackerId = id;
   lastResp = null;
+  seriesState.reset();
   lastRoutes = null;
   // Hide whichever dashboard view is up; the view buttons stay unhighlighted
   // (detail is a drill-down, not a fourth tab). Any view switch exits it.
@@ -192,7 +197,8 @@ async function loadData(): Promise<void> {
     api.fetchPathwaysFrom(t.id),
   ]);
   if (seq !== fetchSeq || trackerId !== t.id) return; // superseded / page left
-  lastResp = seriesRes.ok ? seriesRes.data : null;
+  seriesState.take(`${t.id}|${range}`, seriesRes.ok, seriesRes.ok ? seriesRes.data : null);
+  lastResp = seriesState.data;
   lastRoutes = fromRes.ok ? (fromRes.data.routes ?? []) : null;
   render();
   drawCharts();
@@ -245,7 +251,7 @@ function render(): void {
         ${joinDate ? `<span title="Joined ${esc(joinDate)}">member ${memberDur(joinDate)}</span>` : ''}
         ${lastLoginChip(stats)}
         ${keyExpiryChip(stats)}
-        ${stats?.fetched_at ? `<span>updated ${esc(fmtDateTime(stats.fetched_at))}</span>` : ''}
+        ${freshnessChip(stats, !!t.no_api)}
       </div>
     </div>
     <div class="detail-actions">
@@ -292,6 +298,8 @@ function render(): void {
       <div class="history-ranges">${rangeChips}</div>
       ${metricsMenu}
     </div>
+    ${seriesState.stale ? `<div class="detail-stale" style="font-size:12px;color:var(--amber);margin:0 0 8px">
+      Couldn't refresh the history; these charts are from ${esc(fmtStamp(Math.floor(seriesState.at / 1000)))}.</div>` : ''}
     <div class="detail-charts">${chartCards}</div>
     <div class="detail-cols">
       <div class="detail-col" id="detail-stats"></div>
@@ -476,6 +484,20 @@ function statDeltaChip(t: Tracker, key: string): string {
  *  subtitle — so this is where the date the countdown reads from belongs. The
  *  tooltip names the source, because "the tracker told us" and "you told us"
  *  are very different claims. */
+/** When the numbers are from, with the last attempt on hover. Not
+ *  fetched_at alone: that is when Yata last tried, success or not, so an API
+ *  failing for a week still read "updated" a few minutes ago (dataStamp). */
+function freshnessChip(stats: TrackerStatsResponse | undefined, noApi: boolean): string {
+  const d = dataStamp(stats, noApi);
+  const tip = d.tried ? ` title="${esc(`Last attempt: ${fmtDateTime(d.tried)}`)}"` : '';
+  switch (d.label) {
+    case 'manual': return '<span>entered by hand</span>';
+    case 'api':    return `<span${tip}>API ${esc(fmtDateTime(d.at))}</span>`;
+    case 'data':   return `<span${tip}>data ${esc(fmtDateTime(d.at))}</span>`;
+    default:       return d.tried ? `<span${tip}>${noApi ? 'no data yet' : 'API never answered'}</span>` : '';
+  }
+}
+
 function lastLoginChip(stats: TrackerStatsResponse | undefined): string {
   const raw = String(stats?.fields?.['last_login']?.value ?? '').trim();
   if (!raw) return '';
@@ -760,7 +782,7 @@ function drawCharts(): void {
     if (!el) continue;
     const s = lastResp?.series.find(x => x.tracker_id === t.id && x.field === m);
     if (!lastResp || !s || s.points.length < 2) {
-      el.innerHTML = `<div class="detail-empty" style="padding:24px 10px;text-align:center">${lastResp ? 'No history yet' : 'Loading…'}</div>`;
+      el.innerHTML = `<div class="detail-empty" style="padding:24px 10px;text-align:center">${lastResp ? 'No history yet' : seriesState.failed ? 'Couldn’t load the history' : 'Loading…'}</div>`;
       continue;
     }
     const unit = s.unit ?? metricUnit(m);
@@ -804,7 +826,11 @@ function wireControls(t: Tracker): void {
     btn.onclick = () => {
       range = btn.dataset['range'] as HistoryRangeKey;
       localStore.set(RANGE_KEY, range);
+      // Not the last range's charts and changes meanwhile: "Loading…".
+      seriesState.ask(`${t.id}|${range}`);
+      lastResp = seriesState.data;
       render();
+      drawCharts();
       void loadData();
     };
   });

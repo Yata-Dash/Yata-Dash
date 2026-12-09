@@ -188,6 +188,12 @@ func main() {
 		// live per request (see allowedHostsFor), so they need no restart.
 		AllowedHosts: splitHosts(*allowedHosts),
 	}
+	api.RefuseRemovedTrackers(deps)
+	// A removal that stopped half-way (the tracker gone, its data still here)
+	// is finished now, and again with the housekeeping below.
+	if err := db.FinishRemovals(); err != nil {
+		logger.Warnf("store: could not finish deleting a removed tracker's data: %v", err)
+	}
 
 	// The app itself is a destination: every alert the engine raises is recorded
 	// for the in-app panel, whether or not a webhook is configured. Without this
@@ -234,6 +240,7 @@ func main() {
 			// should not vanish on a schedule picked for sparklines.
 			_ = db.PruneAlerts(time.Now().UTC())
 			_ = db.PruneSessions(time.Now())
+			_ = db.FinishRemovals()
 			time.Sleep(6 * time.Hour)
 		}
 	}()

@@ -17,7 +17,7 @@ const HardFloorMinutes = 60
 // tracker at a point in time.
 type Policy struct {
 	Allowed bool   `json:"allowed"`
-	Reason  string `json:"reason,omitempty"` // opted_out | api_only | scrape_disabled | no_scrape_support | daily_limit | cooldown
+	Reason  string `json:"reason,omitempty"` // opted_out | retired | api_only | no_scrape_support | scrape_disabled | no_username | no_cookie | ledger_error | daily_limit | cooldown
 	// NextAllowedAt is set for reason "cooldown" (unix seconds).
 	NextAllowedAt int64 `json:"next_allowed_at,omitempty"`
 	// EffectiveIntervalMinutes is the resolved minimum gap between scrapes.
@@ -73,7 +73,10 @@ func EffectiveMaxPerDay(set models.Settings, t models.Tracker, rs defs.ResolvedS
 }
 
 // Evaluate runs the full policy check for a tracker. Counters and last-scrape
-// times come from the persistent scrape log in SQLite.
+// times come from the persistent scrape log in SQLite. If that log can't be
+// read, or an attempt couldn't be written to it, the scrape is refused
+// (ledger_error): without it there is no knowing whether a request now would
+// break the cooldown or the daily cap.
 func Evaluate(set models.Settings, t models.Tracker, rs defs.ResolvedScrape, db *store.DB, now time.Time) Policy {
 	p := Policy{
 		EffectiveIntervalMinutes: EffectiveInterval(set, t, rs),
@@ -82,12 +85,9 @@ func Evaluate(set models.Settings, t models.Tracker, rs defs.ResolvedScrape, db 
 	}
 
 	utcDayStart := time.Date(now.UTC().Year(), now.UTC().Month(), now.UTC().Day(), 0, 0, 0, 0, time.UTC)
-	if n, err := db.ScrapesSince(t.ID, utcDayStart); err == nil {
-		p.ScrapesToday = n
-	}
-	if last, err := db.LastScrape(t.ID); err == nil {
-		p.LastScrapeAt = last
-	}
+	n, countErr := db.ScrapesSince(t.ID, utcDayStart)
+	last, lastErr := db.LastScrape(t.ID)
+	p.ScrapesToday, p.LastScrapeAt = n, last
 
 	switch {
 	case rs.OptedOut:
@@ -114,6 +114,8 @@ func Evaluate(set models.Settings, t models.Tracker, rs defs.ResolvedScrape, db 
 		// scraper would extract garbage from it. Scraping stays disabled
 		// until the user provides a cookie.
 		p.Reason = "no_cookie"
+	case countErr != nil || lastErr != nil:
+		p.Reason = "ledger_error"
 	case p.EffectiveMaxPerDay > 0 && p.ScrapesToday >= p.EffectiveMaxPerDay:
 		p.Reason = "daily_limit"
 	default:

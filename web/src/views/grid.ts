@@ -14,6 +14,7 @@ import { accountWarningBadges, loginRuleText } from '../utils/account';
 import type { Pacing } from '../utils/pacing';
 import { buildStatRows, buildScrapeRefreshBtn } from '../components/profile';
 import { localStore } from '../utils/storage';
+import { keepFocus } from '../utils/controls';
 
 type ReorderFn = (srcId: string, dstId: string) => void;
 
@@ -110,7 +111,7 @@ export function renderGrid(
       </svg>
       <p style="font-size:16px;font-weight:600;color:var(--text)">Welcome to Yata</p>
       <p style="font-size:13px;margin:6px auto 18px;max-width:420px">Track your ratio, buffer, seed size and promotion paths across all your private trackers — with alerts when something needs attention.</p>
-      <button class="btn btn-primary" onclick="openAddModal()">+ Add your first tracker</button>
+      <button class="btn btn-primary" onclick="openAddModal()" data-focus-key="add-first">+ Add your first tracker</button>
       <p style="font-size:12px;margin-top:14px">…or import everything at once from <strong>Prowlarr / Jackett</strong> in Settings → Trackers.<br>
       Just exploring? Add the credential-free <strong>Test Tracker</strong> to see the whole UI with demo data.</p>
     </div>`;
@@ -174,22 +175,22 @@ function renderGridControls(enabled: Tracker[], statsCache: Record<string, Track
 
   bar.innerHTML = `
     <label class="grid-ctl-label" for="grid-sort">Order</label>
-    <select class="form-input grid-ctl-select" id="grid-sort" title="Sort the cards, or keep your own drag order">
+    <select class="form-input grid-ctl-select" id="grid-sort" data-focus-key="grid-sort" title="Sort the cards, or keep your own drag order">
       ${sortOpts.map(o => `<option value="${esc(o.key)}"${o.key === gridUI.sort ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}
     </select>
-    <button type="button" class="history-range-btn" id="grid-dir"
+    <button type="button" class="history-range-btn" id="grid-dir" data-focus-key="grid-dir" data-focus-then="grid-sort"
       title="${gridUI.dir === 'asc' ? 'Ascending — click for descending' : 'Descending — click for ascending'}"
       ${customOrderActive() ? 'disabled' : ''}>${gridUI.dir === 'asc' ? '↑ Asc' : '↓ Desc'}</button>
     <div class="history-menu-wrap">
-      <button type="button" class="history-menu-btn" id="grid-filter-btn"
+      <button type="button" class="history-menu-btn" id="grid-filter-btn" data-focus-key="grid-filter-btn"
         title="Choose which trackers appear in this view">Show${hiddenCount ? ` (${enabled.length - hiddenCount}/${enabled.length})` : ''} ▾</button>
       <div class="history-menu grid-filter-menu" id="grid-filter-menu" hidden>
         <div class="history-menu-label">Show in grid <span class="history-menu-hint">(this view only)</span></div>
-        ${enabled.map(t => `<label><input type="checkbox" data-hide="${esc(t.id)}"${hidden.has(t.id) ? '' : ' checked'}> ${esc(fmtTrackerName(t.name, t.abbr ?? '', appSettings.tracker_name_mode || 'name'))}</label>`).join('')}
-        <button type="button" class="history-menu-item" id="grid-filter-all">Show all</button>
+        ${enabled.map(t => `<label><input type="checkbox" data-hide="${esc(t.id)}" data-focus-key="grid-hide:${esc(t.id)}" data-focus-then="grid-filter-btn"${hidden.has(t.id) ? '' : ' checked'}> ${esc(fmtTrackerName(t.name, t.abbr ?? '', appSettings.tracker_name_mode || 'name'))}</label>`).join('')}
+        <button type="button" class="history-menu-item" id="grid-filter-all" data-focus-key="grid-filter-all" data-focus-then="grid-filter-btn">Show all</button>
       </div>
     </div>
-    <button type="button" class="history-range-btn${gridUI.evenHeights ? ' active' : ''}" id="grid-even"
+    <button type="button" class="history-range-btn${gridUI.evenHeights ? ' active' : ''}" id="grid-even" data-focus-key="grid-even"
       title="Line the cards up by collapsing each one's Targets and More Stats — expand any card individually">Even heights</button>
     <span class="grid-ctl-hint" id="grid-ctl-hint">${customOrderActive()
       ? 'Drag a card by its handle to reorder'
@@ -310,17 +311,17 @@ export function renderCard(
     <div class="card-header-info">
       <div class="card-tracker-name" style="display:flex;align-items:center;gap:5px">
         ${favicon}
-        <span class="tracker-name-link" title="Open tracker detail"
+        <button type="button" class="tracker-name-link" title="Open tracker detail" data-focus-key="card-name:${esc(tracker.id)}"
           onclick="event.stopPropagation();openTrackerDetail('${jsId(tracker.id)}')"
-          style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(fmtTrackerName(tracker.name, tracker.abbr, settings.tracker_name_mode))}</span><span style="flex-shrink:0">${tracker.type === 'test' ? '<span class="mock-badge">TEST</span>' : ''}${eventBeacon}${unreadFlags}</span>
+          style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(fmtTrackerName(tracker.name, tracker.abbr, settings.tracker_name_mode))}</button><span style="flex-shrink:0">${tracker.type === 'test' ? '<span class="mock-badge">TEST</span>' : ''}${eventBeacon}${unreadFlags}</span>
       </div>
       <div class="card-header-meta">
-        <a class="card-tracker-url" href="${esc(safeUrl(tracker.url))}" target="_blank" rel="noopener"
+        <a class="card-tracker-url" href="${esc(safeUrl(tracker.url))}" target="_blank" rel="noopener" data-focus-key="card-url:${esc(tracker.id)}"
           onclick="event.stopPropagation();trackerLinkOpened('${jsId(tracker.id)}')">${esc(tracker.url)}</a>
         ${memberBadge}
         ${deadlineBadges}
         ${tracker.profile_url
-          ? `<a class="card-profile-link" href="${esc(safeUrl(tracker.profile_url))}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation();trackerLinkOpened('${jsId(tracker.id)}')">Open profile&nbsp;&#8599;</a>`
+          ? `<a class="card-profile-link" href="${esc(safeUrl(tracker.profile_url))}" target="_blank" rel="noopener noreferrer" data-focus-key="card-profile:${esc(tracker.id)}" data-focus-then="card-name:${esc(tracker.id)}" onclick="event.stopPropagation();trackerLinkOpened('${jsId(tracker.id)}')">Open profile&nbsp;&#8599;</a>`
           : ''}
       </div>
     </div>
@@ -337,7 +338,7 @@ export function renderCard(
         <path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
       </svg>
       <p>No stats entered yet</p>
-      <button class="btn btn-ghost btn-sm" onclick="openEditModal('${jsId(tracker.id)}')">Add stats</button>
+      <button class="btn btn-ghost btn-sm" data-focus-key="card-edit:${esc(tracker.id)}" data-focus-then="card-name:${esc(tracker.id)}" onclick="openEditModal('${jsId(tracker.id)}')">Add stats</button>
     </div></div>`;
   } else if (!stats && !tracker.has_key && usesAPIKey(tracker)) {
     body = `<div class="card-body"><div class="card-no-key">
@@ -345,7 +346,7 @@ export function renderCard(
         <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
       </svg>
       <p>No API key configured</p>
-      <button class="btn btn-ghost btn-sm" onclick="openEditModal('${jsId(tracker.id)}')">Configure API Key</button>
+      <button class="btn btn-ghost btn-sm" data-focus-key="card-edit:${esc(tracker.id)}" data-focus-then="card-name:${esc(tracker.id)}" onclick="openEditModal('${jsId(tracker.id)}')">Configure API Key</button>
     </div></div>`;
   } else if (!stats) {
     body = `<div class="card-body">${skelStats()}</div>`;
@@ -354,7 +355,7 @@ export function renderCard(
     el.classList.add('error-state');
     body = `<div class="card-body">
       <div class="card-error-msg">${esc(errLabel(stats.error_kind || stats.error || 'error'))}</div>
-      <button class="btn btn-ghost btn-sm" style="align-self:flex-start" onclick="refreshSingle('${jsId(tracker.id)}')">Retry</button>
+      <button class="btn btn-ghost btn-sm" style="align-self:flex-start" data-focus-key="card-retry:${esc(tracker.id)}" data-focus-then="card-name:${esc(tracker.id)}" onclick="refreshSingle('${jsId(tracker.id)}')">Retry</button>
     </div>`;
   } else {
     // STALE DATA RULE: render fields exactly like fresh data even when
@@ -392,7 +393,7 @@ export function renderCard(
     const offlineBanner = !stats.ok
       ? `<div class="card-error-msg" style="padding:6px 10px;font-size:11px">
           ${esc(errLabel(stats.error_kind || stats.error || 'error'))} — showing last known stats
-          <button class="btn btn-ghost btn-sm" style="margin-left:auto" onclick="event.stopPropagation();refreshSingle('${jsId(tracker.id)}')">Retry</button>
+          <button class="btn btn-ghost btn-sm" style="margin-left:auto" data-focus-key="card-retry:${esc(tracker.id)}" data-focus-then="card-name:${esc(tracker.id)}" onclick="event.stopPropagation();refreshSingle('${jsId(tracker.id)}')">Retry</button>
         </div>`
       : '';
     if (!stats.ok) el.classList.add('error-state');
@@ -471,6 +472,7 @@ export function renderCard(
           tip = 'API only';
         else if (ss.reason === 'no_cookie')   { tip = 'Profile scraping off — add your session cookie (Settings → Trackers)'; setup = true; }
         else if (ss.reason === 'no_username') { tip = 'Profile scraping off — add your username (Settings → Trackers)'; setup = true; }
+        else if (ss.reason === 'ledger_error')      tip = 'Scrape log unavailable — scraping paused';
         else if (ss.reason === 'daily_limit')       tip = 'Daily limit reached';
         else if (ss.reason === 'cooldown' && ss.next_allowed_at) {
           const d = new Date(ss.next_allowed_at * 1000);
@@ -481,7 +483,7 @@ export function renderCard(
     </div>`;
   }
 
-  el.innerHTML = header + body;
+  keepFocus(() => { el.innerHTML = header + body; });
   // Card listeners survive the innerHTML swap; only the handle is new. Re-attaching them stacked up.
   wireDragHandle(el);
   // Per-card expand for the collapsed extras. Local to the card and not
@@ -939,6 +941,7 @@ export function buildTargets(
   // trackers without def groups (nothing to load from).
   const pencil = hasGroups
     ? `<button type="button" class="btn btn-ghost btn-icon btn-sm targets-edit-btn" title="Edit targets"
+        data-focus-key="targets:${esc(tracker.id)}" data-focus-then="expand:${esc(tracker.id)} card-name:${esc(tracker.id)}"
         onclick="event.stopPropagation();openTargetsPopover('${jsId(tracker.id)}', this)">
         <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
           <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>

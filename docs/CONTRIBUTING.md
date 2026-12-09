@@ -22,7 +22,9 @@ Trackers are data, not code: one JSON file each in `defs/trackers/`.
 1. Copy `defs/templates/tracker.template.jsonc` — every field is documented
    there — to `defs/trackers/<key>.json` and strip the comments.
 2. **Settings → Trackers → Reload Definitions** picks it up live. A def that
-   fails to parse is skipped and reported; it never crashes the app.
+   fails to parse or check is skipped and listed with the reason; a mistake it
+   survives, such as a malformed date, is listed as a warning. Neither crashes
+   the app.
 3. Run `go run ./tools/defsdoc` to regenerate the tracker table in the
    README from the definitions.
 
@@ -32,7 +34,9 @@ approved it in `approved_by`. Without it, leave the def API-only. Trackers on
 
 ## Building and running
 
-Prerequisites: [Go 1.23+](https://go.dev/dl/) and [Node.js 22.12+](https://nodejs.org/).
+Prerequisites: [Go 1.25+](https://go.dev/dl/) and [Node.js 22.15+](https://nodejs.org/)
+(22.12 is enough to build; `npm test` needs 22.15). CI and the Docker image build with Go 1.26 and
+Node 24.
 
 ```bash
 make build && ./yata        # Linux / macOS — builds the frontend, then the binary
@@ -80,9 +84,10 @@ go vet ./... && go test ./...          # backend
 cd web && npx tsc --noEmit && npm test && npm run build   # frontend
 ```
 
-CI runs the same on every pull request. There is no frontend test runner;
-behaviour that matters is covered from the Go side where it can be, and
-checked in the browser where it can't.
+CI runs the same on every pull request. `npm test` runs `web/test/*.test.ts`
+with Node's own test runner: helpers in `web/src/utils/` and scans of the
+templates' markup. There is no DOM, so behaviour that needs a page is covered
+from the Go side where it can be, and checked in the browser where it can't.
 
 ## Branches and pull requests
 

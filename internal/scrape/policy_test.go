@@ -14,11 +14,11 @@ import (
 // global default 60 < tracker def 120 → 120; user setting 240 → 240.
 func TestIntervalCascade(t *testing.T) {
 	cases := []struct {
-		name    string
-		global  int
-		def     int
-		user    int
-		want    int
+		name   string
+		global int
+		def    int
+		user   int
+		want   int
 	}{
 		{"hard floor", 0, 0, 0, 60},
 		{"global below tracker def", 60, 120, 0, 120},
@@ -115,5 +115,24 @@ func TestPolicyBlocksAndCooldown(t *testing.T) {
 	p = Evaluate(models.Settings{ScrapeIntervalMinutes: 60, MaxScrapesPerDay: 1}, tr, defs.ResolvedScrape{}, db, now.Add(2*time.Hour))
 	if p.Allowed || p.Reason != "daily_limit" {
 		t.Errorf("daily_limit: %+v", p)
+	}
+}
+
+// A scrape log that can't be read refuses the scrape: without it there is no
+// knowing whether a request now would break the cooldown or the daily cap.
+// What is known without the log still outranks it.
+func TestPolicyFailsClosedWithoutTheLedger(t *testing.T) {
+	db, err := store.Open(filepath.Join(t.TempDir(), "p.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	db.Close() // every read now fails
+	set := models.Settings{ScrapeIntervalMinutes: 60}
+	tr := models.Tracker{ID: "x", Username: "user", SessionCookie: "session=abc"}
+	if p := Evaluate(set, tr, defs.ResolvedScrape{}, db, time.Now()); p.Allowed || p.Reason != "ledger_error" {
+		t.Errorf("unreadable log: %+v, want refused with ledger_error", p)
+	}
+	if p := Evaluate(set, tr, defs.ResolvedScrape{DisableScraping: true}, db, time.Now()); p.Reason != "scrape_disabled" {
+		t.Errorf("scraping disabled by the def: reason %q, want scrape_disabled", p.Reason)
 	}
 }

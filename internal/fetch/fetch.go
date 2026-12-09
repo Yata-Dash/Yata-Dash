@@ -515,8 +515,15 @@ const activeEventsField = "active_events"
 // untouched — a tracker adding a field to these objects tomorrow should reach
 // the UI without a Yata release.
 func normalizeActiveEvents(data map[string]any) {
-	raw, ok := data[activeEventsField].([]any)
+	v, present := data[activeEventsField]
+	if !present {
+		return
+	}
+	raw, ok := v.([]any)
 	if !ok {
+		// An object, string or null is not a list of events: dropped here,
+		// never stored for the page to make sense of.
+		delete(data, activeEventsField)
 		return
 	}
 	events := make([]any, 0, len(raw))

@@ -3,6 +3,7 @@ package api
 import (
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"maps"
 	"net/http"
 	"runtime/debug"
@@ -19,11 +20,14 @@ import (
 	"github.com/Yata-Dash/Yata-Dash/internal/pathways"
 	"github.com/Yata-Dash/Yata-Dash/internal/scrape"
 	"github.com/Yata-Dash/Yata-Dash/internal/stats"
+	"github.com/Yata-Dash/Yata-Dash/internal/store"
 )
 
 func registerStats(r chi.Router, d *Deps) {
-	r.Get("/stats", bulkStats(d))
-	r.Get("/stats/{id}", singleStats(d))
+	// GETs because the page polls them, but they can contact every tracker:
+	// refused when a browser marks them cross-site (see sameSiteOnly).
+	r.With(sameSiteOnly(d)).Get("/stats", bulkStats(d))
+	r.With(sameSiteOnly(d)).Get("/stats/{id}", singleStats(d))
 }
 
 // refreshTracker fetches fresh API data for one tracker, persists it to the
@@ -133,6 +137,10 @@ func refreshTrackerInCycle(d *Deps, t models.Tracker, force bool, cyc *refreshCy
 	// take it too, so they read the group the previous refresh stored.
 	mu := lockRefresh(t.ID)
 	defer mu.Unlock()
+	if removed(d, t.ID) {
+		resp.ErrorKind, resp.Error = "removed", "removed"
+		return resp
+	}
 
 	// No API at all (scrape-only, "unknown" and placeholder types): the fetcher
 	// returns an empty map without sending anything, so treating that as a
@@ -196,6 +204,16 @@ func refreshTrackerInCycle(d *Deps, t models.Tracker, force bool, cyc *refreshCy
 	} else {
 		fetchAPI(d, t, conn, &resp)
 	}
+	// From here on a removal waits, so history, the group change and alerts
+	// are recorded while the tracker still exists, or not at all. Removed
+	// while it fetched, the store refused what came back.
+	release, ok := whileExists(d, t.ID)
+	if !ok {
+		resp.OK = false
+		resp.ErrorKind, resp.Error = "removed", "removed"
+		return resp
+	}
+	defer release()
 
 	merged, err := d.Stats.Merged(t.ID)
 	if err == nil {
@@ -231,7 +249,10 @@ func refreshTrackerInCycle(d *Deps, t models.Tracker, force bool, cyc *refreshCy
 	// every refresh path (frontend poll, single, or the background loop);
 	// edge-triggering + per-tracker priming keep it from spamming.
 	if d.Alerts != nil {
-		d.Alerts.Evaluate(labelled(d, t), resp.Fields, resp.OK, trends)
+		// Reachable is about the tracker: one that answered when its stats
+		// then couldn't be stored is not down.
+		reachable := resp.OK || resp.ErrorKind == "store_error"
+		d.Alerts.Evaluate(labelled(d, t), resp.Fields, reachable, trends)
 		// Target-met events need fresh data to mean anything — a failed
 		// refresh serves the last stored fields, which would just re-diff the
 		// same values against themselves.
@@ -254,12 +275,29 @@ func fetchAPI(d *Deps, t models.Tracker, conn string, resp *models.TrackerStatsR
 	kind, n := "", len(data)
 	if ferr != nil {
 		kind = ferr.Kind
+		recordRefreshCheck(d, t.ID, "api", kind, n)
 	}
-	recordRefreshCheck(d, t.ID, "api", kind, n)
 	if ferr == nil {
-		lastFetchAt.Store(t.ID, fetchAttempt{at: time.Now(), conn: conn}) // gate future non-forced fetches
-		_ = d.Stats.SaveAPI(t.ID, data)
-		resp.OK = true
+		// The tracker answered, so the gate, the log and Connection Health
+		// record a success either way. Failing to store the answer is Yata's
+		// fault, not the tracker's: it is reported as store_error rather than
+		// OK, so the card doesn't present the stored stats as fresh, and the
+		// gate repeats that until the next fetch.
+		attempt := fetchAttempt{at: time.Now(), conn: conn}
+		if err := d.Stats.SaveAPI(t.ID, data); err != nil {
+			if gone(err) {
+				// Removed while it fetched: nothing more to do for it, and in
+				// particular no further request (a group ladder) to send.
+				return
+			}
+			d.logErrorf("fetch: %s (%s) answered, but its stats could not be saved: %v", trackerLabel(d, t), t.ID, err)
+			resp.ErrorKind, resp.Error = "store_error", "store_error"
+			attempt.errKind, attempt.err = resp.ErrorKind, resp.Error
+		} else {
+			resp.OK = true
+		}
+		recordRefreshCheck(d, t.ID, "api", resp.ErrorKind, n)
+		lastFetchAt.Store(t.ID, attempt) // gate future non-forced fetches
 		logFetchTransition(d, t, "")
 		recordConnection(d, t, "api", "")
 		// Keeps hand-written capability declarations honest — reports only,
@@ -276,7 +314,9 @@ func fetchAPI(d *Deps, t models.Tracker, conn string, resp *models.TrackerStatsR
 
 		// Auto-save username/join date the first time the API reveals them.
 		if u, ok := data["username"].(string); ok && u != "" && t.Username == "" {
-			_ = d.Cfg.UpdateTracker(t.ID, func(tr *models.Tracker) { tr.Username = u })
+			if err := d.Cfg.UpdateTracker(t.ID, func(tr *models.Tracker) { tr.Username = u }); err != nil {
+				d.logWarnf("fetch: could not save the username for %s (%s): %v", trackerLabel(d, t), t.ID, err)
+			}
 		}
 	} else {
 		resp.ErrorKind = ferr.Kind
@@ -558,6 +598,38 @@ func connFingerprint(t models.Tracker) string {
 	return hex.EncodeToString(h.Sum(nil))
 }
 
+// removed reports whether a tracker has been removed since the caller read it.
+// A refresh or scrape that waited for its lock checks it before contacting
+// the tracker; what one already under way brings back, the store refuses
+// (store.ErrTrackerGone).
+func removed(d *Deps, id string) bool {
+	_, ok := d.Cfg.Tracker(id)
+	return !ok
+}
+
+// removals orders the step where a refresh or scrape records a group change
+// and evaluates alerts, or a new alert rule is checked against a tracker,
+// against removing a tracker: that step holds it shared, a removal
+// exclusively. It is short — no request to the tracker is made under it, and
+// webhooks are sent after — so a removal never waits on a slow tracker. Take
+// it before the alert engine's lock, never twice in one goroutine.
+var removals sync.RWMutex
+
+// whileExists holds off removals until release is called, if the tracker
+// still exists.
+func whileExists(d *Deps, id string) (release func(), ok bool) {
+	removals.RLock()
+	if removed(d, id) {
+		removals.RUnlock()
+		return nil, false
+	}
+	return removals.RUnlock, true
+}
+
+// gone reports whether a store error only means the tracker was removed while
+// the caller ran: expected, and not worth an error in the log.
+func gone(err error) bool { return errors.Is(err, store.ErrTrackerGone) }
+
 // refreshLocks serialises refreshTracker per tracker (see where it is taken).
 var refreshLocks sync.Map // trackerID → *sync.Mutex
 
@@ -701,12 +773,19 @@ func tryScrapeFallback(d *Deps, t models.Tracker) {
 	}
 	mu := lockScrape(t.ID)
 	defer mu.Unlock()
+	if removed(d, t.ID) {
+		return
+	}
 
 	// Policy MUST be evaluated inside the lock — a concurrent scrape may have
 	// just recorded an attempt that puts us in cooldown.
 	rs := d.Reg.ResolveScrape(t.URL, t.Type)
 	pol := scrape.Evaluate(d.Cfg.Settings(), t, rs, d.DB, time.Now())
 	if !pol.Allowed {
+		if pol.Reason == "ledger_error" {
+			// Every background scrape stops while this lasts, so say why.
+			d.logErrorf("scrape: %s (%s) — skipped: the scrape log can't be read or written, so the limits can't be checked", trackerLabel(d, t), t.ID)
+		}
 		return
 	}
 	spec := scrape.Spec{
@@ -724,7 +803,10 @@ func tryScrapeFallback(d *Deps, t models.Tracker) {
 	if serr != nil || len(result) == 0 {
 		return
 	}
-	_ = d.Stats.SaveScrape(t.ID, toAnyMap(result))
+	if err := d.Stats.SaveScrape(t.ID, toAnyMap(result)); err != nil && !gone(err) {
+		d.logErrorf("scrape: %s (%s) — could not save the scraped stats: %v", trackerLabel(d, t), t.ID, err)
+		recordRefreshCheck(d, t.ID, "scrape", "store_error", len(result))
+	}
 }
 
 // isPreflightKind reports whether an error kind means "we never sent a
@@ -753,7 +835,9 @@ func recordScrapeAttempt(d *Deps, t models.Tracker, serr *scrape.Error, fieldsSc
 	if serr != nil {
 		kind = serr.Kind
 	}
-	_ = d.DB.RecordScrape(t.ID, time.Now().UTC(), serr == nil, kind)
+	if err := d.DB.RecordScrape(t.ID, time.Now().UTC(), serr == nil, kind); err != nil && !gone(err) {
+		d.logErrorf("scrape: %s (%s) — could not record the attempt in the scrape log, so scraping is paused until it can be: %v", trackerLabel(d, t), t.ID, err)
+	}
 	recordConnection(d, t, "scrape", kind)
 	recordRefreshCheck(d, t.ID, "scrape", kind, fieldsScraped)
 }

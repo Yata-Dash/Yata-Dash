@@ -74,7 +74,12 @@ func (d *DB) RecordConnection(trackerID string, at time.Time, ok bool, errorKind
 	if source == "api" {
 		apiOK, apiFail = okInc, failInc
 	}
-	_, err := d.sql.Exec(
+	done, err := d.writing(trackerID)
+	if err != nil {
+		return err
+	}
+	defer done()
+	_, err = d.sql.Exec(
 		`INSERT INTO connection_daily
 		   (tracker_id, day, ok_count, fail_count, last_kind, api_ok_count, api_fail_count)
 		   VALUES (?, ?, ?, ?, ?, ?, ?)

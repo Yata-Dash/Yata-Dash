@@ -41,8 +41,10 @@ func TestFetchNexusPHPShape(t *testing.T) {
 	defer ts.Close()
 
 	dir := t.TempDir()
-	if err := os.MkdirAll(filepath.Join(dir, "types"), 0o755); err != nil {
-		t.Fatal(err)
+	for _, sub := range []string{"types", "trackers"} {
+		if err := os.MkdirAll(filepath.Join(dir, sub), 0o755); err != nil {
+			t.Fatal(err)
+		}
 	}
 	src, err := os.ReadFile("../../defs/types/nexusphp.json")
 	if err != nil {
@@ -52,8 +54,11 @@ func TestFetchNexusPHPShape(t *testing.T) {
 		t.Fatal(err)
 	}
 	reg, err := defs.Load(dir)
-	if err != nil || len(reg.Issues()) > 0 {
-		t.Fatalf("load: %v %+v", err, reg.Issues())
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if issues := reg.Issues(); len(issues) > 0 {
+		t.Fatalf("load issues: %+v", issues)
 	}
 
 	data, ferr := NewClient(reg, "").Fetch(models.Tracker{URL: ts.URL, Type: "nexusphp", APIKey: "tok"})

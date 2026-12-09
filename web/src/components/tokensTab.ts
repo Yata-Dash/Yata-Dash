@@ -5,6 +5,7 @@ import * as api from '../api';
 import type { ApiTokenInfo } from '../types';
 import { jsId, esc } from '../utils/format';
 import { toast } from './toast';
+import { OneAtATime } from '../utils/inflight';
 
 function el(id: string): HTMLElement | null { return document.getElementById(id); }
 
@@ -51,8 +52,16 @@ function renderList(tokens: ApiTokenInfo[]) {
     </div>`).join('');
 }
 
+/** A token being created: a second click or Enter meanwhile would make a
+ *  second token, and its reveal would replace the first one's. */
+const _creating = new OneAtATime();
+
 /** "Create token" button — POSTs the name, reveals the plaintext once. */
 export async function createApiToken(): Promise<void> {
+  await _creating.run(createToken);
+}
+
+async function createToken(): Promise<void> {
   const input = el('s-token-name') as HTMLInputElement | null;
   const name = input?.value.trim() ?? '';
   if (!name) {
@@ -80,7 +89,7 @@ function showNewToken(token: string, name: string) {
       <div class="token-new-head">
         <i class="fas fa-key" style="color:var(--amber)"></i>
         <span>Token for <strong>${esc(name)}</strong> — copy it now, it won't be shown again.</span>
-        <button type="button" class="modal-close" style="margin-left:auto" onclick="dismissNewApiToken()">&times;</button>
+        <button type="button" class="modal-close" style="margin-left:auto" aria-label="Dismiss" onclick="dismissNewApiToken()">&times;</button>
       </div>
       <div class="token-new-value">
         <code id="s-token-new-value">${esc(token)}</code>

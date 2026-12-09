@@ -17,6 +17,7 @@ import (
 	"github.com/Yata-Dash/Yata-Dash/internal/netguard"
 	"github.com/Yata-Dash/Yata-Dash/internal/scrape"
 	"github.com/Yata-Dash/Yata-Dash/internal/stats"
+	"github.com/Yata-Dash/Yata-Dash/internal/store"
 )
 
 const maskedKey = "••••••••"
@@ -234,6 +235,18 @@ type trackerPayload struct {
 	ExpectedURL *string `json:"expected_url"`
 }
 
+// trackerWriteError answers a tracker write the config refused: 404 for an id
+// no tracker has, otherwise a 500 whose cause goes to the log, not the reply.
+// Either way the config is as it was before the write.
+func trackerWriteError(d *Deps, w http.ResponseWriter, id string, err error) {
+	if errors.Is(err, config.ErrTrackerNotFound) {
+		jsonError(w, err.Error(), http.StatusNotFound)
+		return
+	}
+	d.logWarnf("tracker: saving %s failed: %v", id, err)
+	jsonError(w, "could not save the tracker", http.StatusInternalServerError)
+}
+
 // errOriginMoved refuses a typed key or cookie meant for an address the
 // tracker no longer has: another tab moved it to another origin, and storing
 // the secret would send it there on the next refresh.
@@ -298,7 +311,7 @@ func createTracker(d *Deps) http.HandlerFunc {
 		applyScrapeDefault(d, &t, approval, p.APIOnly != nil)
 		clampTrackerScrape(d, &t)
 		if err := d.Cfg.AddTracker(t); err != nil {
-			jsonError(w, err.Error(), http.StatusInternalServerError)
+			trackerWriteError(d, w, t.ID, err)
 			return
 		}
 		syncManualLayer(d, t)
@@ -366,16 +379,12 @@ func updateTracker(d *Deps) http.HandlerFunc {
 			clampTrackerScrape(d, t)
 			return nil
 		})
-		switch {
-		case errors.Is(err, errOriginMoved):
+		if errors.Is(err, errOriginMoved) {
 			jsonError(w, err.Error(), http.StatusConflict)
 			return
-		case errors.Is(err, config.ErrTrackerNotFound):
-			jsonError(w, err.Error(), http.StatusNotFound)
-			return
-		case err != nil:
-			d.logWarnf("tracker: saving %s failed: %v", id, err)
-			jsonError(w, "could not save the tracker", http.StatusInternalServerError)
+		}
+		if err != nil {
+			trackerWriteError(d, w, id, err)
 			return
 		}
 		syncManualLayer(d, t)
@@ -456,7 +465,7 @@ func recordLogin(d *Deps) http.HandlerFunc {
 		if err := d.Cfg.UpdateTracker(id, func(t *models.Tracker) {
 			t.LastLoginAt = at
 		}); err != nil {
-			jsonError(w, err.Error(), http.StatusNotFound)
+			trackerWriteError(d, w, id, err)
 			return
 		}
 		t, _ := d.Cfg.Tracker(id)
@@ -602,18 +611,49 @@ func syncManualLayer(d *Deps, t models.Tracker) {
 	}
 }
 
+// RefuseRemovedTrackers makes the store refuse a removed tracker's data, so a
+// refresh or scrape still running when it is removed can't store anything for
+// it. Call it once, before anything is written.
+func RefuseRemovedTrackers(d *Deps) {
+	d.DB.TrackerExists = func(id string) bool { _, ok := d.Cfg.Tracker(id); return ok }
+}
+
 func deleteTracker(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := chi.URLParam(r, "id")
-		name := id
-		if t, ok := d.Cfg.Tracker(id); ok {
-			name = trackerLabel(d, t)
-		}
-		if err := d.Cfg.DeleteTracker(id); err != nil {
-			jsonError(w, err.Error(), http.StatusNotFound)
+		t, ok := d.Cfg.Tracker(id)
+		if !ok {
+			trackerWriteError(d, w, id, config.ErrTrackerNotFound)
 			return
 		}
-		_ = d.DB.DeleteTracker(id)
+		name := trackerLabel(d, t)
+		// Waits for a refresh or scrape that is recording a group change or
+		// deciding alerts for it, so none is decided after the removal.
+		removals.Lock()
+		defer removals.Unlock()
+		// The tracker and its stored data go together or not at all, with
+		// every write held off meanwhile, so a refresh or scrape still running
+		// can't store anything for it afterwards (see store.RemoveTracker).
+		// Put back, it goes at the end of the list, exactly as it was removed.
+		var cfgErr error
+		var taken models.Tracker
+		err := d.DB.RemoveTracker(id,
+			func() error { taken, cfgErr = d.Cfg.RemoveTracker(id); return cfgErr },
+			func() error { return d.Cfg.AddTracker(taken) })
+		switch {
+		case errors.Is(err, store.ErrRemovalPending):
+			// Removed, but its data stays until FinishRemovals deletes it.
+			d.logErrorf("tracker: removed %s (%s), but its history and scrape log could not be deleted yet; Yata will retry: %v", name, id, err)
+			jsonOK(w, map[string]bool{"ok": true, "history_pending": true})
+			return
+		case cfgErr != nil:
+			trackerWriteError(d, w, id, cfgErr) // nothing was deleted
+			return
+		case err != nil:
+			d.logErrorf("tracker: could not remove %s (%s): its history and scrape log could not be deleted, so it was kept with them: %v", name, id, err)
+			jsonError(w, "store_error", http.StatusInternalServerError)
+			return
+		}
 		d.logInfof("tracker: removed %s (%s) — history and scrape log deleted", name, id)
 		jsonOK(w, map[string]bool{"ok": true})
 	}

@@ -152,7 +152,7 @@ func detectTrackerType(d *Deps) http.HandlerFunc {
 				tr.Type = resp.Detected
 				clampTrackerScrape(d, tr)
 			}); err != nil {
-				jsonError(w, err.Error(), http.StatusInternalServerError)
+				trackerWriteError(d, w, id, err)
 				return
 			}
 			resp.Applied = true
@@ -165,9 +165,12 @@ func detectTrackerType(d *Deps) http.HandlerFunc {
 		if resp.Applied {
 			updated, _ := d.Cfg.Tracker(id)
 			hit := resp.Attempts[len(resp.Attempts)-1] // the loop breaks on the match
+			// A real request, so it goes through the lock and the scrape log
+			// like any other Test.
+			sc := testScrape(d, updated, true)
 			storeTestResult(d, id, TrackerTestResult{
 				API:      CheckResult{Status: "ok", Fields: hit.Fields},
-				Scrape:   testScrape(d, updated, false),
+				Scrape:   sc,
 				TestedAt: time.Now().Unix(),
 			})
 		}

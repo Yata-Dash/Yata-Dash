@@ -27,39 +27,81 @@ type Check struct {
 }
 
 // RecordCheck replaces the tracker's last outcome for that channel.
+//
+// An outcome that can't be written is kept, and Checks returns it until a
+// later write for the same channel succeeds: otherwise a Test whose results
+// couldn't be stored would vanish from the table on the next reload, which
+// would go back to showing an older outcome as if nothing had happened.
 func (d *DB) RecordCheck(c Check) error {
 	if c.At == 0 {
 		c.At = time.Now().Unix()
 	}
-	_, err := d.sql.Exec(
+	done, err := d.writing(c.TrackerID)
+	if err != nil {
+		return err
+	}
+	defer done()
+	d.checkMu.Lock()
+	defer d.checkMu.Unlock()
+	_, err = d.sql.Exec(
 		`INSERT INTO tracker_checks (tracker_id, channel, at, status, detail, fields, source)
 		   VALUES (?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT(tracker_id, channel) DO UPDATE SET
 		   at = excluded.at, status = excluded.status, detail = excluded.detail,
 		   fields = excluded.fields, source = excluded.source`,
 		c.TrackerID, c.Channel, c.At, c.Status, c.Detail, c.Fields, c.Source)
-	return err
+	if err != nil {
+		if d.unwrittenChecks == nil {
+			d.unwrittenChecks = map[string]map[string]Check{}
+		}
+		if d.unwrittenChecks[c.TrackerID] == nil {
+			d.unwrittenChecks[c.TrackerID] = map[string]Check{}
+		}
+		d.unwrittenChecks[c.TrackerID][c.Channel] = c
+		return err
+	}
+	delete(d.unwrittenChecks[c.TrackerID], c.Channel)
+	if len(d.unwrittenChecks[c.TrackerID]) == 0 {
+		delete(d.unwrittenChecks, c.TrackerID)
+	}
+	return nil
 }
 
 // Checks returns every tracker's last outcomes, keyed by tracker ID then
-// channel.
+// channel, including any RecordCheck couldn't write. If the table can't be
+// read, those are still returned, with the error.
 func (d *DB) Checks() (map[string]map[string]Check, error) {
-	rows, err := d.sql.Query(
-		`SELECT tracker_id, channel, at, status, detail, fields, source FROM tracker_checks`)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
 	out := map[string]map[string]Check{}
-	for rows.Next() {
-		var c Check
-		if err := rows.Scan(&c.TrackerID, &c.Channel, &c.At, &c.Status, &c.Detail, &c.Fields, &c.Source); err != nil {
-			return nil, err
-		}
+	put := func(c Check) {
 		if out[c.TrackerID] == nil {
 			out[c.TrackerID] = map[string]Check{}
 		}
 		out[c.TrackerID][c.Channel] = c
 	}
-	return out, rows.Err()
+	err := d.readChecks(put)
+	d.checkMu.Lock()
+	defer d.checkMu.Unlock()
+	for _, byChannel := range d.unwrittenChecks {
+		for _, c := range byChannel {
+			put(c)
+		}
+	}
+	return out, err
+}
+
+func (d *DB) readChecks(put func(Check)) error {
+	rows, err := d.sql.Query(
+		`SELECT tracker_id, channel, at, status, detail, fields, source FROM tracker_checks`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var c Check
+		if err := rows.Scan(&c.TrackerID, &c.Channel, &c.At, &c.Status, &c.Detail, &c.Fields, &c.Source); err != nil {
+			return err
+		}
+		put(c)
+	}
+	return rows.Err()
 }

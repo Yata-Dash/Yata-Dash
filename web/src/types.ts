@@ -218,7 +218,7 @@ export interface TrackerTestOverrides {
 
 export interface ScrapeStatus {
   allowed: boolean;
-  reason?: 'opted_out' | 'retired' | 'api_only' | 'no_scrape_support' | 'scrape_disabled' | 'no_username' | 'no_cookie' | 'daily_limit' | 'cooldown';
+  reason?: 'opted_out' | 'retired' | 'api_only' | 'no_scrape_support' | 'scrape_disabled' | 'no_username' | 'no_cookie' | 'ledger_error' | 'daily_limit' | 'cooldown';
   next_allowed_at?: number;          // unix sec, set for "cooldown"
   effective_interval_minutes: number;
   effective_max_per_day: number;     // 0 = unlimited

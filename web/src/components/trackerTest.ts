@@ -4,6 +4,7 @@
 // test requests live in trackersTab.ts (table) and modals.ts (edit panel).
 import type { CheckResult, TrackerTestResult } from '../types';
 import { esc, fmtAgo, fmtStamp } from '../utils/format';
+import { notStored } from '../utils/checkStatus';
 
 /** Human-readable explanation for a check's detail code (error or reason). */
 export function friendlyDetail(detail?: string): string {
@@ -23,6 +24,9 @@ export function friendlyDetail(detail?: string): string {
     // Blocked (rate limits — no request was sent)
     cooldown: 'Scrape cooldown active — testing now would exceed the tracker’s rate limit',
     daily_limit: 'Daily scrape cap reached — try again tomorrow',
+    ledger_error: 'The scrape log can’t be read or written, so no request was sent — scraping resumes once it can',
+    // Not tried
+    save_to_test: 'Not requested until the tracker is added — Test it then, so the request counts toward its scrape limits',
     // Failures
     session_expired: 'Session cookie expired — log in again and re-copy it',
     empty_scrape: 'Profile page returned no recognisable stats — likely an anti-bot or maintenance page',
@@ -34,6 +38,8 @@ export function friendlyDetail(detail?: string): string {
     api_error: 'The tracker API returned an error',
     read_error: 'Could not read the response',
     no_def: 'No matching tracker definition',
+    // With Working: the tracker answered, Yata's own storage failed
+    store_error: 'the tracker answered, but Yata couldn’t store the result — check the disk and the server log',
     blocked_destination:
       'Refused — this tracker’s definition points its API at an address that is not on the public internet. That is a bug in the definition, not in your setup; please report it.',
   };
@@ -46,6 +52,9 @@ export function friendlyDetail(detail?: string): string {
 interface PillMeta { cls: string; icon: string; word: string; }
 
 function pillMeta(c: CheckResult): PillMeta {
+  // The tracker works, but Yata's storage doesn't: amber like "Not set up",
+  // since it wants action, with its own word and icon.
+  if (notStored(c)) return { cls: 'cfg', icon: 'fa-triangle-exclamation', word: 'Not stored' };
   switch (c.status) {
     case 'ok':             return { cls: 'ok',   icon: 'fa-circle-check',  word: 'Working' };
     case 'fail':           return { cls: 'fail', icon: 'fa-circle-xmark',  word: 'Failed' };

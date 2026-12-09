@@ -41,6 +41,11 @@ func applyCustomAuth(req *http.Request, api *defs.CustomAPI, t models.Tracker) *
 		req.Header.Set("Authorization", "Bearer "+t.APIKey)
 	case "api_key_json_rpc":
 		// The key is embedded as the first positional request param instead.
+	default:
+		// Load-time validation skips such a def; this is the backstop. A
+		// request without credentials would come back refused, and read as a
+		// bad key rather than a bad def.
+		return errf("no_def", fmt.Errorf("auth_method %q is not one Yata knows", api.AuthMethod))
 	}
 	return nil
 }

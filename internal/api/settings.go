@@ -141,19 +141,17 @@ func patchSettings(d *Deps) http.HandlerFunc {
 		}
 		// Debug, not info — auto-save writes on every toggled setting.
 		d.logDebugf("settings: saved")
-		// Seedsize mode switched on (or its qui config changed): populate the
-		// qui layers now instead of waiting up to a refresh cycle. Async —
-		// settings saves must not block on a qui round-trip.
-		quiChanged := ns.QUIURL != stored.QUIURL || ns.QUIAPIKey != stored.QUIAPIKey
-		seedTurnedOn := ns.QUISeedsizeMode != "off" && (ns.QUISeedsizeMode != stored.QUISeedsizeMode || quiChanged)
-		alertsTurnedOn := ns.QUIAlertsEnabled && (!stored.QUIAlertsEnabled || quiChanged)
-		if seedTurnedOn || alertsTurnedOn {
-			go refreshQUI(d)
-		}
-		// Switched off: stored counts would otherwise stay merged — and keep
-		// matching rules — until something else rewrote the layer.
-		if stored.QUIAlertsEnabled && !ns.QUIAlertsEnabled {
-			go clearQUIProblemCounts(d)
+		// Anything qui reads changed: bring the qui layers in line now rather
+		// than at the next refresh cycle. That fills a feature just switched
+		// on, and removes what one switched off (or a qui removed) left behind;
+		// a pass already running drops its results and this runs after it.
+		// Async: a settings save must not wait on a qui round-trip.
+		if from := quiConfOf(stored); quiConfOf(ns) != from {
+			quiWork.Add(1)
+			go func() {
+				defer quiWork.Done()
+				settleQUI(d, from)
+			}()
 		}
 		jsonOK(w, maskSettings(ns))
 	}

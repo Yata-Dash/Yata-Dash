@@ -435,25 +435,30 @@ func (m *Manager) Tracker(id string) (models.Tracker, bool) {
 	return models.Tracker{}, false
 }
 
-// AddTracker appends a tracker and persists.
+// AddTracker appends a tracker and persists. If the save fails, nothing
+// changes.
 func (m *Manager) AddTracker(t models.Tracker) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.cfg.Trackers = append(m.cfg.Trackers, t)
-	return m.saveLocked()
+	old := m.cfg.Trackers
+	// Clip: the append gets its own array, so old stays exactly as it was.
+	m.cfg.Trackers = append(slices.Clip(old), copyTracker(t))
+	if err := m.saveLocked(); err != nil {
+		m.cfg.Trackers = old
+		return err
+	}
+	return nil
 }
 
-// UpdateTracker replaces the tracker with matching ID via the mutate callback.
+// UpdateTracker changes the tracker with matching ID via the mutate callback.
+// mutate gets a copy: if the save fails, nothing changes. An unknown id
+// returns an error wrapping ErrTrackerNotFound.
 func (m *Manager) UpdateTracker(id string, mutate func(*models.Tracker)) error {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	for i := range m.cfg.Trackers {
-		if m.cfg.Trackers[i].ID == id {
-			mutate(&m.cfg.Trackers[i])
-			return m.saveLocked()
-		}
-	}
-	return fmt.Errorf("tracker %q not found", id)
+	_, err := m.EditTracker(id, func(t *models.Tracker) error {
+		mutate(t)
+		return nil
+	})
+	return err
 }
 
 // ErrTrackerNotFound is EditTracker's error for an id no tracker has.
@@ -485,17 +490,32 @@ func (m *Manager) EditTracker(id string, mutate func(*models.Tracker) error) (mo
 	return models.Tracker{}, fmt.Errorf("%w: %q", ErrTrackerNotFound, id)
 }
 
-// DeleteTracker removes a tracker by id.
+// DeleteTracker removes a tracker by id. If the save fails, nothing changes;
+// an unknown id returns an error wrapping ErrTrackerNotFound.
 func (m *Manager) DeleteTracker(id string) error {
+	_, err := m.RemoveTracker(id)
+	return err
+}
+
+// RemoveTracker is DeleteTracker returning the tracker exactly as it was
+// removed, read under the same lock, so putting it back can't undo an edit
+// saved since the caller last read it.
+func (m *Manager) RemoveTracker(id string) (models.Tracker, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for i := range m.cfg.Trackers {
 		if m.cfg.Trackers[i].ID == id {
-			m.cfg.Trackers = append(m.cfg.Trackers[:i], m.cfg.Trackers[i+1:]...)
-			return m.saveLocked()
+			old := m.cfg.Trackers
+			// On a clone: deleting in place would shift old's elements.
+			m.cfg.Trackers = slices.Delete(slices.Clone(old), i, i+1)
+			if err := m.saveLocked(); err != nil {
+				m.cfg.Trackers = old
+				return models.Tracker{}, err
+			}
+			return copyTracker(old[i]), nil
 		}
 	}
-	return fmt.Errorf("tracker %q not found", id)
+	return models.Tracker{}, fmt.Errorf("%w: %q", ErrTrackerNotFound, id)
 }
 
 // Notifications returns a copy of the notification config (destinations + rules).
@@ -576,9 +596,15 @@ func (m *Manager) UpdateNotifications(n models.NotificationConfig) error {
 func (m *Manager) UpdateDigestState(lastSentAt int64, lastReadyTargets []string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.cfg.Notifications.Digest.LastSentAt = lastSentAt
-	m.cfg.Notifications.Digest.LastReadyTargets = append([]string(nil), lastReadyTargets...)
-	return m.saveLocked()
+	dg := &m.cfg.Notifications.Digest
+	oldAt, oldReady := dg.LastSentAt, dg.LastReadyTargets
+	dg.LastSentAt = lastSentAt
+	dg.LastReadyTargets = append([]string(nil), lastReadyTargets...)
+	if err := m.saveLocked(); err != nil {
+		dg.LastSentAt, dg.LastReadyTargets = oldAt, oldReady
+		return err
+	}
+	return nil
 }
 
 func copyNotifications(n models.NotificationConfig) models.NotificationConfig {
@@ -615,8 +641,13 @@ func (m *Manager) UpdateSettings(s models.Settings) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	normalizeSettings(&s)
+	prev := m.cfg.Settings
 	m.cfg.Settings = s
-	return m.saveLocked()
+	if err := m.saveLocked(); err != nil {
+		m.cfg.Settings = prev
+		return err
+	}
+	return nil
 }
 
 // ErrInvalidSettings wraps a patch the settings rules refuse (a bad hostname,
@@ -769,10 +800,14 @@ func CleanAllowedHosts(in []string) ([]string, error) {
 func (m *Manager) Reset() error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	server := m.cfg.Server
+	old := m.cfg
 	m.cfg = defaultConfig()
-	m.cfg.Server = server
-	return m.saveLocked()
+	m.cfg.Server = old.Server
+	if err := m.saveLocked(); err != nil {
+		m.cfg = old
+		return err
+	}
+	return nil
 }
 
 // HardenFile tightens config.json to 0600. Every save already writes it

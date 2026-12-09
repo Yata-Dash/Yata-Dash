@@ -4,6 +4,37 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 `Beta-YYYYMMDD[letter]`.
 
 
+## [Beta-20261210]
+
+### Changed
+
+- **Nightbloom is approved** by its owner, so Yata no longer warns that its approval is pending.
+- **Definitions are checked when they load**: Yata won't start without the definitions' `types/` and `trackers/` folders, a def whose API would be sent without usable credentials is skipped with the reason, and a malformed date, `identify`, approval status or `required_fields` value is a warning. Settings → Trackers lists every problem.
+- **Type detection keeps the profile scrape it runs**, as a Test does, so a rank change it finds can raise an alert.
+
+### Security
+
+- **Another website can't make Yata contact your trackers or qui**: a cross-site request for the stats refresh or the qui stats is refused, and `GET /api/scrape/{id}` is gone (the page always used POST).
+- **Scrape limits hold when the scrape log can't be read or written, and for every Test**: an unreadable log, or a scrape it couldn't record, now holds back the next scrape instead of reading as "never scraped", Test on a tracker that isn't added yet no longer requests its profile page, and type detection's scrape now counts toward the limits.
+
+### Fixed
+
+- **Account age targets are back** for ranks whose age is given in months: since Beta-20261207 they were missing from Targets, so "Eligible now" and "Next group" ignored them.
+- **After an upgrade the browser loads the new page, styles and script**: they are served no-cache, so it checks for a newer copy each time instead of keeping the old one for hours. This upgrade may still need one hard reload (Ctrl+F5).
+- **Switches, table rows, sorting, tracker names, themes and alert pickers work from the keyboard and a screen reader**: they are buttons that say their state, and focus stays put when a row expands, a column sorts, a refresh redraws the table or a card, or a tracker is tested or deleted.
+- **The sign-in screen and the column customizer hold keyboard focus while open**, with the page behind them out of reach, and closing them, the alerts panel or the targets popover puts focus back where it was, even when a refresh redrew that button meanwhile.
+- **A refresh that can't reach Yata no longer reads as fresh**: "Updated" keeps the last refresh that worked and says the latest failed, Detail shows when the API last answered rather than when Yata last tried, and a history reload that fails keeps the last charts, marked, instead of "Loading…", while another range or selection shows "Loading…" rather than the previous one's charts.
+- **History no longer says "No trackers selected" while All loads** after None: the chart comes back at once.
+- **A Test or refresh whose results can't be stored shows "Not stored"** in the trackers table, sorted with the problems and still there after a reload, instead of a plain "Working".
+- **A change that can't be saved is undone**: when `config.json` can't be written, adding, editing or removing a tracker, settings, a config import or a reset leave everything as it was, and a refresh whose stats can't be stored reports a storage error instead of success.
+- **Removing a tracker is all or nothing**: if its history can't be deleted the tracker stays with all of it, and a refresh or scrape still running can no longer write back data for a tracker just removed, nor can saving an alert rule raise an alert for it.
+- **A qui pass already running can't undo a qui settings change**: its results are dropped, removing qui or switching a qui feature off now removes the seed size or problem counts it left behind, and moving qui to another address no longer keeps the old one's numbers while the new one doesn't answer.
+- **A double click or Enter on "Create token" makes one token**, a Test result no longer lands in a tracker panel opened or closed since it started, and each visit to Settings no longer adds another click handler to the preview toggles.
+- **A hostname can be added back straight after removing it**: "Already on the list" now waits for the removal to save instead of checking the list the page showed.
+- **2FA setup in a tab whose setup was restarted elsewhere says so**, instead of claiming 2FA is already on while it is still off.
+- **A tracker's `active_events` that isn't a list is dropped** instead of stored; the page already ignored it.
+
+
 ## [Beta-20261207]
 
 ### Added

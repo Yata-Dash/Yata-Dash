@@ -48,3 +48,53 @@ func TestChecksReplaceAndSurviveReopen(t *testing.T) {
 		t.Errorf("rows survived DeleteTracker: %+v", all["a"])
 	}
 }
+
+// An outcome that can't be written is still returned, until a later write for
+// the same channel succeeds; a removal drops it with the tracker.
+func TestUnwrittenCheckIsReturnedUntilWritten(t *testing.T) {
+	db, err := Open(filepath.Join(t.TempDir(), "t.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if err := db.RecordCheck(Check{TrackerID: "a", Channel: "api", At: 100, Status: "ok", Source: "test"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.sql.Exec(`CREATE TRIGGER full BEFORE INSERT ON tracker_checks
+		BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+		t.Fatal(err)
+	}
+	unstored := Check{TrackerID: "a", Channel: "api", At: 200, Status: "ok", Detail: "store_error", Source: "test"}
+	if err := db.RecordCheck(unstored); err == nil {
+		t.Fatal("RecordCheck succeeded through the trigger")
+	}
+	if all, err := db.Checks(); err != nil || all["a"]["api"] != unstored {
+		t.Errorf("Checks = %+v, %v; want the unwritten outcome", all["a"]["api"], err)
+	}
+
+	if _, err := db.sql.Exec(`DROP TRIGGER full`); err != nil {
+		t.Fatal(err)
+	}
+	later := Check{TrackerID: "a", Channel: "api", At: 300, Status: "fail", Detail: "http_500", Source: "refresh"}
+	if err := db.RecordCheck(later); err != nil {
+		t.Fatal(err)
+	}
+	if all, _ := db.Checks(); all["a"]["api"] != later {
+		t.Errorf("after a write that worked: %+v, want %+v", all["a"]["api"], later)
+	}
+	if len(db.unwrittenChecks) != 0 {
+		t.Errorf("still kept: %+v", db.unwrittenChecks)
+	}
+
+	if _, err := db.sql.Exec(`CREATE TRIGGER full BEFORE INSERT ON tracker_checks
+		BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+		t.Fatal(err)
+	}
+	_ = db.RecordCheck(unstored)
+	if err := db.DeleteTracker("a"); err != nil {
+		t.Fatal(err)
+	}
+	if all, _ := db.Checks(); len(all["a"]) != 0 {
+		t.Errorf("a deleted tracker's unwritten outcome is still returned: %+v", all["a"])
+	}
+}

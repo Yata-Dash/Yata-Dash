@@ -6,8 +6,8 @@ import "time"
 // Tracker Detail timelines (`kind` leaves room for freeleech windows etc.).
 type TrackerEvent struct {
 	TrackerID string `json:"tracker_id"`
-	At   int64  `json:"at"`
-	Kind string `json:"kind"`
+	At        int64  `json:"at"`
+	Kind      string `json:"kind"`
 	// group_change:        "Seeker→PowerPool"
 	// connection_api,
 	// connection_scrape:   "up" | "down:<errorKind>" — written on state CHANGES
@@ -21,7 +21,12 @@ type TrackerEvent struct {
 
 // AddEvent records one tracker event.
 func (d *DB) AddEvent(trackerID string, at time.Time, kind, detail string) error {
-	_, err := d.sql.Exec(
+	done, err := d.writing(trackerID)
+	if err != nil {
+		return err
+	}
+	defer done()
+	_, err = d.sql.Exec(
 		`INSERT INTO tracker_events (tracker_id, at, kind, detail) VALUES (?, ?, ?, ?)`,
 		trackerID, at.Unix(), kind, detail)
 	return err

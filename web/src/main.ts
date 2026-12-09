@@ -10,6 +10,8 @@
 import * as api from './api';
 import * as state from './state';
 import { startIconFallback } from './utils/icons';
+import { keepFocus, setSwitch } from './utils/controls';
+import { modalFocusFor } from './utils/dialog';
 import { renderGrid, renderCard, setGridRerender } from './views/grid';
 import { renderAggCards } from './views/aggCards';
 import { renderQuiBars, refreshQuiStats, renderQUIInstanceChecklist } from './components/qui';
@@ -27,6 +29,7 @@ import { FEATURES } from './config';
 import { initPathways, refreshPinned } from './views/pathways';
 import { setCapsOpen } from './components/capabilities';
 import { localStore, sessionStore } from './utils/storage';
+import { refreshStamp } from './utils/freshness';
 import type { ColPref, HistoryPoint, ScrapeBlocked, TrackerStatsResponse, ViewMode } from './types';
 
 // modals.ts is loaded dynamically (it's large); store the promise so route
@@ -159,12 +162,14 @@ function showLogin() {
   if (group) group.style.display = 'none';
   const codeEl = document.getElementById('login-code') as HTMLInputElement | null;
   if (codeEl) codeEl.value = '';
-  (document.getElementById('login-username') as HTMLInputElement | null)?.focus();
+  // The app behind the gate goes inert, and Tab stays on the form.
+  modalFocusFor(ov)?.open(document.getElementById('login-username'));
 }
 
 function hideLogin() {
   const ov = document.getElementById('login-overlay');
   if (ov) ov.style.display = 'none';
+  modalFocusFor(ov)?.close();
 }
 
 /** True while the login gate is covering the app. */
@@ -338,7 +343,7 @@ function applyPrivateMode(on: boolean) {
   document.getElementById('privacy-btn')?.classList.toggle('active', on);
   // Keep the settings-page toggle in sync if it's rendered.
   const track = document.getElementById('s-private-track');
-  if (track) track.className = `toggle-track ${on ? 'on' : ''}`;
+  if (track) setSwitch(track, on);
 }
 
 /** Topbar eye button: toggle username blur without opening settings. */
@@ -437,7 +442,7 @@ function handleReorder(srcId: string, dstId: string) {
 
 /** Render grid with current full state (settings + groupDefs) */
 function renderGridFull() {
-  renderGrid(state.trackers, state.statsCache, handleReorder, state.appSettings, state.groupDefs);
+  keepFocus(() => renderGrid(state.trackers, state.statsCache, handleReorder, state.appSettings, state.groupDefs));
 }
 // The grid's own controls (order / show / even heights) re-render through this
 // rather than reaching into app state themselves.
@@ -487,14 +492,16 @@ async function refreshAllStats(force = false): Promise<boolean> {
     renderTable();
     // An open Tracker Detail page re-renders with the fresh stats (no-op otherwise).
     void import('./views/detail').then(m => m.redrawDetail());
+    lastRefreshAt = Date.now();
   } else {
-    // Server unreachable — keep everything currently displayed.
+    // Server unreachable — keep everything currently displayed, and keep the
+    // stamp on the last refresh that worked rather than calling this fresh.
     state.trackers.forEach(t => setCardLoading(t.id, false));
+    lastRefreshFailedAt = Date.now();
   }
 
   icon?.classList.remove('spinning');
   if (btn) btn.disabled = false;
-  lastRefreshAt = Date.now();
   renderLastRefresh();
   updateSummary();
   renderAggCards(state.trackers, state.statsCache, state.historyData, state.appSettings);
@@ -503,18 +510,20 @@ async function refreshAllStats(force = false): Promise<boolean> {
 
 // Relative freshness stamp — "Updated 2m ago" reads faster than a clock
 // time; the absolute timestamp lives in the hover title. Re-rendered on a
-// timer so it stays honest between refreshes.
+// timer so it stays honest between refreshes. Only a refresh that reached
+// Yata moves it; one that didn't is said, not counted as fresh.
 let lastRefreshAt = 0;
+let lastRefreshFailedAt = 0;
 function renderLastRefresh() {
   const lr = document.getElementById('last-refresh');
-  if (!lr || !lastRefreshAt) return;
-  const s = Math.floor((Date.now() - lastRefreshAt) / 1000);
-  const rel = s < 10 ? 'just now'
-    : s < 60 ? `${s}s ago`
-    : s < 3600 ? `${Math.floor(s / 60)}m ago`
-    : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m ago`;
-  lr.textContent = `Updated ${rel}`;
-  lr.title = new Date(lastRefreshAt).toLocaleString();
+  const stamp = refreshStamp(lastRefreshAt, lastRefreshFailedAt, Date.now());
+  if (!lr || !stamp) return;
+  lr.textContent = stamp.text;
+  lr.style.color = stamp.failed ? 'var(--amber)' : 'var(--text3)';
+  lr.title = [
+    lastRefreshAt ? `Last refresh: ${new Date(lastRefreshAt).toLocaleString()}` : '',
+    stamp.failed ? `Could not reach Yata: ${new Date(lastRefreshFailedAt).toLocaleString()}` : '',
+  ].filter(Boolean).join('\n');
 }
 setInterval(renderLastRefresh, 15_000);
 
@@ -662,6 +671,7 @@ async function scrapeProfile(id: string, silent = false): Promise<void> {
       scrape_disabled:   'scraping disabled by tracker operator',
       no_username:       'add your username first (Settings → Trackers)',
       no_cookie:         'add your session cookie first (Settings → Trackers)',
+      ledger_error:      'the scrape log can’t be read or written',
       daily_limit:       'daily scrape limit reached',
       cooldown:          'scrape cooldown active',
     };
@@ -702,13 +712,13 @@ function scrapeWhatIsAllowed() {
 function renderTable() {
   // Minimal stub — full table rendering is in table.ts but imported here
   // to avoid circular deps; this triggers a re-render via the module.
-  import('./views/table').then(m => m.renderTable(
+  import('./views/table').then(m => keepFocus(() => m.renderTable(
     state.trackers, state.statsCache,
     state.historyData, state.appSettings, state.expandedRows,
     state.sortCol, state.sortDir, colPrefs,
     { onSort: handleSort, onToggleRow: toggleRow },
     state.groupDefs,
-  ));
+  )));
 }
 
 function handleSort(col: string) {
@@ -1170,14 +1180,16 @@ modalsReady.then(m => {
   (window as any).onQuiInstanceToggle     = m.onQuiInstanceToggle;
   (window as any).saveSettings            = () => m.saveSettings(settingsDeps());
   // Reload Definitions is a FULL refresh: fresh def_approval (settings table),
-  // a fresh import-picker opt-out cache, and fresh group defs — all derive
-  // from the def files that were just reloaded, so a partial refresh would
-  // leave stale approval badges / opt-out state / group data on screen.
+  // a fresh import-picker opt-out cache and list of definition problems, and
+  // fresh group defs — all derive from the def files that were just reloaded,
+  // so a partial refresh would leave stale approval badges / opt-out state /
+  // group data on screen. The reset comes first: loadTrackers' render is what
+  // re-reads the definitions.
   (window as any).reloadDefs              = async () => {
     const reloaded = await m.reloadDefs(toast);
     if (!reloaded) return;
-    await loadTrackers();
     trackersTab.resetDefsMeta();
+    await loadTrackers();
     await loadTrackerGroups();
   };
   (window as any).openColCustomizer  = () => { openColCustomizer(colPrefs); };
@@ -1247,7 +1259,11 @@ modalsReady.then(m => {
 (window as any).trkFavFailed    = (img: HTMLImageElement) => trackersTab.trkFavFailed(img);
 
 function closeColModal() {
-  document.getElementById('col-modal')?.classList.remove('open');
+  const modal = document.getElementById('col-modal');
+  // Focus goes back to the Customize button, which renderTable then
+  // replaces; keepFocus follows it by its data-focus-key.
+  modalFocusFor(modal)?.close();
+  modal?.classList.remove('open');
   renderTable();
 }
 

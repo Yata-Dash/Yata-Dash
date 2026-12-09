@@ -167,7 +167,7 @@ export function buildScrapeRefreshBtn(tracker: Tracker): string {
       const tip = ss.reason === 'no_cookie'
         ? 'Profile scraping off — add your session cookie (Settings → Trackers)'
         : 'Profile scraping off — add your username (Settings → Trackers)';
-      return `<button class="btn btn-ghost btn-sm prof-refresh prof-refresh--setup" disabled title="${esc(tip)}" style="opacity:.55;cursor:help">↻ Profile scraping off</button>`;
+      return `<button class="btn btn-ghost btn-sm prof-refresh prof-refresh--setup" disabled data-focus-key="scrape:${esc(tracker.id)}" title="${esc(tip)}" style="opacity:.55;cursor:help">↻ Profile scraping off</button>`;
     }
     let tip: string;
     switch (ss.reason) {
@@ -175,6 +175,7 @@ export function buildScrapeRefreshBtn(tracker: Tracker): string {
       case 'retired':           tip = 'Tracker has shut down — your history is kept'; break;
       case 'api_only':          tip = 'API only mode — scraping disabled'; break;
       case 'scrape_disabled':   tip = 'Scrape disabled by tracker operator'; break;
+      case 'ledger_error':      tip = 'Scrape log can’t be read or written — scraping paused until it can'; break;
       case 'daily_limit':       tip = 'Daily scrape limit reached'; break;
       case 'cooldown': {
         if (ss.next_allowed_at) {
@@ -185,10 +186,10 @@ export function buildScrapeRefreshBtn(tracker: Tracker): string {
       }
       default: tip = 'Scraping blocked';
     }
-    return `<button class="btn btn-ghost btn-sm prof-refresh" disabled title="${esc(tip)}" style="opacity:.45;cursor:not-allowed">↻ ${esc(tip)}</button>`;
+    return `<button class="btn btn-ghost btn-sm prof-refresh" disabled data-focus-key="scrape:${esc(tracker.id)}" data-focus-then="expand:${esc(tracker.id)} card-name:${esc(tracker.id)}" title="${esc(tip)}" style="opacity:.45;cursor:not-allowed">↻ ${esc(tip)}</button>`;
   }
   if (!tracker.supports_html_scrape) return '';
-  return `<button class="btn btn-ghost btn-sm prof-refresh" onclick="scrapeProfile('${jsId(tracker.id)}')">↻ Scrape Now</button>`;
+  return `<button class="btn btn-ghost btn-sm prof-refresh" data-focus-key="scrape:${esc(tracker.id)}" data-focus-then="expand:${esc(tracker.id)} card-name:${esc(tracker.id)}" onclick="scrapeProfile('${jsId(tracker.id)}')">↻ Scrape Now</button>`;
 }
 
 /**
@@ -205,9 +206,9 @@ export function buildStatsPanel(
   if (!rows.length) {
     let hint: string;
     if (tracker.type === MANUAL_TYPE) {
-      hint = `No stats entered yet. <button class="btn btn-ghost btn-sm" onclick="openEditModal('${jsId(tracker.id)}')">Add stats</button>`;
+      hint = `No stats entered yet. <button class="btn btn-ghost btn-sm" data-focus-key="edit:${esc(tracker.id)}" data-focus-then="expand:${esc(tracker.id)} card-name:${esc(tracker.id)}" onclick="openEditModal('${jsId(tracker.id)}')">Add stats</button>`;
     } else if (!tracker.has_key && usesAPIKey(tracker)) {
-      hint = `No API key configured. <button class="btn btn-ghost btn-sm" onclick="openEditModal('${jsId(tracker.id)}')">Configure</button>`;
+      hint = `No API key configured. <button class="btn btn-ghost btn-sm" data-focus-key="edit:${esc(tracker.id)}" data-focus-then="expand:${esc(tracker.id)} card-name:${esc(tracker.id)}" onclick="openEditModal('${jsId(tracker.id)}')">Configure</button>`;
     } else if (!resp) {
       hint = 'Loading…';
     } else {

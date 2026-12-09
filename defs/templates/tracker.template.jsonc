@@ -35,8 +35,10 @@
   "aliases": ["https://mytracker-mirror.example"],
 
   // [REQUIRED] Tracker type key — must match a file in defs/types/.
-  // Built-in types: "unit3d", "gazelle", "gazelle_json", "gazelle_json_cookie",
-  // "gazelle_games", "custom", "test".
+  // Built-in types: "unit3d", "gazelle_json", "gazelle_games",
+  // "gazelle_antneb", "nexusphp", "traxary", "custom", "scrape_only",
+  // "manual", "test", "unknown" (no definition: nothing is fetched until
+  // a type is chosen).
   "type": "unit3d",
 
   // [OPTIONAL — recommended] Date (YYYY-MM-DD) this def's data was last
@@ -199,12 +201,10 @@
   },
 
   // [OPTIONAL — REQUIRED for type "custom"] Describes a non-standard API
-  // entirely as data. Omit for unit3d/gazelle/gazelle_json/gazelle_games/test
-  // trackers. A "gazelle_json_cookie" tracker may ALSO set a minimal api
-  // block containing only "cookie_name" (no "path") to override the type's
-  // default cookie name — e.g. GreatPosterWall uses PHPSESSID where Orpheus/
-  // AlphaRatio use the WhatCD/Gazelle-framework default "session"; omitting
-  // "path" here keeps the fetcher on gazelle_json_cookie instead of custom.
+  // entirely as data. Omit for unit3d/gazelle_json/gazelle_games/test
+  // trackers, or set only what differs (api_key_hint, required_fields; on a
+  // unit3d tracker also field mappings): without a "path" the type's own
+  // fetcher is kept.
   "api": {
     // Endpoint path appended to the base URL. Use {username} when an API
     // needs the configured tracker username in its query; Yata URL-encodes
@@ -228,13 +228,15 @@
     //   api_key_header — sends "Authorization: Bearer <user's API key>"
     //   api_key_json_rpc — POSTs JSON-RPC 2.0 with the API key as params[0]
     "auth_method": "api_key_query",
-    // Required only for api_key_json_rpc.
+    // json_rpc_method is required with api_key_json_rpc, cookie_name with
+    // session_cookie; a def missing either is skipped when it loads.
     "json_rpc_method": "userInfo",
     "cookie_name": "",
     "api_key_param": "token",
 
     // Optional response-envelope validation. When set, a response is accepted
     // only if this dot-notation field equals the configured string value.
+    // Set both or neither.
     "success_field": "status",
     "success_value": "success",
 

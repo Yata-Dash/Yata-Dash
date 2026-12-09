@@ -363,6 +363,21 @@ func currentNumeric(merged models.MergedStats, field string) float64 {
 	return v
 }
 
+// groupAgeDays reads a group's min_age as whole days, rounded up, with the
+// page's 30-day months. The page shows no row for a days target that isn't a
+// whole number, and ParseDurationDays' 30.44-day months made one of every
+// "6M"; it still reads a bare day count. Not ageDays, where "6m" can only mean
+// months: a tracker's own ladder can end in minutes ("1D 30m").
+func groupAgeDays(minAge string) (int, bool) {
+	if norm, ok := parse.NormalizeDurationInput(minAge); ok {
+		if secs := parse.SeedTimeToSeconds(norm); secs != nil && *secs >= 86400 {
+			return int(math.Ceil(*secs / 86400)), true
+		}
+	}
+	days, ok := pathways.ParseDurationDays(minAge)
+	return int(math.Ceil(days)), ok
+}
+
 // groupRequirementsToTargets ports web/src/utils/group.ts's function of the
 // same name: maps a group requirement set's BASE fields (never any_of —
 // callers handle alternatives separately) to the same target-map keys the
@@ -398,8 +413,8 @@ func groupRequirementsToTargets(req defs.GroupRequirements) map[string]string {
 	if req.MinAdoptions != 0 {
 		out["adoptions"] = strconv.Itoa(req.MinAdoptions)
 	}
-	if days, ok := pathways.ParseDurationDays(req.MinAge); ok {
-		out["days"] = strconv.FormatFloat(days, 'f', -1, 64)
+	if days, ok := groupAgeDays(req.MinAge); ok {
+		out["days"] = strconv.Itoa(days)
 	}
 	if sec := parse.SeedTimeToSeconds(req.MinSeedtime); sec != nil {
 		out["avg_seed"] = strconv.FormatFloat(*sec, 'f', -1, 64)

@@ -2,19 +2,22 @@
 // Configured-trackers table (enabled toggle / edit / inline-confirm delete)
 // plus the collapsible "Import from Prowlarr" / "Import from Jackett" sections.
 import type {
-  CheckResult, OptOutEntry, ProwlarrIndexer, TestStatusMap, Tracker, TrackerTestResult,
+  OptOutEntry, ProwlarrIndexer, TestStatusMap, Tracker,
 } from '../types';
 import { MASKED_KEY, UNKNOWN_TYPE } from '../types';
 import * as api from '../api';
 import { appSettings } from '../state';
 import { approvalIcon, approvalTitle, approvalWarns, scrapeSanctioned } from '../utils/approval';
 import { jsId, esc, safeUrl } from '../utils/format';
+import { keepFocus } from '../utils/controls';
 import { getFaviconUrl } from '../utils/parse';
 import { findOptOut } from '../utils/optout';
+import { defIssuesHtml } from '../utils/defIssues';
 import { renderTestPills } from './trackerTest';
 import { capabilityRow } from './capabilities';
 import type { ToastType } from './toast';
 import { localStore } from '../utils/storage';
+import { testRank, testToast } from '../utils/checkStatus';
 
 interface TabDeps {
   loadTrackers: () => Promise<void>;
@@ -40,25 +43,6 @@ type SortKey = 'enabled' | 'name' | 'type' | 'caps' | 'def' | 'test';
 
 let _sortKey: SortKey | null = null; // null = the order trackers were added in
 let _sortAsc = true;
-
-/** Worst-first severity for the Test Status column. Sorting it alphabetically
- *  would be useless — the only reason to sort this column is "show me what's
- *  broken", so ascending puts failures at the top. A tracker's rank is that of
- *  its worst check, since one broken channel is what you want to see. */
-function testRank(res: TrackerTestResult | undefined): number {
-  if (!res) return 3; // nothing known — after real problems, before healthy
-  const rank = (c: CheckResult): number => {
-    switch (c.status) {
-      case 'fail':           return 0;
-      case 'not_configured': return 1;
-      case 'blocked':        return 2;
-      case 'ok':             return 5;
-      case 'untested':       return 3;
-      default:               return 4; // not_applicable / unknown
-    }
-  };
-  return Math.min(rank(res.api), rank(res.scrape));
-}
 
 /** Ladder coverage as a fraction, for the Capabilities column. Ascending puts
  *  the least-covered trackers first, which is the only reason to sort this
@@ -175,7 +159,10 @@ export function renderTrackersTable(trackers: Tracker[], deps: TabDeps): void {
     return;
   }
 
-  tbody.innerHTML = sortedTrackers().map(t => {
+  // keepFocus: every control in a row is replaced, the one a keyboard user
+  // just pressed included; each has a data-focus-key to find it by.
+  const rows = sortedTrackers();
+  keepFocus(() => { tbody.innerHTML = rows.map((t, i) => {
     const abbr = t.abbr ? `<span class="trk-abbr-badge">${esc(t.abbr)}</span>` : '';
     const optOutBadge = t.opted_out
       ? `<span class="trk-optout-badge" title="${esc(optedOutTitle(t))}">⛔ opted out</span>`
@@ -201,36 +188,48 @@ export function renderTrackersTable(trackers: Tracker[], deps: TabDeps): void {
       ? `<span class="trk-test-untested"><i class="fas fa-spinner fa-spin"></i> Testing…</span>`
       : renderTestPills(_testStatus[t.id]);
     const confirming = _pendingRowDelete === t.id;
+    // After the confirmation: this row's Delete if the delete failed; once
+    // the row is gone, the next one's Edit (or the one before), or Add
+    // Tracker when it was the last.
+    const neighbour = rows[i + 1] ?? rows[i - 1];
+    const afterDelete = `trk-del:${esc(t.id)} ${neighbour ? `trk-edit:${esc(neighbour.id)} ` : ''}trk-add`;
     // Icons only, with the action name on hover: three labelled buttons a row
     // times twenty-odd rows was most of the table's width and all of its
     // noise. Delete is separated and red, so the destructive one is neither
     // adjacent to Edit nor the same colour as it.
     const actions = confirming
       ? `<span class="trk-del-confirm">Delete <strong>${esc(t.name)}</strong>?</span>
-         <button class="btn btn-danger btn-sm" onclick="trkConfirmDelete('${jsId(t.id)}')">Delete</button>
-         <button class="btn btn-ghost btn-sm" onclick="trkCancelDelete()">Cancel</button>`
-      : `<button class="trk-act" onclick="trkTest('${jsId(t.id)}')" ${_testing.has(t.id) ? 'disabled' : ''}
-           title="Test — check the API and scrape connection" aria-label="Test ${esc(t.name)}">
+         <button class="btn btn-danger btn-sm" onclick="trkConfirmDelete('${jsId(t.id)}')"
+           data-focus-key="trk-del-yes:${esc(t.id)}" data-focus-then="${afterDelete}">Delete</button>
+         <button class="btn btn-ghost btn-sm" onclick="trkCancelDelete()"
+           data-focus-key="trk-del-no:${esc(t.id)}" data-focus-then="trk-del:${esc(t.id)}">Cancel</button>`
+      // Test stays a focusable button while it runs (aria-disabled, not
+      // disabled), so a keyboard user who pressed it isn't dropped; trkTest
+      // ignores a second press.
+      : `<button class="trk-act" onclick="trkTest('${jsId(t.id)}')" ${_testing.has(t.id) ? 'aria-disabled="true"' : ''}
+           title="Test — check the API and scrape connection" aria-label="Test ${esc(t.name)}" data-focus-key="trk-test:${esc(t.id)}">
            <i class="fas fa-vial"></i>
          </button>
          <button class="trk-act" onclick="openEditModal('${jsId(t.id)}')"
-           title="Edit — name, URL, credentials and overrides" aria-label="Edit ${esc(t.name)}">
+           title="Edit — name, URL, credentials and overrides" aria-label="Edit ${esc(t.name)}" data-focus-key="trk-edit:${esc(t.id)}">
            <i class="fas fa-pen-to-square"></i>
          </button>
          <button class="trk-act trk-act-danger" onclick="trkAskDelete('${jsId(t.id)}')"
-           title="Delete — remove this tracker and its history" aria-label="Delete ${esc(t.name)}">
+           title="Delete — remove this tracker and its history" aria-label="Delete ${esc(t.name)}"
+           data-focus-key="trk-del:${esc(t.id)}" data-focus-then="trk-del-no:${esc(t.id)}">
            <i class="fas fa-trash"></i>
          </button>`;
     return `<tr class="trk-row${t.enabled === false ? ' trk-row-disabled' : ''}" id="trk-row-${esc(t.id)}">
       <td class="trk-td-toggle">
-        <div class="toggle-track trk-toggle ${t.enabled !== false ? 'on' : ''}" role="switch" aria-checked="${t.enabled !== false}"
+        <button type="button" class="toggle-track trk-toggle ${t.enabled !== false ? 'on' : ''}" role="switch" aria-checked="${t.enabled !== false}"
           title="${t.enabled !== false ? 'Enabled — click to disable' : 'Disabled — click to enable'}"
-          onclick="trkToggleEnabled('${jsId(t.id)}')"><div class="toggle-thumb"></div></div>
+          aria-label="${esc(t.name)} enabled" data-focus-key="trk-on:${esc(t.id)}"
+          onclick="trkToggleEnabled('${jsId(t.id)}')"><span class="toggle-thumb"></span></button>
       </td>
       <td class="trk-td-name">
         <div class="trk-id">${favicon(t)}<div class="trk-id-text">
           <div class="trk-id-top"><span class="trk-name">${esc(t.name)}</span>${abbr}</div>
-          <a class="trk-id-url" href="${esc(safeUrl(t.url))}" target="_blank" rel="noopener noreferrer">${esc(t.url)}</a>
+          <a class="trk-id-url" href="${esc(safeUrl(t.url))}" target="_blank" rel="noopener noreferrer" data-focus-key="trk-url:${esc(t.id)}">${esc(t.url)}</a>
         </div></div>
       </td>
       <td class="trk-td-type" title="Type key: ${esc(t.type)}">${esc(typeLabel(t.type))}</td>
@@ -241,7 +240,7 @@ export function renderTrackersTable(trackers: Tracker[], deps: TabDeps): void {
       <td class="trk-td-test">${testCell}</td>
       <td class="trk-td-actions">${actions}</td>
     </tr>`;
-  }).join('');
+  }).join(''); });
 }
 
 /** Load cached test results from the backend, then re-render the table. */
@@ -263,8 +262,8 @@ export async function trkTest(id: string): Promise<void> {
   _testing.delete(id);
   if (ok && data) {
     _testStatus[id] = data;
-    const failed = data.api.status === 'fail' || data.scrape.status === 'fail';
-    _deps.toast(`${t?.name ?? 'Tracker'}: API ${data.api.status}, scrape ${data.scrape.status}`, failed ? 'error' : 'success');
+    const { text, type } = testToast(data);
+    _deps.toast(`${t?.name ?? 'Tracker'}: ${text}`, type);
   } else {
     _deps.toast(`Could not test ${t?.name ?? 'tracker'}`, 'error');
   }
@@ -322,9 +321,10 @@ export async function trkConfirmDelete(id: string): Promise<void> {
   if (!_deps) return;
   const t = _trackers.find(x => x.id === id);
   _pendingRowDelete = null;
-  const { ok } = await api.deleteTracker(id);
+  const { ok, data } = await api.deleteTracker(id);
   if (ok) {
-    _deps.toast(`${t?.name ?? 'Tracker'} removed`, 'success');
+    if (data.history_pending) _deps.toast(`${t?.name ?? 'Tracker'} removed — its history couldn’t be deleted yet; Yata will try again`, 'warning');
+    else _deps.toast(`${t?.name ?? 'Tracker'} removed`, 'success');
     await _deps.loadTrackers();
     await _deps.loadScrapeStatus();
     // Redraw an open detail page for this tracker — closing it rather than
@@ -378,9 +378,10 @@ let _typeLabels: Record<string, string> = {}; // type key → human label
 let _defsMetaLoaded = false;
 let _defsMetaInFlight: Promise<void> | null = null;
 
-/** Type labels + the opt-out list, both from /api/defs. They come in the same
- *  payload and the labels are needed the moment the table renders, so one
- *  shared in-flight fetch serves both callers instead of two round trips. */
+/** Type labels, the opt-out list and the definition problems, all from
+ *  /api/defs. They come in the same payload and the labels are needed the
+ *  moment the table renders, so one shared in-flight fetch serves every caller
+ *  instead of a round trip each. */
 function loadDefsMeta(): Promise<void> {
   if (_defsMetaLoaded) return Promise.resolve();
   if (_defsMetaInFlight) return _defsMetaInFlight;
@@ -390,6 +391,11 @@ function loadDefsMeta(): Promise<void> {
     _defsMetaLoaded = true;
     _optOuts = data.opt_outs ?? [];
     _typeLabels = Object.fromEntries((data.types ?? []).map(ty => [ty.key, ty.label]));
+    const list = document.getElementById('trk-def-issues');
+    if (list) {
+      list.innerHTML = defIssuesHtml(data.issues ?? []);
+      list.hidden = !list.innerHTML;
+    }
     if (_deps) renderTrackersTable(_trackers, _deps); // labels arrived late
   });
   return _defsMetaInFlight;

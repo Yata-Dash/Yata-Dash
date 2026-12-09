@@ -17,6 +17,10 @@ import { parseAgeDays, parseSeedTime, parseSize } from '../utils/parse';
 import { displaySize, manualShape, normalizeInput, targetShape } from '../utils/units';
 import { findGroupDef, groupRequirementsToTargets, renderGroupBadge, renderUsername } from '../utils/group';
 import { findOptOut, optOutMessage } from '../utils/optout';
+import { addHosts, parseHosts, removeHost } from '../utils/hostList';
+import { SettingsSaves } from '../utils/saveQueue';
+import { Generation } from '../utils/inflight';
+import { flipSwitch, setSwitch } from '../utils/controls';
 import { defaultGoalDeadline } from '../utils/pacing';
 import { commonDeadline, fanDeadline, goalDateControlHtml, wireGoalDateUI } from './goalDate';
 import { renderTestDetail } from './trackerTest';
@@ -374,9 +378,9 @@ let _editStoredUrl = '';
  *  another tab changed the tracker can't put the old values back, and a key
  *  field that was empty and still is can't clear a key added since. */
 let _editBaseline: TrackerPayload | null = null;
-/** Bumped each time the panel is cleared for an open, so a save's reply can
- *  tell whether the panel that sent it is still the one on screen. */
-let _editPanel = 0;
+/** Opened each time the panel is cleared for an open, so a save's or a Test's
+ *  reply can tell whether the panel that sent it is still the one on screen. */
+const _panel = new Generation();
 /** An add or edit request is in flight. */
 let _trackerSaving = false;
 
@@ -616,7 +620,7 @@ export function toggleEnabled() {
   _modalEnabled = !_modalEnabled;
   const track = document.getElementById('modal-toggle-track');
   const label = document.getElementById('modal-toggle-label');
-  if (track) track.className = `toggle-track ${_modalEnabled ? 'on' : ''}`;
+  if (track) setSwitch(track, _modalEnabled);
   if (label) label.textContent = _modalEnabled ? 'Enabled' : 'Disabled';
 }
 
@@ -1452,7 +1456,7 @@ export function openEditModal(
   _modalEnabled = t.enabled;
   const track = document.getElementById('modal-toggle-track');
   const label = document.getElementById('modal-toggle-label');
-  if (track) track.className = `toggle-track ${_modalEnabled ? 'on' : ''}`;
+  if (track) setSwitch(track, _modalEnabled);
   if (label) label.textContent = _modalEnabled ? 'Enabled' : 'Disabled';
 
   if (t.type === 'test') {
@@ -1520,7 +1524,7 @@ function setupScrapeSection(t: Tracker) {
 
   const apiOnlyOn = _apiOnlyLocked || !!t.api_only;
   const track = document.getElementById('modal-api-only-track');
-  if (track) track.className = `toggle-track ${apiOnlyOn ? 'on' : ''}`;
+  if (track) setSwitch(track, apiOnlyOn);
   const apiHint = document.getElementById('modal-api-only-hint');
   if (apiHint) {
     // The unsanctioned wording replaces the neutral one rather than joining it:
@@ -1609,7 +1613,7 @@ export function modalToggleApiOnly() {
   if (_apiOnlyLocked) return;
   const track = document.getElementById('modal-api-only-track');
   if (!track) return;
-  track.className = `toggle-track ${track.classList.contains('on') ? '' : 'on'}`;
+  flipSwitch(track);
   applyScrapeLockState();
   applyUnsanctionedCookieState();
   modalValidateInterval();
@@ -1727,9 +1731,13 @@ export async function modalTestTracker(): Promise<void> {
   panel.style.display = '';
   panel.innerHTML = `<div class="trk-test-row"><i class="fas fa-spinner fa-spin"></i> <span class="trk-test-word">Testing API &amp; profile scrape…</span></div>`;
   if (btn) btn.disabled = true;
+  const ticket = _panel.ticket();
   const { ok, data } = id
     ? await api.testTracker(id, gatherTestOverrides())
     : await api.testTrackerAdhoc(gatherAdhocPayload());
+  // Closed, or another tracker opened, while it ran: the result is not this
+  // panel's, and its button already belongs to the new one.
+  if (!_panel.current(ticket)) return;
   if (btn) btn.disabled = false;
   panel.innerHTML = (ok && data)
     ? renderTestDetail(data)
@@ -1940,7 +1948,7 @@ export async function saveTracker(deps: ModalDeps) {
   const payload = isNew ? form : changedTrackerFields(form, _editBaseline);
 
   if (!isNew) {
-    const panel = _editPanel;
+    const ticket = _panel.ticket();
     _trackerSaving = true;
     let res: Awaited<ReturnType<typeof api.updateTracker>>;
     // The address this panel shows: a typed key or cookie is meant for it,
@@ -1949,7 +1957,7 @@ export async function saveTracker(deps: ModalDeps) {
     try { res = await api.updateTracker(id, sent); } finally { _trackerSaving = false; }
     const { ok, status, data } = res;
     // The reply belongs to the panel that sent it, not one opened since.
-    const samePanel = panel === _editPanel;
+    const samePanel = _panel.current(ticket);
     if (ok) {
       deps.toast(`${name} updated`, 'success');
       // Saving is not the same as being finished. Editing a tracker is a
@@ -2034,9 +2042,10 @@ export async function confirmDeletePopup(
   if (!_pendingDeleteId) return;
   const deletedId = _pendingDeleteId;
   const t = trackers.find(x => x.id === deletedId);
-  const { ok } = await api.deleteTracker(deletedId);
+  const { ok, data } = await api.deleteTracker(deletedId);
   if (ok) {
-    deps.toast(`${t?.name ?? 'Tracker'} removed`, 'success');
+    if (data.history_pending) deps.toast(`${t?.name ?? 'Tracker'} removed — its history couldn’t be deleted yet; Yata will try again`, 'warning');
+    else deps.toast(`${t?.name ?? 'Tracker'} removed`, 'success');
     delete statsMap[deletedId];
     expandedRows.delete(deletedId);
     closeDeletePopup();
@@ -2065,6 +2074,7 @@ function openTrackerPanel() {
 
 /** Close the inline tracker form panel and return to the trackers table. */
 export function closeModal() {
+  _panel.close(); // a Test or save still running answers a panel that's gone
   hide('tracker-panel');
   show('trackers-list-section');
   closeDeletePopup();
@@ -2107,14 +2117,14 @@ function renderThemeGrid(currentThemeId: string) {
           : SWATCH_FALLBACK;
       const active = (t.id === _selectedThemeId || (!_selectedThemeId && t.id === 'default')) ? 'active' : '';
       return `
-        <div class="theme-option ${active}" data-theme-id="${esc(t.id)}" onclick="selectTheme('${jsId(t.id)}')">
-          <div class="theme-swatch" style="background:${esc(swatch(sw[0]))}">
-            <div class="theme-swatch-col" style="background:${esc(swatch(sw[1]))}"></div>
-            <div class="theme-swatch-col" style="background:${esc(swatch(sw[2]))}"></div>
-            <div class="theme-swatch-col" style="background:${esc(swatch(sw[3]))}"></div>
-          </div>
+        <button type="button" class="theme-option ${active}" aria-pressed="${active ? 'true' : 'false'}" data-theme-id="${esc(t.id)}" onclick="selectTheme('${jsId(t.id)}')">
+          <span class="theme-swatch" aria-hidden="true" style="background:${esc(swatch(sw[0]))}">
+            <span class="theme-swatch-col" style="background:${esc(swatch(sw[1]))}"></span>
+            <span class="theme-swatch-col" style="background:${esc(swatch(sw[2]))}"></span>
+            <span class="theme-swatch-col" style="background:${esc(swatch(sw[3]))}"></span>
+          </span>
           <span class="theme-option-name">${esc(t.name)}</span>
-        </div>`;
+        </button>`;
     }).join('');
   });
 }
@@ -2124,6 +2134,7 @@ export function selectTheme(themeId: string) {
   // Update active state in grid
   document.querySelectorAll<HTMLElement>('.theme-option').forEach(el => {
     el.classList.toggle('active', el.dataset['themeId'] === themeId);
+    el.setAttribute('aria-pressed', String(el.dataset['themeId'] === themeId));
     const nameEl = el.querySelector('.theme-option-name');
     if (nameEl) (nameEl as HTMLElement).style.color = el.dataset['themeId'] === themeId ? 'var(--accent)' : '';
   });
@@ -2546,6 +2557,15 @@ export async function twoFactorEnable(): Promise<void> {
   if (!code) { twoFactorError('Enter the code from your authenticator app.'); return; }
   const { ok, data } = await api.authTOTPEnable(code);
   if (!ok || !data.ok) {
+    // Another tab got there first: redraw the section so it shows the real
+    // state, then say what happened (the redraw clears the old message).
+    if (data.error === 'totp_already_enabled' || data.error === 'totp_setup_changed') {
+      await renderAccountSection();
+      twoFactorError(data.error === 'totp_already_enabled'
+        ? 'Two-factor authentication was already turned on, in another tab or window.'
+        : 'Setup was restarted or cancelled in another tab, so this key no longer applies. Two-factor authentication is still off.');
+      return;
+    }
     twoFactorError(data.error === 'totp_invalid'
       ? 'That code did not match. Codes change every 30 seconds — try the one showing now.'
       : 'Could not enable two-factor authentication.');
@@ -2971,38 +2991,37 @@ function wireHostList(list: HTMLElement): void {
 export async function addAllowedHost(): Promise<void> {
   const input = document.getElementById('s-host-input') as HTMLInputElement | null;
   if (!input) return;
-  const parts = input.value.split(/[,\s]+/).map(h => h.trim().toLowerCase()).filter(Boolean);
+  const parts = parseHosts(input.value);
   if (!parts.length) { input.focus(); return; }
-  const current = appSettings.allowed_hosts ?? [];
-  const merged = [...current];
-  for (const p of parts) if (!merged.some(h => h.toLowerCase() === p)) merged.push(p);
-  if (merged.length === current.length) {
-    input.value = '';
-    _sd?.toast('Already on the list', 'error');
-    return;
-  }
-  if (await commitAllowedHosts(list => {
-    const next = [...list];
-    for (const p of parts) if (!next.some(h => h.toLowerCase() === p)) next.push(p);
-    return next;
-  })) input.value = '';
+  // Whether a name is new is decided at this save's turn, on the list the
+  // saves queued before it left: a removal still in flight is not on it.
+  const saved = await commitAllowedHosts(list => addHosts(list, parts));
+  if (saved === null) _sd?.toast('Already on the list', 'error');
+  if (saved !== false) input.value = '';
   input.focus();
 }
 
 export async function removeAllowedHost(host: string): Promise<void> {
-  await commitAllowedHosts(list => list.filter(h => h !== host));
+  await commitAllowedHosts(list => removeHost(list, host));
 }
 
-/** Save a hostname list, redrawing from whatever actually stuck.
+/** Save a hostname list, redrawing from whatever actually stuck. Resolves
+ *  true when saved, false when refused, null when the edit had nothing to do.
  *
  *  Worth getting right: someone typing their domain here is usually doing it
  *  BEFORE they travel, and will not find out it failed until they are away
  *  from the machine. So a rejection has to be visible now, not silent. */
-async function commitAllowedHosts(edit: (current: string[]) => string[]): Promise<boolean> {
+async function commitAllowedHosts(edit: (current: string[]) => string[] | null): Promise<boolean | null> {
   if (!_sd) return false;
   // The edit is applied when this save's turn comes, to the list as the saves
   // before it left it: removing a then b from [a, b] quickly must end at [].
-  const { ok, data } = await patchSettingsNow(() => ({ allowed_hosts: edit(appSettings.allowed_hosts ?? []) }));
+  // An edit returning null changes nothing, and nothing is sent.
+  const res = await patchSettingsNow(() => {
+    const next = edit(appSettings.allowed_hosts ?? []);
+    return next ? { allowed_hosts: next } : null;
+  });
+  if (!res) return null;
+  const { ok, data } = res;
   const hosts = appSettings.allowed_hosts ?? [];
   if (ok) {
     renderAllowedHosts();
@@ -3034,6 +3053,8 @@ export async function toggleTrustProxy(): Promise<void> {
 }
 
 /** Populate the settings page form from current settings (no modal — full page). */
+const onPreviewToggle = (): void => renderThemePreview();
+
 export function openSettingsPage(settings: AppSettings, _meta: unknown[], deps: SettingsDeps) {
   _sd = deps;
   (document.getElementById('s-qui-url') as HTMLInputElement).value = settings.qui_url ?? 'http://localhost:7476';
@@ -3043,42 +3064,42 @@ export function openSettingsPage(settings: AppSettings, _meta: unknown[], deps: 
   setPlaceholder('s-qui-key', settings.qui_api_key ? `${MASKED_KEY} = keep current key` : 'Your qui API key');
   (document.getElementById('s-qui-seedsize-mode') as HTMLSelectElement).value = settings.qui_seedsize_mode ?? 'off';
   const quiAlertsTrack = document.getElementById('s-qui-alerts-track');
-  if (quiAlertsTrack) quiAlertsTrack.className = `toggle-track ${settings.qui_alerts_enabled ? 'on' : ''}`;
+  if (quiAlertsTrack) setSwitch(quiAlertsTrack, settings.qui_alerts_enabled);
 
   const faviconTrack = document.getElementById('s-favicon-track');
   const privateTrack = document.getElementById('s-private-track');
   const quiBarsTrack = document.getElementById('s-qui-bars-track');
   const statSrcTrack = document.getElementById('s-stat-src-track');
-  if (faviconTrack) faviconTrack.className = `toggle-track ${settings.show_favicons ? 'on' : ''}`;
-  if (privateTrack) privateTrack.className = `toggle-track ${settings.private_mode ? 'on' : ''}`;
-  if (quiBarsTrack) quiBarsTrack.className = `toggle-track ${settings.qui_bars_visible !== false ? 'on' : ''}`;
+  if (faviconTrack) setSwitch(faviconTrack, settings.show_favicons);
+  if (privateTrack) setSwitch(privateTrack, settings.private_mode);
+  if (quiBarsTrack) setSwitch(quiBarsTrack, settings.qui_bars_visible !== false);
   applyQuiOptionsEnabled(settings.qui_bars_visible !== false);
-  if (statSrcTrack) statSrcTrack.className = `toggle-track ${settings.show_stat_sources ? 'on' : ''}`;
+  if (statSrcTrack) setSwitch(statSrcTrack, settings.show_stat_sources);
   const pwEtaTrack = document.getElementById('s-pw-eta-track');
-  if (pwEtaTrack) pwEtaTrack.className = `toggle-track ${settings.show_pathway_etas !== false ? 'on' : ''}`;
+  if (pwEtaTrack) setSwitch(pwEtaTrack, settings.show_pathway_etas !== false);
   const pwDisabledTrack = document.getElementById('s-pw-disabled-track');
-  if (pwDisabledTrack) pwDisabledTrack.className = `toggle-track ${settings.pathways_include_disabled ? 'on' : ''}`;
+  if (pwDisabledTrack) setSwitch(pwDisabledTrack, settings.pathways_include_disabled);
   const trendTrack = document.getElementById('s-trend-est-track');
-  if (trendTrack) trendTrack.className = `toggle-track ${settings.show_trend_estimates !== false ? 'on' : ''}`;
+  if (trendTrack) setSwitch(trendTrack, settings.show_trend_estimates !== false);
   const targetEtaTrack = document.getElementById('s-target-eta-track');
-  if (targetEtaTrack) targetEtaTrack.className = `toggle-track ${settings.show_target_etas !== false ? 'on' : ''}`;
+  if (targetEtaTrack) setSwitch(targetEtaTrack, settings.show_target_etas !== false);
   const rateHoverTrack = document.getElementById('s-rate-hover-track');
-  if (rateHoverTrack) rateHoverTrack.className = `toggle-track ${settings.show_rate_hovers !== false ? 'on' : ''}`;
+  if (rateHoverTrack) setSwitch(rateHoverTrack, settings.show_rate_hovers !== false);
   const trackerRulesTrack = document.getElementById('s-tracker-rules-track');
-  if (trackerRulesTrack) trackerRulesTrack.className = `toggle-track ${settings.show_tracker_rules !== false ? 'on' : ''}`;
+  if (trackerRulesTrack) setSwitch(trackerRulesTrack, settings.show_tracker_rules !== false);
   const unreadMailTrack = document.getElementById('s-unread-mail-track');
-  if (unreadMailTrack) unreadMailTrack.className = `toggle-track ${settings.show_unread_mail !== false ? 'on' : ''}`;
+  if (unreadMailTrack) setSwitch(unreadMailTrack, settings.show_unread_mail !== false);
   const unreadNotifTrack = document.getElementById('s-unread-notif-track');
-  if (unreadNotifTrack) unreadNotifTrack.className = `toggle-track ${settings.show_unread_notifications !== false ? 'on' : ''}`;
+  if (unreadNotifTrack) setSwitch(unreadNotifTrack, settings.show_unread_notifications !== false);
   const hnrHighlightTrack = document.getElementById('s-hnr-highlight-track');
-  if (hnrHighlightTrack) hnrHighlightTrack.className = `toggle-track ${settings.highlight_hnr !== false ? 'on' : ''}`;
+  if (hnrHighlightTrack) setSwitch(hnrHighlightTrack, settings.highlight_hnr !== false);
   const loginClickTrack = document.getElementById('s-login-click-track');
   // Off by default, so this reads truthiness rather than "!== false".
-  if (loginClickTrack) loginClickTrack.className = `toggle-track ${settings.login_reset_on_link_click ? 'on' : ''}`;
+  if (loginClickTrack) setSwitch(loginClickTrack, settings.login_reset_on_link_click);
   const goalPacingTrack = document.getElementById('s-goal-pacing-track');
-  if (goalPacingTrack) goalPacingTrack.className = `toggle-track ${settings.show_goal_pacing !== false ? 'on' : ''}`;
+  if (goalPacingTrack) setSwitch(goalPacingTrack, settings.show_goal_pacing !== false);
   const goalChipsTrack = document.getElementById('s-goal-chips-track');
-  if (goalChipsTrack) goalChipsTrack.className = `toggle-track ${settings.show_goal_chips !== false ? 'on' : ''}`;
+  if (goalChipsTrack) setSwitch(goalChipsTrack, settings.show_goal_chips !== false);
   const durFmt = settings.duration_format || 'ym';
   document.querySelectorAll<HTMLInputElement>('input[name="s-duration-format"]').forEach(r => {
     r.checked = r.value === durFmt;
@@ -3086,7 +3107,7 @@ export function openSettingsPage(settings: AppSettings, _meta: unknown[], deps: 
 
   // Scrape rate-limit settings
   const apiOnlyTrack = document.getElementById('s-api-only-track');
-  if (apiOnlyTrack) apiOnlyTrack.className = `toggle-track ${settings.api_only_mode ? 'on' : ''}`;
+  if (apiOnlyTrack) setSwitch(apiOnlyTrack, settings.api_only_mode);
   const maxScrapes = document.getElementById('s-max-scrapes') as HTMLInputElement | null;
   if (maxScrapes) maxScrapes.value = String(settings.max_scrapes_per_day ?? 0);
   const autoIntervalCb = document.getElementById('s-auto-interval') as HTMLInputElement | null;
@@ -3153,8 +3174,10 @@ export function openSettingsPage(settings: AppSettings, _meta: unknown[], deps: 
   // they do. The inline onclick flips the class first (it is an attribute
   // handler, so it runs before listeners added here), and previewSettings()
   // then reads the new state.
+  // One shared handler: adding the same function again on the next visit is
+  // a no-op, where a new arrow each time stacked one more per visit.
   for (const id of PREVIEW_TOGGLE_IDS) {
-    document.getElementById(id)?.addEventListener('click', () => renderThemePreview());
+    document.getElementById(id)?.addEventListener('click', onPreviewToggle);
   }
 
   // Versions + update check (General tab). Loads cached status (no network).
@@ -3170,7 +3193,7 @@ export function openSettingsPage(settings: AppSettings, _meta: unknown[], deps: 
 
   // Data: automatic backup settings + backup list (General tab).
   const backupTrack = document.getElementById('s-backup-track');
-  if (backupTrack) backupTrack.className = `toggle-track ${settings.backup_enabled ? 'on' : ''}`;
+  if (backupTrack) setSwitch(backupTrack, settings.backup_enabled);
   const freqSel = document.getElementById('s-backup-frequency') as HTMLSelectElement | null;
   if (freqSel) freqSel.value = settings.backup_frequency || 'weekly';
   const keepInput = document.getElementById('s-backup-keep') as HTMLInputElement | null;
@@ -3186,7 +3209,7 @@ export function openSettingsPage(settings: AppSettings, _meta: unknown[], deps: 
   (window as unknown as { _applyScrapeLockouts?: () => void })._applyScrapeLockouts?.();
 
   // What the form showed when it opened: saves send only what differs.
-  _formBaseline = { ...readSettingsForm(), qui_enabled_instances: [...(settings.qui_enabled_instances ?? [])].sort((a, b) => a - b) };
+  _settings.opened({ ...readSettingsForm(), qui_enabled_instances: [...(settings.qui_enabled_instances ?? [])].sort((a, b) => a - b) });
 
   setTimeout(() => deps.renderQUIInstanceChecklist(), 80);
 }
@@ -3232,7 +3255,7 @@ export function toggleSettingsFavicon() {
   const t = document.getElementById('s-favicon-track');
   if (!t) return;
   const on = !t.classList.contains('on');
-  t.className = `toggle-track ${on ? 'on' : ''}`;
+  setSwitch(t, on);
   _sd?.applyFavicon(on);
 }
 
@@ -3240,7 +3263,7 @@ export function toggleSettingsPrivate() {
   const t = document.getElementById('s-private-track');
   if (!t) return;
   const on = !t.classList.contains('on');
-  t.className = `toggle-track ${on ? 'on' : ''}`;
+  setSwitch(t, on);
   document.body.classList.toggle('private-mode', on);
   renderThemePreview();
 }
@@ -3248,14 +3271,14 @@ export function toggleSettingsPrivate() {
 export function toggleSettingsQuiAlerts() {
   const t = document.getElementById('s-qui-alerts-track');
   if (!t) return;
-  t.className = `toggle-track ${t.classList.contains('on') ? '' : 'on'}`;
+  flipSwitch(t);
 }
 
 export function toggleSettingsQuiBars() {
   const t = document.getElementById('s-qui-bars-track');
   if (!_sd) return;
   const on = !t?.classList.contains('on');
-  if (t) t.className = `toggle-track ${on ? 'on' : ''}`;
+  if (t) setSwitch(t, on);
   applyQuiOptionsEnabled(on);
   _sd.applyQuiBarsVisible(on);
 }
@@ -3270,7 +3293,7 @@ export function toggleSettingsStatSources() {
   const t = document.getElementById('s-stat-src-track');
   if (!t) return;
   const on = !t.classList.contains('on');
-  t.className = `toggle-track ${on ? 'on' : ''}`;
+  setSwitch(t, on);
   _sd?.applyStatSources(on);
   renderThemePreview();
 }
@@ -3408,52 +3431,37 @@ function readSettingsForm(): Partial<AppSettings> {
 }
 
 
-/** The form's values when it opened, advanced as saves land. A save sends
- *  only the settings that differ from it, so a tab open since before another
- *  tab (or a restart with an edited config) changed something can't put the
- *  old value back (#94). */
-let _formBaseline: Partial<AppSettings> | null = null;
-/** Saves from this tab run one at a time, in order. */
-let _saveChain: Promise<void> = Promise.resolve();
+/** This tab's settings saves: one at a time, in order, each sending only what
+ *  differs from the form's baseline (see SettingsSaves, where it is tested). */
+const _settings = new SettingsSaves<AppSettings>();
 
 export function saveSettings(deps: SettingsDeps): Promise<void> {
-  _saveChain = _saveChain.then(() => saveSettingsNow(deps), () => saveSettingsNow(deps));
-  return _saveChain;
+  return _settings.run(() => saveSettingsNow(deps));
 }
 
 /** Save a few settings straight away (a toggle, the hostname list), queued
  *  behind this tab's form saves. On success they join the baseline, so a later
- *  save of something else doesn't resend them over another tab's change. */
+ *  save of something else doesn't resend them over another tab's change.
+ *  A function returning null at its turn has nothing left to change: no
+ *  request is sent, and the result is null. */
+export function patchSettingsNow(changes: Partial<AppSettings>): ReturnType<typeof api.patchSettings>;
 export function patchSettingsNow(
-  changes: Partial<AppSettings> | (() => Partial<AppSettings>),
-): ReturnType<typeof api.patchSettings> {
-  const run = async () => {
-    // A function is evaluated now, at this save's turn, so an edit builds on
-    // the saves queued before it rather than on what the page showed earlier.
-    const c = typeof changes === 'function' ? changes() : changes;
-    const res = await api.patchSettings(c);
-    if (res.ok) {
-      // Applied here, before the next queued save runs, not by the caller.
-      Object.assign(appSettings, JSON.parse(JSON.stringify(c)));
-      if (_formBaseline) Object.assign(_formBaseline, JSON.parse(JSON.stringify(c)));
-    }
-    return res;
-  };
-  const result = _saveChain.then(run, run);
-  _saveChain = result.then(() => undefined, () => undefined);
-  return result;
+  changes: () => Partial<AppSettings> | null,
+): Promise<Awaited<ReturnType<typeof api.patchSettings>> | null>;
+export function patchSettingsNow(
+  changes: Partial<AppSettings> | (() => Partial<AppSettings> | null),
+): Promise<Awaited<ReturnType<typeof api.patchSettings>> | null> {
+  // Applied by the queue before the next save runs, not by the caller.
+  return _settings.patch(changes, c => api.patchSettings(c), c => {
+    Object.assign(appSettings, JSON.parse(JSON.stringify(c)));
+  });
 }
 
 async function saveSettingsNow(deps: SettingsDeps) {
   const btn = document.getElementById('s-save-btn') as HTMLButtonElement | null;
   const form = readSettingsForm();
-  const base = _formBaseline ?? {};
-  const changes: Partial<AppSettings> = {};
-  for (const [k, v] of Object.entries(form)) {
-    if (JSON.stringify(v) !== JSON.stringify((base as Record<string, unknown>)[k])) {
-      (changes as Record<string, unknown>)[k] = v;
-    }
-  }
+  const base = _settings.base();
+  const changes = _settings.changes(form);
   if (!Object.keys(changes).length) return;
   const quiKey = form.qui_api_key ?? '';
   if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
@@ -3465,13 +3473,13 @@ async function saveSettingsNow(deps: SettingsDeps) {
     ? { ...changes, expected: { qui_url: base.qui_url } } : changes);
   if (btn) { btn.disabled = false; btn.textContent = 'Save Settings'; }
   if (ok) {
-    _formBaseline = { ...(_formBaseline ?? base), ...changes };
+    _settings.landed(changes);
     deps.toast('Settings saved', 'success');
     await deps.loadSettings();
     // Re-sync the key field with the (re)masked value so a second save
     // round-trips safely instead of wiping the stored key.
     setVal('s-qui-key', appSettings.qui_api_key ?? '');
-    if (_formBaseline) _formBaseline.qui_api_key = appSettings.qui_api_key ?? '';
+    _settings.set('qui_api_key', appSettings.qui_api_key ?? '');
     setPlaceholder('s-qui-key', appSettings.qui_api_key ? `${MASKED_KEY} = keep current key` : 'Your qui API key');
     // A move to another host cleared the masked key; say so, it's easy to miss.
     if (quiKey === MASKED_KEY && !appSettings.qui_api_key) {
@@ -3534,7 +3542,10 @@ function clearModal() {
   });
   _editStoredUrl = ''; // Add mode has no saved secrets to warn about
   _editBaseline = null;
-  _editPanel++;
+  _panel.open();
+  // A Test still running for the panel before this one no longer owns it.
+  const testBtn = document.getElementById('modal-test-btn') as HTMLButtonElement | null;
+  if (testBtn) testBtn.disabled = false;
   hide('modal-url-cred-hint');
   // Reset the target builder + group summary between trackers.
   _editTargets = {};

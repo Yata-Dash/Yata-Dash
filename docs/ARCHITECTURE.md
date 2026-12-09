@@ -88,7 +88,9 @@ each enabled tracker, `refreshTracker` (`internal/api/stats.go`):
 Profile scrapes also run on their own, through `POST /api/scrape/{id}`, which
 the frontend's per-tracker button and auto-sync call. Every scrape, whatever
 triggered it, goes through the same policy check (`internal/scrape/policy.go`)
-and the persistent `scrape_log`, so nothing can hammer a tracker's site.
+and the persistent `scrape_log`, so nothing can hammer a tracker's site. If the log can't be read,
+the scrape is refused (`ledger_error`). A Test of a tracker that isn't saved yet never scrapes: it
+has no log to count against.
 
 ## Stat layers and the merge
 
@@ -185,6 +187,10 @@ destinations it changed (whole items, matched by id), the ids it deleted, and th
 it changed. `config.PatchNotifications` applies them to the stored config under the lock and keeps
 nothing if the save fails. `PUT /api/notifications` still replaces everything, which is what Import
 means.
+
+Every write to `config.json` works like that: if the save fails, the in-memory config is put back,
+so a 500 is never followed by requests that use a change the disk never got. On the database side, a
+refresh whose fetched stats can't be stored reports `store_error`, not a fresh success.
 
 ## Frontend
 
