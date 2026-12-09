@@ -20,13 +20,15 @@ export class OneAtATime {
 }
 
 /** Tells a reply whether the view that asked for it is still the one open:
- *  `open()` when the view is (re)filled, `ticket()` when a request leaves, and
- *  `current(t)` when its reply arrives. A reply for a view since replaced is
- *  dropped rather than painted into the new one. */
+ *  `open()` when the view is (re)filled, `close()` when it goes away,
+ *  `ticket()` when a request leaves, and `current(t)` when its reply arrives.
+ *  A reply for a view since replaced or closed is dropped rather than painted
+ *  into the new one, or into one nobody can see. */
 export class Generation {
   private n = 0;
 
   open(): number { return ++this.n; }
+  close(): void { this.n++; }
   ticket(): number { return this.n; }
   current(ticket: number): boolean { return ticket === this.n; }
 }

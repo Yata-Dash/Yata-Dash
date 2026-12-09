@@ -57,3 +57,16 @@ test('a first load that fails is failed, not loading', () => {
   v.reset();
   assert.equal(v.failed, false);
 });
+
+test('asking another question drops the old answer while the new one loads', () => {
+  const v = new LastGood<string>();
+  v.take('t1|90d', true, '90 days', 1000);
+  v.ask('t1|90d');                // the same question again: keep showing it
+  assert.equal(v.data, '90 days');
+  v.ask('t1|1y');                 // another range: not its chart meanwhile
+  assert.equal(v.data, null);
+  assert.equal(v.failed, false);  // "Loading…", not "couldn't load"
+  v.take('t1|1y', false, null, 2000);
+  v.ask('t1|30d');                // the failure was the other range's
+  assert.equal(v.failed, false);
+});

@@ -826,7 +826,11 @@ function wireControls(t: Tracker): void {
     btn.onclick = () => {
       range = btn.dataset['range'] as HistoryRangeKey;
       localStore.set(RANGE_KEY, range);
+      // Not the last range's charts and changes meanwhile: "Loading…".
+      seriesState.ask(`${t.id}|${range}`);
+      lastResp = seriesState.data;
       render();
+      drawCharts();
       void loadData();
     };
   });
