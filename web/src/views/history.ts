@@ -339,9 +339,16 @@ async function refetch() {
   // API, which we don't want here); show the empty state instead.
   if (selectedIds().length === 0) { drawChart(); return; }
   const seq = ++fetchSeq;
+  const key = `${selectedIds().join(',')}|${ui.metric}|${ui.range}`;
+  // Another range, metric or selection: the chart on screen answers the old
+  // question, so it goes while the new one loads.
+  seriesState.ask(key);
+  lastResp = seriesState.data;
   const chartEl = document.getElementById('hist-chart');
   if (chartEl && !lastResp) {
     chartEl.innerHTML = '<div class="history-empty">Loading…</div>';
+    const out = document.getElementById('hist-readout');
+    if (out) out.innerHTML = '';
   }
   const { ok, data } = await api.fetchHistorySeries({
     trackers: selectedIds(),
@@ -349,7 +356,7 @@ async function refetch() {
     range: ui.range,
   });
   if (seq !== fetchSeq || !isActive()) return; // stale response / view left
-  seriesState.take(`${selectedIds().join(',')}|${ui.metric}|${ui.range}`, ok, ok ? data : null);
+  seriesState.take(key, ok, ok ? data : null);
   lastResp = seriesState.data;
   pins = pins.filter(p => lastResp && p >= lastResp.range.from && p <= lastResp.range.to);
   drawChart();
@@ -509,10 +516,18 @@ function effectiveWindow(): { from: number; to: number } {
 function drawChart() {
   const chartEl = document.getElementById('hist-chart');
   const note = document.getElementById('hist-stale');
+  const none = selectedIds().length === 0;
   if (note) {
-    note.hidden = !seriesState.stale;
+    note.hidden = none || !seriesState.stale;
     note.textContent = seriesState.stale
       ? `Couldn't refresh the history; this chart is from ${fmtStamp(Math.floor(seriesState.at / 1000))}.` : '';
+  }
+  if (chartEl && none) {
+    // Whatever the last load did, there is nothing to draw for no trackers.
+    chartEl.innerHTML = `<div class="history-empty">No trackers selected — pick one or more above, or hit “All”.</div>`;
+    const out = document.getElementById('hist-readout');
+    if (out) out.innerHTML = '';
+    return;
   }
   if (chartEl && !lastResp && seriesState.failed) {
     // Not "Loading…" for ever, and not the chart of another selection.
@@ -522,11 +537,6 @@ function drawChart() {
     return;
   }
   if (!chartEl || !lastResp) return;
-  if (selectedIds().length === 0) {
-    chartEl.innerHTML = `<div class="history-empty">No trackers selected — pick one or more above, or hit “All”.</div>`;
-    renderReadout();
-    return;
-  }
   const series = chartSeries();
   const total = series.reduce((n, s) => n + s.points.length, 0);
   if (total === 0) {

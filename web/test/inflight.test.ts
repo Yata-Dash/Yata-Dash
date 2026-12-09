@@ -40,3 +40,11 @@ test('a reply for a view since reopened is not current', () => {
   assert.equal(panel.current(asked), false);
   assert.equal(panel.current(panel.ticket()), true);
 });
+
+test('a reply for a view since closed is not current', () => {
+  const panel = new Generation();
+  panel.open();
+  const asked = panel.ticket(); // Test sent, then the panel closed
+  panel.close();
+  assert.equal(panel.current(asked), false);
+});

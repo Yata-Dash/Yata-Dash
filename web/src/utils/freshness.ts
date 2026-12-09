@@ -60,6 +60,16 @@ export class LastGood<T> {
     if (this.kept && this.kept.key !== key) this.kept = null;
   }
 
+  /** A load of key starts. An answer to another question (another range,
+   *  say) is no answer to this one: it is dropped, with the failure, so the
+   *  view says "Loading…" rather than showing the previous range's chart.
+   *  Asking the same question again keeps both. */
+  ask(key: string): void {
+    if (this.kept?.key === key) return;
+    this.kept = null;
+    this.lastFailed = false;
+  }
+
   /** What to show: the last good answer to the current question, or null. */
   get data(): T | null { return this.kept?.data ?? null; }
   /** The latest load failed. */

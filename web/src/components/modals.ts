@@ -2074,6 +2074,7 @@ function openTrackerPanel() {
 
 /** Close the inline tracker form panel and return to the trackers table. */
 export function closeModal() {
+  _panel.close(); // a Test or save still running answers a panel that's gone
   hide('tracker-panel');
   show('trackers-list-section');
   closeDeletePopup();
