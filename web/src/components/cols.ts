@@ -2,6 +2,7 @@
 import type { ColPref } from '../types';
 import { COL_DEFS, saveColPrefs } from '../state';
 import { jsId, esc } from '../utils/format';
+import { setSwitch } from '../utils/controls';
 
 let dragSrcKey: string | null = null;
 
@@ -29,9 +30,10 @@ export function openColCustomizer(colPrefs: ColPref[]): void {
         </svg>
       </span>
       <span class="col-item-label">${esc(def.label)}</span>
-      <div class="col-item-toggle ${pref.visible ? 'on' : ''}" data-key="${pref.key}"
+      <button type="button" class="col-item-toggle ${pref.visible ? 'on' : ''}" data-key="${pref.key}"
+        role="switch" aria-checked="${pref.visible}" aria-label="Show the ${esc(def.label)} column"
         onclick="toggleColVisible('${jsId(pref.key)}', this)"
-        ${def.always ? 'style="opacity:.4;pointer-events:none"' : ''}></div>`;
+        ${def.always ? 'disabled' : ''}></button>`;
 
     // Drag-and-drop reorder
     item.addEventListener('dragstart', e => {
@@ -75,6 +77,6 @@ export function toggleColVisible(key: string, el: Element, colPrefs: ColPref[]):
   const pref = colPrefs.find(c => c.key === key);
   if (!pref) return;
   pref.visible = !pref.visible;
-  el.classList.toggle('on', pref.visible);
+  setSwitch(el, pref.visible);
   saveColPrefs(colPrefs);
 }

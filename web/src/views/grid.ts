@@ -310,9 +310,9 @@ export function renderCard(
     <div class="card-header-info">
       <div class="card-tracker-name" style="display:flex;align-items:center;gap:5px">
         ${favicon}
-        <span class="tracker-name-link" title="Open tracker detail"
+        <button type="button" class="tracker-name-link" title="Open tracker detail"
           onclick="event.stopPropagation();openTrackerDetail('${jsId(tracker.id)}')"
-          style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(fmtTrackerName(tracker.name, tracker.abbr, settings.tracker_name_mode))}</span><span style="flex-shrink:0">${tracker.type === 'test' ? '<span class="mock-badge">TEST</span>' : ''}${eventBeacon}${unreadFlags}</span>
+          style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(fmtTrackerName(tracker.name, tracker.abbr, settings.tracker_name_mode))}</button><span style="flex-shrink:0">${tracker.type === 'test' ? '<span class="mock-badge">TEST</span>' : ''}${eventBeacon}${unreadFlags}</span>
       </div>
       <div class="card-header-meta">
         <a class="card-tracker-url" href="${esc(safeUrl(tracker.url))}" target="_blank" rel="noopener"

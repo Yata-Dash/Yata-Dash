@@ -121,7 +121,10 @@ function buildTableHeader(cols: ColDef[], sortCol: string, sortDir: string): str
     const sorted = sortCol === col.key;
     const cls = ['sortable', sorted ? 'sorted' : '', sorted ? `sort-${sortDir}` : '', col.center ? 'c-center' : '']
       .filter(Boolean).join(' ');
-    html += `<th class="${cls}" data-col="${col.key}" style="min-width:${col.minWidth}px">${col.label}${sortIcon()}</th>`;
+    // The button makes the sort reachable from the keyboard; the click still
+    // lands on the th's listener. aria-sort says which way it is sorted.
+    const ariaSort = sorted ? (sortDir === 'asc' ? 'ascending' : 'descending') : 'none';
+    html += `<th class="${cls}" data-col="${col.key}" aria-sort="${ariaSort}" style="min-width:${col.minWidth}px"><button type="button" class="th-sort" data-focus-key="sort:${col.key}">${col.label}${sortIcon()}</button></th>`;
   });
   html += `<th style="text-align:right;padding-right:6px;min-width:36px">
     <button class="btn btn-ghost btn-icon btn-sm" title="Customize columns" onclick="openColCustomizer()" style="font-size:10px;padding:4px 6px">
@@ -171,12 +174,17 @@ function buildTableRow(
   // contexts, two different rules. The handler's jsId() does nothing for the
   // attribute — a quote there closes it and opens an onmouseover of the
   // author's choosing, before any JavaScript is parsed.
+  // A click anywhere on the row expands it; the chevron is the same action as
+  // a button, so the keyboard and a screen reader have it too. Its click
+  // bubbles to the row's handler.
   const mainTr = `<tr class="tr-main${hnr >= 1 && hnrHighlight ? ' hnr-row' : ''}" id="trow-${esc(t.id)}" onclick="toggleRow('${jsId(t.id)}')">
     <td style="text-align:center;padding-left:10px">
+      <button type="button" class="row-expand" aria-expanded="${isExp}" data-focus-key="expand:${esc(t.id)}"
+        aria-label="${isExp ? 'Hide' : 'Show'} details for ${esc(t.name)}">
       <svg class="expand-chev ${isExp ? 'open' : ''}" width="14" height="14" viewBox="0 0 24 24"
-        fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+        fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" aria-hidden="true">
         <polyline points="9 18 15 12 9 6"/>
-      </svg>
+      </svg></button>
     </td>
     <td style="text-align:center">${makeSdot(t, s)}</td>
     ${cells}
@@ -218,7 +226,7 @@ function buildCell(
       return `<td>
       <div class="td-tracker-wrap">
         ${settings.show_favicons && t.url ? `<img class="tracker-favicon" src="${getFaviconUrl(t.url)}" alt="" onerror="this.style.display='none'">` : ''}
-        <span class="td-tracker-name"><span class="td-name-text tracker-name-link" title="Open tracker detail" onclick="event.stopPropagation();openTrackerDetail('${jsId(t.id)}')">${esc(fmtTrackerName(t.name, t.abbr, settings.tracker_name_mode))}</span>${t.type === 'test' ? '<span class="mock-badge">TEST</span>' : ''}${activeEvent ? `<span class="event-beacon event-beacon-tip">${eventGlobeSvg()}<span class="event-tip">${esc(activeEvent)}</span></span>` : ''}${unreadFlags}</span>
+        <span class="td-tracker-name"><button type="button" class="td-name-text tracker-name-link" title="Open tracker detail" onclick="event.stopPropagation();openTrackerDetail('${jsId(t.id)}')">${esc(fmtTrackerName(t.name, t.abbr, settings.tracker_name_mode))}</button>${t.type === 'test' ? '<span class="mock-badge">TEST</span>' : ''}${activeEvent ? `<span class="event-beacon event-beacon-tip">${eventGlobeSvg()}<span class="event-tip">${esc(activeEvent)}</span></span>` : ''}${unreadFlags}</span>
         <a class="td-tracker-url" href="${esc(safeUrl(t.url))}" target="_blank" rel="noopener" onclick="event.stopPropagation();trackerLinkOpened('${jsId(t.id)}')">${esc(t.url)}</a>
         ${accountWarningBadges(s)}
       </div></td>`;

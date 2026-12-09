@@ -9,6 +9,7 @@ import * as api from '../api';
 import { appSettings } from '../state';
 import { approvalIcon, approvalTitle, approvalWarns, scrapeSanctioned } from '../utils/approval';
 import { jsId, esc, safeUrl } from '../utils/format';
+import { keepFocus } from '../utils/controls';
 import { getFaviconUrl } from '../utils/parse';
 import { findOptOut } from '../utils/optout';
 import { renderTestPills } from './trackerTest';
@@ -157,7 +158,8 @@ export function renderTrackersTable(trackers: Tracker[], deps: TabDeps): void {
     return;
   }
 
-  tbody.innerHTML = sortedTrackers().map(t => {
+  // keepFocus: the enable switch a keyboard user just pressed is replaced.
+  keepFocus(() => { tbody.innerHTML = sortedTrackers().map(t => {
     const abbr = t.abbr ? `<span class="trk-abbr-badge">${esc(t.abbr)}</span>` : '';
     const optOutBadge = t.opted_out
       ? `<span class="trk-optout-badge" title="${esc(optedOutTitle(t))}">⛔ opted out</span>`
@@ -205,9 +207,10 @@ export function renderTrackersTable(trackers: Tracker[], deps: TabDeps): void {
          </button>`;
     return `<tr class="trk-row${t.enabled === false ? ' trk-row-disabled' : ''}" id="trk-row-${esc(t.id)}">
       <td class="trk-td-toggle">
-        <div class="toggle-track trk-toggle ${t.enabled !== false ? 'on' : ''}" role="switch" aria-checked="${t.enabled !== false}"
+        <button type="button" class="toggle-track trk-toggle ${t.enabled !== false ? 'on' : ''}" role="switch" aria-checked="${t.enabled !== false}"
           title="${t.enabled !== false ? 'Enabled — click to disable' : 'Disabled — click to enable'}"
-          onclick="trkToggleEnabled('${jsId(t.id)}')"><div class="toggle-thumb"></div></div>
+          aria-label="${esc(t.name)} enabled" data-focus-key="trk-on:${esc(t.id)}"
+          onclick="trkToggleEnabled('${jsId(t.id)}')"><span class="toggle-thumb"></span></button>
       </td>
       <td class="trk-td-name">
         <div class="trk-id">${favicon(t)}<div class="trk-id-text">
@@ -223,7 +226,7 @@ export function renderTrackersTable(trackers: Tracker[], deps: TabDeps): void {
       <td class="trk-td-test">${testCell}</td>
       <td class="trk-td-actions">${actions}</td>
     </tr>`;
-  }).join('');
+  }).join(''); });
 }
 
 /** Load cached test results from the backend, then re-render the table. */
