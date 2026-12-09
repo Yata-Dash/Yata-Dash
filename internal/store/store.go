@@ -996,9 +996,13 @@ type scrapeAttempt struct {
 
 // writeScrapesLocked writes a tracker's unwritten scrape attempts in order and
 // keeps the ones it couldn't. The caller holds scrapeMu, and life at least
-// shared, so a removal can't land between its write and its bookkeeping.
+// shared, so a removal can't land between its write and its bookkeeping. It
+// refuses a tracker that is gone, whose log is waiting to be deleted.
 func (d *DB) writeScrapesLocked(trackerID string) error {
 	q := d.unwritten[trackerID]
+	if len(q) > 0 && d.TrackerExists != nil && !d.TrackerExists(trackerID) {
+		return ErrTrackerGone
+	}
 	for len(q) > 0 {
 		a := q[0]
 		if _, err := d.sql.Exec(

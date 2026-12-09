@@ -73,6 +73,49 @@ func TestRemovedTrackerTakesNoWrites(t *testing.T) {
 	}
 }
 
+// Nor does a scrape attempt still waiting to be written when the tracker went,
+// with its data not deleted yet: reading the log would otherwise write it.
+func TestRemovedTrackersUnwrittenScrapesStayUnwritten(t *testing.T) {
+	db, c := openWithTrackers(t, "t1")
+	at := time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
+	if _, err := db.sql.Exec(`CREATE TRIGGER fail_scrape_log BEFORE INSERT ON scrape_log
+		BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.RecordScrape("t1", at, true, ""); err == nil {
+		t.Fatal("RecordScrape succeeded with writes blocked")
+	}
+	commit = func(tx *sql.Tx) error { _ = tx.Rollback(); return errors.New("commit: disk full") }
+	t.Cleanup(func() { commit = (*sql.Tx).Commit })
+	err := db.RemoveTracker("t1", func() error { return c.set("t1", false) },
+		func() error { return errors.New("config: disk full") })
+	if !errors.Is(err, ErrRemovalPending) {
+		t.Fatalf("RemoveTracker = %v, want it pending", err)
+	}
+	commit = (*sql.Tx).Commit
+	if _, err := db.sql.Exec(`DROP TRIGGER fail_scrape_log`); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, err := db.LastScrape("t1"); !errors.Is(err, ErrTrackerGone) {
+		t.Errorf("LastScrape = %v, want ErrTrackerGone", err)
+	}
+	if _, err := db.ScrapesSince("t1", at.Add(-time.Hour)); !errors.Is(err, ErrTrackerGone) {
+		t.Errorf("ScrapesSince = %v, want ErrTrackerGone", err)
+	}
+	var n int
+	if err := db.sql.QueryRow(`SELECT COUNT(*) FROM scrape_log`).Scan(&n); err != nil || n != 0 {
+		t.Errorf("scrape log rows for the removed tracker: %d, %v", n, err)
+	}
+	// Once the removal finishes there is nothing left to write.
+	if err := db.FinishRemovals(); err != nil {
+		t.Fatal(err)
+	}
+	if last, err := db.LastScrape("t1"); err != nil || last != 0 {
+		t.Errorf("LastScrape after the removal finished: %d, %v", last, err)
+	}
+}
+
 // A write that comes while a removal runs waits for it, and is then refused:
 // it can't land between the data's deletion and the tracker's.
 func TestWriteDuringRemovalWaitsAndIsRefused(t *testing.T) {
