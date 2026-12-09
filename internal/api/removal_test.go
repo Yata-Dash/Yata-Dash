@@ -2,14 +2,19 @@ package api
 
 import (
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/Yata-Dash/Yata-Dash/internal/defs"
+	"github.com/Yata-Dash/Yata-Dash/internal/fetch"
 	"github.com/Yata-Dash/Yata-Dash/internal/models"
 	"github.com/Yata-Dash/Yata-Dash/internal/notify"
 )
@@ -170,6 +175,112 @@ func TestRefreshQueuedBehindRemovalSendsNothing(t *testing.T) {
 		t.Errorf("the removed tracker got %d requests", n)
 	}
 	assertNothingStored(t, d, tr.ID)
+}
+
+// A Test whose request was still arriving when the tracker was removed
+// doesn't contact it.
+func TestRemovalWhileATestArrivesSendsNothing(t *testing.T) {
+	site := newHeldSite(t)
+	site.release()
+	d, tr := removalDeps(t, site, "gone-test")
+	body, send := io.Pipe()
+	rec := httptest.NewRecorder()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		NewRouter(d).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/trackers/"+tr.ID+"/test", body))
+	}()
+	// Returns once the handler is reading the body.
+	if _, err := send.Write([]byte("{")); err != nil {
+		t.Fatal(err)
+	}
+
+	removeTracker(t, d, tr.ID)
+	fmt.Fprint(send, "}")
+	send.Close()
+	<-done
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("the Test answered %d %s, want 404", rec.Code, rec.Body.String())
+	}
+	if n := site.hits.Load(); n != 0 {
+		t.Errorf("the removed tracker got %d requests", n)
+	}
+}
+
+// Type detection stops at the candidate it was trying when the tracker was
+// removed.
+func TestRemovalDuringDetectStopsIt(t *testing.T) {
+	site := newHeldSite(t)
+	site.apiBody = `{}` // not stats, so it would go on to the next candidate
+	d := testDeps(t)
+	RefuseRemovedTrackers(d)
+	if err := d.Cfg.AddTracker(models.Tracker{ID: "gone-detect", Name: "No Def", URL: site.URL,
+		APIKey: "k", Username: "alice", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		NewRouter(d).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/api/trackers/gone-detect/detect", nil))
+	}()
+	site.await(t, "api")
+
+	removeTracker(t, d, "gone-detect")
+	site.release()
+	<-done
+	if rec.Code != http.StatusNotFound {
+		t.Errorf("Detect answered %d %s, want 404", rec.Code, rec.Body.String())
+	}
+	if n := site.hits.Load(); n != 1 {
+		t.Errorf("the tracker got %d requests, want only the one under way when it was removed", n)
+	}
+}
+
+// A refresh that saved a tracker's stats just before it was removed doesn't
+// go on to ask for its ranks.
+func TestRemovalBeforeTheGroupLadderSendsNothing(t *testing.T) {
+	site := newHeldSite(t)
+	site.apiBody = `{"auto":[{"id":1,"title":"User","requirements":[]}]}`
+	site.release()
+	d := testDeps(t)
+	RefuseRemovedTrackers(d)
+	dir := t.TempDir()
+	for name, body := range map[string]string{
+		"types/ranked.json": `{"schema_version":1,"key":"ranked","label":"Ranked","api":{"kind":"custom"},
+			"custom_api":{"path":"/api/user","auth_method":"api_key_header","field_map":{"username":"username"}},
+			"group_api":{"path":"/api/groups","ladder":"auto"}}`,
+		"trackers/ranked.json": fmt.Sprintf(`{"schema_version":1,"key":"ranked","name":"Ranked",
+			"abbr":"RNK","url":%q,"type":"ranked"}`, site.URL),
+	} {
+		p := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reg, err := defs.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Reg, d.Fetch = reg, fetch.NewClient(reg, "")
+	tr := models.Tracker{ID: "gone-ladder", Name: "Ranked", URL: site.URL, Type: "ranked", APIKey: "k", Enabled: true}
+	if err := d.Cfg.AddTracker(tr); err != nil {
+		t.Fatal(err)
+	}
+
+	// A rank the stored ranks don't have is always asked about.
+	maybeRefreshGroupLadder(d, tr, "Unheard of")
+	if n := site.hits.Load(); n != 1 {
+		t.Fatalf("%d requests for the ranks of a tracker that is there, want 1", n)
+	}
+	removeTracker(t, d, tr.ID)
+	maybeRefreshGroupLadder(d, tr, "Unheard of")
+	if n := site.hits.Load(); n != 1 {
+		t.Errorf("the removed tracker got %d requests", n-1)
+	}
 }
 
 // heldRecorder holds a refresh in its alert step until free is closed.
