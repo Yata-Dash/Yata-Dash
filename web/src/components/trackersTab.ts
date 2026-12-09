@@ -158,8 +158,10 @@ export function renderTrackersTable(trackers: Tracker[], deps: TabDeps): void {
     return;
   }
 
-  // keepFocus: the enable switch a keyboard user just pressed is replaced.
-  keepFocus(() => { tbody.innerHTML = sortedTrackers().map(t => {
+  // keepFocus: every control in a row is replaced, the one a keyboard user
+  // just pressed included; each has a data-focus-key to find it by.
+  const rows = sortedTrackers();
+  keepFocus(() => { tbody.innerHTML = rows.map((t, i) => {
     const abbr = t.abbr ? `<span class="trk-abbr-badge">${esc(t.abbr)}</span>` : '';
     const optOutBadge = t.opted_out
       ? `<span class="trk-optout-badge" title="${esc(optedOutTitle(t))}">⛔ opted out</span>`
@@ -185,24 +187,35 @@ export function renderTrackersTable(trackers: Tracker[], deps: TabDeps): void {
       ? `<span class="trk-test-untested"><i class="fas fa-spinner fa-spin"></i> Testing…</span>`
       : renderTestPills(_testStatus[t.id]);
     const confirming = _pendingRowDelete === t.id;
+    // After the confirmation: this row's Delete if the delete failed; once
+    // the row is gone, the next one's Edit (or the one before), or Add
+    // Tracker when it was the last.
+    const neighbour = rows[i + 1] ?? rows[i - 1];
+    const afterDelete = `trk-del:${esc(t.id)} ${neighbour ? `trk-edit:${esc(neighbour.id)} ` : ''}trk-add`;
     // Icons only, with the action name on hover: three labelled buttons a row
     // times twenty-odd rows was most of the table's width and all of its
     // noise. Delete is separated and red, so the destructive one is neither
     // adjacent to Edit nor the same colour as it.
     const actions = confirming
       ? `<span class="trk-del-confirm">Delete <strong>${esc(t.name)}</strong>?</span>
-         <button class="btn btn-danger btn-sm" onclick="trkConfirmDelete('${jsId(t.id)}')">Delete</button>
-         <button class="btn btn-ghost btn-sm" onclick="trkCancelDelete()">Cancel</button>`
-      : `<button class="trk-act" onclick="trkTest('${jsId(t.id)}')" ${_testing.has(t.id) ? 'disabled' : ''}
-           title="Test — check the API and scrape connection" aria-label="Test ${esc(t.name)}">
+         <button class="btn btn-danger btn-sm" onclick="trkConfirmDelete('${jsId(t.id)}')"
+           data-focus-key="trk-del-yes:${esc(t.id)}" data-focus-then="${afterDelete}">Delete</button>
+         <button class="btn btn-ghost btn-sm" onclick="trkCancelDelete()"
+           data-focus-key="trk-del-no:${esc(t.id)}" data-focus-then="trk-del:${esc(t.id)}">Cancel</button>`
+      // Test stays a focusable button while it runs (aria-disabled, not
+      // disabled), so a keyboard user who pressed it isn't dropped; trkTest
+      // ignores a second press.
+      : `<button class="trk-act" onclick="trkTest('${jsId(t.id)}')" ${_testing.has(t.id) ? 'aria-disabled="true"' : ''}
+           title="Test — check the API and scrape connection" aria-label="Test ${esc(t.name)}" data-focus-key="trk-test:${esc(t.id)}">
            <i class="fas fa-vial"></i>
          </button>
          <button class="trk-act" onclick="openEditModal('${jsId(t.id)}')"
-           title="Edit — name, URL, credentials and overrides" aria-label="Edit ${esc(t.name)}">
+           title="Edit — name, URL, credentials and overrides" aria-label="Edit ${esc(t.name)}" data-focus-key="trk-edit:${esc(t.id)}">
            <i class="fas fa-pen-to-square"></i>
          </button>
          <button class="trk-act trk-act-danger" onclick="trkAskDelete('${jsId(t.id)}')"
-           title="Delete — remove this tracker and its history" aria-label="Delete ${esc(t.name)}">
+           title="Delete — remove this tracker and its history" aria-label="Delete ${esc(t.name)}"
+           data-focus-key="trk-del:${esc(t.id)}" data-focus-then="trk-del-no:${esc(t.id)}">
            <i class="fas fa-trash"></i>
          </button>`;
     return `<tr class="trk-row${t.enabled === false ? ' trk-row-disabled' : ''}" id="trk-row-${esc(t.id)}">
@@ -215,7 +228,7 @@ export function renderTrackersTable(trackers: Tracker[], deps: TabDeps): void {
       <td class="trk-td-name">
         <div class="trk-id">${favicon(t)}<div class="trk-id-text">
           <div class="trk-id-top"><span class="trk-name">${esc(t.name)}</span>${abbr}</div>
-          <a class="trk-id-url" href="${esc(safeUrl(t.url))}" target="_blank" rel="noopener noreferrer">${esc(t.url)}</a>
+          <a class="trk-id-url" href="${esc(safeUrl(t.url))}" target="_blank" rel="noopener noreferrer" data-focus-key="trk-url:${esc(t.id)}">${esc(t.url)}</a>
         </div></div>
       </td>
       <td class="trk-td-type" title="Type key: ${esc(t.type)}">${esc(typeLabel(t.type))}</td>

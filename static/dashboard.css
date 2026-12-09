@@ -1227,8 +1227,8 @@ button.ms-option{font-family:inherit;line-height:inherit;width:100%;text-align:l
 }
 .trk-act + .trk-act{margin-left:5px}
 .trk-act:hover{color:var(--text);border-color:var(--accent);background:var(--surface3)}
-.trk-act:disabled{opacity:.4;cursor:default}
-.trk-act:disabled:hover{color:var(--text3);border-color:var(--border);background:var(--surface2)}
+.trk-act:disabled,.trk-act[aria-disabled="true"]{opacity:.4;cursor:default}
+.trk-act:disabled:hover,.trk-act[aria-disabled="true"]:hover{color:var(--text3);border-color:var(--border);background:var(--surface2)}
 /* Delete keeps its distance and its colour: next to Edit and identical to it
    is how the wrong one gets clicked. */
 .trk-act-danger{margin-left:14px!important;color:var(--red);border-color:var(--error-border-md)}

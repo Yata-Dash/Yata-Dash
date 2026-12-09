@@ -29,19 +29,44 @@ interface FocusDoc {
   querySelectorAll(selector: string): ArrayLike<unknown>;
 }
 
+type Keyed = { dataset?: Record<string, string | undefined>; focus?(): void } | null;
+
 function focusKeyOf(el: unknown): string | undefined {
-  return (el as { dataset?: Record<string, string | undefined> } | null)?.dataset?.['focusKey'];
+  return (el as Keyed)?.dataset?.['focusKey'];
+}
+
+/** A control's own key, then its data-focus-then keys: where focus goes when
+ *  a render replaces it, in order of preference. */
+export function focusKeysOf(el: unknown): string[] {
+  const key = focusKeyOf(el);
+  if (!key) return [];
+  return [key, ...((el as Keyed)?.dataset?.['focusThen'] ?? '').split(/\s+/).filter(Boolean)];
+}
+
+/** Focuses the first control with one of keys, trying them in order, and
+ *  says whether one took it. A control that can't (disabled, or in a view
+ *  that is hidden) is passed over, so a key the table and the grid share
+ *  finds the one on screen. */
+export function focusByKey(keys: readonly string[], doc: FocusDoc = document): boolean {
+  const els = Array.from(doc.querySelectorAll('[data-focus-key]')) as Keyed[];
+  for (const key of keys) {
+    for (const el of els) {
+      if (focusKeyOf(el) !== key) continue;
+      el?.focus?.();
+      if (doc.activeElement === el) return true;
+    }
+  }
+  return false;
 }
 
 /** Runs a render that replaces the focused control, then focuses its
- *  replacement: the element with the same data-focus-key. Without this,
- *  expanding a table row or sorting a column from the keyboard drops focus
- *  to the top of the page. */
+ *  replacement: the control with the same data-focus-key or, when the render
+ *  took it away (Delete became a confirmation, a Retry that worked), the
+ *  first of its data-focus-then keys on the page. Without this, sorting,
+ *  expanding a row or a refresh drops keyboard focus to the top of the page. */
 export function keepFocus(render: () => void, doc: FocusDoc = document): void {
-  const key = focusKeyOf(doc.activeElement);
+  const keys = focusKeysOf(doc.activeElement);
   render();
-  if (!key || focusKeyOf(doc.activeElement) === key) return;
-  for (const el of Array.from(doc.querySelectorAll('[data-focus-key]'))) {
-    if (focusKeyOf(el) === key) { (el as { focus(): void }).focus(); return; }
-  }
+  if (!keys.length || focusKeyOf(doc.activeElement) === keys[0]) return;
+  focusByKey(keys, doc);
 }
