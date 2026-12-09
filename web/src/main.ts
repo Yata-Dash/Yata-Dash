@@ -1180,14 +1180,16 @@ modalsReady.then(m => {
   (window as any).onQuiInstanceToggle     = m.onQuiInstanceToggle;
   (window as any).saveSettings            = () => m.saveSettings(settingsDeps());
   // Reload Definitions is a FULL refresh: fresh def_approval (settings table),
-  // a fresh import-picker opt-out cache, and fresh group defs — all derive
-  // from the def files that were just reloaded, so a partial refresh would
-  // leave stale approval badges / opt-out state / group data on screen.
+  // a fresh import-picker opt-out cache and list of definition problems, and
+  // fresh group defs — all derive from the def files that were just reloaded,
+  // so a partial refresh would leave stale approval badges / opt-out state /
+  // group data on screen. The reset comes first: loadTrackers' render is what
+  // re-reads the definitions.
   (window as any).reloadDefs              = async () => {
     const reloaded = await m.reloadDefs(toast);
     if (!reloaded) return;
-    await loadTrackers();
     trackersTab.resetDefsMeta();
+    await loadTrackers();
     await loadTrackerGroups();
   };
   (window as any).openColCustomizer  = () => { openColCustomizer(colPrefs); };

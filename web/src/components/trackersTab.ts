@@ -12,6 +12,7 @@ import { jsId, esc, safeUrl } from '../utils/format';
 import { keepFocus } from '../utils/controls';
 import { getFaviconUrl } from '../utils/parse';
 import { findOptOut } from '../utils/optout';
+import { defIssuesHtml } from '../utils/defIssues';
 import { renderTestPills } from './trackerTest';
 import { capabilityRow } from './capabilities';
 import type { ToastType } from './toast';
@@ -377,9 +378,10 @@ let _typeLabels: Record<string, string> = {}; // type key → human label
 let _defsMetaLoaded = false;
 let _defsMetaInFlight: Promise<void> | null = null;
 
-/** Type labels + the opt-out list, both from /api/defs. They come in the same
- *  payload and the labels are needed the moment the table renders, so one
- *  shared in-flight fetch serves both callers instead of two round trips. */
+/** Type labels, the opt-out list and the definition problems, all from
+ *  /api/defs. They come in the same payload and the labels are needed the
+ *  moment the table renders, so one shared in-flight fetch serves every caller
+ *  instead of a round trip each. */
 function loadDefsMeta(): Promise<void> {
   if (_defsMetaLoaded) return Promise.resolve();
   if (_defsMetaInFlight) return _defsMetaInFlight;
@@ -389,6 +391,11 @@ function loadDefsMeta(): Promise<void> {
     _defsMetaLoaded = true;
     _optOuts = data.opt_outs ?? [];
     _typeLabels = Object.fromEntries((data.types ?? []).map(ty => [ty.key, ty.label]));
+    const list = document.getElementById('trk-def-issues');
+    if (list) {
+      list.innerHTML = defIssuesHtml(data.issues ?? []);
+      list.hidden = !list.innerHTML;
+    }
     if (_deps) renderTrackersTable(_trackers, _deps); // labels arrived late
   });
   return _defsMetaInFlight;

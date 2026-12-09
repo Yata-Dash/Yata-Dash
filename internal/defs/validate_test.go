@@ -213,7 +213,7 @@ func TestDefMistakesAreWarned(t *testing.T) {
 // misspelt join_date would leave account-age tracking without its date and
 // say nothing. Each place the list is read is checked.
 func TestUnknownRequiredFieldsAreWarned(t *testing.T) {
-	typ := `{"schema_version":1,"key":"plain","label":"Plain","api":{"kind":"unit3d","required_fields":["join_dae"]},
+	typ := `{"schema_version":1,"key":"plain","label":"Plain","api":{"kind":"unit3d","required_fields":["join_dae","join_dae"]},
 		"custom_api":{"required_fields":["usrname"]}}`
 	tr := `{"schema_version":1,"key":"t","name":"T","url":"https://t.example","type":"plain",
 		"api":{"required_fields":["join_date","sesion_cookie"]}}`
@@ -237,10 +237,17 @@ func TestUnknownRequiredFieldsAreWarned(t *testing.T) {
 			}
 		}
 	}
+	repeated := 0
 	for _, is := range r.Issues() {
 		if strings.Contains(is.Error, `"join_date"`) {
 			t.Errorf("a known value was warned about: %+v", is)
 		}
+		if strings.Contains(is.Error, `"join_dae"`) {
+			repeated++
+		}
+	}
+	if repeated != 1 {
+		t.Errorf("a value listed twice was warned about %d times, want once: %+v", repeated, r.Issues())
 	}
 }
 
