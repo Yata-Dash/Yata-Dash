@@ -10,6 +10,7 @@
 import * as api from './api';
 import * as state from './state';
 import { startIconFallback } from './utils/icons';
+import { keepFocus, setSwitch } from './utils/controls';
 import { renderGrid, renderCard, setGridRerender } from './views/grid';
 import { renderAggCards } from './views/aggCards';
 import { renderQuiBars, refreshQuiStats, renderQUIInstanceChecklist } from './components/qui';
@@ -339,7 +340,7 @@ function applyPrivateMode(on: boolean) {
   document.getElementById('privacy-btn')?.classList.toggle('active', on);
   // Keep the settings-page toggle in sync if it's rendered.
   const track = document.getElementById('s-private-track');
-  if (track) track.className = `toggle-track ${on ? 'on' : ''}`;
+  if (track) setSwitch(track, on);
 }
 
 /** Topbar eye button: toggle username blur without opening settings. */
@@ -708,13 +709,13 @@ function scrapeWhatIsAllowed() {
 function renderTable() {
   // Minimal stub — full table rendering is in table.ts but imported here
   // to avoid circular deps; this triggers a re-render via the module.
-  import('./views/table').then(m => m.renderTable(
+  import('./views/table').then(m => keepFocus(() => m.renderTable(
     state.trackers, state.statsCache,
     state.historyData, state.appSettings, state.expandedRows,
     state.sortCol, state.sortDir, colPrefs,
     { onSort: handleSort, onToggleRow: toggleRow },
     state.groupDefs,
-  ));
+  )));
 }
 
 function handleSort(col: string) {

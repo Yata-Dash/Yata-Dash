@@ -7,6 +7,7 @@
 // (PATCH /api/notifications), so an older tab can't put old rules back.
 import * as api from '../api';
 import { esc } from '../utils/format';
+import { setSwitch } from '../utils/controls';
 import { appSettings, trackers } from '../state';
 import { normalizeInput } from '../utils/units';
 import { WriteGate, writeOutcome } from '../utils/writeGate';
@@ -211,10 +212,10 @@ function msHtml(kind: MsKind, ri: number, placeholder: string): string {
   const arr = new Set(msArr(kind, ri));
   const opts = msOptions(kind);
   const optsHtml = opts.length
-    ? opts.map(o => `<div class="ms-option${arr.has(o.id) ? ' selected' : ''}" data-action="ms-toggle" data-kind="${kind}" data-rule="${ri}" data-id="${esc(o.id)}" data-label="${esc(o.label.toLowerCase())}"><span>${esc(o.label)}</span><span class="ms-check">✓</span></div>`).join('')
+    ? opts.map(o => `<button type="button" class="ms-option${arr.has(o.id) ? ' selected' : ''}" aria-pressed="${arr.has(o.id)}" data-action="ms-toggle" data-kind="${kind}" data-rule="${ri}" data-id="${esc(o.id)}" data-label="${esc(o.label.toLowerCase())}"><span>${esc(o.label)}</span><span class="ms-check" aria-hidden="true">✓</span></button>`).join('')
     : `<div class="ms-empty">${kind === 'tracker' ? 'No trackers configured' : 'Add a destination first'}</div>`;
   return `<div class="ms" data-kind="${kind}" data-rule="${ri}">
-    <div class="ms-control" data-action="ms-open"><div class="ms-chips">${msChips(kind, ri, placeholder)}</div><span class="ms-caret">▾</span></div>
+    <div class="ms-control" data-action="ms-open"><div class="ms-chips">${msChips(kind, ri, placeholder)}</div><button type="button" class="ms-caret" data-action="ms-open" aria-expanded="false" aria-label="${kind === 'tracker' ? 'Choose trackers' : 'Choose destinations'}">▾</button></div>
     <div class="ms-dropdown" hidden>
       <input class="ms-search" type="text" placeholder="Search…" data-action="ms-search"/>
       <div class="ms-options">${optsHtml}</div>
@@ -230,8 +231,19 @@ function msRefresh(msEl: HTMLElement): void {
   const arr = new Set(msArr(kind, ri));
   const chips = msEl.querySelector('.ms-chips');
   if (chips) chips.innerHTML = msChips(kind, ri, kind === 'tracker' ? 'All trackers' : 'All enabled destinations');
-  msEl.querySelectorAll<HTMLElement>('.ms-option').forEach(o =>
-    o.classList.toggle('selected', arr.has(o.dataset['id'] ?? '')));
+  msEl.querySelectorAll<HTMLElement>('.ms-option').forEach(o => {
+    const on = arr.has(o.dataset['id'] ?? '');
+    o.classList.toggle('selected', on);
+    o.setAttribute('aria-pressed', String(on));
+  });
+}
+
+/** Each multi-select's caret button says whether its list is open. */
+function msSyncExpanded(): void {
+  document.querySelectorAll<HTMLElement>('.ms').forEach(ms => {
+    const open = ms.querySelector<HTMLElement>('.ms-dropdown')?.hidden === false;
+    ms.querySelector('.ms-caret')?.setAttribute('aria-expanded', String(open));
+  });
 }
 
 // ── Load / save / export / import ───────────────────────────────────────────
@@ -589,7 +601,7 @@ function renderRuleRow(r: AlertRule, ri: number): string {
       <button type="button" class="btn btn-danger btn-sm" data-action="ask-remove-rule" data-rule="${ri}">Delete</button>`;
   return `<div class="set-card${r.enabled ? '' : ' is-off'}" data-rule-card="${ri}" data-rule="${ri}">
     <div class="set-card-head">
-      <div class="toggle-track ${r.enabled ? 'on' : ''}" data-action="rule-toggle" data-rule="${ri}" title="Enabled"><div class="toggle-thumb"></div></div>
+      <button type="button" class="toggle-track ${r.enabled ? 'on' : ''}" role="switch" aria-checked="${!!r.enabled}" aria-label="Rule enabled: ${esc(r.name || '(unnamed rule)')}" data-action="rule-toggle" data-rule="${ri}" title="Enabled"><span class="toggle-thumb"></span></button>
       <span class="set-card-name">${esc(r.name || '(unnamed rule)')}</span>
       <span class="set-card-meta">${n} condition${n === 1 ? '' : 's'}</span>
       <span class="set-card-meta rule-row-scope" title="Trackers → destinations">${esc(scopeSummary(r))} <span class="rule-row-arrow">→</span> ${esc(destSummary(r))}</span>
@@ -634,7 +646,7 @@ function renderDestRow(d: NotifyDestination, i: number): string {
       <button type="button" class="btn btn-danger btn-sm" data-action="ask-remove-dest" data-dest="${i}">Delete</button>`;
   return `<div class="set-card${d.enabled ? '' : ' is-off'}" data-dest-card="${i}" data-dest="${i}">
     <div class="set-card-head">
-      <div class="toggle-track ${d.enabled ? 'on' : ''}" data-action="dest-toggle" data-dest="${i}" title="Enabled"><div class="toggle-thumb"></div></div>
+      <button type="button" class="toggle-track ${d.enabled ? 'on' : ''}" role="switch" aria-checked="${!!d.enabled}" aria-label="Destination enabled: ${esc(d.name || '(unnamed)')}" data-action="dest-toggle" data-dest="${i}" title="Enabled"><span class="toggle-thumb"></span></button>
       <span class="set-card-name">${esc(d.name || '(unnamed)')}</span>
       <span class="set-card-meta">${esc(DEST_TYPE_LABEL[d.type] || d.type)}</span>
       <div class="set-card-actions">${actions}</div>
@@ -826,6 +838,7 @@ function wire(): void {
         const willOpen = dd.hidden;
         document.querySelectorAll<HTMLElement>('.ms-dropdown').forEach(d => { d.hidden = true; });
         dd.hidden = !willOpen;
+        msSyncExpanded();
         if (willOpen) ms.querySelector<HTMLInputElement>('.ms-search')?.focus();
         return;
       }
@@ -852,7 +865,7 @@ function wire(): void {
       case 'dest-toggle':
         if (destinations[di]) {
           destinations[di].enabled = !destinations[di].enabled;
-          el.classList.toggle('on', destinations[di].enabled);
+          setSwitch(el, destinations[di].enabled);
           el.closest('[data-dest-card]')?.classList.toggle('is-off', !destinations[di].enabled);
         }
         return;
@@ -880,7 +893,7 @@ function wire(): void {
       case 'rule-toggle':
         if (rules[ri]) {
           rules[ri].enabled = !rules[ri].enabled;
-          el.classList.toggle('on', rules[ri].enabled);
+          setSwitch(el, rules[ri].enabled);
           el.closest('[data-rule-card]')?.classList.toggle('is-off', !rules[ri].enabled);
         }
         return;
@@ -964,12 +977,14 @@ function wire(): void {
     document.querySelectorAll<HTMLElement>('.ms-dropdown').forEach(dd => {
       if (dd.parentElement !== own) dd.hidden = true;
     });
+    msSyncExpanded();
   });
   // Escape closes any open multi-select dropdown too — matches detail.ts's
   // Charts menu.
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
     document.querySelectorAll<HTMLElement>('.ms-dropdown').forEach(dd => { dd.hidden = true; });
+    msSyncExpanded();
   });
 }
 

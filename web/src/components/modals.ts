@@ -20,6 +20,7 @@ import { findOptOut, optOutMessage } from '../utils/optout';
 import { addHosts, parseHosts, removeHost } from '../utils/hostList';
 import { SettingsSaves } from '../utils/saveQueue';
 import { Generation } from '../utils/inflight';
+import { flipSwitch, setSwitch } from '../utils/controls';
 import { defaultGoalDeadline } from '../utils/pacing';
 import { commonDeadline, fanDeadline, goalDateControlHtml, wireGoalDateUI } from './goalDate';
 import { renderTestDetail } from './trackerTest';
@@ -619,7 +620,7 @@ export function toggleEnabled() {
   _modalEnabled = !_modalEnabled;
   const track = document.getElementById('modal-toggle-track');
   const label = document.getElementById('modal-toggle-label');
-  if (track) track.className = `toggle-track ${_modalEnabled ? 'on' : ''}`;
+  if (track) setSwitch(track, _modalEnabled);
   if (label) label.textContent = _modalEnabled ? 'Enabled' : 'Disabled';
 }
 
@@ -1455,7 +1456,7 @@ export function openEditModal(
   _modalEnabled = t.enabled;
   const track = document.getElementById('modal-toggle-track');
   const label = document.getElementById('modal-toggle-label');
-  if (track) track.className = `toggle-track ${_modalEnabled ? 'on' : ''}`;
+  if (track) setSwitch(track, _modalEnabled);
   if (label) label.textContent = _modalEnabled ? 'Enabled' : 'Disabled';
 
   if (t.type === 'test') {
@@ -1523,7 +1524,7 @@ function setupScrapeSection(t: Tracker) {
 
   const apiOnlyOn = _apiOnlyLocked || !!t.api_only;
   const track = document.getElementById('modal-api-only-track');
-  if (track) track.className = `toggle-track ${apiOnlyOn ? 'on' : ''}`;
+  if (track) setSwitch(track, apiOnlyOn);
   const apiHint = document.getElementById('modal-api-only-hint');
   if (apiHint) {
     // The unsanctioned wording replaces the neutral one rather than joining it:
@@ -1612,7 +1613,7 @@ export function modalToggleApiOnly() {
   if (_apiOnlyLocked) return;
   const track = document.getElementById('modal-api-only-track');
   if (!track) return;
-  track.className = `toggle-track ${track.classList.contains('on') ? '' : 'on'}`;
+  flipSwitch(track);
   applyScrapeLockState();
   applyUnsanctionedCookieState();
   modalValidateInterval();
@@ -2115,14 +2116,14 @@ function renderThemeGrid(currentThemeId: string) {
           : SWATCH_FALLBACK;
       const active = (t.id === _selectedThemeId || (!_selectedThemeId && t.id === 'default')) ? 'active' : '';
       return `
-        <div class="theme-option ${active}" data-theme-id="${esc(t.id)}" onclick="selectTheme('${jsId(t.id)}')">
-          <div class="theme-swatch" style="background:${esc(swatch(sw[0]))}">
-            <div class="theme-swatch-col" style="background:${esc(swatch(sw[1]))}"></div>
-            <div class="theme-swatch-col" style="background:${esc(swatch(sw[2]))}"></div>
-            <div class="theme-swatch-col" style="background:${esc(swatch(sw[3]))}"></div>
-          </div>
+        <button type="button" class="theme-option ${active}" aria-pressed="${active ? 'true' : 'false'}" data-theme-id="${esc(t.id)}" onclick="selectTheme('${jsId(t.id)}')">
+          <span class="theme-swatch" aria-hidden="true" style="background:${esc(swatch(sw[0]))}">
+            <span class="theme-swatch-col" style="background:${esc(swatch(sw[1]))}"></span>
+            <span class="theme-swatch-col" style="background:${esc(swatch(sw[2]))}"></span>
+            <span class="theme-swatch-col" style="background:${esc(swatch(sw[3]))}"></span>
+          </span>
           <span class="theme-option-name">${esc(t.name)}</span>
-        </div>`;
+        </button>`;
     }).join('');
   });
 }
@@ -2132,6 +2133,7 @@ export function selectTheme(themeId: string) {
   // Update active state in grid
   document.querySelectorAll<HTMLElement>('.theme-option').forEach(el => {
     el.classList.toggle('active', el.dataset['themeId'] === themeId);
+    el.setAttribute('aria-pressed', String(el.dataset['themeId'] === themeId));
     const nameEl = el.querySelector('.theme-option-name');
     if (nameEl) (nameEl as HTMLElement).style.color = el.dataset['themeId'] === themeId ? 'var(--accent)' : '';
   });
@@ -3061,42 +3063,42 @@ export function openSettingsPage(settings: AppSettings, _meta: unknown[], deps: 
   setPlaceholder('s-qui-key', settings.qui_api_key ? `${MASKED_KEY} = keep current key` : 'Your qui API key');
   (document.getElementById('s-qui-seedsize-mode') as HTMLSelectElement).value = settings.qui_seedsize_mode ?? 'off';
   const quiAlertsTrack = document.getElementById('s-qui-alerts-track');
-  if (quiAlertsTrack) quiAlertsTrack.className = `toggle-track ${settings.qui_alerts_enabled ? 'on' : ''}`;
+  if (quiAlertsTrack) setSwitch(quiAlertsTrack, settings.qui_alerts_enabled);
 
   const faviconTrack = document.getElementById('s-favicon-track');
   const privateTrack = document.getElementById('s-private-track');
   const quiBarsTrack = document.getElementById('s-qui-bars-track');
   const statSrcTrack = document.getElementById('s-stat-src-track');
-  if (faviconTrack) faviconTrack.className = `toggle-track ${settings.show_favicons ? 'on' : ''}`;
-  if (privateTrack) privateTrack.className = `toggle-track ${settings.private_mode ? 'on' : ''}`;
-  if (quiBarsTrack) quiBarsTrack.className = `toggle-track ${settings.qui_bars_visible !== false ? 'on' : ''}`;
+  if (faviconTrack) setSwitch(faviconTrack, settings.show_favicons);
+  if (privateTrack) setSwitch(privateTrack, settings.private_mode);
+  if (quiBarsTrack) setSwitch(quiBarsTrack, settings.qui_bars_visible !== false);
   applyQuiOptionsEnabled(settings.qui_bars_visible !== false);
-  if (statSrcTrack) statSrcTrack.className = `toggle-track ${settings.show_stat_sources ? 'on' : ''}`;
+  if (statSrcTrack) setSwitch(statSrcTrack, settings.show_stat_sources);
   const pwEtaTrack = document.getElementById('s-pw-eta-track');
-  if (pwEtaTrack) pwEtaTrack.className = `toggle-track ${settings.show_pathway_etas !== false ? 'on' : ''}`;
+  if (pwEtaTrack) setSwitch(pwEtaTrack, settings.show_pathway_etas !== false);
   const pwDisabledTrack = document.getElementById('s-pw-disabled-track');
-  if (pwDisabledTrack) pwDisabledTrack.className = `toggle-track ${settings.pathways_include_disabled ? 'on' : ''}`;
+  if (pwDisabledTrack) setSwitch(pwDisabledTrack, settings.pathways_include_disabled);
   const trendTrack = document.getElementById('s-trend-est-track');
-  if (trendTrack) trendTrack.className = `toggle-track ${settings.show_trend_estimates !== false ? 'on' : ''}`;
+  if (trendTrack) setSwitch(trendTrack, settings.show_trend_estimates !== false);
   const targetEtaTrack = document.getElementById('s-target-eta-track');
-  if (targetEtaTrack) targetEtaTrack.className = `toggle-track ${settings.show_target_etas !== false ? 'on' : ''}`;
+  if (targetEtaTrack) setSwitch(targetEtaTrack, settings.show_target_etas !== false);
   const rateHoverTrack = document.getElementById('s-rate-hover-track');
-  if (rateHoverTrack) rateHoverTrack.className = `toggle-track ${settings.show_rate_hovers !== false ? 'on' : ''}`;
+  if (rateHoverTrack) setSwitch(rateHoverTrack, settings.show_rate_hovers !== false);
   const trackerRulesTrack = document.getElementById('s-tracker-rules-track');
-  if (trackerRulesTrack) trackerRulesTrack.className = `toggle-track ${settings.show_tracker_rules !== false ? 'on' : ''}`;
+  if (trackerRulesTrack) setSwitch(trackerRulesTrack, settings.show_tracker_rules !== false);
   const unreadMailTrack = document.getElementById('s-unread-mail-track');
-  if (unreadMailTrack) unreadMailTrack.className = `toggle-track ${settings.show_unread_mail !== false ? 'on' : ''}`;
+  if (unreadMailTrack) setSwitch(unreadMailTrack, settings.show_unread_mail !== false);
   const unreadNotifTrack = document.getElementById('s-unread-notif-track');
-  if (unreadNotifTrack) unreadNotifTrack.className = `toggle-track ${settings.show_unread_notifications !== false ? 'on' : ''}`;
+  if (unreadNotifTrack) setSwitch(unreadNotifTrack, settings.show_unread_notifications !== false);
   const hnrHighlightTrack = document.getElementById('s-hnr-highlight-track');
-  if (hnrHighlightTrack) hnrHighlightTrack.className = `toggle-track ${settings.highlight_hnr !== false ? 'on' : ''}`;
+  if (hnrHighlightTrack) setSwitch(hnrHighlightTrack, settings.highlight_hnr !== false);
   const loginClickTrack = document.getElementById('s-login-click-track');
   // Off by default, so this reads truthiness rather than "!== false".
-  if (loginClickTrack) loginClickTrack.className = `toggle-track ${settings.login_reset_on_link_click ? 'on' : ''}`;
+  if (loginClickTrack) setSwitch(loginClickTrack, settings.login_reset_on_link_click);
   const goalPacingTrack = document.getElementById('s-goal-pacing-track');
-  if (goalPacingTrack) goalPacingTrack.className = `toggle-track ${settings.show_goal_pacing !== false ? 'on' : ''}`;
+  if (goalPacingTrack) setSwitch(goalPacingTrack, settings.show_goal_pacing !== false);
   const goalChipsTrack = document.getElementById('s-goal-chips-track');
-  if (goalChipsTrack) goalChipsTrack.className = `toggle-track ${settings.show_goal_chips !== false ? 'on' : ''}`;
+  if (goalChipsTrack) setSwitch(goalChipsTrack, settings.show_goal_chips !== false);
   const durFmt = settings.duration_format || 'ym';
   document.querySelectorAll<HTMLInputElement>('input[name="s-duration-format"]').forEach(r => {
     r.checked = r.value === durFmt;
@@ -3104,7 +3106,7 @@ export function openSettingsPage(settings: AppSettings, _meta: unknown[], deps: 
 
   // Scrape rate-limit settings
   const apiOnlyTrack = document.getElementById('s-api-only-track');
-  if (apiOnlyTrack) apiOnlyTrack.className = `toggle-track ${settings.api_only_mode ? 'on' : ''}`;
+  if (apiOnlyTrack) setSwitch(apiOnlyTrack, settings.api_only_mode);
   const maxScrapes = document.getElementById('s-max-scrapes') as HTMLInputElement | null;
   if (maxScrapes) maxScrapes.value = String(settings.max_scrapes_per_day ?? 0);
   const autoIntervalCb = document.getElementById('s-auto-interval') as HTMLInputElement | null;
@@ -3190,7 +3192,7 @@ export function openSettingsPage(settings: AppSettings, _meta: unknown[], deps: 
 
   // Data: automatic backup settings + backup list (General tab).
   const backupTrack = document.getElementById('s-backup-track');
-  if (backupTrack) backupTrack.className = `toggle-track ${settings.backup_enabled ? 'on' : ''}`;
+  if (backupTrack) setSwitch(backupTrack, settings.backup_enabled);
   const freqSel = document.getElementById('s-backup-frequency') as HTMLSelectElement | null;
   if (freqSel) freqSel.value = settings.backup_frequency || 'weekly';
   const keepInput = document.getElementById('s-backup-keep') as HTMLInputElement | null;
@@ -3252,7 +3254,7 @@ export function toggleSettingsFavicon() {
   const t = document.getElementById('s-favicon-track');
   if (!t) return;
   const on = !t.classList.contains('on');
-  t.className = `toggle-track ${on ? 'on' : ''}`;
+  setSwitch(t, on);
   _sd?.applyFavicon(on);
 }
 
@@ -3260,7 +3262,7 @@ export function toggleSettingsPrivate() {
   const t = document.getElementById('s-private-track');
   if (!t) return;
   const on = !t.classList.contains('on');
-  t.className = `toggle-track ${on ? 'on' : ''}`;
+  setSwitch(t, on);
   document.body.classList.toggle('private-mode', on);
   renderThemePreview();
 }
@@ -3268,14 +3270,14 @@ export function toggleSettingsPrivate() {
 export function toggleSettingsQuiAlerts() {
   const t = document.getElementById('s-qui-alerts-track');
   if (!t) return;
-  t.className = `toggle-track ${t.classList.contains('on') ? '' : 'on'}`;
+  flipSwitch(t);
 }
 
 export function toggleSettingsQuiBars() {
   const t = document.getElementById('s-qui-bars-track');
   if (!_sd) return;
   const on = !t?.classList.contains('on');
-  if (t) t.className = `toggle-track ${on ? 'on' : ''}`;
+  if (t) setSwitch(t, on);
   applyQuiOptionsEnabled(on);
   _sd.applyQuiBarsVisible(on);
 }
@@ -3290,7 +3292,7 @@ export function toggleSettingsStatSources() {
   const t = document.getElementById('s-stat-src-track');
   if (!t) return;
   const on = !t.classList.contains('on');
-  t.className = `toggle-track ${on ? 'on' : ''}`;
+  setSwitch(t, on);
   _sd?.applyStatSources(on);
   renderThemePreview();
 }
