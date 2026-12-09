@@ -111,3 +111,57 @@ test('keepFocus moves focus to the control that replaced the focused one', () =>
   keepFocus(() => { doc.els = [el('expand:a')]; }, doc);
   assert.equal(doc.activeElement, other);
 });
+
+/** Renders that rebuild controls a keyboard user may be on: the dashboard
+ *  table and its expanded rows, the grid's cards and toolbar, and the
+ *  trackers tab. Each control needs a data-focus-key for keepFocus to find
+ *  its replacement by. */
+const REBUILT = ['web/src/views/table.ts', 'web/src/views/grid.ts',
+  'web/src/components/trackersTab.ts', 'web/src/components/profile.ts'];
+const NOT_REBUILT: { file: string; cls: string; why: string }[] = [
+  { file: 'web/src/components/trackersTab.ts', cls: 'prowlarr-check', why: 'the import list, rebuilt only when it is fetched again' },
+];
+
+test('every control a refresh rebuilds can be found again by keepFocus', () => {
+  const bad: string[] = [];
+  for (const { file, text } of sources) {
+    if (!REBUILT.includes(file)) continue;
+    for (const t of tags(text)) {
+      const control = ['button', 'a', 'input', 'select', 'textarea'].includes(t.name)
+        || (/\brole="/.test(t.attrs) && /\btabindex="0"/.test(t.attrs));
+      if (!control || /\bdata-focus-key=/.test(t.attrs)) continue;
+      const cls = classes(t.attrs);
+      if (NOT_REBUILT.some(n => n.file === file && cls.includes(n.cls))) continue;
+      bad.push(`${file}:${t.line} <${t.name} class="${cls.join(' ').slice(0, 40)}">`);
+    }
+  }
+  assert.deepEqual(bad, [], 'give these a data-focus-key (or list them in NOT_REBUILT, with why)');
+});
+
+test('keepFocus falls back to data-focus-then, and past controls that can’t take focus', () => {
+  type El = { dataset: Record<string, string>; focus(): void };
+  const doc = { activeElement: null as El | null, els: [] as El[], querySelectorAll: () => doc.els };
+  const el = (key: string, then = '', focusable = true): El => {
+    const e: El = { dataset: then ? { focusKey: key, focusThen: then } : { focusKey: key },
+      focus: () => { if (focusable) doc.activeElement = e; } };
+    return e;
+  };
+
+  // Delete becomes a confirmation: focus goes to its Cancel.
+  doc.activeElement = el('trk-del:a', 'trk-del-no:a');
+  const cancel = el('trk-del-no:a', 'trk-del:a');
+  keepFocus(() => { doc.els = [el('trk-del-yes:a'), cancel]; doc.activeElement = null; }, doc);
+  assert.equal(doc.activeElement, cancel);
+
+  // The row is gone: the first then-key on the page wins, in order.
+  doc.activeElement = el('trk-del-yes:a', 'trk-del:a trk-edit:b trk-add');
+  const editB = el('trk-edit:b');
+  keepFocus(() => { doc.els = [el('trk-add'), editB]; doc.activeElement = null; }, doc);
+  assert.equal(doc.activeElement, editB);
+
+  // The same key in a hidden view (or a disabled control) is passed over.
+  doc.activeElement = el('targets:a', 'expand:a card-name:a');
+  const card = el('card-name:a');
+  keepFocus(() => { doc.els = [el('targets:a', '', false), el('expand:a', '', false), card]; doc.activeElement = null; }, doc);
+  assert.equal(doc.activeElement, card);
+});

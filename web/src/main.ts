@@ -442,7 +442,7 @@ function handleReorder(srcId: string, dstId: string) {
 
 /** Render grid with current full state (settings + groupDefs) */
 function renderGridFull() {
-  renderGrid(state.trackers, state.statsCache, handleReorder, state.appSettings, state.groupDefs);
+  keepFocus(() => renderGrid(state.trackers, state.statsCache, handleReorder, state.appSettings, state.groupDefs));
 }
 // The grid's own controls (order / show / even heights) re-render through this
 // rather than reaching into app state themselves.
