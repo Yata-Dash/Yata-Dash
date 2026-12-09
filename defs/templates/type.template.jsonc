@@ -28,7 +28,9 @@
   //   "unit3d"  — GET {url}/api/user?api_token={key}
   //   "gazelle_json" — scoped ajax.php API using a raw Authorization header
   //   "gazelle_games" — scoped api.php API using an X-API-Key header
-  //   "custom"  — fully described by each tracker def's "api" object
+  //   "custom"  — described by a custom_api block: this type's own (below),
+  //               which tracker defs complete or override with their "api"
+  //               object, or the tracker def's "api" object alone
   //   "demo"    — local mock data from test_data.json, no HTTP
   //   "none"    — no API at all; profile scraping is the only source
   "api": {
