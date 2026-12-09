@@ -11,6 +11,7 @@ import * as api from './api';
 import * as state from './state';
 import { startIconFallback } from './utils/icons';
 import { keepFocus, setSwitch } from './utils/controls';
+import { modalFocusFor } from './utils/dialog';
 import { renderGrid, renderCard, setGridRerender } from './views/grid';
 import { renderAggCards } from './views/aggCards';
 import { renderQuiBars, refreshQuiStats, renderQUIInstanceChecklist } from './components/qui';
@@ -161,12 +162,14 @@ function showLogin() {
   if (group) group.style.display = 'none';
   const codeEl = document.getElementById('login-code') as HTMLInputElement | null;
   if (codeEl) codeEl.value = '';
-  (document.getElementById('login-username') as HTMLInputElement | null)?.focus();
+  // The app behind the gate goes inert, and Tab stays on the form.
+  modalFocusFor(ov)?.open(document.getElementById('login-username'));
 }
 
 function hideLogin() {
   const ov = document.getElementById('login-overlay');
   if (ov) ov.style.display = 'none';
+  modalFocusFor(ov)?.close();
 }
 
 /** True while the login gate is covering the app. */
@@ -1254,7 +1257,11 @@ modalsReady.then(m => {
 (window as any).trkFavFailed    = (img: HTMLImageElement) => trackersTab.trkFavFailed(img);
 
 function closeColModal() {
-  document.getElementById('col-modal')?.classList.remove('open');
+  const modal = document.getElementById('col-modal');
+  // Focus goes back to the Customize button, which renderTable then
+  // replaces; keepFocus follows it by its data-focus-key.
+  modalFocusFor(modal)?.close();
+  modal?.classList.remove('open');
   renderTable();
 }
 

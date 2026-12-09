@@ -3,6 +3,7 @@ import type { ColPref } from '../types';
 import { COL_DEFS, saveColPrefs } from '../state';
 import { jsId, esc } from '../utils/format';
 import { setSwitch } from '../utils/controls';
+import { modalFocusFor } from '../utils/dialog';
 
 let dragSrcKey: string | null = null;
 
@@ -69,7 +70,9 @@ export function openColCustomizer(colPrefs: ColPref[]): void {
     list.appendChild(item);
   });
 
-  document.getElementById('col-modal')?.classList.add('open');
+  const modal = document.getElementById('col-modal');
+  modal?.classList.add('open');
+  modalFocusFor(modal)?.open(); // a no-op when a drag re-renders it open
 }
 
 /** Toggle a column's visibility in-place */

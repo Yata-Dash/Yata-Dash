@@ -30,6 +30,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 - **A refresh that can't reach Yata no longer reads as fresh**: "Updated" keeps the last refresh that worked and says the latest failed, Detail shows when the API last answered rather than when Yata last tried, and a history reload that fails keeps the last charts, marked, instead of "Loading…".
 - **After an upgrade the browser loads the new page, styles and script**: they are served no-cache, so it checks for a newer copy each time instead of keeping the old one for hours.
 - **Switches, table rows, sorting, tracker names, themes and alert pickers work from the keyboard and a screen reader**: they are buttons that say their state, and focus stays put when a row expands or a column sorts.
+- **The sign-in screen and the column customizer hold keyboard focus while open**, with the page behind them out of reach, and closing them, the alerts panel or the targets popover puts focus back where it was.
 
 
 ## [Beta-20261207]
