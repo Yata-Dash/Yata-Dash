@@ -395,10 +395,10 @@ var RequiredFieldNames = []string{"username", "session_cookie", "join_date"}
 
 // appendRequiredFieldsWarning: a value the form doesn't know makes nothing
 // required, so a misspelt join_date leaves account-age tracking without the
-// date it needs, and nothing says so.
+// date it needs, and nothing says so. One repeated is warned about once.
 func appendRequiredFieldsWarning(out []string, field string, vs []string) []string {
-	for _, v := range vs {
-		if !slices.Contains(RequiredFieldNames, v) {
+	for i, v := range vs {
+		if !slices.Contains(RequiredFieldNames, v) && !slices.Contains(vs[:i], v) {
 			out = append(out, fmt.Sprintf("%s: %q is not a field Yata can ask for (%s), so it is ignored",
 				field, v, strings.Join(RequiredFieldNames, ", ")))
 		}
