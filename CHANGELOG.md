@@ -10,6 +10,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 - **A saved change survives a power cut**: the config is on disk before Yata says it's saved, so a cut just after can't undo it or bring a removed tracker back without its history.
 - **Removing a tracker stops type detection on it**, and a Test or rank update that was about to contact it.
+- **The dashboard's Targets popover names every target in full** ("Account Age", not "days"), even one the tracker isn't reporting just now.
 
 
 ## [Beta-20261210]

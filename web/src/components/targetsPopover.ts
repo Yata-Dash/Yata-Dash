@@ -20,9 +20,9 @@ import { commonDeadline, fanDeadline, goalDateControlHtml, wireGoalDateUI } from
 import { statsCache, strOf } from '../state';
 import type { ToastType } from './toast';
 import {
-  buildAvailableTargetSpecs, normalizeTargetValue, targetDisplayValue,
-} from './modals';
-import type { TargetSpec } from './modals';
+  buildAvailableTargetSpecs, normalizeTargetValue, targetDisplayValue, targetSpecFor,
+} from '../utils/targets';
+import type { TargetSpec } from '../utils/targets';
 import { localStore } from '../utils/storage';
 import { PopoverFocus } from '../utils/dialog';
 
@@ -238,17 +238,12 @@ function onGroupSelectChange(t: Tracker): void {
   }
 }
 
-function specFor(key: string): TargetSpec {
-  return _specs.find(s => s.key === key)
-    ?? { key, label: key, placeholder: 'e.g. 100' };
-}
-
 /** Every target row EXCEPT account age gets an optional goal-date control
  *  (a small icon button; the date editor pops on demand so the value stays
  *  readable) — reaching an age by a date is arbitrary, so "days" never gets
  *  one. */
 function rowHtml(key: string, value: string, deadline: string): string {
-  const spec = specFor(key);
+  const spec = targetSpecFor(key, _specs);
   return `<div class="target-edit-row" data-target-key="${esc(key)}">
     <span class="target-edit-label" title="${esc(spec.hint ?? '')}">${esc(spec.label)}</span>
     <input class="form-input" type="text" data-target-input placeholder="${esc(spec.placeholder)}" value="${esc(value)}"/>
