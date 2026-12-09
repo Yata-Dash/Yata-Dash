@@ -656,7 +656,7 @@ func TestScrapeRecordsGroupChange(t *testing.T) {
 func TestRetiredTrackerIsNeverContacted(t *testing.T) {
 	d := testDeps(t)
 
-	const url = "https://aura4k.net"
+	url := retiredSite(t, d)
 	if kind := d.Reg.APIKind(url, "unit3d"); kind != "none" {
 		t.Errorf("APIKind = %q, want none — a retired tracker must never be fetched", kind)
 	}
@@ -670,7 +670,7 @@ func TestRetiredTrackerIsNeverContacted(t *testing.T) {
 	}
 
 	// Stored stats survive and are served back; the response says why.
-	tr := models.Tracker{ID: "a4k", Name: "Aura4K", URL: url, Type: "unit3d", Enabled: true}
+	tr := models.Tracker{ID: "closed", Name: "Quiet Harbor", URL: url, Type: "unit3d", Enabled: true}
 	if err := d.Cfg.AddTracker(tr); err != nil {
 		t.Fatal(err)
 	}
@@ -696,7 +696,7 @@ func TestRetiredTrackerIsNeverContacted(t *testing.T) {
 // tracker that is gone has not failed.
 func TestRetiredTrackerStatus(t *testing.T) {
 	d := testDeps(t)
-	if status, _ := trackerStatus(d, models.Tracker{ID: "x", Enabled: true, URL: "https://aura4k.net", Type: "unit3d"}); status != "retired" {
+	if status, _ := trackerStatus(d, models.Tracker{ID: "x", Enabled: true, URL: retiredSite(t, d), Type: "unit3d"}); status != "retired" {
 		t.Errorf("status = %q, want retired", status)
 	}
 }

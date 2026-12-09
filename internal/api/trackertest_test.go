@@ -113,7 +113,7 @@ func TestStatusFallsBackToScrapeLog(t *testing.T) {
 // before it closed, which would otherwise stand as its status for ever.
 func TestStatusOfRetiredTrackerIsNotApplicable(t *testing.T) {
 	d := testDeps(t)
-	tr := models.Tracker{ID: "tret1", Name: "Aura", URL: "https://aura4k.net", Type: "unit3d",
+	tr := models.Tracker{ID: "tret1", Name: "Quiet Harbor", URL: retiredSite(t, d), Type: "unit3d",
 		APIKey: "k", SessionCookie: "c", Username: "u", Enabled: true}
 	if err := d.Cfg.AddTracker(tr); err != nil {
 		t.Fatal(err)
