@@ -19,7 +19,8 @@ import type { TargetSpec } from '../utils/targets';
 import { displaySize, manualShape, normalizeInput, targetShape } from '../utils/units';
 import { findGroupDef, groupRequirementsToTargets, renderGroupBadge, renderUsername } from '../utils/group';
 import { findOptOut, optOutMessage } from '../utils/optout';
-import { addHosts, parseHosts, removeHost } from '../utils/hostList';
+import { hasHosts, parseHosts } from '../utils/hostList';
+import type { HostEdits } from '../utils/hostList';
 import { SettingsSaves } from '../utils/saveQueue';
 import { Generation } from '../utils/inflight';
 import { flipSwitch, setSwitch } from '../utils/controls';
@@ -2840,21 +2841,6 @@ export async function toggleAutoUpdate(): Promise<void> {
   }
 }
 
-/** Persist the reverse-proxy header opt-in immediately (like the other toggles).
- *  On failure, revert appSettings AND the checkbox — mirrors togglePrivacyQuick
- *  (main.ts) — so the UI never claims a setting persisted when it didn't. */
-/** The hostnames currently on screen, in order.
- *
- *  The stored shape has always been a list — the commas only ever existed in
- *  the old single input, so drawing one chip per host changes nothing on disk
- *  and nothing for anyone upgrading. */
-function readAllowedHostsField(): string[] {
-  const list = document.getElementById('s-host-list');
-  if (!list) return appSettings.allowed_hosts ?? [];
-  return [...list.querySelectorAll<HTMLElement>('[data-host]')]
-    .map(el => el.dataset['host'] ?? '').filter(Boolean);
-}
-
 /** Draw the chips from the saved list.
  *
  *  The remove button carries no inline handler. It used to interpolate the
@@ -2896,39 +2882,35 @@ export async function addAllowedHost(): Promise<void> {
   if (!input) return;
   const parts = parseHosts(input.value);
   if (!parts.length) { input.focus(); return; }
-  // Whether a name is new is decided at this save's turn, on the list the
-  // saves queued before it left: a removal still in flight is not on it.
-  const saved = await commitAllowedHosts(list => addHosts(list, parts));
-  if (saved === null) _sd?.toast('Already on the list', 'error');
-  if (saved !== false) input.value = '';
+  if (await commitAllowedHosts({ allowed_hosts_add: parts })) input.value = '';
   input.focus();
 }
 
 export async function removeAllowedHost(host: string): Promise<void> {
-  await commitAllowedHosts(list => removeHost(list, host));
+  await commitAllowedHosts({ allowed_hosts_remove: [host] });
 }
 
-/** Save a hostname list, redrawing from whatever actually stuck. Resolves
- *  true when saved, false when refused, null when the edit had nothing to do.
+/** Change the hostname list, redrawing from whatever actually stuck. Resolves
+ *  false when the change is refused.
  *
  *  Worth getting right: someone typing their domain here is usually doing it
  *  BEFORE they travel, and will not find out it failed until they are away
  *  from the machine. So a rejection has to be visible now, not silent. */
-async function commitAllowedHosts(edit: (current: string[]) => string[] | null): Promise<boolean | null> {
+async function commitAllowedHosts(edit: HostEdits): Promise<boolean> {
   if (!_sd) return false;
-  // The edit is applied when this save's turn comes, to the list as the saves
-  // before it left it: removing a then b from [a, b] quickly must end at [].
-  // An edit returning null changes nothing, and nothing is sent.
-  const res = await patchSettingsNow(() => {
-    const next = edit(appSettings.allowed_hosts ?? []);
-    return next ? { allowed_hosts: next } : null;
+  // In turn with this tab's other saves, so a name removed and added again
+  // quickly ends up on the list.
+  const { ok, data, known } = await _settings.run(async () => {
+    const known = !!edit.allowed_hosts_add && hasHosts(appSettings.allowed_hosts ?? [], edit.allowed_hosts_add);
+    const res = await api.patchSettings(edit);
+    if (res.ok) appSettings.allowed_hosts = res.data.allowed_hosts ?? [];
+    return { ...res, known };
   });
-  if (!res) return null;
-  const { ok, data } = res;
   const hosts = appSettings.allowed_hosts ?? [];
   if (ok) {
     renderAllowedHosts();
-    _sd.toast(hosts.length
+    if (known) _sd.toast('Already on the list', 'error');
+    else _sd.toast(hosts.length
       ? `Yata will answer to ${hosts.join(', ')}`
       : 'Hostnames cleared — IP and localhost access still work', 'success');
     return true;
@@ -2938,6 +2920,9 @@ async function commitAllowedHosts(edit: (current: string[]) => string[] | null):
   return false;
 }
 
+/** Persist the reverse-proxy header opt-in immediately (like the other toggles).
+ *  On failure, revert appSettings AND the checkbox — mirrors togglePrivacyQuick
+ *  (main.ts) — so the UI never claims a setting persisted when it didn't. */
 export async function toggleTrustProxy(): Promise<void> {
   if (!_sd) return;
   const cb = document.getElementById('s-trust-proxy') as HTMLInputElement | null;
@@ -3325,7 +3310,6 @@ function readSettingsForm(): Partial<AppSettings> {
     max_scrapes_per_day:     Math.max(0, parseInt((document.getElementById('s-max-scrapes') as HTMLInputElement | null)?.value ?? '0', 10) || 0),
     refresh_interval_minutes: Math.max(15, parseInt((document.getElementById('s-refresh-interval') as HTMLInputElement | null)?.value ?? '30', 10) || 30),
     qui_refresh_seconds:      Math.max(1,  parseInt((document.getElementById('s-qui-refresh') as HTMLInputElement | null)?.value ?? '10', 10) || 10),
-    allowed_hosts:            readAllowedHostsField(),
   };
   // The instance list is drawn after a qui round trip; until it is on screen
   // there is nothing to read, and reading [] would switch every instance off.
@@ -3342,18 +3326,10 @@ export function saveSettings(deps: SettingsDeps): Promise<void> {
   return _settings.run(() => saveSettingsNow(deps));
 }
 
-/** Save a few settings straight away (a toggle, the hostname list), queued
- *  behind this tab's form saves. On success they join the baseline, so a later
- *  save of something else doesn't resend them over another tab's change.
- *  A function returning null at its turn has nothing left to change: no
- *  request is sent, and the result is null. */
-export function patchSettingsNow(changes: Partial<AppSettings>): ReturnType<typeof api.patchSettings>;
-export function patchSettingsNow(
-  changes: () => Partial<AppSettings> | null,
-): Promise<Awaited<ReturnType<typeof api.patchSettings>> | null>;
-export function patchSettingsNow(
-  changes: Partial<AppSettings> | (() => Partial<AppSettings> | null),
-): Promise<Awaited<ReturnType<typeof api.patchSettings>> | null> {
+/** Save a few settings straight away (a toggle), queued behind this tab's form
+ *  saves. On success they join the baseline, so a later save of something else
+ *  doesn't resend them over another tab's change. */
+export function patchSettingsNow(changes: Partial<AppSettings>): ReturnType<typeof api.patchSettings> {
   // Applied by the queue before the next save runs, not by the caller.
   return _settings.patch(changes, c => api.patchSettings(c), c => {
     Object.assign(appSettings, JSON.parse(JSON.stringify(c)));

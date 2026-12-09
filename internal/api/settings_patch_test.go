@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -51,6 +52,54 @@ func TestSettingsPatchLeavesUntouchedFieldsAlone(t *testing.T) {
 	got := d.Cfg.Settings()
 	if got.APIOnlyMode || len(got.AllowedHosts) != 1 || got.Theme != "dark" {
 		t.Errorf("patch changed more than theme: %+v", got)
+	}
+}
+
+// Two tabs edit the hostname list, neither having seen the other's change:
+// both changes stay, because each names only what it adds or removes.
+func TestSettingsHostEditsKeepOtherTabsChanges(t *testing.T) {
+	d := testDeps(t)
+	router := NewRouter(d)
+	setStored(t, d, func(s *models.Settings) { s.AllowedHosts = []string{"a.example"} })
+	edit := func(body string, want ...string) {
+		t.Helper()
+		rec := patchSettingsRaw(t, router, http.MethodPatch, body)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: %d %s", body, rec.Code, rec.Body.String())
+		}
+		if got := d.Cfg.Settings().AllowedHosts; !slices.Equal(got, want) {
+			t.Errorf("after %s: %q, want %q", body, got, want)
+		}
+	}
+	edit(`{"allowed_hosts_add":["b.example"]}`, "a.example", "b.example")
+	// The other tab still shows only a.example.
+	edit(`{"allowed_hosts_add":["c.example","d.example"]}`, "a.example", "b.example", "c.example", "d.example")
+	edit(`{"allowed_hosts_remove":["a.example"]}`, "b.example", "c.example", "d.example")
+	// Names are compared without case; what changes nothing is not an error.
+	edit(`{"allowed_hosts_add":["B.Example"," c.example "]}`, "b.example", "c.example", "d.example")
+	edit(`{"allowed_hosts_remove":["C.EXAMPLE","gone.example"]}`, "b.example", "d.example")
+	// Beside another setting, and down to an empty list.
+	edit(`{"theme":"dark","allowed_hosts_remove":["b.example","d.example"]}`)
+	if got := d.Cfg.Settings().Theme; got != "dark" {
+		t.Errorf("theme = %q, want dark", got)
+	}
+}
+
+func TestSettingsHostEditsRejectBadNames(t *testing.T) {
+	d := testDeps(t)
+	router := NewRouter(d)
+	setStored(t, d, func(s *models.Settings) { s.AllowedHosts = []string{"a.example"} })
+	for _, body := range []string{
+		`{"allowed_hosts_remove":["a.example"],"allowed_hosts_add":["*"]}`,
+		`{"allowed_hosts_add":["https://b.example/"]}`,
+		`{"allowed_hosts_add":"b.example"}`,
+	} {
+		if rec := patchSettingsRaw(t, router, http.MethodPatch, body); rec.Code != http.StatusBadRequest {
+			t.Errorf("%s: %d %s, want 400", body, rec.Code, rec.Body.String())
+		}
+	}
+	if got := d.Cfg.Settings().AllowedHosts; !slices.Equal(got, []string{"a.example"}) {
+		t.Errorf("a refused edit changed the list: %q", got)
 	}
 }
 
