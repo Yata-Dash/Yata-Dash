@@ -3,6 +3,8 @@
 // whatever opened it when it closes; a popover takes focus when it opens and
 // gives it back when it closes.
 
+import { focusByKey, focusKeysOf } from './controls';
+
 /** Where Tab goes when it would leave the dialog: from the last control to
  *  the first, from the first back to the last, and from outside its controls
  *  (the dialog itself) to one end. null: inside, the browser's own order. */
@@ -31,6 +33,15 @@ export function focusables(root: HTMLElement): HTMLElement[] {
 /** What had focus before, if it is still on the page to go back to. */
 function returnTo(el: Element | null): HTMLElement | null {
   return el instanceof HTMLElement && el.isConnected && el !== document.body ? el : null;
+}
+
+/** Gives focus back to the control that opened a dialog. A refresh while it
+ *  was open may have replaced that control (the table rebuilds Customize):
+ *  then its replacement, found by data-focus-key, gets focus instead of the
+ *  page. */
+function giveBack(el: HTMLElement, preventScroll = false): void {
+  if (el.isConnected) el.focus({ preventScroll });
+  else focusByKey(focusKeysOf(el));
 }
 
 /** A modal dialog's focus. open() when it shows, close() when it hides. */
@@ -75,7 +86,7 @@ export class ModalFocus {
     document.removeEventListener('keydown', this.onKey, true);
     const back = this.opener;
     this.opener = null;
-    back?.focus();
+    if (back) giveBack(back);
   }
 }
 
@@ -111,6 +122,6 @@ export class PopoverFocus {
     this.opener = null;
     // preventScroll: a click outside closes it on mousedown, and the page
     // must not jump to the opener under the pointer.
-    if (back && this.root()?.contains(document.activeElement)) back.focus({ preventScroll: true });
+    if (back && this.root()?.contains(document.activeElement)) giveBack(back, true);
   }
 }
