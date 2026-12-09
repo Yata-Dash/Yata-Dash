@@ -208,3 +208,47 @@ func TestDefMistakesAreWarned(t *testing.T) {
 		t.Errorf("issues for a clean def: %+v", issues)
 	}
 }
+
+// A required_fields value the form doesn't know makes nothing required: a
+// misspelt join_date would leave account-age tracking without its date and
+// say nothing. Each place the list is read is checked.
+func TestUnknownRequiredFieldsAreWarned(t *testing.T) {
+	typ := `{"schema_version":1,"key":"plain","label":"Plain","api":{"kind":"unit3d","required_fields":["join_dae"]},
+		"custom_api":{"required_fields":["usrname"]}}`
+	tr := `{"schema_version":1,"key":"t","name":"T","url":"https://t.example","type":"plain",
+		"api":{"required_fields":["join_date","sesion_cookie"]}}`
+	r, err := Load(writeDefs(t, []string{"types", "trackers"}, map[string]string{
+		"types/plain.json": typ, "trackers/t.json": tr,
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := r.Tracker("t"); !ok {
+		t.Fatalf("the tracker def was skipped: %+v", r.Issues())
+	}
+	want := map[string][]string{
+		"plain.json": {`api.required_fields: "join_dae"`, `custom_api.required_fields: "usrname"`},
+		"t.json":     {`api.required_fields: "sesion_cookie"`},
+	}
+	for file, msgs := range want {
+		for _, msg := range msgs {
+			if !hasWarning(r, file, msg) {
+				t.Errorf("%s: no warning with %q in %+v", file, msg, r.Issues())
+			}
+		}
+	}
+	for _, is := range r.Issues() {
+		if strings.Contains(is.Error, `"join_date"`) {
+			t.Errorf("a known value was warned about: %+v", is)
+		}
+	}
+}
+
+func hasWarning(r *Registry, file, msg string) bool {
+	for _, is := range r.Issues() {
+		if is.File == file && is.Warning && strings.Contains(is.Error, msg) {
+			return true
+		}
+	}
+	return false
+}

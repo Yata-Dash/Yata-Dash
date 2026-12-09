@@ -39,6 +39,7 @@
     //        "session_cookie" (API needs a cookie, not a key),
     //        "join_date"      (API reports no join date — the user enters it
     //                          once for account-age tracking, e.g. MAM).
+    //        Any other value is ignored, with a warning in Definitions.
     "required_fields": []
   },
 

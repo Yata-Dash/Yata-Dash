@@ -337,6 +337,10 @@ func typeWarnings(td TypeDef) []string {
 	var out []string
 	out = appendSchemaWarning(out, td.SchemaVersion)
 	out = appendDateWarning(out, "last_updated", td.LastUpdated)
+	out = appendRequiredFieldsWarning(out, "api.required_fields", td.API.RequiredFields)
+	if td.CustomAPI != nil {
+		out = appendRequiredFieldsWarning(out, "custom_api.required_fields", td.CustomAPI.RequiredFields)
+	}
 	return appendIdentifyWarning(out, td.Scrape.Identify)
 }
 
@@ -355,6 +359,9 @@ func trackerWarnings(td TrackerDef) []string {
 	}
 	if td.Retired != nil {
 		out = appendDateWarning(out, "retired.date", td.Retired.Date)
+	}
+	if td.API != nil {
+		out = appendRequiredFieldsWarning(out, "api.required_fields", td.API.RequiredFields)
 	}
 	return appendIdentifyWarning(out, td.Scrape.Identify)
 }
@@ -378,6 +385,23 @@ func appendDateWarning(out []string, field, v string) []string {
 	}
 	if _, err := time.Parse("2006-01-02", v); err != nil {
 		return append(out, fmt.Sprintf("%s must be a date as YYYY-MM-DD, got %q", field, v))
+	}
+	return out
+}
+
+// RequiredFieldNames are the values required_fields takes: the setup inputs
+// the tracker form can make required.
+var RequiredFieldNames = []string{"username", "session_cookie", "join_date"}
+
+// appendRequiredFieldsWarning: a value the form doesn't know makes nothing
+// required, so a misspelt join_date leaves account-age tracking without the
+// date it needs, and nothing says so.
+func appendRequiredFieldsWarning(out []string, field string, vs []string) []string {
+	for _, v := range vs {
+		if !slices.Contains(RequiredFieldNames, v) {
+			out = append(out, fmt.Sprintf("%s: %q is not a field Yata can ask for (%s), so it is ignored",
+				field, v, strings.Join(RequiredFieldNames, ", ")))
+		}
 	}
 	return out
 }

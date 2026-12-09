@@ -135,10 +135,11 @@ type TypeAPI struct {
 	APIKeyHint string `json:"api_key_hint,omitempty"`
 
 	// RequiredFields lists tracker-config fields the user MUST fill at setup.
-	// Valid values: "username" (gazelle needs it for the API call),
-	// "session_cookie", "join_date" (API-only types like custom that report
-	// no join date — needed for account-age tracking). Surfaced in the UI as
-	// required inputs with explanatory hints.
+	// Valid values (RequiredFieldNames; any other is a load warning):
+	// "username" (gazelle needs it for the API call), "session_cookie",
+	// "join_date" (API-only types like custom that report no join date —
+	// needed for account-age tracking). Surfaced in the UI as required inputs
+	// with explanatory hints.
 	RequiredFields []string `json:"required_fields,omitempty"`
 }
 
