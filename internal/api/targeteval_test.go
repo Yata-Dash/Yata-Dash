@@ -225,7 +225,7 @@ func TestGroupAgeTargetIsWholeDays(t *testing.T) {
 	for _, tc := range []struct{ minAge, want string }{
 		{"1M", "30"}, {"6M", "180"}, {"12M", "360"}, {"1Y 3M", "455"},
 		{"1Y", "365"}, {"2W", "14"}, {"90D", "90"}, {"1Y 5M 3W 4D", "540"},
-		{"8 months", "240"}, {"45", "45"}, {"1.5M", "45"}, {"10.5", "11"},
+		{"8 months", "240"}, {"45", "45"}, {"1.5M", "45"}, {"10.5", "11"}, {"1.5D", "2"},
 		{"", ""}, {"a while", ""},
 	} {
 		req := defs.GroupRequirements{MinAge: tc.minAge}
