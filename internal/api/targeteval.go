@@ -363,6 +363,18 @@ func currentNumeric(merged models.MergedStats, field string) float64 {
 	return v
 }
 
+// groupAgeDays reads a group's min_age as whole days, with the page's 30-day
+// months. The page shows no row for a days target that isn't a whole number,
+// and ParseDurationDays' 30.44-day months made one of every "6M"; it still
+// reads what ageDays doesn't (a bare day count).
+func groupAgeDays(minAge string) (int, bool) {
+	if days, ok := ageDays(minAge); ok {
+		return days, true
+	}
+	days, ok := pathways.ParseDurationDays(minAge)
+	return int(math.Ceil(days)), ok
+}
+
 // groupRequirementsToTargets ports web/src/utils/group.ts's function of the
 // same name: maps a group requirement set's BASE fields (never any_of —
 // callers handle alternatives separately) to the same target-map keys the
@@ -398,8 +410,8 @@ func groupRequirementsToTargets(req defs.GroupRequirements) map[string]string {
 	if req.MinAdoptions != 0 {
 		out["adoptions"] = strconv.Itoa(req.MinAdoptions)
 	}
-	if days, ok := pathways.ParseDurationDays(req.MinAge); ok {
-		out["days"] = strconv.FormatFloat(days, 'f', -1, 64)
+	if days, ok := groupAgeDays(req.MinAge); ok {
+		out["days"] = strconv.Itoa(days)
 	}
 	if sec := parse.SeedTimeToSeconds(req.MinSeedtime); sec != nil {
 		out["avg_seed"] = strconv.FormatFloat(*sec, 'f', -1, 64)

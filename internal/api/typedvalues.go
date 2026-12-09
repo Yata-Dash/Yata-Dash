@@ -164,7 +164,8 @@ func sanitizeTargets(in map[string]string) (map[string]string, error) {
 }
 
 // ageDays reads an account-age target in the "1Y 6M 2W 3D" form the form
-// offers (utils/parse.ts parseAgeDays), as whole days. Upper-cased first:
+// offers (utils/parse.ts parseAgeDays), as whole days, rounded up so part of
+// a day never counts as met early. Upper-cased first:
 // an age has no minutes, so "6m" can only mean months here.
 func ageDays(s string) (int, bool) {
 	norm, ok := parse.NormalizeDurationInput(strings.ToUpper(s))
@@ -175,7 +176,7 @@ func ageDays(s string) (int, bool) {
 	if secs == nil || *secs < 86400 {
 		return 0, false
 	}
-	return int(*secs / 86400), true
+	return int(math.Ceil(*secs / 86400)), true
 }
 
 // validateTrackerPayload is the shape check for everything typed. It runs
