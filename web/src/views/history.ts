@@ -349,6 +349,10 @@ async function refetch() {
     chartEl.innerHTML = '<div class="history-empty">Loading…</div>';
     const out = document.getElementById('hist-readout');
     if (out) out.innerHTML = '';
+  } else if (chartEl?.querySelector('.history-empty')) {
+    // Back from None: this selection's chart is still here to show, so "No
+    // trackers selected" doesn't stay up under lit buttons while it reloads.
+    drawChart();
   }
   const { ok, data } = await api.fetchHistorySeries({
     trackers: selectedIds(),
