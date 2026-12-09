@@ -115,7 +115,9 @@ type TypeAPI struct {
 	//   gazelle_games — GazelleGames' own api.php (?request=…), X-API-Key
 	//                   header, three chained calls. Shares nothing with the
 	//                   above but the filename and the response envelope.
-	//   custom  — fully described by the tracker def's "api" object
+	//   custom  — described by a custom_api block: the type's own (a whole
+	//             API, or the part its trackers share), completed or
+	//             overridden by the tracker def's "api" object
 	//   demo    — local mock data, no HTTP
 	//   none    — no API; scrape-only tracker type
 	//

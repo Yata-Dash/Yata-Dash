@@ -37,7 +37,8 @@
   // [REQUIRED] Tracker type key — must match a file in defs/types/.
   // Built-in types: "unit3d", "gazelle_json", "gazelle_games",
   // "gazelle_antneb", "nexusphp", "traxary", "custom", "scrape_only",
-  // "manual", "test".
+  // "manual", "test", "unknown" (no definition: nothing is fetched until
+  // a type is chosen).
   "type": "unit3d",
 
   // [OPTIONAL — recommended] Date (YYYY-MM-DD) this def's data was last
