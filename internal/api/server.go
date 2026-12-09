@@ -129,9 +129,21 @@ func NewRouter(d *Deps) http.Handler {
 
 	// Static assets + SPA shell.
 	staticDir := filepath.Join(d.BaseDir, "static")
-	r.Handle("/static/*", http.StripPrefix("/static/", http.FileServer(http.Dir(staticDir))))
-	r.Get("/", func(w http.ResponseWriter, req *http.Request) {
+	r.Handle("/static/*", revalidate(http.StripPrefix("/static/", http.FileServer(http.Dir(staticDir)))))
+	r.Get("/", revalidate(http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
 		http.ServeFile(w, req, filepath.Join(d.BaseDir, "templates", "index.html"))
-	})
+	})).ServeHTTP)
 	return r
+}
+
+// revalidate marks a response no-cache: the browser keeps its copy but asks
+// before each use, and an unchanged file answers 304 from its Last-Modified.
+// Without it, browsers cache these files for a tenth of their age, so after
+// an upgrade a page could run for hours on the old index.html, dashboard.css
+// or dashboard.js, or on a mix of old and new.
+func revalidate(h http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, req *http.Request) {
+		w.Header().Set("Cache-Control", "no-cache")
+		h.ServeHTTP(w, req)
+	})
 }

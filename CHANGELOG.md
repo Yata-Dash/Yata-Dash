@@ -28,6 +28,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 - **A qui pass already running can't undo a qui settings change**: its results are dropped, and removing qui or switching a qui feature off now removes the seed size or problem counts it left behind.
 - **A double click or Enter on "Create token" makes one token**, a Test result no longer lands in a tracker panel opened since it started, and each visit to Settings no longer adds another click handler to the preview toggles.
 - **A refresh that can't reach Yata no longer reads as fresh**: "Updated" keeps the last refresh that worked and says the latest failed, Detail shows when the API last answered rather than when Yata last tried, and a history reload that fails keeps the last charts, marked, instead of "Loading…".
+- **After an upgrade the browser loads the new page, styles and script**: they are served no-cache, so it checks for a newer copy each time instead of keeping the old one for hours.
 
 
 ## [Beta-20261207]
