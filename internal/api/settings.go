@@ -146,11 +146,11 @@ func patchSettings(d *Deps) http.HandlerFunc {
 		// on, and removes what one switched off (or a qui removed) left behind;
 		// a pass already running drops its results and this runs after it.
 		// Async: a settings save must not wait on a qui round-trip.
-		if quiConfOf(ns) != quiConfOf(stored) {
+		if from := quiConfOf(stored); quiConfOf(ns) != from {
 			quiWork.Add(1)
 			go func() {
 				defer quiWork.Done()
-				settleQUI(d)
+				settleQUI(d, from)
 			}()
 		}
 		jsonOK(w, maskSettings(ns))
