@@ -227,6 +227,9 @@ func TestGroupAgeTargetIsWholeDays(t *testing.T) {
 		{"1Y", "365"}, {"2W", "14"}, {"90D", "90"}, {"1Y 5M 3W 4D", "540"},
 		{"8 months", "240"}, {"45", "45"}, {"1.5M", "45"}, {"10.5", "11"}, {"1.5D", "2"},
 		{"", ""}, {"a while", ""},
+		// A tracker's own ladder gives seconds, so its ages can end in hours
+		// and minutes: an "m" there is not months.
+		{"1D 30m", "2"}, {"6M 2D 15h 21m 36s", "183"}, {"30m", ""},
 	} {
 		req := defs.GroupRequirements{MinAge: tc.minAge}
 		tr := models.Tracker{ID: "t1", TargetGroup: "Member"}
