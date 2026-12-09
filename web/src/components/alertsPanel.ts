@@ -8,6 +8,7 @@ import { deleteAlert, fetchAlerts, markAlertsRead } from '../api';
 import { trackers } from '../state';
 import type { AlertSource, AppAlert } from '../types';
 import { esc, fmtAgo, safeUrl } from '../utils/format';
+import { PopoverFocus } from '../utils/dialog';
 
 /** How many rows a page holds. Retention caps the table at 500, so "load
  *  more" is a rare path rather than the normal way to read the list. */
@@ -151,13 +152,17 @@ function toggle(force?: boolean): void {
   const btn = el('alerts-btn');
   if (!panel || !btn) return;
   open = force ?? !open;
+  if (!open) panelFocus.close(); // before hiding, while it can tell focus was inside
   panel.hidden = !open;
   btn.setAttribute('aria-expanded', String(open));
   if (open) {
     void load();
-    el<HTMLInputElement>('alerts-search')?.focus();
+    panelFocus.open(btn, el('alerts-search'));
   }
 }
+
+/** Escape gives focus back to the bell rather than dropping it. */
+const panelFocus = new PopoverFocus(() => el('alerts-panel'));
 
 /** boot() reruns after every sign-in; wiring twice made one bell click open and shut the panel. */
 let wired = false;

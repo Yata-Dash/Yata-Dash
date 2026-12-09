@@ -89,7 +89,7 @@ function showNewToken(token: string, name: string) {
       <div class="token-new-head">
         <i class="fas fa-key" style="color:var(--amber)"></i>
         <span>Token for <strong>${esc(name)}</strong> — copy it now, it won't be shown again.</span>
-        <button type="button" class="modal-close" style="margin-left:auto" onclick="dismissNewApiToken()">&times;</button>
+        <button type="button" class="modal-close" style="margin-left:auto" aria-label="Dismiss" onclick="dismissNewApiToken()">&times;</button>
       </div>
       <div class="token-new-value">
         <code id="s-token-new-value">${esc(token)}</code>

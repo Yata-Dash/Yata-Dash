@@ -127,7 +127,7 @@ function buildTableHeader(cols: ColDef[], sortCol: string, sortDir: string): str
     html += `<th class="${cls}" data-col="${col.key}" aria-sort="${ariaSort}" style="min-width:${col.minWidth}px"><button type="button" class="th-sort" data-focus-key="sort:${col.key}">${col.label}${sortIcon()}</button></th>`;
   });
   html += `<th style="text-align:right;padding-right:6px;min-width:36px">
-    <button class="btn btn-ghost btn-icon btn-sm" title="Customize columns" onclick="openColCustomizer()" style="font-size:10px;padding:4px 6px">
+    <button type="button" class="btn btn-ghost btn-icon btn-sm" title="Customize columns" aria-label="Customize columns" data-focus-key="cols" onclick="openColCustomizer()" style="font-size:10px;padding:4px 6px">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
         <line x1="4" y1="6" x2="16" y2="6"/><line x1="8" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="16" y2="18"/>
         <circle cx="19" cy="6" r="3"/><circle cx="3" cy="12" r="3"/><circle cx="19" cy="18" r="3"/>

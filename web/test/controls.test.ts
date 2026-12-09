@@ -7,28 +7,8 @@
 // clickable <div> before it ships.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { flipSwitch, keepFocus, setSwitch } from '../src/utils/controls.ts';
-
-const web = fileURLToPath(new URL('..', import.meta.url));
-const sources: { file: string; text: string }[] = [
-  { file: 'templates/index.html', text: readFileSync(join(web, '..', 'templates', 'index.html'), 'utf8') },
-  ...readdirSync(join(web, 'src'), { recursive: true })
-    .map(String)
-    .filter(f => f.endsWith('.ts'))
-    .map(f => ({ file: `web/src/${f.replace(/\\/g, '/')}`, text: readFileSync(join(web, 'src', f), 'utf8') })),
-];
-
-/** Every start tag, attributes included, across lines; quoted values and
- *  ${…} substitutions may hold a '>'. */
-function* tags(text: string): Generator<{ name: string; attrs: string; line: number }> {
-  const re = /<([a-zA-Z][a-zA-Z0-9]*)\b((?:[^<>"'`$]|"[^"]*"|'[^']*'|`[^`]*`|\$\{[^}]*\}|\$)*?)>/g;
-  for (const m of text.matchAll(re)) {
-    yield { name: m[1].toLowerCase(), attrs: m[2], line: text.slice(0, m.index).split('\n').length };
-  }
-}
+import { classes, sources, tags } from './markup.ts';
 
 const CONTROLS = new Set(['button', 'a', 'input', 'select', 'textarea', 'label', 'summary', 'option']);
 
@@ -48,9 +28,9 @@ test('nothing clickable is out of reach of the keyboard', () => {
       // A custom control that declares itself: a role and a tab stop (the
       // pathway chips, which handle Enter and Space).
       if (/\brole="/.test(t.attrs) && /\btabindex="0"/.test(t.attrs)) continue;
-      const cls = /class="([^"]*)"/.exec(t.attrs)?.[1] ?? '';
-      if (POINTER_SHORTCUTS.some(p => p.file === file && p.tag === t.name && cls.split(/\s+|\$\{/).includes(p.cls))) continue;
-      bad.push(`${file}:${t.line} <${t.name} class="${cls.slice(0, 40)}">`);
+      const cls = classes(t.attrs);
+      if (POINTER_SHORTCUTS.some(p => p.file === file && p.tag === t.name && cls.includes(p.cls))) continue;
+      bad.push(`${file}:${t.line} <${t.name} class="${cls.join(' ').slice(0, 40)}">`);
     }
   }
   assert.deepEqual(bad, [], 'make these buttons (or add the control they mirror to POINTER_SHORTCUTS)');
@@ -61,11 +41,11 @@ test('every switch is a button that says whether it is on', () => {
   let seen = 0;
   for (const { file, text } of sources) {
     for (const t of tags(text)) {
-      const cls = /class="([^"]*)"/.exec(t.attrs)?.[1] ?? '';
-      if (!/(^|\s)(toggle-track|col-item-toggle)(\s|$|\$)/.test(cls)) continue;
+      const cls = classes(t.attrs);
+      if (!cls.includes('toggle-track') && !cls.includes('col-item-toggle')) continue;
       seen++;
       if (t.name !== 'button' || !/\btype="button"/.test(t.attrs) || !/\brole="switch"/.test(t.attrs) || !/\baria-checked="/.test(t.attrs)) {
-        bad.push(`${file}:${t.line} <${t.name} class="${cls.slice(0, 40)}">`);
+        bad.push(`${file}:${t.line} <${t.name} class="${cls.join(' ').slice(0, 40)}">`);
       }
     }
   }

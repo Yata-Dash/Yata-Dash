@@ -621,8 +621,11 @@ th.sort-desc .sort-icon .up{opacity:.2}
 .col-item-toggle.on::after{transform:translateX(14px)}
 
 /* ══ Modals ══ */
-.modal-backdrop{position:fixed;inset:0;z-index:300;background:var(--overlay-bg);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;opacity:0;pointer-events:none;transition:opacity .2s}
-.modal-backdrop.open{opacity:1;pointer-events:all}
+/* Closed, a modal is hidden, not just transparent: otherwise Tab walks
+   through its invisible controls and a screen reader reads them. visibility
+   flips after the fade out and at once on open, so focus can move in. */
+.modal-backdrop{position:fixed;inset:0;z-index:300;background:var(--overlay-bg);backdrop-filter:blur(4px);display:flex;align-items:center;justify-content:center;padding:16px;opacity:0;pointer-events:none;visibility:hidden;transition:opacity .2s,visibility 0s linear .2s}
+.modal-backdrop.open{opacity:1;pointer-events:all;visibility:visible;transition:opacity .2s,visibility 0s}
 .modal{background:var(--surface);border:1px solid var(--border2);border-radius:12px;width:100%;max-width:760px;max-height:92vh;display:flex;flex-direction:column;box-shadow:0 24px 64px rgba(0,0,0,.6);transform:translateY(12px) scale(.98);transition:transform .2s;overflow:hidden}
 .modal-backdrop.open .modal{transform:none}
 .modal-header{display:flex;align-items:center;justify-content:space-between;padding:18px 20px;border-bottom:1px solid var(--border);background:var(--surface2);flex-shrink:0}
