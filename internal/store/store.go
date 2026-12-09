@@ -528,6 +528,10 @@ func (d *DB) WipeData() error {
 // can simply be tried again. If the commit itself fails (a full disk shows
 // there), restoreConfig puts the tracker back, for the same outcome.
 //
+// A power cut can't split it either, as long as removeConfig's change is on
+// disk when it returns: the data goes only after the tracker has, and the note
+// in removed_trackers lets the next start finish what was cut off between.
+//
 // Only if that fails too is the tracker gone with its data still here. The
 // error then wraps ErrRemovalPending, and FinishRemovals deletes the data
 // later: the removal was noted in removed_trackers before it began.

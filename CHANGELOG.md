@@ -4,6 +4,13 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 `Beta-YYYYMMDD[letter]`.
 
 
+## [Unreleased]
+
+### Fixed
+
+- **A saved change survives a power cut**: the config is on disk before Yata says it's saved, so a cut just after can't undo it or bring a removed tracker back without its history.
+
+
 ## [Beta-20261210]
 
 ### Changed
