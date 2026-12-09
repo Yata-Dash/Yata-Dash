@@ -12,26 +12,6 @@ export class SaveQueue {
   }
 }
 
-/** Queue a patch. A function is evaluated when this save's turn comes, so an
- *  edit builds on what the saves queued before it left rather than on what
- *  the page showed earlier; returning null means nothing is left to change,
- *  and then nothing is sent and the result is null. apply runs after a
- *  successful send and before the next queued save starts. */
-export function queuePatch<C extends object, R extends { ok: boolean }>(
-  queue: SaveQueue,
-  changes: C | (() => C | null),
-  send: (c: C) => Promise<R>,
-  apply: (c: C) => void,
-): Promise<R | null> {
-  return queue.run(async () => {
-    const c = typeof changes === 'function' ? changes() : changes;
-    if (c === null) return null;
-    const res = await send(c);
-    if (res.ok) apply(c);
-    return res;
-  });
-}
-
 const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
 
 /** A settings page's saves. The form's Save and the instant toggles share one
@@ -80,17 +60,21 @@ export class SettingsSaves<S extends object> {
     return this.queue.run(task);
   }
 
-  /** Save a few settings straight away, queued behind the form's saves (see
-   *  queuePatch). On success apply runs, and they join the baseline if the
-   *  form has opened. */
+  /** Save a few settings straight away, queued behind the form's saves. On
+   *  success apply runs, and they join the baseline if the form has opened,
+   *  before the next queued save starts. */
   patch<C extends Partial<S>, R extends { ok: boolean }>(
-    changes: C | (() => C | null),
+    changes: C,
     send: (c: C) => Promise<R>,
     apply: (c: C) => void,
-  ): Promise<R | null> {
-    return queuePatch(this.queue, changes, send, c => {
-      apply(c);
-      if (this.baseline) Object.assign(this.baseline, clone(c));
+  ): Promise<R> {
+    return this.run(async () => {
+      const res = await send(changes);
+      if (res.ok) {
+        apply(changes);
+        if (this.baseline) Object.assign(this.baseline, clone(changes));
+      }
+      return res;
     });
   }
 }

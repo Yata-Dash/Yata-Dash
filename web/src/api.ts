@@ -9,6 +9,7 @@ import type {
   ScrapeStatusMap, StatsMap, TestStatusMap, ThemeInfo, Tracker, TrackerGroupMap,
   TrackerPayload, TrackerStatsResponse, TrackerTestOverrides, TrackerTestResult, UpdateStatus,
 } from './types';
+import type { HostEdits } from './utils/hostList';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
@@ -292,7 +293,7 @@ export const patchSettings = (changes: Partial<AppSettings> & {
   /** The service addresses the page showed (e.g. qui_url): a typed key is
    *  refused (409) if that address has since moved to another origin. */
   expected?: Partial<Record<'qui_url' | 'prowlarr_url' | 'jackett_url', string>>;
-}) =>
+} & HostEdits) =>
   call<AppSettings>('/api/settings', { method: 'PATCH', body: JSON.stringify(changes) });
 
 // ── Tracker definitions ───────────────────────────────────────────────────

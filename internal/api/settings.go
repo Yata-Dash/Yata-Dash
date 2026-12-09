@@ -73,6 +73,54 @@ func takeExpectedURLs(present map[string]json.RawMessage, body []byte) (map[stri
 	return expected, body, err
 }
 
+// hostEdits are a settings patch's optional allowed_hosts_add and
+// allowed_hosts_remove: names to put on or take off the stored list. A page
+// sending the whole list would undo a change made to it in another tab.
+type hostEdits struct {
+	Add    []string `json:"allowed_hosts_add"`
+	Remove []string `json:"allowed_hosts_remove"`
+}
+
+// takeHostEdits removes the host edits from a settings patch, which names
+// settings only. Returns the body without them.
+func takeHostEdits(present map[string]json.RawMessage, body []byte) (hostEdits, []byte, error) {
+	var e hostEdits
+	_, add := present["allowed_hosts_add"]
+	_, remove := present["allowed_hosts_remove"]
+	if !add && !remove {
+		return e, body, nil
+	}
+	if err := json.Unmarshal(body, &e); err != nil {
+		return e, nil, errors.New("allowed_hosts_add and allowed_hosts_remove must be lists of hostnames")
+	}
+	delete(present, "allowed_hosts_add")
+	delete(present, "allowed_hosts_remove")
+	body, err := json.Marshal(present)
+	return e, body, err
+}
+
+// apply returns hosts with the edits made, comparing names without case. A
+// name already on the list isn't added again.
+func (e hostEdits) apply(hosts []string) []string {
+	key := func(h string) string { return strings.ToLower(strings.TrimSpace(h)) }
+	gone, on := map[string]bool{}, map[string]bool{}
+	for _, h := range e.Remove {
+		gone[key(h)] = true
+	}
+	var out []string
+	for _, h := range hosts {
+		if !gone[key(h)] {
+			out, on[key(h)] = append(out, h), true
+		}
+	}
+	for _, h := range e.Add {
+		if !on[key(h)] {
+			out, on[key(h)] = append(out, h), true
+		}
+	}
+	return out
+}
+
 // patchSettings changes only the settings named in the body; everything else
 // keeps its current value, so two tabs editing different settings can't undo
 // each other. Read, change and save happen under one lock (PatchSettings).
@@ -93,6 +141,11 @@ func patchSettings(d *Deps) http.HandlerFunc {
 			jsonError(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		hosts, body, err := takeHostEdits(present, body)
+		if err != nil {
+			jsonError(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 		stored, ns, err := d.Cfg.PatchSettings(func(s *models.Settings) error {
 			prev := *s
 			dec := json.NewDecoder(bytes.NewReader(body))
@@ -100,6 +153,7 @@ func patchSettings(d *Deps) http.HandlerFunc {
 			if err := dec.Decode(s); err != nil {
 				return err
 			}
+			s.AllowedHosts = hosts.apply(s.AllowedHosts)
 			// A typed secret belongs to the address the page showed: refused if
 			// that service has since moved to another origin.
 			for _, c := range []struct{ urlKey, secretKey, sent, oldURL string }{
