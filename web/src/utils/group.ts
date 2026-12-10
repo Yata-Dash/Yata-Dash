@@ -7,12 +7,13 @@ import { esc, safeColor, safeIconClass } from './format';
 /**
  * Map a group's BASE requirements to tracker target keys — the same mapping
  * the settings form uses (Load from Group → save): min_age is normalised to
- * plain days, min_seedtime to plain seconds. any_of alternatives are NEVER
+ * plain days, the seed times to plain seconds. any_of alternatives are NEVER
  * included (the targets map holds base requirements only).
  */
 export function groupRequirementsToTargets(req: GroupRequirements): Record<string, string> {
   const ageDays = parseAgeDays(req.min_age ?? '');
   const seedSec = parseSeedTime(req.min_seedtime ?? '');
+  const totalSec = parseSeedTime(req.min_total_seedtime ?? '');
   const raw: Record<string, string> = {
     uploaded:      req.min_uploaded ?? '',
     // Not a core key: grid.ts's generic-key loop compares it as a size.
@@ -25,6 +26,7 @@ export function groupRequirementsToTargets(req: GroupRequirements): Record<strin
     adoptions:     req.min_adoptions != null ? String(req.min_adoptions) : '',
     days:          ageDays != null ? String(ageDays) : '',
     avg_seed:      seedSec != null ? String(seedSec) : '',
+    total_seedtime: totalSec != null ? String(totalSec) : '',
     bonus_points:  req.min_bonus_points != null ? String(req.min_bonus_points) : '',
     // Tracked where the tracker reports monthly_uploads; still rendered as an
     // untrackable ("Not available") row via grid.ts's generic-key loop on the

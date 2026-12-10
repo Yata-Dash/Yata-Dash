@@ -311,3 +311,13 @@ func TestLadderStatsCountsRealUpload(t *testing.T) {
 		t.Errorf("ladder stats = %v, want real_uploaded and uploaded", got)
 	}
 }
+
+// TestLadderStatsCountsTotalSeedTime: total and average seed time are two stats.
+func TestLadderStatsCountsTotalSeedTime(t *testing.T) {
+	td := TrackerDef{Groups: []GroupDef{
+		{Name: "Power", Requirements: GroupRequirements{MinSeedtime: "10D", MinTotalSeedtime: "500D"}},
+	}}
+	if got := LadderStats(td); !reflect.DeepEqual(got, []string{"avg_seed_time", "total_seedtime"}) {
+		t.Errorf("ladder stats = %v, want avg_seed_time and total_seedtime", got)
+	}
+}

@@ -401,6 +401,7 @@
         "min_total_transfer": "2 TiB", // combined upload + download threshold
         "min_ratio": 1.0,            // number
         "min_seedtime": "1M",        // avg seedtime: 30D / 1M / 1Y style
+        "min_total_seedtime": "500D", // seed time of every torrent added together, same style
         "min_seed_size": "5 TiB",    // concurrent seeding size
         "min_uploads": 0,            // torrent upload count
         "min_adoptions": 0,          // adopted-torrent count (e.g. ANT's adoption program)

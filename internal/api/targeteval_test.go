@@ -247,6 +247,40 @@ func TestEvaluateTargetRowsRealUploadRequirement(t *testing.T) {
 	}
 }
 
+// TestTotalSeedTimeRequirement: the seed time of every torrent together, apart
+// from the average, from a tracker that sends either as seconds or as text.
+func TestTotalSeedTimeRequirement(t *testing.T) {
+	req := defs.GroupRequirements{MinSeedtime: "10D", MinTotalSeedtime: "500D"}
+	groups := []defs.GroupDef{{Name: "Elite", Requirements: req}}
+	tr := models.Tracker{TargetGroup: "Elite"}
+	for _, tc := range []struct {
+		total any
+		met   bool
+	}{{499.0 * 86400, false}, {500.0 * 86400, true}, {"1Y 4M 3W", true}, {"1Y 4M", false}, {nil, false}} {
+		rows, _, _ := evaluateTargetRows(tr, models.MergedStats{"avg_seed_time": statField("5D"), "total_seedtime": statField(tc.total)}, groups)
+		if len(rows) != 2 || rows[0].Met || rows[1].Label != "Total Seed Time" || rows[1].Met != tc.met {
+			t.Errorf("total %v: rows = %+v, want total met %v and average unmet", tc.total, rows, tc.met)
+		}
+	}
+
+	in := map[string]string{"total_seedtime": "500D"}
+	got, err := sanitizeTargets(in)
+	if err != nil || got["total_seedtime"] != "43200000" {
+		t.Errorf("a typed target is stored as %q (%v), want seconds", got["total_seedtime"], err)
+	}
+	if _, err := sanitizeTargets(map[string]string{"total_seedtime": "a while"}); err == nil {
+		t.Error("a target that is not a duration was stored")
+	}
+	p, ok := computeGoalPacing("total_seedtime", "43200000", time.Now().UTC().AddDate(0, 0, 10).Format("2006-01-02"),
+		models.MergedStats{"total_seedtime": statField(400.0 * 86400)}, nil, time.Now())
+	if !ok || p.Required != 10 {
+		t.Errorf("goal pacing = %+v (ok %v), want 10 days' seeding a day", p, ok)
+	}
+	if got := statsFromMerged(models.MergedStats{"total_seedtime": statField(86400.0)}).TotalSeedSec; got != 86400 {
+		t.Errorf("pathways total seed time = %v, want 86400", got)
+	}
+}
+
 // TestGroupAgeTargetIsWholeDays: the page reads an age target as a whole
 // number of days and shows no row for anything else, so a group's months must
 // not come out as a fraction. Months are 30 days, as on the page.

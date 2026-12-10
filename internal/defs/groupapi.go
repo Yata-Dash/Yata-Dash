@@ -78,8 +78,9 @@ var (
 		"min_seed_size":      func(r *GroupRequirements, v string) { r.MinSeedSize = v },
 	}
 	durationFields = map[string]func(*GroupRequirements, string){
-		"min_age":      func(r *GroupRequirements, v string) { r.MinAge = v },
-		"min_seedtime": func(r *GroupRequirements, v string) { r.MinSeedtime = v },
+		"min_age":            func(r *GroupRequirements, v string) { r.MinAge = v },
+		"min_seedtime":       func(r *GroupRequirements, v string) { r.MinSeedtime = v },
+		"min_total_seedtime": func(r *GroupRequirements, v string) { r.MinTotalSeedtime = v },
 	}
 	countFields = map[string]func(*GroupRequirements, float64){
 		"min_uploads":         func(r *GroupRequirements, v float64) { r.MinUploads = int(v) },

@@ -1194,7 +1194,7 @@ export function modalRemoveTargetRow(key: string): void {
 }
 
 
-/** Read the builder rows back into a targets map (normalizing days/avg_seed). */
+/** Read the builder rows back into a targets map (normalizing days and durations). */
 function collectTargetRows(): Record<string, string> {
   closeOpenChipEdits();
   const out: Record<string, string> = {};
@@ -3463,6 +3463,7 @@ function requirementPairs(req: GroupRequirements): [string, string][] {
   if (req.min_total_transfer) pairs.push(['Total Transfer', displaySize(req.min_total_transfer)]);
   if (req.min_ratio)        pairs.push(['Ratio', String(req.min_ratio)]);
   if (req.min_seedtime)     pairs.push(['Seedtime', req.min_seedtime]);
+  if (req.min_total_seedtime) pairs.push(['Total Seed Time', req.min_total_seedtime]);
   if (req.min_seed_size)    pairs.push(['Seed Size', displaySize(req.min_seed_size)]);
   if (req.min_uploads)      pairs.push(['Uploads', String(req.min_uploads)]);
   if (req.min_adoptions)    pairs.push(['Adoptions', String(req.min_adoptions)]);

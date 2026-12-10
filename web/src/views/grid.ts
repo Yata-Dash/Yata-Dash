@@ -5,7 +5,7 @@ import { appSettings, COL_DEFS, fieldOf, numOf, scrapeStatus, strOf } from '../s
 import { getSortedTrackers } from '../utils/sort';
 import type { SortDir } from '../types';
 import { eventGlobeSvg, unavailEyeSvg } from '../utils/icons';
-import { jsId, esc, errLabel, fieldLabel, fmtBonusPoints, fmtBonusPointsExact, fmtDay, fmtDueDate, fmtEtaDays, fmtGib, fmtGoalRate, fmtRatio, fmtSeedTime, fmtSeedTimeStacked, fmtTrackerName, parseRatio, rateTip, ratioColorFor, safeColor, safeIconClass, safeUrl, srcDot, unreadFlagsHtml } from '../utils/format';
+import { jsId, esc, errLabel, fieldLabel, fmtAgeDays, fmtBonusPoints, fmtBonusPointsExact, fmtDay, fmtDueDate, fmtEtaDays, fmtGib, fmtGoalRate, fmtRatio, fmtSeedTime, fmtSeedTimeStacked, fmtTrackerName, parseRatio, rateTip, ratioColorFor, safeColor, safeIconClass, safeUrl, srcDot, unreadFlagsHtml } from '../utils/format';
 import { getFaviconUrl, memberDays, memberDur, parseAgeDays, parseSize, parseSeedTime } from '../utils/parse';
 import { findGroupDef, groupRequirementsToTargets, renderGroupBadge, renderUsername } from '../utils/group';
 import { computeGoalPacing } from '../utils/pacing';
@@ -728,6 +728,18 @@ function targetRowsFor(
     }
     else if (tgtV && tgtV > 0) miss('Avg Seed Time', fmtSeedTime(tgtV), 'pink');
   }
+  // Total seed time — every torrent seeding now adds a day a day. Whole days
+  // once there is one: the full form ("157Y 9M 3W 4D 17h 30m 25s") overruns.
+  if (targets['total_seedtime']) {
+    const curV = parseSeedTime(strOf(stats, 'total_seedtime')), tgtV = parseSeedTime(targets['total_seedtime']);
+    const show = (sec: number) => sec < 86400 ? fmtSeedTime(sec) : fmtAgeDays(Math.floor(sec / 86400));
+    if (curV !== null && tgtV && tgtV > 0) {
+      const remainDays = (tgtV - curV) / 86400, seeding = numOf(stats, 'seeding') ?? 0;
+      push('Total Seed Time', show(curV), show(tgtV), (curV / tgtV) * 100, 'pink',
+        { ...(remainDays > 0 && seeding > 0 ? { etaDays: remainDays / seeding, etaApprox: true } : {}), ...pacingFor('total_seedtime', targets['total_seedtime']) });
+    }
+    else if (tgtV && tgtV > 0) miss('Total Seed Time', show(tgtV), 'pink');
+  }
   // Bonus Points — all tracker types. Both sides go through fmtBonusPoints:
   // the row is "current / target" on one line in a ~400px card, and an
   // unabbreviated nine-digit balance beside a typed-out target overruns it.
@@ -783,7 +795,7 @@ function targetRowsFor(
 /** Target keys with dedicated rendering above — everything else is generic. */
 const KNOWN_TARGET_KEYS = new Set([
   'uploaded', 'downloaded', 'ratio', 'seed_size', 'total_uploads',
-  'days', 'avg_seed', 'bonus_points', 'adoptions', 'snatched',
+  'days', 'avg_seed', 'total_seedtime', 'bonus_points', 'adoptions', 'snatched',
 ]);
 
 /** Amber ETA chip for a target row — gated by show_target_etas. Account age is

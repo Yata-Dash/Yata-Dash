@@ -444,3 +444,11 @@ func TestRequirementsFromAPIRealUpload(t *testing.T) {
 		t.Errorf("real upload must not fall through to min_counts: %+v", got.MinCounts)
 	}
 }
+
+// TestRequirementsFromAPITotalSeedTime: raw seconds, written as a duration.
+func TestRequirementsFromAPITotalSeedTime(t *testing.T) {
+	got := requirementsFromAPI([]apiGroupR{{Type: "seeding", Value: 500 * 86400}}, map[string]string{"seeding": "min_total_seedtime"})
+	if got.MinTotalSeedtime != "1Y 4M 2W 1D" {
+		t.Errorf("total seed time = %q, want 500 days as 1Y 4M 2W 1D", got.MinTotalSeedtime)
+	}
+}

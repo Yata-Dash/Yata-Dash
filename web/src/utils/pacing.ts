@@ -24,7 +24,7 @@ export interface Pacing {
 
 /** Target key -> the stats.rates key that projects it (mirrors goalRateKey
  *  in internal/api/pacing.go). Keys the rates map never populates (ratio,
- *  avg_seed, days, most custom counts) pass through unchanged — simply
+ *  the seed times, days, most custom counts) pass through unchanged — simply
  *  absent from rates, degrading to "no_rate" like any other key. */
 function goalRateKey(key: string): string {
   return key === 'total_uploads' ? 'uploads_approved' : key;
@@ -59,7 +59,7 @@ function numRemaining(curRaw: string, tgtRaw: string): number | null {
 }
 
 /** seedTimeRemaining is numRemaining's seconds counterpart, converted to
- *  days so avg_seed's "required" figure stays a plain per-day count like
+ *  days so a seed time's "required" figure stays a plain per-day count like
  *  every other row (it's never rate-projected — see goalRateKey — but a
  *  no_rate row still shows a needed-per-day figure). */
 function seedTimeRemaining(curRaw: string, tgtRaw: string): number | null {
@@ -91,6 +91,8 @@ function goalRemaining(key: string, targetRaw: string, fields: Record<string, St
       return numRemaining(fieldStr(fields, 'uploads_approved'), targetRaw);
     case 'avg_seed':
       return seedTimeRemaining(fieldStr(fields, 'avg_seed_time'), targetRaw);
+    case 'total_seedtime':
+      return seedTimeRemaining(fieldStr(fields, 'total_seedtime'), targetRaw);
     case 'bonus_points': case 'adoptions': case 'snatched':
       return numRemaining(fieldStr(fields, key), targetRaw);
     default:
