@@ -10,6 +10,10 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 - **Total seed time counts**: a rank or a target can ask for it (`min_total_seedtime`), History charts it and an alert can watch it, on trackers that report it.
 
+### Changed
+
+- **HHD**: its new rank ladder, and invite-forum access from Archivist.
+
 ### Fixed
 
 - **A saved change survives a power cut**: the config is on disk before Yata says it's saved, so a cut just after can't undo it or bring a removed tracker back without its history.
