@@ -53,6 +53,35 @@ func TestEvaluateTargetRowsBaseTargets(t *testing.T) {
 	}
 }
 
+// TestNumberStatsCount: a tracker that reports its stats as JSON numbers is
+// measured like one that reports them as text.
+func TestNumberStatsCount(t *testing.T) {
+	groups := []defs.GroupDef{{Name: "Elite", Requirements: defs.GroupRequirements{
+		MinRatio: 2, MinUploads: 5, MinBonusPoints: 1000, MinSeedtime: "10D",
+		MinCounts: []defs.MinCountReq{{Field: "seeding", Count: 20}},
+	}}}
+	m := models.MergedStats{
+		"ratio": statField(2.5), "uploads_approved": statField(5.0), "bonus_points": statField(5000000.0),
+		"avg_seed_time": statField(864000.0), "seeding": statField(20.0),
+	}
+	if rows, met, total := evaluateTargetRows(models.Tracker{TargetGroup: "Elite"}, m, groups); met != 5 || total != 5 {
+		t.Errorf("met %d of %d, want 5 of 5: %+v", met, total, rows)
+	}
+	m["seeding"] = statField(19.0)
+	if _, met, _ := evaluateTargetRows(models.Tracker{TargetGroup: "Elite"}, m, groups); met != 4 {
+		t.Errorf("met %d with one short, want 4", met)
+	}
+
+	p, ok := computeGoalPacing("bonus_points", "5000100", time.Now().AddDate(0, 0, 10).Format("2006-01-02"), m,
+		map[string]float64{"bonus_points": 1}, time.Now())
+	if !ok || p.State != PacingBehind {
+		t.Errorf("goal pacing = %+v (ok %v), want behind", p, ok)
+	}
+	if got := statsFromMerged(m).AvgSeedSec; got != 864000 {
+		t.Errorf("pathways avg seed time = %v, want 864000", got)
+	}
+}
+
 // TestEvaluateTargetRowsBoundariesAndCustomFallback checks the >= boundary at
 // exact equality, GiB size parsing, and the unknown-key numeric fallback
 // (mirrors grid.ts's generic loop: size parse first, then plain numbers).

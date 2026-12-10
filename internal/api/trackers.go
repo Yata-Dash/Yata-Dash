@@ -191,12 +191,7 @@ func mergedString(d *Deps, trackerID, field string) string {
 	if err != nil {
 		return ""
 	}
-	if f, ok := merged[field]; ok {
-		if s, ok := f.Value.(string); ok {
-			return strings.TrimSpace(s)
-		}
-	}
-	return ""
+	return mergedFieldString(merged, field)
 }
 
 func listTrackers(d *Deps) http.HandlerFunc {

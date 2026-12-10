@@ -736,10 +736,15 @@ func numericValue(field, unit, raw string) (float64, bool) {
 	}
 }
 
-// rawValues flattens merged fields to plain strings (for changed-detection).
+// rawValues flattens merged fields to plain strings, for changed-detection and
+// alert text. A number is written out in full, never as "5e+06".
 func rawValues(merged models.MergedStats) map[string]string {
 	out := make(map[string]string, len(merged))
 	for k, f := range merged {
+		if n, ok := f.Value.(float64); ok {
+			out[k] = strconv.FormatFloat(n, 'f', -1, 64)
+			continue
+		}
 		out[k] = fmt.Sprintf("%v", f.Value)
 	}
 	return out
