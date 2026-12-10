@@ -22,7 +22,10 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    # Pushes only: ci also runs on pull requests, which publish nothing.
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push'
 
     steps:
       - name: Check out repository
@@ -30,6 +33,29 @@ jobs:
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
           fetch-depth: 0
+
+      # A release's image gets the release's name as an extra tag, so people can
+      # stay on one release or go back to it. release.yml runs alongside this,
+      # so its git tag may not exist yet: a version nobody has tagged, or whose
+      # tag is this very commit, is a release. A later push to main that keeps
+      # the version must not move its tag.
+      - name: Read version and check whether this is its release
+        id: ver
+        env:
+          BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          version=$(sed -n 's/.*Version = "\(.*\)".*/\1/p' internal/version/version.go)
+          if [ -z "$version" ]; then
+            echo "could not parse Version from internal/version/version.go" >&2
+            exit 1
+          fi
+          tagged=$(git rev-parse -q --verify "refs/tags/$version^{commit}" || true)
+          release=false
+          if [ "$BRANCH" = main ] && { [ -z "$tagged" ] || [ "$tagged" = "$(git rev-parse HEAD)" ]; }; then
+            release=true
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "release=$release" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
@@ -49,6 +75,7 @@ jobs:
           tags: |
             type=raw,value=${{ github.event.workflow_run.head_branch }}
             type=raw,value=${{ github.event.workflow_run.head_sha }}
+            type=raw,value=${{ steps.ver.outputs.version }},enable=${{ steps.ver.outputs.release }}
           flavor: latest=false
 
       - name: Build and push image
