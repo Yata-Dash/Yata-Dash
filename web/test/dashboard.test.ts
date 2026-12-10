@@ -16,6 +16,8 @@ const page = openPage(async r => {
 
 const state = await import('../src/state.ts');
 const { keepFocus } = await import('../src/utils/controls.ts');
+const { fmtSeedTimeStacked } = await import('../src/utils/format.ts');
+const { parseSeedTime } = await import('../src/utils/parse.ts');
 const { modalFocusFor, PopoverFocus } = await import('../src/utils/dialog.ts');
 const { openColCustomizer } = await import('../src/components/cols.ts');
 const { renderTable } = await import('../src/views/table.ts');
@@ -147,6 +149,14 @@ test('a total seed time target counts every torrent seeding toward it', () => {
   r = row({ total_seedtime: '1Y 6M', seeding: 10 });
   assert.equal(r.querySelector<HTMLElement>('.progress-fill')!.style.width, '100.0%');
   assert.match(row({}).textContent!, /Not available/);
+});
+
+test("a seed time of the tracker's own is laid out like any other", () => {
+  drawGrid([tracker('alpha')], { alpha: stats({ active_avg_seed_time: '6M 2W 15h 25m 44s', site_rank: '15h 25m' }) });
+  const value = (label: string) => [...doc.querySelectorAll('#card-alpha .stat-item')]
+    .find(i => i.querySelector('.stat-label')!.textContent === label)!.querySelector('.stat-value')!;
+  assert.equal(value('Active Avg Seed Time').innerHTML, fmtSeedTimeStacked(parseSeedTime('6M 2W 15h 25m 44s')));
+  assert.equal(value('Site Rank').innerHTML, '15h 25m');
 });
 
 test("a tracker's own text is shown, not run", () => {

@@ -189,7 +189,7 @@ If you are a tracker on this list and wish to approve or ask to opt out entirely
 | Hawke-uno | UNIT3D | No | 6/6 | API only | Not on this tracker can't seek approval |
 | HHD | UNIT3D | No | 7/7 | API only |  |
 | InfinityHD | UNIT3D | Yes | 7/7 | API only |  |
-| LST | UNIT3D | Yes | 3/6 (4 scraped) | 180min |  |
+| LST | UNIT3D | Yes | 3/6 (5 scraped) | 180min |  |
 | Luminarr | UNIT3D | Yes | 3/6 (4 scraped) | 120min |  |
 | MidnightScene | UNIT3D | Yes | 3/5 (4 scraped) | 60min |  |
 | MyAnonamouse | Custom API | Yes | 3/3 | API only |  |
