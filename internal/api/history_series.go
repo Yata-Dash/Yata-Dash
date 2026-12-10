@@ -59,7 +59,7 @@ func fieldUnit(field string) string {
 		return "GiB"
 	case "ratio":
 		return "ratio"
-	case "avg_seed_time":
+	case "avg_seed_time", "total_seedtime":
 		return "seconds"
 	case uptimeField:
 		return "percent"

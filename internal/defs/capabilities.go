@@ -31,6 +31,9 @@ func requirementStats(req GroupRequirements, set map[string]bool) {
 	if req.MinSeedtime != "" {
 		set["avg_seed_time"] = true
 	}
+	if req.MinTotalSeedtime != "" {
+		set["total_seedtime"] = true
+	}
 	if req.MinSeedSize != "" {
 		set["seed_size"] = true
 	}

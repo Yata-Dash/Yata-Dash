@@ -980,6 +980,24 @@ func allReqs(reqs []ReqProgress) []ReqProgress {
 	return out
 }
 
+func TestTotalSeedTimeGroupRequirement(t *testing.T) {
+	req := defs.GroupRequirements{MinTotalSeedtime: "500D"}
+	for _, tc := range []struct {
+		days    float64
+		met     bool
+		unavail string
+	}{{500, true, ""}, {499, false, ""}, {-1, false, "stat"}} {
+		u := UserTracker{Stats: Stats{AvgSeedSec: 9e9, TotalSeedSec: tc.days * 86400}}
+		rows, _, unknown := evalGroupReqs(req, u)
+		if len(rows) != 1 || rows[0].Met != tc.met || unknown == tc.met || rows[0].Unavail != tc.unavail {
+			t.Errorf("%v days of 500: rows = %+v unknown = %v", tc.days, rows, unknown)
+		}
+		if rows[0].Label != "Total seed time 500D" {
+			t.Errorf("label = %q", rows[0].Label)
+		}
+	}
+}
+
 func TestRealUploadGroupRequirement(t *testing.T) {
 	req := defs.GroupRequirements{MinUploaded: "1 TiB", MinRealUploaded: "512 GiB"}
 	stats := Stats{

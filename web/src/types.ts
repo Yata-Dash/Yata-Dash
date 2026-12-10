@@ -262,7 +262,7 @@ export interface ScrapeBlocked {
 export interface HistoryPoint {
   tracker_id: string;
   recorded_at: number; // unix seconds
-  field: string;       // uploaded | downloaded | buffer | seed_size | ratio | seeding | leeching | hit_and_runs | bonus_points | avg_seed_time
+  field: string;       // uploaded | downloaded | buffer | seed_size | ratio | seeding | leeching | hit_and_runs | bonus_points | avg_seed_time | total_seedtime
   value: number;       // sizes in GiB, durations in seconds
 }
 
@@ -556,6 +556,8 @@ export interface GroupRequirements {
   min_total_transfer?: string;
   min_ratio?: number;
   min_seedtime?: string;
+  /** Seed time of every torrent added together (min_seedtime is the average). */
+  min_total_seedtime?: string;
   min_seed_size?: string;
   min_uploads?: number;
   /** Adopted-torrent count (ANT adoption program). */

@@ -290,6 +290,7 @@ var numericExtractors = map[string]func(any) (float64, bool){
 	"seeding_points":   numeric, // NexusPHP's promotion currency (做种积分)
 	"uploads_approved": numeric,
 	"avg_seed_time":    duration,
+	"total_seedtime":   duration,
 }
 
 func sizeGiB(v any) (float64, bool) {

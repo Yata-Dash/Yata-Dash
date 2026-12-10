@@ -317,6 +317,13 @@ func TestRateFromPointsGuards(t *testing.T) {
 // the string "Infinity" (strconv.ParseFloat("Infinity") = +Inf). That field
 // must be dropped — an unrecorded ratio, not a poisoned history row — while
 // every other numeric field still records normally.
+func TestNumericSnapshotSeedTimes(t *testing.T) {
+	got := NumericSnapshot(models.MergedStats{"avg_seed_time": {Value: "10D"}, "total_seedtime": {Value: 86400.0}})
+	if got["avg_seed_time"] != 864000 || got["total_seedtime"] != 86400 {
+		t.Errorf("seed times recorded as %v, want seconds", got)
+	}
+}
+
 func TestNumericSnapshotSkipsNonFinite(t *testing.T) {
 	merged := models.MergedStats{
 		"ratio":    {Value: "Infinity", Source: models.SourceAPI},

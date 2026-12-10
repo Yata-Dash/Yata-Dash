@@ -164,7 +164,8 @@ Query parameters (all optional):
 
 Recorded fields: `uploaded`, `downloaded`, `buffer`, `seed_size`,
 `total_transfer` (GiB) · `ratio` · `seeding`, `leeching`, `hit_and_runs`,
-`bonus_points`, `uploads_approved` (count) · `avg_seed_time` (seconds).
+`bonus_points`, `uploads_approved` (count) · `avg_seed_time`,
+`total_seedtime` (seconds).
 
 One synthetic field, `uptime` (percent), is available on request only — daily
 connection success per tracker, from the same record the Health card uses —

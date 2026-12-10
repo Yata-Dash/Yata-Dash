@@ -84,6 +84,7 @@ const FIELDS: FieldDef[] = [
   { value: 'seeding',          label: 'Seeding',            type: 'numeric' },
   { value: 'leeching',         label: 'Leeching',           type: 'numeric' },
   { value: 'avg_seed_time',    label: 'Avg seed time (days)', type: 'numeric' },
+  { value: 'total_seedtime',   label: 'Total seed time (days)', type: 'numeric' },
   // Standing guards — predictive decline signals (internal/stats's
   // DeclineSignals). Silent (never match) until enough history exists.
   { value: 'ratio_min_eta_days',   label: 'Ratio hits tracker min within (days)', type: 'numeric' },

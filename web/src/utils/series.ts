@@ -36,6 +36,7 @@ export const HISTORY_METRICS: { key: string; label: string; unit: SeriesUnit }[]
   { key: 'uploads_approved', label: 'Uploads',       unit: 'count' },
   { key: 'hit_and_runs',     label: 'Hit & Runs',    unit: 'count' },
   { key: 'avg_seed_time',    label: 'Avg Seed Time', unit: 'seconds' },
+  { key: 'total_seedtime',   label: 'Total Seed Time', unit: 'seconds' },
   // Not a recorded stat: the server assembles this one from the daily
   // connection rollups (see uptimeField in internal/api/history_series.go). It
   // charts how reliably Yata could REACH the tracker, not how the account is

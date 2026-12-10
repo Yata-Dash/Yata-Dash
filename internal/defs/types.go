@@ -666,8 +666,11 @@ type GroupRequirements struct {
 	MinTotalTransfer string  `json:"min_total_transfer,omitempty"`
 	MinRatio         float64 `json:"min_ratio,omitempty"`
 	MinSeedtime      string  `json:"min_seedtime,omitempty"`
-	MinSeedSize      string  `json:"min_seed_size,omitempty"`
-	MinUploads       int     `json:"min_uploads,omitempty"`
+	// MinTotalSeedtime is the seed time of every torrent added together, where
+	// MinSeedtime is their average. Measured against the total_seedtime stat.
+	MinTotalSeedtime string `json:"min_total_seedtime,omitempty"`
+	MinSeedSize      string `json:"min_seed_size,omitempty"`
+	MinUploads       int    `json:"min_uploads,omitempty"`
 	// MinAdoptions — adopted-torrent count (e.g. ANT's adoption program,
 	// where classes accept "N uploads and/or 2N adoptions").
 	MinAdoptions   int    `json:"min_adoptions,omitempty"`

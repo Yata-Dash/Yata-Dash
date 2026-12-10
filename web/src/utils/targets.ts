@@ -21,6 +21,7 @@ const CORE_TARGET_SPECS: TargetSpec[] = [
   { key: 'seed_size',     label: 'Seed Size',     placeholder: 'e.g. 5 TiB' },
   { key: 'total_uploads', label: 'Total Uploads', placeholder: 'e.g. 50' },
   { key: 'avg_seed',      label: 'Avg Seed Time', placeholder: 'e.g. 3M or 90D' },
+  { key: 'total_seedtime', label: 'Total Seed Time', placeholder: 'e.g. 2Y or 700D', hint: 'Every torrent’s seed time added together' },
   { key: 'days',          label: 'Account Age',   placeholder: 'e.g. 1Y 6M or 365', hint: 'Y M W D or plain days — needs a join date' },
   { key: 'bonus_points',  label: 'Bonus Points',  placeholder: 'e.g. 25000' },
   { key: 'snatched',      label: 'Snatched',      placeholder: 'e.g. 100' },
@@ -35,16 +36,14 @@ const CORE_TARGET_SPECS: TargetSpec[] = [
 const TARGET_BACKING_FIELD: Record<string, string> = {
   uploaded: 'uploaded', downloaded: 'downloaded', ratio: 'ratio',
   seed_size: 'seed_size', total_uploads: 'uploads_approved',
-  avg_seed: 'avg_seed_time', days: 'join_date', bonus_points: 'bonus_points',
+  avg_seed: 'avg_seed_time', total_seedtime: 'total_seedtime', days: 'join_date', bonus_points: 'bonus_points',
   snatched: 'snatched', adoptions: 'adoptions', monthly_uploads: 'monthly_uploads',
 };
 
-/** Fields that never make sense as numeric targets (identity/meta/duration
- *  strings the generic compare can't handle). */
+/** Fields that never make sense as numeric targets (identity and meta). */
 const TARGET_EXCLUDED_FIELDS = new Set([
   'username', 'group', 'join_date', 'user_id', 'active_event',
   'active_event_ends_at', 'active_events', 'unread_mail', 'unread_notifications',
-  'total_seedtime',
 ]);
 
 /** How to label and prompt for a target: as one of the tracker's available
@@ -80,26 +79,29 @@ export function buildAvailableTargetSpecs(t: Tracker, resp: TrackerStatsResponse
   return out;
 }
 
-/** Stored value → what the input shows (days/avg_seed are stored normalized). */
+/** Targets that are durations, stored as plain seconds. */
+const DURATION_TARGETS = new Set(['avg_seed', 'total_seedtime']);
+
+/** Stored value → what the input shows (days and durations are stored normalized). */
 export function targetDisplayValue(key: string, stored: string): string {
   if (key === 'days') {
     const d = parseAgeDays(stored);
     return d != null ? fmtAgeDays(d) : stored;
   }
-  if (key === 'avg_seed') {
+  if (DURATION_TARGETS.has(key)) {
     const s = parseSeedTime(stored);
     return s !== null ? fmtSeedTime(s) : stored;
   }
   return stored;
 }
 
-/** Normalize a raw target input to its stored form (days/avg_seed parse to a
+/** Normalize a raw target input to its stored form (days and durations parse to a
  *  number string; everything else is passed through). Returns null when the
  *  value is empty or unparseable, so the caller can drop the row. */
 export function normalizeTargetValue(key: string, raw: string): string | null {
   const v = raw.trim();
   if (!v) return null;
   if (key === 'days')     { const d = parseAgeDays(v);  return d != null ? String(d) : null; }
-  if (key === 'avg_seed') { const s = parseSeedTime(v); return s !== null ? String(s) : null; }
+  if (DURATION_TARGETS.has(key)) { const s = parseSeedTime(v); return s !== null ? String(s) : null; }
   return v;
 }

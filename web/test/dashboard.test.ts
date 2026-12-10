@@ -134,6 +134,21 @@ test("a card shows the target rank's requirements, met, unmet and not reported",
   ]);
 });
 
+test('a total seed time target counts every torrent seeding toward it', () => {
+  const row = (fields: Record<string, unknown>) => {
+    drawGrid([tracker('alpha', { targets: { total_seedtime: String(500 * 86400) } })], { alpha: stats({ ratio: 1, ...fields }) });
+    return $('#card-alpha .target-row');
+  };
+  let r = row({ total_seedtime: 400 * 86400, seeding: 10 });
+  assert.match(r.textContent!, /Total Seed Time\s+1Y 1M 5D \/ 1Y 4M 2W 1D\s+≈ 10D/);
+  assert.equal(r.querySelector<HTMLElement>('.progress-fill')!.style.width, '80.0%');
+  r = row({ total_seedtime: 400 * 86400, seeding: 0 });
+  assert.equal(r.querySelector('.target-eta'), null, 'nothing is seeding, so it never gets there');
+  r = row({ total_seedtime: '1Y 6M', seeding: 10 });
+  assert.equal(r.querySelector<HTMLElement>('.progress-fill')!.style.width, '100.0%');
+  assert.match(row({}).textContent!, /Not available/);
+});
+
 test("a tracker's own text is shown, not run", () => {
   drawGrid([tracker('alpha', { name: '<img src=x>' })], { alpha: stats({ ratio: 1, username: '<b>bob</b>' }) });
   assert.equal($('#card-alpha').querySelector('img[src="x"], b'), null);

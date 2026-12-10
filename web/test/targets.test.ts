@@ -30,7 +30,7 @@ test('a join date, reported or typed in, offers account age', () => {
 
 test("a tracker's own number is offered; text and identity are not", () => {
   assert.deepEqual(
-    keys(tracker(), stats({ ratio: 1, fl_tokens: '1,204', username: '42', group: 'User', internal_group: 'Staff', total_seedtime: 90 })),
+    keys(tracker(), stats({ ratio: 1, fl_tokens: '1,204', username: '42', group: 'User', internal_group: 'Staff', active_event: '2x' })),
     ['ratio', 'monthly_uploads', 'fl_tokens']);
 });
 
@@ -57,6 +57,8 @@ test('an unreadable or empty value is no target; other stats are kept as typed',
   for (const raw of ['', '   ']) assert.equal(normalizeTargetValue('uploaded', raw), null);
   assert.equal(normalizeTargetValue('days', 'soon'), null);
   assert.equal(normalizeTargetValue('avg_seed', 'ages'), null);
+  assert.equal(normalizeTargetValue('total_seedtime', '700D'), String(700 * 86400));
+  assert.equal(targetDisplayValue('total_seedtime', String(700 * 86400)), '1Y 11M 5D');
   assert.equal(normalizeTargetValue('uploaded', ' 5 TiB '), '5 TiB');
   assert.equal(normalizeTargetValue('days', '1Y 6M'), '545');
 });

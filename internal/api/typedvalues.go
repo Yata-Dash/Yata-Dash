@@ -37,7 +37,7 @@ var manualNumberFields = map[string]bool{
 	"requests_filled": true, "forum_posts": true,
 }
 
-// Targets by shape. avg_seed and days are stored as plain seconds and days
+// Targets by shape. The seed times and days are stored as plain seconds and days
 // (what the form has always sent), so a duration or age typed straight into
 // the API is converted rather than kept as text.
 var targetSizeKeys = map[string]bool{
@@ -131,7 +131,7 @@ func sanitizeTargets(in map[string]string) (map[string]string, error) {
 			if !parse.IsNumberInput(v) {
 				return nil, shapeError("target", key, raw, numberShape)
 			}
-		case key == "avg_seed":
+		case key == "avg_seed" || key == "total_seedtime":
 			// Stored as seconds. ParseFloat also reads "NaN" and "Inf", which
 			// are numbers to it and nonsense to the pacing code.
 			if secs, err := strconv.ParseFloat(v, 64); err == nil {

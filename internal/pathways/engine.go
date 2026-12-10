@@ -23,6 +23,7 @@ type Stats struct {
 	Ratio           float64
 	SeedSizeGiB     float64
 	AvgSeedSec      float64
+	TotalSeedSec    float64
 	Uploads         float64
 	Adoptions       float64
 	BonusPoints     float64
@@ -554,7 +555,7 @@ func fmtStat(kind string, v float64) string {
 		return parse.BytesToSize(int64(v * 1024 * 1024 * 1024))
 	case "ratio":
 		return strconv.FormatFloat(v, 'f', 2, 64)
-	case "seedtime":
+	case "seedtime", "total_seedtime":
 		return fmtDays(v / 86400)
 	case "age":
 		return fmtDays(v)
@@ -608,6 +609,8 @@ func statProgress(q Req, u UserTracker) ReqProgress {
 		have, rate = u.Stats.BonusPoints, u.Rates.Bonus
 	case "seedtime":
 		have = u.Stats.AvgSeedSec
+	case "total_seedtime":
+		have = u.Stats.TotalSeedSec
 	}
 	p := ReqProgress{
 		Label: q.Raw,
@@ -630,7 +633,7 @@ func statProgress(q Req, u UserTracker) ReqProgress {
 		// seeding — a rough optimistic floor.
 		p.ETADays = (q.Value - have) / 86400
 		p.Note = "approximate — assumes everything keeps seeding"
-	case "ratio", "uploads", "adoptions":
+	case "ratio", "uploads", "adoptions", "total_seedtime":
 		p.ETADays = -1 // progress is visible on the bar; no rate to project a date
 	default:
 		if rate > 0.01 {
@@ -856,6 +859,9 @@ func evalGroupReqs(req defs.GroupRequirements, u UserTracker) ([]ReqProgress, fl
 		if days, k := ParseDurationDays(req.MinSeedtime); k {
 			add(statProgress(Req{Kind: "seedtime", Value: days * 86400, Raw: "Avg seedtime " + req.MinSeedtime}, u))
 		}
+	}
+	if sec := parse.SeedTimeToSeconds(req.MinTotalSeedtime); sec != nil {
+		add(statProgress(Req{Kind: "total_seedtime", Value: *sec, Raw: "Total seed time " + req.MinTotalSeedtime}, u))
 	}
 	if req.MinUploads > 0 {
 		add(statProgress(Req{Kind: "uploads", Value: float64(req.MinUploads), Raw: "Uploads: " + strconv.Itoa(req.MinUploads)}, u))

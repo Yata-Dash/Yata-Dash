@@ -32,6 +32,7 @@ var knownTargetLabels = map[string]string{
 	"total_uploads":  "Total Uploads",
 	"days":           "Account Age",
 	"avg_seed":       "Avg Seed Time",
+	"total_seedtime": "Total Seed Time",
 	"bonus_points":   "Bonus Points",
 	"adoptions":      "Adoptions",
 	"snatched":       "Snatched",
@@ -43,7 +44,7 @@ var knownTargetLabels = map[string]string{
 // Go's randomised map order.
 var targetKeyOrder = []string{
 	"uploaded", "downloaded", "total_transfer", "ratio", "seed_size", "total_uploads",
-	"days", "avg_seed", "bonus_points", "adoptions", "snatched",
+	"days", "avg_seed", "total_seedtime", "bonus_points", "adoptions", "snatched",
 }
 
 // evaluateTargetRows computes every EDGE-tracked target row for a tracker —
@@ -217,6 +218,8 @@ func baseTargetMet(key, tgt string, merged models.MergedStats) bool {
 		return ageDaysMet(mergedFieldString(merged, "join_date"), tgt)
 	case "avg_seed":
 		return seedTimeMet(mergedFieldString(merged, "avg_seed_time"), tgt)
+	case "total_seedtime":
+		return seedTimeMet(mergedFieldString(merged, "total_seedtime"), tgt)
 	case "bonus_points", "adoptions", "snatched":
 		return numMet(mergedFieldString(merged, key), tgt)
 	default:
@@ -381,7 +384,7 @@ func groupAgeDays(minAge string) (int, bool) {
 // groupRequirementsToTargets ports web/src/utils/group.ts's function of the
 // same name: maps a group requirement set's BASE fields (never any_of —
 // callers handle alternatives separately) to the same target-map keys the
-// settings form uses. min_age/min_seedtime normalise to plain days/seconds
+// settings form uses. min_age and the seed times normalise to plain days/seconds
 // like the frontend's "Load from Group" does. min_monthly_uploads and
 // Description are never evaluated (no live stat backs them / non-stat-based
 // group) — same as the frontend's pathway evaluation.
@@ -418,6 +421,9 @@ func groupRequirementsToTargets(req defs.GroupRequirements) map[string]string {
 	}
 	if sec := parse.SeedTimeToSeconds(req.MinSeedtime); sec != nil {
 		out["avg_seed"] = strconv.FormatFloat(*sec, 'f', -1, 64)
+	}
+	if sec := parse.SeedTimeToSeconds(req.MinTotalSeedtime); sec != nil {
+		out["total_seedtime"] = strconv.FormatFloat(*sec, 'f', -1, 64)
 	}
 	if req.MinBonusPoints != 0 {
 		out["bonus_points"] = strconv.Itoa(req.MinBonusPoints)
