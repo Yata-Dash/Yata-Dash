@@ -54,6 +54,7 @@ beforeEach(() => { server.refuse = ''; toasts.length = 0; });
 test('Save with nothing changed sends nothing', async () => {
   open();
   await save();
+  assert.deepEqual(patches(), []);
   open({
     show_favicons: true, private_mode: true, show_target_etas: false, api_only_mode: true, backup_enabled: true,
     backup_keep: 9, size_units: 'binary', tracker_name_mode: 'abbr', refresh_interval_minutes: 45,
