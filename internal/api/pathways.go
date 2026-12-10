@@ -1,6 +1,7 @@
 package api
 
 import (
+	"math"
 	"net/http"
 	"sort"
 	"strings"
@@ -370,6 +371,12 @@ func statsFromMerged(m models.MergedStats) pathways.Stats {
 	}
 	if sec := parse.SeedTimeToSeconds(str("total_seedtime")); sec != nil {
 		s.TotalSeedSec = *sec
+	}
+	s.Counts = make(map[string]float64, len(m))
+	for field := range m {
+		if v, ok := parseCleanFloat(mergedFieldString(m, field)); ok && !math.IsNaN(v) {
+			s.Counts[field] = v
+		}
 	}
 	if jd := str("join_date"); jd != "" {
 		if t, err := time.Parse("2006-01-02", jd); err == nil {

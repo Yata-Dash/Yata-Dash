@@ -24,9 +24,12 @@ type Stats struct {
 	SeedSizeGiB     float64
 	AvgSeedSec      float64
 	TotalSeedSec    float64
-	Uploads         float64
-	Adoptions       float64
-	BonusPoints     float64
+	// Counts is every numeric stat the tracker reports, by field, for a rank's
+	// min_counts. A field not in it is unknown.
+	Counts      map[string]float64
+	Uploads     float64
+	Adoptions   float64
+	BonusPoints float64
 }
 
 // Rates are growth estimates from recent history (per day; 0 = unknown).
@@ -611,6 +614,10 @@ func statProgress(q Req, u UserTracker) ReqProgress {
 		have = u.Stats.AvgSeedSec
 	case "total_seedtime":
 		have = u.Stats.TotalSeedSec
+	case "count":
+		if v, ok := u.Stats.Counts[q.Field]; ok {
+			have = v
+		}
 	}
 	p := ReqProgress{
 		Label: q.Raw,
@@ -633,7 +640,7 @@ func statProgress(q Req, u UserTracker) ReqProgress {
 		// seeding — a rough optimistic floor.
 		p.ETADays = (q.Value - have) / 86400
 		p.Note = "approximate — assumes everything keeps seeding"
-	case "ratio", "uploads", "adoptions", "total_seedtime":
+	case "ratio", "uploads", "adoptions", "total_seedtime", "count":
 		p.ETADays = -1 // progress is visible on the bar; no rate to project a date
 	default:
 		if rate > 0.01 {
@@ -872,12 +879,26 @@ func evalGroupReqs(req defs.GroupRequirements, u UserTracker) ([]ReqProgress, fl
 	if req.MinBonusPoints > 0 {
 		add(statProgress(Req{Kind: "bonus", Value: float64(req.MinBonusPoints), Raw: "Bonus points: " + strconv.Itoa(req.MinBonusPoints)}, u))
 	}
+	for _, mc := range req.MinCounts {
+		if mc.Field != "" && mc.Count > 0 {
+			add(statProgress(Req{Kind: "count", Field: mc.Field, Value: float64(mc.Count), Raw: countLabel(mc) + ": " + strconv.Itoa(mc.Count)}, u))
+		}
+	}
 	if req.MinAge != "" {
 		if days, k := ParseDurationDays(req.MinAge); k {
 			add(ageProgress(days, u.Stats.AgeDays))
 		}
 	}
 	return rows, eta, unknown
+}
+
+// countLabel names a min_counts entry: its own label, or its field's words.
+func countLabel(mc defs.MinCountReq) string {
+	if mc.Label != "" {
+		return mc.Label
+	}
+	words := strings.ReplaceAll(mc.Field, "_", " ")
+	return strings.ToUpper(words[:1]) + words[1:]
 }
 
 // inviteReqTokens converts a def's invite requirements into the same Req

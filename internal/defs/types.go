@@ -679,7 +679,7 @@ type GroupRequirements struct {
 	// MinMonthlyUploads is uploads required per rolling month (e.g. RocketHD/
 	// Aither uploader classes). No live stat exists for this yet — Yata will
 	// eventually estimate it from upload history — so it is never evaluated
-	// against live data (same treatment as MinCounts below); the field just
+	// against live data; the field just
 	// lets defs record the requirement today.
 	MinMonthlyUploads int    `json:"min_monthly_uploads,omitempty"`
 	Description       string `json:"description,omitempty"`
