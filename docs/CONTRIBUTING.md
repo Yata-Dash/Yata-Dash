@@ -85,9 +85,9 @@ cd web && npx tsc --noEmit && npm test && npm run build   # frontend
 ```
 
 CI runs the same on every pull request. `npm test` runs `web/test/*.test.ts`
-with Node's own test runner: helpers in `web/src/utils/` and scans of the
-templates' markup. There is no DOM, so behaviour that needs a page is covered
-from the Go side where it can be, and checked in the browser where it can't.
+with Node's own test runner: helpers in `web/src/utils/`, scans of the
+templates' markup, and the page itself in happy-dom (`web/test/page.ts`).
+happy-dom has no layout, styles or canvas, so check those in a browser.
 
 ## Branches and pull requests
 
