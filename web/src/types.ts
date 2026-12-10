@@ -738,7 +738,7 @@ export interface PathwayReqProgress {
   met: boolean;
   eta_days: number;   // 0 when met; -1 unknown
   note?: string;
-  kind?: string;      // uploaded|seed_size|ratio|seedtime|uploads|bonus|age
+  kind?: string;      // uploaded|seed_size|ratio|seedtime|total_seedtime|uploads|bonus|count|age
   have?: number;
   need?: number;
   have_text?: string;

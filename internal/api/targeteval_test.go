@@ -77,6 +77,9 @@ func TestNumberStatsCount(t *testing.T) {
 	if !ok || p.State != PacingBehind {
 		t.Errorf("goal pacing = %+v (ok %v), want behind", p, ok)
 	}
+	if got := statsFromMerged(m).Counts["seeding"]; got != 19 {
+		t.Errorf("pathways seeding count = %v, want 19", got)
+	}
 	if got := statsFromMerged(m).AvgSeedSec; got != 864000 {
 		t.Errorf("pathways avg seed time = %v, want 864000", got)
 	}

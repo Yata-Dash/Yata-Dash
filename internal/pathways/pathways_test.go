@@ -459,9 +459,8 @@ func TestKnownFloorPropagates(t *testing.T) {
 
 // TestMinMonthlyUploadsIgnoredInGroupEval proves min_monthly_uploads (no live
 // stat exists for it yet — RocketHD/Aither-style uploader-class groundwork)
-// is silently ignored by group requirement evaluation, exactly like
-// MinCounts: it contributes no row, no ETA, and never blocks a group that is
-// otherwise fully met.
+// is silently ignored by group requirement evaluation: it contributes no row,
+// no ETA, and never blocks a group that is otherwise fully met.
 func TestMinMonthlyUploadsIgnoredInGroupEval(t *testing.T) {
 	req := defs.GroupRequirements{
 		MinRatio:          1.5,
@@ -978,6 +977,54 @@ func allReqs(reqs []ReqProgress) []ReqProgress {
 	}
 	walk(reqs)
 	return out
+}
+
+// TestCountGroupRequirement: a rank's min_counts hold it back like any other
+// requirement, in its alternatives too.
+func TestCountGroupRequirement(t *testing.T) {
+	g := defs.GroupDef{Name: "Elite", Requirements: defs.GroupRequirements{
+		MinRatio:  1,
+		MinCounts: []defs.MinCountReq{{Field: "seeding", Count: 50, Label: "Torrents seeding"}, {Field: "forum_posts", Count: 5}},
+	}}
+	user := func(counts map[string]float64) UserTracker {
+		return UserTracker{Stats: Stats{Ratio: 2, Counts: counts}}
+	}
+	for name, tc := range map[string]struct {
+		counts          map[string]float64
+		seeding, posts  bool
+		unavailPosts    string
+		seedingHaveText string
+	}{
+		"both met":      {map[string]float64{"seeding": 50, "forum_posts": 9}, true, true, "", "50"},
+		"one short":     {map[string]float64{"seeding": 49, "forum_posts": 5}, false, true, "", "49"},
+		"a real nought": {map[string]float64{"seeding": 0, "forum_posts": 5}, false, true, "", "0"},
+		"not reported":  {map[string]float64{"seeding": 50}, true, false, "stat", "50"},
+	} {
+		ce := evalClass(g, user(tc.counts))
+		if len(ce.Reqs) != 3 {
+			t.Fatalf("%s: rows = %+v, want ratio and two counts", name, ce.Reqs)
+		}
+		seeding, posts := ce.Reqs[1], ce.Reqs[2]
+		if seeding.Label != "Torrents seeding: 50" || posts.Label != "Forum posts: 5" {
+			t.Errorf("%s: labels %q and %q", name, seeding.Label, posts.Label)
+		}
+		if seeding.Met != tc.seeding || posts.Met != tc.posts || posts.Unavail != tc.unavailPosts || seeding.HaveText != tc.seedingHaveText {
+			t.Errorf("%s: seeding = %+v, posts = %+v", name, seeding, posts)
+		}
+		if ce.Met != (tc.seeding && tc.posts) {
+			t.Errorf("%s: rank met = %v", name, ce.Met)
+		}
+	}
+
+	alt := defs.GroupDef{Name: "Whale", Requirements: defs.GroupRequirements{AnyOf: []defs.GroupRequirements{
+		{MinCounts: []defs.MinCountReq{{Field: "seeding", Count: 50}}}, {MinUploaded: "5 TiB"},
+	}}}
+	if evalClass(alt, user(map[string]float64{"seeding": 3})).Met {
+		t.Error("3 of 50 seeding met the rank's alternative")
+	}
+	if !evalClass(alt, user(map[string]float64{"seeding": 60})).Met {
+		t.Error("60 of 50 seeding did not meet the rank's alternative")
+	}
 }
 
 func TestTotalSeedTimeGroupRequirement(t *testing.T) {
