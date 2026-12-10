@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-chi/chi/v5"
 	"golang.org/x/crypto/bcrypt"
 
 	"github.com/Yata-Dash/Yata-Dash/internal/models"
@@ -365,6 +366,34 @@ func TestRecordLoginNeedsItsToken(t *testing.T) {
 	}
 	if code, _ := tokenCall(d, "POST", "/api/trackers/a/logged-in", logins, `{"at":""}`); code != http.StatusUnauthorized {
 		t.Errorf("a token reached the dashboard's own login button: %d, want 401", code)
+	}
+}
+
+// TestTokenWritesNothingElse: another site that knows a token gets past the
+// cross-site check to record a login and nowhere else. It matters most with no
+// account set up, where nothing behind the check asks who is calling.
+func TestTokenWritesNothingElse(t *testing.T) {
+	d := testDeps(t)
+	token, _ := mintWith(t, d, `["summary","highlights","history","logins"]`)
+	passed := false
+	check := blockCrossSite(d)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { passed = true }))
+	seen := 0
+	err := chi.Walk(NewRouter(d).(chi.Routes), func(method, route string, _ http.Handler, _ ...func(http.Handler) http.Handler) error {
+		if !strings.HasPrefix(route, "/api/") || method == http.MethodGet {
+			return nil
+		}
+		seen++
+		req := httptest.NewRequest(method, route+"?token="+token, nil)
+		req.Header.Set("Sec-Fetch-Site", "cross-site")
+		passed = false
+		check.ServeHTTP(httptest.NewRecorder(), req)
+		if want := route == "/api/logins"; passed != want {
+			t.Errorf("%s %s: let through = %v, want %v", method, route, passed, want)
+		}
+		return nil
+	})
+	if err != nil || seen < 30 {
+		t.Errorf("tried %d routes (%v)", seen, err)
 	}
 }
 
