@@ -457,21 +457,32 @@ func recordLogin(d *Deps) http.HandlerFunc {
 			jsonError(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		if err := d.Cfg.UpdateTracker(id, func(t *models.Tracker) {
-			t.LastLoginAt = at
-		}); err != nil {
+		t, err := saveLogin(d, id, at)
+		if err != nil {
 			trackerWriteError(d, w, id, err)
 			return
 		}
-		t, _ := d.Cfg.Tracker(id)
-		syncManualLayer(d, t)
 		if cleared {
 			d.logInfof("tracker: cleared recorded login for %s (%s)", trackerLabel(d, t), t.ID)
-		} else {
-			d.logInfof("tracker: recorded login for %s (%s) at %s", trackerLabel(d, t), t.ID, at)
 		}
 		jsonOK(w, toView(d, t))
 	}
+}
+
+// saveLogin stores a login time the user or their script reported ("" clears
+// it) and returns the tracker as saved.
+func saveLogin(d *Deps, id, at string) (models.Tracker, error) {
+	if err := d.Cfg.UpdateTracker(id, func(t *models.Tracker) {
+		t.LastLoginAt = at
+	}); err != nil {
+		return models.Tracker{}, err
+	}
+	t, _ := d.Cfg.Tracker(id)
+	syncManualLayer(d, t)
+	if at != "" {
+		d.logInfof("tracker: recorded login for %s (%s) at %s", trackerLabel(d, t), t.ID, at)
+	}
+	return t, nil
 }
 
 // applyPayload merges a payload into a tracker. The masked API key sentinel

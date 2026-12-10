@@ -32,7 +32,7 @@ Everything lives in two files next to the binary (or in `./data` under Docker).
 | Notification webhooks and bot tokens | `config.json` | Posts as you to your Discord / Telegram |
 | Your Yata password hash and 2FA secret | `yata.db` | Your dashboard account |
 | Live login sessions | `yata.db` | **Is logged in as you** — no password needed |
-| Read-only API token hashes | `yata.db` | Nothing directly (only hashes are kept); a live token reads stats, never credentials |
+| API token hashes | `yata.db` | Nothing directly (only hashes are kept); a live token reads the stats it was given, or records logins if you let it, and never reads credentials |
 | Stats and history | `yata.db` | Your ratio, buffer and account age per tracker — personal, not secret |
 
 Two things are worse than they look: a **session cookie** is site access, not

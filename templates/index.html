@@ -1273,8 +1273,8 @@
             <div class="set-section">
               <div class="set-section-head">
                 <h2 class="set-section-title">API access</h2>
-                <p class="set-section-note">Read-only tokens let other tools &mdash; homelab dashboards, scripts, monitoring &mdash; read your stats without your login.
-                  <i class="set-info" role="img" title="A token only unlocks the read-only endpoints (/api/summary, /api/history/series). It can never change a setting or read a tracker's credentials." aria-label="A token only unlocks the read-only endpoints. It can never change a setting or read a tracker's credentials."></i>
+                <p class="set-section-note">Tokens let other tools &mdash; homelab dashboards, scripts, monitoring &mdash; use the parts of Yata you tick, without your login.
+                  <i class="set-info" role="img" title="No token can change a setting or read a tracker's credentials." aria-label="No token can change a setting or read a tracker's credentials."></i>
                   <a class="link-accent" href="https://github.com/Yata-Dash/Yata-Dash/blob/main/docs/API.md" target="_blank" rel="noopener noreferrer">API reference</a>
                 </p>
               </div>
@@ -1287,6 +1287,7 @@
                   data-lpignore="true" data-1p-ignore data-form-type="other"
                   placeholder="Token name — e.g. Homepage widget" maxlength="64" style="max-width:320px"
                   onkeydown="if(event.key==='Enter'){event.preventDefault();createApiTokenFromSettings();}"/>
+                <div id="s-token-access" class="token-access" role="group" aria-label="What the token may use"></div>
                 <button type="button" class="btn btn-primary btn-sm" onclick="createApiTokenFromSettings()">Create token</button>
               </div>
             </div>

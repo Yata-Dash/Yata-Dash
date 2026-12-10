@@ -290,11 +290,15 @@ html{overflow-x:clip}
 .target-edit-remove:hover{color:var(--red)}
 .target-add-row{display:flex;align-items:center;gap:8px;margin-top:2px}
 /* ── API tokens (Settings → Integrations) ─────────────────────────────── */
-.token-row{display:flex;align-items:center;gap:10px;padding:8px 10px;background:var(--surface2);border:1px solid var(--border);border-radius:8px}
-.token-row-main{display:flex;align-items:baseline;gap:8px;min-width:0;flex:1}
+.token-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;padding:8px 10px;background:var(--surface2);border:1px solid var(--border);border-radius:8px}
+.token-row-main{display:flex;align-items:baseline;gap:8px;min-width:0;flex:1 1 220px}
 .token-row-name{font-size:12.5px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .token-row-prefix{font-family:'Geist Mono',monospace;font-size:11px;color:var(--text3)}
 .token-row-meta{font-size:11px;color:var(--text3);white-space:nowrap}
+.token-row-access{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;flex-basis:100%;font-size:11px;color:var(--text3)}
+.token-access{display:flex;flex-wrap:wrap;gap:6px 12px}
+.token-access-opt{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--text2);cursor:pointer}
+.token-access-opt input{accent-color:var(--accent)}
 .token-new-box{background:color-mix(in srgb,var(--amber) 8%,var(--surface2));border:1px solid color-mix(in srgb,var(--amber) 35%,var(--border));border-radius:8px;padding:10px 12px}
 .token-new-head{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text2);margin-bottom:8px}
 .token-new-value{display:flex;align-items:center;gap:8px}

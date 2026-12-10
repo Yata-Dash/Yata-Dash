@@ -41,7 +41,10 @@ func blockCrossSite(d *Deps) func(http.Handler) http.Handler {
 				next.ServeHTTP(w, r)
 				return
 			}
-			if refusedCrossSite(d, w, r) {
+			// A valid API token isn't sent by the browser on its own, so another
+			// site can't have forged this. A userscript's or an extension's
+			// request may be marked cross-site, and a token is how it gets in.
+			if _, ok := requestToken(d, r); !ok && refusedCrossSite(d, w, r) {
 				return
 			}
 			next.ServeHTTP(w, r)

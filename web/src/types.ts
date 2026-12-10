@@ -266,7 +266,7 @@ export interface HistoryPoint {
   value: number;       // sizes in GiB, durations in seconds
 }
 
-// ── API tokens (read-only integration tokens) ─────────────────────────────
+// ── API tokens (for integrations) ─────────────────────────────
 
 export interface ApiTokenInfo {
   id: string;
@@ -274,6 +274,7 @@ export interface ApiTokenInfo {
   prefix: string;       // display hint (yata_xxxxxxxx…) — never the full token
   created_at: number;   // unix seconds
   last_used_at: number; // unix seconds; 0 = never used
+  access: string[];     // what it may do: summary | highlights | history | logins
 }
 
 /** One tracker/field line from GET /api/history/series. */

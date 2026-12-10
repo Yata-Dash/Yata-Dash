@@ -252,7 +252,7 @@ func (d *DB) migrate() error {
 		// makes it true.
 		`CREATE UNIQUE INDEX IF NOT EXISTS idx_alerts_unread_one
 		   ON alerts (rule_id, tracker_id) WHERE read_at = 0`,
-		// Read-only integration tokens (Settings → Integrations → API Tokens).
+		// Integration tokens (Settings → Integrations → API access).
 		// Only the SHA-256 hash is stored; the plaintext token is shown once.
 		`CREATE TABLE IF NOT EXISTS api_tokens (
 			id           TEXT PRIMARY KEY,
@@ -338,6 +338,12 @@ func (d *DB) migrate() error {
 	// deliberate link and never has to guess at what in a body is one.
 	if err := d.addColumns("alerts", map[string]string{
 		"url": "TEXT NOT NULL DEFAULT ''",
+	}); err != nil {
+		return err
+	}
+	// What each token may do. One made before this keeps what it could do then.
+	if err := d.addColumns("api_tokens", map[string]string{
+		"access": "TEXT NOT NULL DEFAULT 'summary,highlights,history'",
 	}); err != nil {
 		return err
 	}
