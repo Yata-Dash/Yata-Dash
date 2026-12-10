@@ -1,6 +1,7 @@
 package api
 
 import (
+	"slices"
 	"sort"
 	"strings"
 	"sync"
@@ -53,7 +54,7 @@ func checkCapabilityDrift(d *Deps, t models.Tracker, data map[string]any) {
 		return
 	}
 	declared := make(map[string]bool, len(caps.APIStats))
-	for _, f := range caps.APIStats {
+	for _, f := range slices.Concat(caps.APIStats, caps.APISometimes) {
 		declared[f] = true
 	}
 
