@@ -1,6 +1,6 @@
 # Yata API reference
 
-Yata exposes a small **read-only HTTP API** for integrations: homelab
+Yata exposes a small **HTTP API** for integrations: homelab
 dashboards ([Homepage](https://gethomepage.dev/), [Homarr](https://homarr.dev/)),
 monitoring, Grafana, or your own scripts. It serves the same numbers the
 dashboard shows, straight from Yata's local database.
@@ -10,10 +10,10 @@ Two things to know up front:
 - **Polling Yata never contacts a tracker.** The integration endpoints serve
   stored data; Yata's own background refresh loop keeps it fresh (default every
   30 minutes). Poll as often as you like — you're only talking to your own box.
-- **API tokens are read-only by construction.** A token only works on the
-  endpoints documented here. It cannot add/edit/delete anything, and it can
-  never read tracker credentials (API keys, session cookies) — those endpoints
-  require the login session.
+- **You choose what each API token may do.** A token only works on the
+  endpoints documented here that you ticked for it. The one thing any token
+  can write is "logged in just now"; none can change a setting or read tracker
+  credentials (API keys, session cookies), which need the login session.
 
 Base URL: `http://<your-yata-host>:8420` (default port).
 
@@ -21,10 +21,20 @@ Base URL: `http://<your-yata-host>:8420` (default port).
 
 ## Authentication
 
-Create a token in **Settings → Integrations → API Tokens**. The full token
+Create a token in **Settings → Integrations → API access**. The full token
 (`yata_` + 40 hex characters) is shown **once** at creation — copy it then.
 Tokens don't expire; revoke them from the same screen at any time. The list
-shows each token's name, prefix, and when it was last used.
+shows each token's name, prefix, when it was last used and what it may do,
+which **Change access** edits without replacing the token:
+
+| Tick | Lets a token use |
+|---|---|
+| Summary | `GET /api/summary` |
+| Highlights | `GET /api/highlights` |
+| History | `GET /api/history/series` |
+| Record logins | `POST /api/logins` |
+
+A new token has the first three ticked.
 
 Send the token with every request, one of three ways (in order of preference):
 
@@ -41,7 +51,9 @@ Notes:
   once you've set up a login; create them either way so your integrations keep
   working when you do.
 - A normal browser login session also works on these endpoints.
-- Unauthorized requests get `401 {"error": "unauthorized"}`.
+- Unauthorized requests get `401 {"error": "unauthorized"}`. A valid token that
+  wasn't given that access gets `403 {"error": "token_lacks_access"}`, even with
+  login protection off.
 
 ---
 
@@ -190,6 +202,29 @@ ranges up to 14 days and daily rollups (kept ~2 years by default) beyond.
 
 Points are `[unixSeconds, value]` tuples, oldest first.
 
+### `POST /api/logins` — record a login
+
+Marks you as logged in to a tracker now, like the button on its page, for
+trackers that don't report it themselves.
+
+```json
+{ "url": "https://tracker.example/any/page" }
+```
+
+The address is matched by host, subdomains included; send `"tracker_id"` (from
+`/api/summary`) instead to name the tracker. It answers:
+
+```json
+{ "ok": true, "tracker_id": "71bf71f14e7e02c3", "name": "Hawke-uno", "last_login_at": "2026-07-13T16:00:00Z" }
+```
+
+Within an hour of the last recorded login it changes nothing, so a script can
+call it on every page. `404` means no tracker is on that site, `409` that
+several are.
+
+**Only report a login you know is real.** One sent from a page you were logged
+out of hides the warning that your account needs a login.
+
 ---
 
 ## Errors
@@ -199,6 +234,7 @@ Errors are JSON with an `error` key and a matching HTTP status:
 | Status | Body | When |
 |---|---|---|
 | `401` | `{"error": "unauthorized"}` | Missing/invalid/revoked token (and no login session). |
+| `403` | `{"error": "token_lacks_access"}` | The token wasn't given access to this. |
 | `404` | `{"error": "not_found"}` | Unknown resource. |
 | `400` | `{"error": "…"}` | A bad parameter, e.g. a `limit` that is not a positive integer. |
 | `500` | `{"error": "store_error"}` | Database problem — check Settings → Logs. |
@@ -246,6 +282,34 @@ curl -H "Authorization: Bearer yata_e0f5…" \
 Use an API/custom widget pointing at `/api/summary` with the
 `Authorization: Bearer …` header, or an iframe of the dashboard itself.
 
+### Recording logins from your browser
+
+A userscript (Tampermonkey, Violentmonkey) can tell Yata when you use a
+tracker's site. Give it a token with only **Record logins** ticked, and list
+your trackers under `@match`:
+
+```js
+// ==UserScript==
+// @name     Tell Yata I'm logged in
+// @match    https://tracker.example/*
+// @grant    GM_xmlhttpRequest
+// @connect  yata.local
+// ==/UserScript==
+
+// A logout link means you're logged in. Change this if your tracker differs.
+if (document.querySelector('[href*="logout"], [action*="logout"]')) {
+  GM_xmlhttpRequest({
+    method: 'POST',
+    url: 'http://yata.local:8420/api/logins',
+    headers: {
+      'Authorization': 'Bearer yata_e0f5…',
+      'Content-Type': 'application/json',
+    },
+    data: JSON.stringify({ url: location.origin }),
+  });
+}
+```
+
 ### Uptime Kuma (health check)
 
 Monitor `http://yata.local:8420/api/summary?token=yata_e0f5…` as an HTTP(s)
@@ -258,14 +322,13 @@ query on `totals.issues` > 0 in tools that support it).
 
 - Tokens are stored **hashed** (SHA-256) in Yata's database; the plaintext
   exists only in the creation response. `config.json` never contains tokens.
-- Token scope is exactly: `/api/summary`, `/api/highlights`,
-  `/api/history/series` (plus the public `/api/version`). Everything else —
-  trackers, settings, config export, scraping — rejects tokens and requires
-  the login session.
+- The most a token can be given is `/api/summary`, `/api/highlights`,
+  `/api/history/series` and `/api/logins` (plus the public `/api/version`).
+  Everything else — trackers, settings, config export, scraping — rejects
+  tokens and requires the login session.
 - Revocation is immediate.
 - Tokens survive `-reset-auth` (which removes only the login account); revoke
   them from Settings → Integrations if that's not what you want.
 
-Want more endpoints exposed to tokens (or write access for a specific
-integration)? Open an issue — the surface is deliberately small until real
+Want more endpoints exposed to tokens? Open an issue — the surface is deliberately small until real
 use-cases ask for more.

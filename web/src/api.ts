@@ -261,15 +261,21 @@ export const fetchHistorySeries = (opts: { trackers?: string[]; fields?: string[
   return call<HistorySeriesResponse>(`/api/history/series${q ? `?${q}` : ''}`, { timeoutMs: POLL_TIMEOUT_MS });
 };
 
-// ── API tokens (read-only integration tokens) ─────────────────────────────
+// ── API tokens (for integrations) ─────────────────────────────
 
 export const fetchApiTokens = () => call<ApiTokenInfo[]>('/api/tokens');
 
 /** Create a token. The response's `token` is the plaintext — shown ONCE. */
-export const createApiToken = (name: string) =>
+export const createApiToken = (name: string, access: string[]) =>
   call<{ token: string; info: ApiTokenInfo }>('/api/tokens', {
     method: 'POST',
-    body: JSON.stringify({ name }),
+    body: JSON.stringify({ name, access }),
+  });
+
+export const setApiTokenAccess = (id: string, access: string[]) =>
+  call<{ ok: boolean; access: string[] }>(`/api/tokens/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ access }),
   });
 
 export const revokeApiToken = (id: string) =>

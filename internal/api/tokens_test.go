@@ -156,6 +156,218 @@ func TestTokenAuthGating(t *testing.T) {
 	}
 }
 
+// tokenCall sends a request carrying a token and returns the status and body.
+func tokenCall(d *Deps, method, path, token, body string, hdr ...string) (int, string) {
+	req := httptest.NewRequest(method, path, strings.NewReader(body))
+	if token != "" {
+		req.Header.Set("Authorization", "Bearer "+token)
+	}
+	for i := 0; i+1 < len(hdr); i += 2 {
+		req.Header.Set(hdr[i], hdr[i+1])
+	}
+	rec := httptest.NewRecorder()
+	NewRouter(d).ServeHTTP(rec, req)
+	return rec.Code, rec.Body.String()
+}
+
+// mintWith creates a token that may do only what's listed.
+func mintWith(t *testing.T, d *Deps, access string) (token, id string) {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	createToken(d)(rec, httptest.NewRequest("POST", "/api/tokens", strings.NewReader(`{"name":"x","access":`+access+`}`)))
+	var out struct {
+		Token string    `json:"token"`
+		Info  tokenView `json:"info"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil || out.Token == "" {
+		t.Fatalf("create token with %s: %d %s", access, rec.Code, rec.Body.String())
+	}
+	return out.Token, out.Info.ID
+}
+
+// TestTokenAccess: a token does what it was given and nothing else, whether
+// or not a login is set up, and a change takes effect at once.
+func TestTokenAccess(t *testing.T) {
+	d := testDeps(t)
+	endpoints := map[string][2]string{
+		"summary":    {"GET", "/api/summary"},
+		"highlights": {"GET", "/api/highlights"},
+		"history":    {"GET", "/api/history/series"},
+		"logins":     {"POST", "/api/logins"},
+	}
+	check := func(when, token string, allowed ...string) {
+		t.Helper()
+		for access, e := range endpoints {
+			code, body := tokenCall(d, e[0], e[1], token, `{}`)
+			may := false
+			for _, a := range allowed {
+				may = may || a == access
+			}
+			// A login needs a tracker named, so one that's let in gets a 400.
+			if refused := code == http.StatusForbidden; refused == may || (refused && !strings.Contains(body, "token_lacks_access")) {
+				t.Errorf("%s: %s %s = %d %s, want allowed %v", when, e[0], e[1], code, body, may)
+			}
+		}
+	}
+
+	history, id := mintWith(t, d, `["history"]`)
+	unsaid, _ := mintToken(t, d, "no access given")
+	for access := range endpoints {
+		token, _ := mintWith(t, d, `["`+access+`"]`)
+		check(access+" only", token, access)
+	}
+	check("no account", history, "history")
+	check("none listed", unsaid, "summary", "highlights", "history")
+
+	hash, _ := bcrypt.GenerateFromPassword([]byte("password123"), bcrypt.MinCost)
+	if code, body := tokenCall(d, "PATCH", "/api/tokens/"+id, "", `{"access":["logins","summary","logins"]}`); code != 200 {
+		t.Fatalf("change access: %d %s", code, body)
+	}
+	if err := d.DB.SetUser("admin", string(hash)); err != nil {
+		t.Fatal(err)
+	}
+	check("changed", history, "summary", "logins")
+
+	// A token can't change tokens, its own included.
+	if code, _ := tokenCall(d, "PATCH", "/api/tokens/"+id, history, `{"access":["history"]}`); code != http.StatusUnauthorized {
+		t.Errorf("a token changed its own access: %d", code)
+	}
+}
+
+// TestTokenAccessRefusals: an empty or unknown list is refused, not stored.
+func TestTokenAccessRefusals(t *testing.T) {
+	d := testDeps(t)
+	_, id := mintWith(t, d, `["history"]`)
+	for _, bad := range []string{`[]`, `["settings"]`, `["summary","everything"]`, `["summary,logins"]`} {
+		if code, _ := tokenCall(d, "POST", "/api/tokens", "", `{"name":"x","access":`+bad+`}`); code != http.StatusBadRequest {
+			t.Errorf("create with %s: %d, want 400", bad, code)
+		}
+		if code, _ := tokenCall(d, "PATCH", "/api/tokens/"+id, "", `{"access":`+bad+`}`); code != http.StatusBadRequest {
+			t.Errorf("change to %s: %d, want 400", bad, code)
+		}
+	}
+	if code, _ := tokenCall(d, "PATCH", "/api/tokens/nope", "", `{"access":["summary"]}`); code != http.StatusNotFound {
+		t.Errorf("change of no token: %d, want 404", code)
+	}
+	list, _ := d.DB.ListAPITokens()
+	if len(list) != 1 || list[0].Access != "history" {
+		t.Errorf("stored tokens = %+v, want the one, for history", list)
+	}
+}
+
+// TestRecordLogin: a script with a logins token reports a page it's on, and
+// the tracker on that site is marked logged in now.
+func TestRecordLogin(t *testing.T) {
+	d := testDeps(t)
+	for id, site := range map[string]string{
+		"a": "https://alpha.test", "b": "https://www.beta.test:8443/", "s": "https://sub.alpha.test",
+		"twin1": "https://twin.test", "twin2": "https://twin.test",
+	} {
+		if err := d.Cfg.AddTracker(models.Tracker{ID: id, URL: site, Type: "manual"}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	token, _ := mintWith(t, d, `["logins"]`)
+	stored := func(id string) string {
+		tr, _ := d.Cfg.Tracker(id)
+		return tr.LastLoginAt
+	}
+	set := func(id, at string) {
+		if err := d.Cfg.UpdateTracker(id, func(tr *models.Tracker) { tr.LastLoginAt = at }); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ago := func(by time.Duration) string { return time.Now().Add(-by).UTC().Format(time.RFC3339) }
+
+	for _, tc := range []struct {
+		body string
+		code int
+		id   string // the tracker marked
+	}{
+		{`{"url":"https://alpha.test/torrents?page=2"}`, 200, "a"},
+		{`{"url":"https://WWW.Alpha.test/"}`, 200, "a"},
+		{`{"url":"https://forum.alpha.test/"}`, 200, "a"},
+		{`{"url":"https://sub.alpha.test/"}`, 200, "s"},
+		{`{"url":"https://beta.test/"}`, 200, "b"},
+		{`{"tracker_id":"b"}`, 200, "b"},
+		{`{"url":"https://notalpha.test/"}`, 404, ""},
+		{`{"url":"https://alpha.test.evil.test/"}`, 404, ""},
+		{`{"tracker_id":"nope"}`, 404, ""},
+		{`{"url":"https://twin.test/"}`, 409, ""},
+		{`{"url":""}`, 400, ""},
+		{`{}`, 400, ""},
+		{`nonsense`, 400, ""},
+	} {
+		for _, tr := range d.Cfg.Trackers() {
+			set(tr.ID, "")
+		}
+		code, body := tokenCall(d, "POST", "/api/logins", token, tc.body)
+		if code != tc.code {
+			t.Errorf("%s = %d %s, want %d", tc.body, code, body, tc.code)
+		}
+		for _, tr := range d.Cfg.Trackers() {
+			if marked := tr.LastLoginAt != ""; marked != (tr.ID == tc.id) {
+				t.Errorf("%s: tracker %s marked = %v", tc.body, tr.ID, marked)
+			}
+		}
+		if strings.Contains(body, "has_key") {
+			t.Errorf("%s answered with the tracker's settings: %s", tc.body, body)
+		}
+	}
+
+	// It counts as the tracker's last login, like the dashboard's button.
+	set("a", "")
+	tokenCall(d, "POST", "/api/logins", token, `{"url":"https://alpha.test/"}`)
+	merged, err := d.Stats.Merged("a")
+	if err != nil || mergedFieldString(merged, "last_login") == "" {
+		t.Errorf("last_login = %q (%v), want now", mergedFieldString(merged, "last_login"), err)
+	}
+
+	// Another within the hour changes nothing; an older one, or a wrong one in
+	// the future, is replaced.
+	for at, kept := range map[string]bool{ago(30 * time.Minute): true, ago(2 * time.Hour): false, ago(-48 * time.Hour): false} {
+		set("a", at)
+		if code, body := tokenCall(d, "POST", "/api/logins", token, `{"url":"https://alpha.test/"}`); code != 200 {
+			t.Errorf("repeat = %d %s", code, body)
+		}
+		if (stored("a") == at) != kept {
+			t.Errorf("login at %s kept = %v, want %v", at, stored("a") == at, kept)
+		}
+	}
+}
+
+// TestRecordLoginNeedsItsToken: no page the user visits can report a login for
+// them, even with no account set up, but their own script can, though the
+// browser marks its request as another site's.
+func TestRecordLoginNeedsItsToken(t *testing.T) {
+	d := testDeps(t)
+	if err := d.Cfg.AddTracker(models.Tracker{ID: "a", URL: "https://alpha.test", Type: "manual"}); err != nil {
+		t.Fatal(err)
+	}
+	logins, _ := mintWith(t, d, `["logins"]`)
+	reads, _ := mintToken(t, d, "reads")
+	foreign := []string{"Sec-Fetch-Site", "cross-site", "Origin", "chrome-extension://abc"}
+	for name, tc := range map[string]struct {
+		token string
+		code  int
+	}{"its token": {logins, 200}, "a reading token": {reads, 403}, "no token": {"", 403}, "a made-up token": {"yata_" + strings.Repeat("0", 40), 403}} {
+		code, body := tokenCall(d, "POST", "/api/logins", tc.token, `{"url":"https://alpha.test/"}`, foreign...)
+		if code != tc.code {
+			t.Errorf("%s: %d %s, want %d", name, code, body, tc.code)
+		}
+	}
+	hash, _ := bcrypt.GenerateFromPassword([]byte("password123"), bcrypt.MinCost)
+	if err := d.DB.SetUser("admin", string(hash)); err != nil {
+		t.Fatal(err)
+	}
+	if code, _ := tokenCall(d, "POST", "/api/logins", "", `{"url":"https://alpha.test/"}`); code != http.StatusUnauthorized {
+		t.Errorf("no token, account set up: %d, want 401", code)
+	}
+	if code, _ := tokenCall(d, "POST", "/api/trackers/a/logged-in", logins, `{"at":""}`); code != http.StatusUnauthorized {
+		t.Errorf("a token reached the dashboard's own login button: %d, want 401", code)
+	}
+}
+
 // TestSummaryShape seeds a tracker with stored stats and checks the summary
 // payload: display strings + GiB numbers + totals, all from stored data.
 func TestSummaryShape(t *testing.T) {
@@ -224,9 +436,7 @@ func TestTokenLastUsedTouch(t *testing.T) {
 	token, id := mintToken(t, d, "touch test")
 	req := httptest.NewRequest("GET", "/api/summary", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
-	if !tokenAuthenticated(d, req) {
-		t.Fatal("token not accepted")
-	}
+	NewRouter(d).ServeHTTP(httptest.NewRecorder(), req)
 	list, err := d.DB.ListAPITokens()
 	if err != nil || len(list) != 1 {
 		t.Fatalf("list: %v", err)

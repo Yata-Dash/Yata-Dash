@@ -220,7 +220,7 @@ views render HTML strings and re-render on state changes.
 | qui (qBittorrent) integration | `api/qui.go`, `quiseed.go`, `quiproblems.go` | `components/qui.ts` |
 | Import from Prowlarr or Jackett | `api/prowlarr.go`, `jackett.go` | Add-tracker modal |
 | Tracker test and type detection | `api/trackertest.go`, `trackerdetect.go` | `components/trackerTest.ts` |
-| Login, 2FA, API tokens | `api/auth.go`, `auth_2fa.go`, `totp.go`, `tokens.go` | `components/tokensTab.ts` |
+| Login, 2FA, API tokens | `api/auth.go`, `auth_2fa.go`, `totp.go`, `tokens.go`, `logins.go` | `components/tokensTab.ts` |
 | Config export, import and backups | `api/config.go`, `internal/config/backup.go` | Settings |
 | Update check | `api/updates.go` (reads `versions.json`) | Settings |
 
@@ -239,8 +239,9 @@ views render HTML strings and re-render on state changes.
 The detail is in [SECURITY.md](SECURITY.md). In the code:
 
 - **Inbound:** `hostGuard` (allowed hostnames), `blockCrossSite` (rejects
-  cross-site state changes), `requireAuth` / `requireAuthOrToken`. Tokens reach
-  only the read-only `/summary`, `/highlights` and `/history/series`.
+  cross-site state changes), `requireAuth` / `requireAuthOrToken`. A token reaches
+  only those of `/summary`, `/highlights`, `/history/series` (read-only) and
+  `/logins` (records a login) that it was given.
 - **Outbound:** `netguard` limits where server-side requests may go;
   `ident` sets how Yata identifies itself to trackers.
 - **At rest and in logs:** `fsperm` keeps state files owner-only; `redact`
