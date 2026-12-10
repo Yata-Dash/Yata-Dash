@@ -10,6 +10,7 @@
     "watch": "vite build --watch"
   },
   "devDependencies": {
+    "happy-dom": "^21.0.4",
     "puppeteer-core": "^25.15.0",
     "typescript": "^5.4.0",
     "vite": "^6.4.5"

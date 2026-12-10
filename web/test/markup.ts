@@ -1,5 +1,5 @@
 // Shared by the markup tests: the template and the TypeScript sources, and a
-// scanner for their start tags. Text, not a DOM: there is none here.
+// scanner for their start tags. Text, not a page: see page.ts for that.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
