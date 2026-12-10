@@ -11,9 +11,10 @@ Two things to know up front:
   stored data; Yata's own background refresh loop keeps it fresh (default every
   30 minutes). Poll as often as you like — you're only talking to your own box.
 - **You choose what each API token may do.** A token only works on the
-  endpoints documented here that you ticked for it. The one thing any token
-  can write is "logged in just now"; none can change a setting or read tracker
-  credentials (API keys, session cookies), which need the login session.
+  endpoints documented here that you ticked for it. The one thing a token
+  can write, if you ticked it, is "logged in just now"; none can change a
+  setting or read tracker credentials (API keys, session cookies), which need
+  the login session.
 
 Base URL: `http://<your-yata-host>:8420` (default port).
 
