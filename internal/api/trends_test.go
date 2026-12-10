@@ -109,8 +109,11 @@ func TestBuildTrendContextUsesDefMinRatio(t *testing.T) {
 		v := 0.60 - float64(7-i)*(0.02/7) // slow decline, well above the noise floor
 		_ = d.DB.RecordDaily("t1", now.AddDate(0, 0, -i), map[string]float64{"ratio": v})
 	}
-	merged := models.MergedStats{"ratio": models.StatField{Value: "0.58"}}
-	if got := buildTrendContext(d, tr, merged, nil); got.RatioMinEtaDays == nil {
-		t.Error("expected a ratio ETA using the def's min_ratio")
+	// Text from a UNIT3D tracker, a number from a Gazelle one.
+	for _, ratio := range []any{"0.58", 0.58} {
+		merged := models.MergedStats{"ratio": models.StatField{Value: ratio}}
+		if got := buildTrendContext(d, tr, merged, nil); got.RatioMinEtaDays == nil {
+			t.Errorf("ratio %#v: expected a ratio ETA using the def's min_ratio", ratio)
+		}
 	}
 }

@@ -11,6 +11,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 - **A saved change survives a power cut**: the config is on disk before Yata says it's saved, so a cut just after can't undo it or bring a removed tracker back without its history.
 - **Removing a tracker stops type detection on it**, and a Test or rank update that was about to contact it.
 - **The dashboard's Targets popover names every target in full** ("Account Age", not "days"), even one the tracker isn't reporting just now.
+- **Alerts, the digest and pathways read stats a tracker sends as numbers** (every ratio from a Gazelle tracker, many counts elsewhere); they counted as missing, so a target never read as met and a falling ratio never warned.
 - **A Settings tab left open can't undo a hostname change made in another**: adding or removing a name leaves the rest of the list alone.
 
 

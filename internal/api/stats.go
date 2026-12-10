@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"runtime/debug"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -401,12 +402,17 @@ func clearStaleLayers(d *Deps, trackerID string, sources ...models.Source) {
 }
 
 // mergedFieldString reads one merged field as a trimmed string ("" if absent),
-// from a map already in hand (no extra query).
+// from a map already in hand (no extra query). A number reads as its plain
+// digits: many APIs report counts, ratios and seed times as numbers, and
+// anything that took those for absent saw the stat as unreported.
 func mergedFieldString(merged models.MergedStats, field string) string {
-	if f, ok := merged[field]; ok {
-		if s, ok := f.Value.(string); ok {
-			return strings.TrimSpace(s)
-		}
+	switch v := merged[field].Value.(type) {
+	case string:
+		return strings.TrimSpace(v)
+	case float64:
+		return strconv.FormatFloat(v, 'f', -1, 64)
+	case int:
+		return strconv.Itoa(v)
 	}
 	return ""
 }
