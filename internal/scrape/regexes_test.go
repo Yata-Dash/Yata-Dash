@@ -1,6 +1,7 @@
 package scrape
 
 import (
+	"maps"
 	"strconv"
 	"testing"
 	"time"
@@ -18,6 +19,29 @@ func TestParseUSDateTimeZoneSuffix(t *testing.T) {
 	}
 	if got := parseUSDateTime("01/02/2026 15:04 UTC"); got != utc {
 		t.Errorf("UTC: got %d, want %d", got, utc)
+	}
+}
+
+// TestTrackerLabelsReplaceGenericOnes: a page with two averages, where the
+// def says the one under an unusual name is the one its ranks use.
+func TestTrackerLabelsReplaceGenericOnes(t *testing.T) {
+	raw := `<html><body>
+<div class="card"><div class="card__label">Average seedtime</div><div class="card__value">6M 2W</div></div>
+<div class="mini"><div class="mini__label"><abbr title="All torrents"> Avg of everything </abbr></div><div class="mini__value">5M 1D 22h</div></div>
+</body></html>`
+	for name, tc := range map[string]struct {
+		extra map[string]string
+		want  map[string]string
+	}{
+		"generic": {nil, map[string]string{"avg_seed_time": "6M 2W"}},
+		"the def's": {
+			map[string]string{"avg of everything": "avg_seed_time", "average seedtime": "active_avg_seed_time"},
+			map[string]string{"avg_seed_time": "5M 1D 22h", "active_avg_seed_time": "6M 2W"},
+		},
+	} {
+		if got := ExtractFromHTML(raw, Spec{ExtraLabels: tc.extra}); !maps.Equal(got, tc.want) {
+			t.Errorf("%s labels read %v, want %v", name, got, tc.want)
+		}
 	}
 }
 

@@ -14,6 +14,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 ### Changed
 
 - **HHD**: its new rank ladder, and invite-forum access from Archivist.
+- **LST**: average seed time now counts deleted torrents, as its ranks do; the average of active torrents is an extra stat.
 
 ### Fixed
 

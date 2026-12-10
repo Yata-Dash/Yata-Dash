@@ -577,12 +577,12 @@ function buildMoreStatsBoxes(
     </div>`;
   }
 
-  // Duration stats (total seed time) get the stacked Y/M/W/D + wrapped h/m/s
+  // Duration stats (seed times) get the stacked Y/M/W/D + wrapped h/m/s
   // treatment here so long values don't overflow the card box; other surfaces
   // (detail page, table) keep the single-line form from buildStatRows.
-  const DURATION_FIELDS = new Set(['total_seedtime', 'total_seed_time', 'avg_seed_time']);
+  const isSeedTime = (key: string) => /seed_?time$/.test(key);
   const grid = `<div class="stats-grid" style="margin-top:0">${rows.map(r => {
-    const value = DURATION_FIELDS.has(r.key)
+    const value = isSeedTime(r.key)
       ? fmtSeedTimeStacked(parseSeedTime(strOf(stats, r.key)))
       : esc(r.value);
     return `<div class="stat-item"><div class="stat-label">${esc(r.label)}</div><div class="stat-value ${esc(r.color)}">${value}${srcDot(r.field, settings)}</div></div>`;
