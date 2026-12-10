@@ -7,8 +7,8 @@
 services:
   yata:
     # build: .
-    # image: ghcr.io/yata-dash/yata-dash:latest # tbd
-    image: ghcr.io/yata-dash/yata-dash:main # here be dragons, tracks main branch, potential breaking changes
+    # image: ghcr.io/yata-dash/yata-dash:Beta-YYYYMMDD # one release, until you change it
+    image: ghcr.io/yata-dash/yata-dash:main # the newest release
     container_name: yata
     ports:
       - "8420:8420"          # browse http://<host>:8420 — change the LEFT number to remap

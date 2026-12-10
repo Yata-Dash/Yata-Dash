@@ -285,7 +285,10 @@ the environment.
 
 ## Updating
 
-- **Docker:** `docker compose pull && docker compose up -d`.
+- **Docker:** `docker compose pull && docker compose up -d`. `main` is always
+  the newest release. To stay on one instead, put its name in place of `main`
+  in the image line (`yata-dash:Beta-YYYYMMDD`, for releases after
+  Beta-20261210). Back up `./data` before going back to an older one.
 - **Binary:** download the new zip, stop Yata, replace the unpacked folder
   (keeping your `config.json` and `yata.db`), start it again.
 
