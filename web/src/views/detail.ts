@@ -19,7 +19,7 @@ import { findGroupDef, renderGroupBadge, renderUsername } from '../utils/group';
 import { eventGlobeSvg } from '../utils/icons';
 import { getFaviconUrl, memberDur } from '../utils/parse';
 import {
-  fmtGiB, HISTORY_METRICS, metricLabel, metricUnit, recentRatePerDay, targetRefLinesFor,
+  fmtGiB, HISTORY_METRICS, metricLabel, metricUnit, recentRatePerDay, rollingRate, targetRefLinesFor,
 } from '../utils/series';
 import type { HistoryRangeKey, SeriesUnit } from '../utils/series';
 import type { ActiveEvent, HistoryEvent, HistorySeriesResponse, PathwayStep, RankStint, Tracker, TrackerStatsResponse } from '../types';
@@ -53,9 +53,14 @@ const TARGET_KEY_TO_METRIC: Record<string, string> = {
 
 const RANK_TIME = 'rank_time';
 
+/** Charts of how fast a metric is changing → the metric. */
+const RATE_OF: Record<string, string> = { buffer_rate: 'buffer', ratio_rate: 'ratio' };
+
 /** Everything the Charts menu offers: the metrics, then what only this page draws. */
 const CHARTS: { key: string; label: string }[] = [
   ...HISTORY_METRICS,
+  { key: 'buffer_rate', label: 'Buffer per Day' },
+  { key: 'ratio_rate', label: 'Ratio per Day' },
   { key: RANK_TIME, label: 'Time in Each Rank' },
 ];
 
@@ -283,7 +288,7 @@ function render(): void {
     <div class="detail-chart-card">
       <div class="detail-chart-head">
         <span>${esc(CHARTS.find(c => c.key === m)?.label ?? m)}</span>
-        ${HISTORY_METRICS.some(hm => hm.key === m) ? `<button type="button" class="detail-chart-open" data-metric="${m}"
+        ${m !== RANK_TIME ? `<button type="button" class="detail-chart-open" data-metric="${RATE_OF[m] ?? m}" data-mode="${RATE_OF[m] ? 'rate' : 'value'}"
           title="Open in History"><i class="fas fa-chart-line"></i></button>` : ''}
       </div>
       <div class="detail-chart" id="dchart-${m}"></div>
@@ -781,24 +786,28 @@ function drawCharts(): void {
       el.innerHTML = rankTimeHtml(t, (lastResp.ranks ?? []).filter(r => r.tracker_id === t.id));
       continue;
     }
-    const s = lastResp?.series.find(x => x.tracker_id === t.id && x.field === m);
-    if (!lastResp || !s || s.points.length < 2) {
-      el.innerHTML = `<div class="detail-empty" style="padding:24px 10px;text-align:center">${lastResp ? 'No history yet' : seriesState.failed ? 'Couldn’t load the history' : 'Loading…'}</div>`;
+    const isRate = m in RATE_OF;
+    const field = RATE_OF[m] ?? m;
+    const s = lastResp?.series.find(x => x.tracker_id === t.id && x.field === field);
+    const points = !s || !isRate ? s?.points ?? [] : rollingRate(s.points, range === '7d' ? 1 : 7);
+    if (!lastResp || !s || points.length < 2) {
+      el.innerHTML = `<div class="detail-empty" style="padding:24px 10px;text-align:center">${lastResp ? (isRate && s ? 'Not enough history yet' : 'No history yet') : seriesState.failed ? 'Couldn’t load the history' : 'Loading…'}</div>`;
       continue;
     }
-    const unit = s.unit ?? metricUnit(m);
-    const refLines = targetRefLinesFor(t, m, groupDefs);
+    const unit = s.unit ?? metricUnit(field);
+    const refLines = isRate ? [] : targetRefLinesFor(t, m, groupDefs);
     // Clamp the window to the data (mirrors History's effectiveWindow).
     let to = lastResp.range.to;
-    const from = Math.max(lastResp.range.from, s.points[0][0]);
+    const from = Math.max(lastResp.range.from, points[0][0]);
     const series: ChartSeries[] = [{
-      id: t.id, label: metricLabel(m), color: '--accent', unit, points: s.points,
+      id: t.id, label: metricLabel(field) + (isRate ? ' per day' : ''), color: '--accent', unit, points,
       // Uptime's missing days are days nobody measured — break, don't join.
       ...(unit === 'percent' ? { gapSec: 1.5 * 86400 } : {}),
     }];
     // Projecting a bounded metric walks the tail straight off the scale, and
     // "your uptime will be 140% next month" is not a forecast worth drawing.
-    if (projection && unit !== 'percent') {
+    // Nor does carrying a rate on say where the stat itself is heading.
+    if (projection && unit !== 'percent' && !isRate) {
       // Continue the line at its recent rate (backend's stable rate if present,
       // else the charted slope). Extend the window ~25% (1–90 days).
       const [lt, lv] = s.points[s.points.length - 1];
@@ -925,7 +934,7 @@ function wireControls(t: Tracker): void {
   document.querySelectorAll<HTMLElement>('#view-detail .detail-chart-open').forEach(btn => {
     btn.onclick = () => {
       void import('./history').then(h => {
-        h.presetHistory(btn.dataset['metric']!, [t.id]);
+        h.presetHistory(btn.dataset['metric']!, [t.id], btn.dataset['mode'] as 'value' | 'rate');
         trackerId = null;
         const root = document.getElementById('view-detail');
         if (root) { root.style.display = 'none'; root.innerHTML = ''; }

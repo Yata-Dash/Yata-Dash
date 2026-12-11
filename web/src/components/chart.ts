@@ -179,7 +179,7 @@ export function renderChart(container: HTMLElement, opts: ChartOptions): void {
     // Growing/varying, no target: ground at zero (or the negative floor) so the
     // climb reads against a fixed baseline.
     yMin = Math.min(0, dMin);
-    yMax = dMax;
+    yMax = Math.max(0, dMax);
   }
   if (yMin === yMax) { yMin -= 1; yMax += 1; }
   // Headroom so lines and target labels don't kiss the frame. The centred-flat
@@ -236,6 +236,9 @@ export function renderChart(container: HTMLElement, opts: ChartOptions): void {
   svg.appendChild(svgEl('line', {
     x1: M.left, x2: M.left + plotW, y1: M.top + plotH, y2: M.top + plotH, class: 'hc-axis',
   }));
+
+  // Where losing begins, on a chart that goes below it.
+  if (yMin < 0) svg.appendChild(svgEl('line', { x1: M.left, x2: M.left + plotW, y1: y(0), y2: y(0), class: 'hc-zero' }));
 
   // ── Reference lines (targets) ─────────────────────────────────────────────
   for (const r of opts.refLines ?? []) {

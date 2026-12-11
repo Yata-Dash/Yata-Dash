@@ -25,6 +25,7 @@ const page = openPage(r => r.path.startsWith('/api/history') ? { body: reply } :
 const state = await import('../src/state.ts');
 const detail = await import('../src/views/detail.ts');
 const history = await import('../src/views/history.ts');
+const { rollingRate } = await import('../src/utils/series.ts');
 
 const doc = page.document;
 const $$ = (sel: string) => [...doc.querySelectorAll<HTMLElement>(sel)];
@@ -91,6 +92,44 @@ test('the Charts menu adds and removes a chart', async () => {
   set('rank_time', false);
   set('uploaded', false);
   assert.deepEqual(shown(), ['dchart-uploaded'], 'the last one stays');
+});
+
+// ── Per day ─────────────────────────────────────────────────────────────────
+
+test('a rate covers the days up to each point, once there are enough of them', () => {
+  const points: [number, number][] = [0, 1, 2, 3, 4, 5, 6, 7, 8].map(d => [d * DAY, d < 5 ? 100 + 10 * d : 140 - 20 * (d - 4)]);
+  assert.deepEqual(rollingRate(points, 4).map(([t, v]) => [t / DAY, v]),
+    [[2, 10], [3, 10], [4, 10], [5, 2.5], [6, -5], [7, -12.5], [8, -20]]);
+  assert.deepEqual(rollingRate([], 7), []);
+  assert.deepEqual(rollingRate([[0, 1], [DAY, 2]], 7), [], 'a day is too short to say');
+});
+
+const lineOf = (field: string, unit: string, value: (day: number) => number, days: number) => ({
+  tracker_id: 'alpha', field, unit,
+  points: Array.from({ length: days + 1 }, (_, i): [number, number] => [ago(days - i), value(i)]),
+});
+
+test('buffer and ratio per day are charted from zero, and open as a rate in History', async () => {
+  answer({ series: [
+    lineOf('buffer', 'GiB', d => 900 - 10 * d, 30),
+    lineOf('ratio', 'ratio', d => 2 - 0.004 * d, 30),
+  ] as never });
+  await openDetail(['buffer', 'buffer_rate', 'ratio_rate']);
+  assert.equal($$('#dchart-buffer .hc-zero').length, 0);
+  assert.equal($$('#dchart-buffer_rate .hc-zero').length, 1);
+  const labels = (m: string) => $$(`#dchart-${m} .hc-ylabel`).map(e => e.textContent);
+  assert.deepEqual(labels('buffer_rate').at(-1), '0', 'a line wholly below zero still shows it');
+  assert.ok(labels('ratio_rate').includes('-0.004'), `ratio labels: ${labels('ratio_rate')}`);
+
+  const buttons = $$('.detail-chart-open').map(b => [b.dataset.metric, b.dataset.mode]);
+  assert.deepEqual(buttons, [['buffer', 'value'], ['buffer', 'rate'], ['ratio', 'rate']]);
+});
+
+test('a tracker too new for a rate says so', async () => {
+  answer({ series: [lineOf('buffer', 'GiB', d => 900 + d, 2)] as never });
+  await openDetail(['buffer_rate', 'ratio_rate']);
+  assert.match($('#dchart-buffer_rate').textContent!, /Not enough history yet/);
+  assert.match($('#dchart-ratio_rate').textContent!, /No history yet/);
 });
 
 // ── Outages ─────────────────────────────────────────────────────────────────
