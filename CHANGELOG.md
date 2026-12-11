@@ -6,6 +6,10 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 ## [Unreleased]
 
+### Added
+
+- **Skip the Commercials** (STC): API only.
+
 ### Changed
 
 - **The progression coach lists staff-allocated ranks apart** from the ones you can work toward.

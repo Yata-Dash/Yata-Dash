@@ -1,0 +1,292 @@
+{
+  "schema_version": 1,
+  "key": "skipthecommercials",
+  "name": "Skip the Commercials",
+  "abbr": "STC",
+  "url": "https://skipthecommercials.xyz",
+  "type": "unit3d",
+  "last_updated": "2026-12-11",
+  "api": {
+    "required_fields": [
+      "join_date"
+    ]
+  },
+  "scrape": {
+    "disable_scraping": true
+  },
+  "rules": {
+    "min_ratio": 0.5,
+    "min_seed_days": 4,
+    "max_login_gap_days": 90,
+    "note": "Accounts are pruned after 90 days with no login, unless at least one torrent is seeding."
+  },
+  "invite_requirements": {
+    "min_class_any_of": [
+      "Finale",
+      "Prestige"
+    ]
+  },
+  "notes": "Stock UNIT3D /api/user, probed 2026-12-11: no join date, seed size, average seed time or upload count. No scraping: not approved.",
+  "groups": [
+    {
+      "name": "Banned",
+      "track": "Staff allocated",
+      "style": { "color": "#ff0000", "icon": "fas fa-ban" },
+      "requirements": { "description": "Banned account." },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 0" }
+      ]
+    },
+    {
+      "name": "Pruned",
+      "track": "Staff allocated",
+      "style": { "color": "#8d6262", "icon": "fas fa-times-circle" },
+      "requirements": { "description": "Pruned account." },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 0" }
+      ]
+    },
+    {
+      "name": "Disabled",
+      "track": "Staff allocated",
+      "style": { "color": "#8d6262", "icon": "fas fa-pause-circle" },
+      "requirements": { "description": "Disabled account." },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 0" }
+      ]
+    },
+    {
+      "name": "Guest",
+      "track": "Staff allocated",
+      "style": { "color": "#575757", "icon": "fas fa-question-circle" },
+      "requirements": { "description": "Guest account." },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 0" }
+      ]
+    },
+    {
+      "name": "Validating",
+      "track": "Staff allocated",
+      "style": { "color": "#95a5a6", "icon": "fas fa-question-circle" },
+      "requirements": { "description": "Account not validated yet." },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 0" }
+      ]
+    },
+    {
+      "name": "Leech",
+      "style": { "color": "#96281b", "icon": "fas fa-times" },
+      "requirements": { "note": "Ratio below 0.5." },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 0" }
+      ]
+    },
+    {
+      "name": "Pilot",
+      "style": { "color": "#e5dfb0", "icon": "fas fa-rocket" },
+      "requirements": { "min_ratio": 0.5 },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 5" }
+      ]
+    },
+    {
+      "name": "Episode",
+      "style": { "color": "#f1b987", "icon": "fas fa-clapperboard" },
+      "requirements": { "min_ratio": 0.7, "min_age": "1M", "min_seedtime": "1W", "min_seed_size": "100 GiB" },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 10" },
+        { "icon": "fas fa-upload text-success", "label": "Upload Torrents" }
+      ]
+    },
+    {
+      "name": "Season",
+      "style": { "color": "#fe7a46", "icon": "fas fa-tv" },
+      "requirements": { "min_ratio": 0.8, "min_age": "1M", "min_seedtime": "2W", "min_seed_size": "500 GiB" },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 15" },
+        { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
+        { "icon": "fas fa-paper-plane", "label": "Send invite" }
+      ]
+    },
+    {
+      "name": "Prime",
+      "style": { "color": "#f38ba8", "icon": "fas fa-cloud-arrow-down" },
+      "requirements": { "min_ratio": 1.0, "min_age": "3M", "min_seedtime": "2W 6D", "min_seed_size": "4 TiB", "min_uploads": 10 },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 20" },
+        { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
+        { "icon": "fas fa-paper-plane", "label": "Send invite" },
+        { "icon": "fas fa-star text-gold", "label": "Freeleech" },
+        { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" }
+      ]
+    },
+    {
+      "name": "Finale",
+      "style": { "color": "#f49ee4", "icon": "fas fa-trophy" },
+      "requirements": { "min_ratio": 1.0, "min_age": "6M", "min_seedtime": "2M", "min_seed_size": "10 TiB" },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 25" },
+        { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
+        { "icon": "fas fa-paper-plane", "label": "Send invite" },
+        { "icon": "fas fa-star text-gold", "label": "Freeleech" },
+        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" },
+        { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" },
+        { "icon": "fal fa-door-open text-purple", "label": "Access to Invite Forum" }
+      ]
+    },
+    {
+      "name": "Encore",
+      "style": { "color": "#ff26dd", "icon": "fas fa-masks-theater" },
+      "requirements": { "min_ratio": 1.5, "min_age": "1Y", "min_seedtime": "3M", "min_seed_size": "20 TiB" },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 50" },
+        { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
+        { "icon": "fas fa-paper-plane", "label": "Send invite" },
+        { "icon": "fas fa-star text-gold", "label": "Freeleech" },
+        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" },
+        { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" },
+        { "icon": "fal fa-door-open text-purple", "label": "Access to Invite Forum" }
+      ]
+    },
+    {
+      "name": "Spotlight",
+      "style": { "color": "#9260ea", "icon": "fas fa-eye", "sparkle": true },
+      "requirements": { "min_ratio": 2.0, "min_age": "2Y", "min_seedtime": "6M", "min_seed_size": "50 TiB" },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 75" },
+        { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
+        { "icon": "fas fa-paper-plane", "label": "Send invite" },
+        { "icon": "fas fa-star text-gold", "label": "Freeleech" },
+        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" },
+        { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" },
+        { "icon": "fal fa-door-open text-purple", "label": "Access to Invite Forum" }
+      ]
+    },
+    {
+      "name": "Prestige",
+      "track": "Uploader",
+      "style": { "color": "#10ffd2", "icon": "fas fa-chess-king" },
+      "requirements": { "min_uploaded": "25 TiB", "min_ratio": 1.0, "min_age": "6M", "min_seedtime": "1M", "min_uploads": 50 },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 25" },
+        { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
+        { "icon": "fas fa-paper-plane", "label": "Send invite" },
+        { "icon": "fas fa-star text-gold", "label": "Freeleech" },
+        { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" },
+        { "icon": "fal fa-door-open text-purple", "label": "Access to Invite Forum" }
+      ]
+    },
+    {
+      "name": "Crown",
+      "track": "Uploader",
+      "style": { "color": "#ffd700", "icon": "fas fa-crown" },
+      "requirements": { "min_uploaded": "50 TiB", "min_ratio": 1.5, "min_age": "6M", "min_seedtime": "3M", "min_uploads": 75 },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 50" },
+        { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
+        { "icon": "fas fa-paper-plane", "label": "Send invite" },
+        { "icon": "fas fa-star text-gold", "label": "Freeleech" },
+        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" },
+        { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" },
+        { "icon": "fal fa-door-open text-purple", "label": "Access to Invite Forum" }
+      ]
+    },
+    {
+      "name": "Legend",
+      "track": "Uploader",
+      "style": { "color": "#42d0ff", "icon": "fas fa-gem", "sparkle": true },
+      "requirements": { "min_uploaded": "100 TiB", "min_ratio": 2.0, "min_age": "2Y", "min_seedtime": "6M", "min_uploads": 150 },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: ∞" },
+        { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
+        { "icon": "fas fa-paper-plane", "label": "Send invite" },
+        { "icon": "fas fa-star text-gold", "label": "Freeleech" },
+        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" },
+        { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" },
+        { "icon": "fal fa-door-open text-purple", "label": "Access to Invite Forum" }
+      ]
+    },
+    {
+      "name": "VIP",
+      "track": "Staff allocated",
+      "style": { "color": "#ff0000", "icon": "far fa-heart", "sparkle": true },
+      "requirements": { "description": "Given for donating." },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: ∞" },
+        { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
+        { "icon": "fas fa-paper-plane", "label": "Send invite" },
+        { "icon": "fas fa-star text-gold", "label": "Freeleech" },
+        { "icon": "fas fa-chevron-double-up torrent-icons__double-upload", "label": "Double upload" },
+        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" },
+        { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" }
+      ]
+    },
+    {
+      "name": "Junior Uploader",
+      "track": "Staff allocated",
+      "style": { "color": "#2ecc71", "icon": "fas fa-angle-up" },
+      "requirements": { "description": "Given by staff." },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: ∞" },
+        { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
+        { "icon": "fas fa-paper-plane", "label": "Send invite" },
+        { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" }
+      ]
+    },
+    {
+      "name": "Uploader",
+      "track": "Staff allocated",
+      "style": { "color": "#47f405", "icon": "fas fa-upload" },
+      "requirements": { "description": "Given by staff." },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: ∞" },
+        { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
+        { "icon": "fas fa-paper-plane", "label": "Send invite" },
+        { "icon": "fas fa-star text-gold", "label": "Freeleech" },
+        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" },
+        { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" }
+      ]
+    },
+    {
+      "name": "Trustee",
+      "track": "Staff allocated",
+      "style": { "color": "#bf55ec", "icon": "fas fa-shield" },
+      "requirements": { "description": "Given by staff." },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: ∞" },
+        { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
+        { "icon": "fas fa-paper-plane", "label": "Send invite" },
+        { "icon": "fas fa-star text-gold", "label": "Freeleech" },
+        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" },
+        { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" }
+      ]
+    },
+    {
+      "name": "Internal",
+      "track": "Staff allocated",
+      "style": { "color": "#baaf92", "icon": "far fa-user-tie" },
+      "requirements": { "description": "Given by staff." },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: ∞" },
+        { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
+        { "icon": "fas fa-paper-plane", "label": "Send invite" },
+        { "icon": "fas fa-star text-gold", "label": "Freeleech" },
+        { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" }
+      ]
+    },
+    {
+      "name": "Torrent Moderator",
+      "track": "Staff allocated",
+      "style": { "color": "#15b097", "icon": "fas fa-badge-check" },
+      "requirements": { "description": "Given by staff." },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: ∞" },
+        { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
+        { "icon": "fas fa-paper-plane", "label": "Send invite" },
+        { "icon": "fas fa-star text-gold", "label": "Freeleech" },
+        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" },
+        { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" }
+      ]
+    }
+  ]
+}
