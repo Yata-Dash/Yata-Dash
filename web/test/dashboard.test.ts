@@ -152,11 +152,12 @@ test('a total seed time target counts every torrent seeding toward it', () => {
 });
 
 test("a seed time of the tracker's own is laid out like any other", () => {
-  drawGrid([tracker('alpha')], { alpha: stats({ active_avg_seed_time: '6M 2W 15h 25m 44s', site_rank: '15h 25m' }) });
+  drawGrid([tracker('alpha')], { alpha: stats({ active_avg_seed_time: '6M 2W 15h 25m 44s', best_seed_time: '6 days', site_rank: '15h 25m' }) });
   const value = (label: string) => [...doc.querySelectorAll('#card-alpha .stat-item')]
     .find(i => i.querySelector('.stat-label')!.textContent === label)!.querySelector('.stat-value')!;
   assert.equal(value('Active Avg Seed Time').innerHTML, fmtSeedTimeStacked(parseSeedTime('6M 2W 15h 25m 44s')));
   assert.equal(value('Site Rank').innerHTML, '15h 25m');
+  assert.equal(value('Best Seed Time').innerHTML, '6 days', "one it can't read is shown as it came");
 });
 
 test("a tracker's own text is shown, not run", () => {
