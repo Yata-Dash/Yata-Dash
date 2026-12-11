@@ -10,6 +10,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 - **Total seed time counts**: a rank or a target can ask for it (`min_total_seedtime`), History charts it and an alert can watch it, on trackers that report it.
 - **API tokens have permissions**: choose what each one may use in Settings → Integrations. A token can also be allowed to record a login (`POST /api/logins`), so a browser script can do it for you; [how](docs/API.md#recording-logins-from-your-browser).
+- **Charts shade the times a tracker couldn't be reached**: on its Detail page, and on History with the *Connection changes* overlay.
 - **Docker images are tagged by release too**: use a release's name in place of `main` to [stay on it](docs/SETUP.md#updating).
 
 ### Changed

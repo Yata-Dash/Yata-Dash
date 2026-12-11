@@ -86,6 +86,13 @@ export interface ChartMilestone {
   label: string; // e.g. "10 TiB"
 }
 
+/** A shaded stretch of time, e.g. an outage. */
+export interface ChartBand {
+  from: number;  // unix sec
+  to: number;
+  title: string; // hover text
+}
+
 export interface ChartOptions {
   series: ChartSeries[];
   from: number; // unix sec window (from the API's range echo)
@@ -95,6 +102,7 @@ export interface ChartOptions {
   refLines?: ChartRefLine[];
   events?: ChartEvent[];
   milestones?: ChartMilestone[];
+  bands?: ChartBand[];
   // Floor the y-tick step at 1 — for whole-number metrics (uploads, seeding)
   // in value mode. Rate mode stays fractional (0.5 uploads/day is real).
   integerTicks?: boolean;
@@ -238,6 +246,16 @@ export function renderChart(container: HTMLElement, opts: ChartOptions): void {
     svg.appendChild(lbl);
   }
 
+  // ── Bands (under the lines) ───────────────────────────────────────────────
+  // One too narrow to see is left out rather than widened into a longer outage.
+  const bands = (opts.bands ?? []).flatMap(b => {
+    const x1 = x(Math.max(b.from, from)), x2 = x(Math.min(b.to, to));
+    return x2 - x1 >= 1 ? [{ x: x1, width: x2 - x1, title: b.title }] : [];
+  });
+  for (const b of bands) {
+    svg.appendChild(svgEl('rect', { x: b.x, width: b.width, y: M.top, height: plotH, class: 'hc-band', opacity: 0.12 }));
+  }
+
   // Event / milestone markers are drawn LAST (after the hit layer) so their
   // hover tooltips work — see drawAnnotations() near the end.
 
@@ -373,6 +391,15 @@ export function renderChart(container: HTMLElement, opts: ChartOptions): void {
   });
 
   // ── Annotations (drawn on TOP of the hit layer so hover tooltips work) ─────
+  // Each band's foot, along the axis: the part that can be hovered.
+  for (const b of bands) {
+    const foot = svgEl('rect', { x: b.x, width: b.width, y: M.top + plotH - 4, height: 8, class: 'hc-band-foot', opacity: 0.5 });
+    const title = svgEl('title', {});
+    title.textContent = b.title;
+    foot.appendChild(title);
+    svg.appendChild(foot);
+  }
+
   const dateStr = (t: number) => fmtDay(new Date(t * 1000));
   const good = (k: ChartEvent['kind']) => k === 'promotion' || k === 'up';
   const bad = (k: ChartEvent['kind']) => k === 'demotion' || k === 'down';

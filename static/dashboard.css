@@ -338,6 +338,8 @@ html{overflow-x:clip}
 .history-selbtn.active{color:var(--text);border-color:color-mix(in srgb,var(--accent) 45%,var(--border))}
 .hc-event{cursor:default}
 .hc-milestone{cursor:default}
+.hc-band{fill:var(--red)}
+.hc-band-foot{fill:var(--red);cursor:default}
 .history-tracker-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);background:var(--surface2);color:var(--text3);font-size:11.5px;font-weight:600;padding:4px 10px;border-radius:14px;cursor:pointer;opacity:.55}
 .history-tracker-chip:hover{color:var(--text);opacity:.85}
 .history-tracker-chip.active{color:var(--text);opacity:1;border-color:color-mix(in srgb,var(--accent) 40%,var(--border))}
