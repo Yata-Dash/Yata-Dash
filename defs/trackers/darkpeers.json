@@ -5,11 +5,21 @@
   "abbr": "DP",
   "url": "https://darkpeers.org/",
   "type": "unit3d",
-  "last_updated": "2026-09-02",
+  "last_updated": "2026-12-11",
   "approved_by": {
     "name": "haXXy",
     "role": "Owner",
     "date": "2026-07-20"
+  },
+  "api": {
+    "bool_fields": {
+      "unread_messages": "unread_mail"
+    }
+  },
+  "capabilities": {
+    "api_stats_add": [
+      "unread_mail"
+    ]
   },
   "scrape": {
     "min_interval_minutes": 180

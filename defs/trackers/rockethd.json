@@ -5,7 +5,10 @@
   "abbr": "RHD",
   "url": "https://rocket-hd.cc",
   "type": "unit3d",
-  "last_updated": "2026-07-15",
+  "api_drop_fields": [
+    "can_upload_internal"
+  ],
+  "last_updated": "2026-12-11",
   "approved_by": {
     "name": "sudo2k16",
     "role": "Systems Engineer",
