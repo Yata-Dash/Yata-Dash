@@ -4,6 +4,7 @@
   "name": "Redacted",
   "abbr": "RED",
   "url": "https://redacted.sh",
+  "aliases": ["https://flacsfor.me"],
   "type": "gazelle_json",
   "last_updated": "2026-12-11",
   "api": {

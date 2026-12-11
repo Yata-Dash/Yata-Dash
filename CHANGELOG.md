@@ -18,6 +18,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 ### Fixed
 
 - **AnimeBytes, BTN, GazelleGames, Orpheus and Redacted**: their ranks show their perks.
+- **Orpheus and Redacted**: qui's torrents on their announce domains count as theirs, so unregistered-torrent alerts work.
 
 
 ## [Beta-20261211]
