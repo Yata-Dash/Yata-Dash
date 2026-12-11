@@ -167,7 +167,7 @@
         "min_seedtime": "1M",
         "min_ratio": 0.4,
         "min_age": "1M",
-        "note": "Seed size is a 15-day average. Seed-size and average-seedtime progress is unavailable in API-only mode. Promotions and demotions update daily at midnight UTC."
+        "note": "Seed-size and average-seedtime progress is unavailable in API-only mode. Promotions and demotions update daily at midnight UTC."
       },
       "perks": [
         { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 25" },
@@ -206,7 +206,7 @@
         "min_seedtime": "2M",
         "min_ratio": 0.4,
         "min_age": "2M",
-        "note": "Seed size is a 15-day average. Seed-size and average-seedtime progress is unavailable in API-only mode. Promotions and demotions update daily at midnight UTC."
+        "note": "Seed-size and average-seedtime progress is unavailable in API-only mode. Promotions and demotions update daily at midnight UTC."
       },
       "perks": [
         { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 75" },
@@ -227,7 +227,7 @@
         "min_seedtime": "3M",
         "min_ratio": 0.4,
         "min_age": "3M",
-        "note": "Seed size is a 15-day average. Seed-size and average-seedtime progress is unavailable in API-only mode. Promotions and demotions update daily at midnight UTC."
+        "note": "Seed-size and average-seedtime progress is unavailable in API-only mode. Promotions and demotions update daily at midnight UTC."
       },
       "perks": [
         { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 150" },
