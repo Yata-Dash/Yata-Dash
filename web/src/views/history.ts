@@ -162,10 +162,10 @@ function isActive(): boolean {
  *  without needing a user interaction. No-op until the view has data. */
 /** External pre-filter — the Tracker Detail page's chart click-through sets
  *  the metric + tracker before switching to this view. */
-export function presetHistory(metric: string, trackerIds: string[]): void {
+export function presetHistory(metric: string, trackerIds: string[], mode: 'value' | 'rate' = 'value'): void {
   if (HISTORY_METRICS.some(m => m.key === metric)) ui.metric = metric;
   ui.trackers = trackerIds;
-  ui.mode = 'value';
+  ui.mode = mode;
   saveUIState();
 }
 
