@@ -128,6 +128,12 @@ export function fmtGoalRate(key: string, perDay: number): string {
   return `${amount}/day`;
 }
 
+/** Format what's still missing from a goal, in its row's own unit. */
+export function fmtGoalAmount(key: string, amount: number): string {
+  if (GOAL_SIZE_KEYS.has(key)) return fmtGiBRate(amount);
+  return Math.ceil(amount - 1e-6).toLocaleString(); // a whole number, whatever dividing it did
+}
+
 /** Unit for the aggregate-card 7-day delta chips. Duplicates utils/series.ts's
  *  SeriesUnit (minus 'count', unused here) rather than importing it — series.ts
  *  already imports fmtEtaDays/fmtSeedTime from this file, so importing back
@@ -148,12 +154,15 @@ export function fmtSignedDelta(unit: DeltaUnit, dv: number): string {
   }
 }
 
-/** Format a goal deadline (YYYY-MM-DD) as "Dec 31" — parsed as a plain UTC
+/** Format a goal deadline (YYYY-MM-DD) as "Dec 31", or with its year when
+ *  that's far off — parsed as a plain UTC
  *  date so it never shifts a day depending on the viewer's time zone. */
 export function fmtDueDate(dateStr: string): string {
   const d = new Date(`${dateStr}T00:00:00Z`);
   if (isNaN(d.getTime())) return dateStr;
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  // Most of a year off, a month and day alone could be taken for this year's.
+  const far = Math.abs(d.getTime() - Date.now()) > 300 * 86400_000;
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(far ? { year: 'numeric' } : {}), timeZone: 'UTC' });
 }
 
 /**

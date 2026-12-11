@@ -405,6 +405,7 @@
     },
     {
       "name": "Jr Uploader",
+      "track": "Uploader",
       "style": {
         "color": "#FDE68A",
         "icon": "fas fa-paper-plane"
@@ -438,6 +439,7 @@
     },
     {
       "name": "Uploader",
+      "track": "Uploader",
       "style": {
         "color": "#D97706",
         "icon": "fas fa-rocket"
@@ -479,6 +481,7 @@
     },
     {
       "name": "Legend",
+      "track": "Uploader",
       "style": {
         "color": "#0EA5E9",
         "icon": "fas fa-microchip",
@@ -524,6 +527,7 @@
     },
     {
       "name": "Major Contributors",
+      "track": "Uploader",
       "style": {
         "color": "#A855F7",
         "icon": "fas fa-crown",

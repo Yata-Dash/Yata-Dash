@@ -290,6 +290,7 @@
     },
     {
       "name": "Supply Shuttle",
+      "track": "Seeder",
       "style": {
         "color": "#7FE883",
         "icon": "fas fa-floppy-disk"
@@ -321,6 +322,7 @@
     },
     {
       "name": "Data Capsule",
+      "track": "Seeder",
       "style": {
         "color": "#66BB6A",
         "icon": "fas fa-hdd"
@@ -360,6 +362,7 @@
     },
     {
       "name": "Nebula Vault",
+      "track": "Seeder",
       "style": {
         "color": "#2C852F",
         "icon": "fas fa-server",

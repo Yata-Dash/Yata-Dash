@@ -642,7 +642,11 @@ type CustomAPI struct {
 
 // GroupDef describes one user rank/class on a tracker.
 type GroupDef struct {
-	Name         string            `json:"name"`
+	Name string `json:"name"`
+	// Track names the side ladder a rank belongs to ("Uploader", "Seeder"),
+	// where a tracker has one beside its main ladder. Empty = the main one.
+	// What comes after a rank is the next one on the same track.
+	Track        string            `json:"track,omitempty"`
 	Style        GroupStyle        `json:"style"`
 	Requirements GroupRequirements `json:"requirements"`
 	Perks        []GroupPerk       `json:"perks,omitempty"`

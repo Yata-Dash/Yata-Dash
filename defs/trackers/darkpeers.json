@@ -118,6 +118,7 @@
   },
   {
     "name": "Seeder",
+    "track": "Seeder",
     "style": {
       "color": "#d2fe03",
       "icon": "fas fa-seedling"
@@ -173,6 +174,7 @@
   },
   {
     "name": "Collector",
+    "track": "Seeder",
     "style": {
       "color": "#A3A32B",
       "icon": "fas fa-face-cowboy-hat"
@@ -237,6 +239,7 @@
   },
   {
     "name": "Hoarder",
+    "track": "Seeder",
     "style": {
       "color": "#B6B87F",
       "icon": "fas fa-computer"

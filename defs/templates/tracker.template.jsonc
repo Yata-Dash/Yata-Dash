@@ -384,6 +384,10 @@
       // Group name EXACTLY as the tracker displays it.
       "name": "Power User",
 
+      // Only for a rank on a side ladder (uploaders, seeders) beside the main
+      // one: that ladder's name. What follows a rank is the next on its own.
+      "track": "",
+
       // Visual style for the badge and styled-username rendering.
       "style": {
         "color": "#3b82f6",          // hex colour; omit for theme default

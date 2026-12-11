@@ -5,7 +5,7 @@
   "abbr": "SAM",
   "url": "https://samaritano.cc",
   "type": "unit3d",
-  "last_updated": "2026-11-15",
+  "last_updated": "2026-12-11",
   "rules": {
     "min_ratio": 0.4,
     "min_seed_days": 3,
@@ -176,6 +176,7 @@
     },
     {
       "name": "Colaborador Junior",
+      "track": "Uploader",
       "style": { "color": "#1abc9c", "icon": "fas fa-seedling" },
       "requirements": {
         "min_uploaded": "5 TiB",
@@ -193,6 +194,7 @@
     },
     {
       "name": "Colaborador Pleno",
+      "track": "Uploader",
       "style": { "color": "#16a085", "icon": "fas fa-leaf" },
       "requirements": {
         "min_uploaded": "10 TiB",
@@ -211,6 +213,7 @@
     },
     {
       "name": "Colaborador Senior",
+      "track": "Uploader",
       "style": { "color": "#117a65", "icon": "fas fa-tree" },
       "requirements": {
         "min_uploaded": "25 TiB",
@@ -230,6 +233,7 @@
     },
     {
       "name": "Cultivador",
+      "track": "Seeder",
       "style": { "color": "#2ecc71", "icon": "fas fa-wheat-awn", "sparkle": true },
       "requirements": {
         "min_uploaded": "200 TiB",
@@ -250,6 +254,7 @@
     },
     {
       "name": "Arquivista",
+      "track": "Seeder",
       "style": { "color": "#16a085", "icon": "fas fa-box-archive", "sparkle": true },
       "requirements": {
         "min_ratio": 1.0,

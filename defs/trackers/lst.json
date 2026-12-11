@@ -143,6 +143,7 @@
     },
     {
       "name": "Sailboat",
+      "track": "Seeder",
       "style": {
         "color": "#3fbfc3",
         "icon": "fas fa-sailboat",
@@ -231,6 +232,7 @@
     },
     {
       "name": "Ship",
+      "track": "Seeder",
       "style": {
         "color": "#2f9fb0",
         "icon": "fas fa-ship",
@@ -323,6 +325,7 @@
     },
     {
       "name": "Cargo Ship",
+      "track": "Seeder",
       "style": {
         "color": "#1f7f8c",
         "icon": "fas fa-ferry",

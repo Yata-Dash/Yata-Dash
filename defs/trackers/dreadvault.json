@@ -5,7 +5,7 @@
   "abbr": "DV",
   "url": "https://dreadvault.org",
   "type": "unit3d",
-  "last_updated": "2026-09-11",
+  "last_updated": "2026-12-11",
   "notes": "Stock UNIT3D 9.2.0 /api/user only — probed 2026-09-11: no /api/user/stats, no /api/me, no join date in the response (hence api.required_fields). Staff have not been approached yet; a contact through Seedpool may be able to ask for an expanded API.",
   "api": {
     "required_fields": [
@@ -216,6 +216,7 @@
     },
     {
       "name": "Shadow Walker",
+      "track": "Seeder",
       "style": {
         "color": "#A83F69",
         "icon": "fas fa-shoe-prints"
@@ -251,6 +252,7 @@
     },
     {
       "name": "Bloodbound",
+      "track": "Seeder",
       "style": {
         "color": "#8B0000",
         "icon": "fas fa-droplet"
@@ -398,6 +400,7 @@
     },
     {
       "name": "Ancient One",
+      "track": "Uploader",
       "style": {
         "color": "#00A6A6",
         "icon": "fas fa-dragon"
