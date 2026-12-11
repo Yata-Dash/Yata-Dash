@@ -23,6 +23,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 ### Fixed
 
+- **The Charts menu on a tracker's Detail page opens every time**, and stays inside the window: a click elsewhere on the page used to stop it opening.
 - **DarkPeers shows unread mail from its API**, so it no longer needs a profile scrape for that.
 - **A long value no longer pushes a card's stats past its edge**: it wraps onto another line.
 - **A total a tracker leaves out no longer reads as 0** where Yata adds it up (MAM, BTN, Traxary).

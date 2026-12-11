@@ -279,7 +279,7 @@ function render(): void {
       title="Extend each line at its recent rate — dashed, turning green where it reaches a target">Projection</button>
     <div class="history-menu-wrap">
       <button type="button" class="history-menu-btn" id="detail-metrics-btn">Charts <span style="opacity:.6">▾</span></button>
-      <div class="history-menu" id="detail-metrics-menu" style="display:none">
+      <div class="history-menu" id="detail-metrics-menu" hidden>
         ${CHARTS.map(c => `<label><input type="checkbox" data-metric="${c.key}"
           ${chartMetrics(t).includes(c.key) ? 'checked' : ''}> ${esc(c.label)}</label>`).join('')}
       </div>
@@ -903,21 +903,23 @@ function wireControls(t: Tracker): void {
   if (menuBtn && menu) {
     menuBtn.onclick = (e) => {
       e.stopPropagation();
-      menu.style.display = menu.style.display === 'none' ? 'block' : 'none';
+      // `hidden`, not a display style: History's own click-away handler sets it
+      // on every .history-menu, and no display style shows a hidden element.
+      menu.hidden = !menu.hidden;
     };
     menu.onclick = (e) => e.stopPropagation();
     if (!menuCloserWired) {
       menuCloserWired = true;
       document.addEventListener('click', () => {
         const m = document.getElementById('detail-metrics-menu');
-        if (m) m.style.display = 'none';
+        if (m) m.hidden = true;
       });
       // Escape closes it too — matches the pattern other popovers/dropdowns
       // use (main.ts's global handler, targetsPopover.ts's own listener).
       document.addEventListener('keydown', (e) => {
         if (e.key !== 'Escape') return;
         const m = document.getElementById('detail-metrics-menu');
-        if (m) m.style.display = 'none';
+        if (m) m.hidden = true;
       });
     }
     menu.querySelectorAll<HTMLInputElement>('input[data-metric]').forEach(cb => {
