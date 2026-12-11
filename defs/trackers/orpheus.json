@@ -4,6 +4,7 @@
   "name": "Orpheus",
   "abbr": "OPS",
   "url": "https://orpheus.network",
+  "aliases": ["https://home.opsfet.ch"],
   "type": "gazelle_json",
   "last_updated": "2026-12-11",
   "api": {
