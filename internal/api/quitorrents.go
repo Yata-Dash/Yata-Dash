@@ -25,11 +25,15 @@ const quiMaxPages = 500
 // own, which qui passes through, bar the last two, which qui adds.
 type quiTorrent struct {
 	Hash          string  `json:"hash"`
+	Name          string  `json:"name"`
 	Tracker       string  `json:"tracker"` // the announce URL in use
 	TrackersCount int     `json:"trackers_count"`
 	State         string  `json:"state"`
 	Progress      float64 `json:"progress"`
 	Size          int64   `json:"size"`
+	TotalSize     int64   `json:"total_size"` // files not chosen included
+	Downloaded    int64   `json:"downloaded"`
+	Ratio         float64 `json:"ratio"`
 	SeedingTime   int64   `json:"seeding_time"` // seconds
 	Health        string  `json:"tracker_health"`
 	Helper        string  `json:"qui_helper"` // set on torrents qui made for itself
@@ -105,12 +109,13 @@ func (t quiTorrent) seeding() bool {
 // host is the announce host, or "" when qui named no tracker.
 func (t quiTorrent) host() string { return normalizeHost(hostOfURL(t.Tracker)) }
 
-// quiSeeded is what one instance is seeding, and for how long it has seeded
-// everything it has.
+// quiSeeded is what one instance is seeding, for how long it has seeded
+// everything it has, and what it downloaded.
 type quiSeeded struct {
-	hosts  map[string]int64 // announce host → bytes
-	unsure map[string]int64 // announce host ("" = not known) → bytes that may belong in hosts
-	times  map[string]quiSeedTimes
+	hosts     map[string]int64 // announce host → bytes
+	unsure    map[string]int64 // announce host ("" = not known) → bytes that may belong in hosts
+	times     map[string]quiSeedTimes
+	downloads map[string][]quiTorrent // still registered with the tracker
 }
 
 // quiSeedTimes is enough to average seed times over more than one host.
@@ -121,8 +126,12 @@ func (a quiSeedTimes) plus(b quiSeedTimes) quiSeedTimes {
 }
 
 func quiSeededBy(torrents []quiTorrent) *quiSeeded {
-	s := &quiSeeded{hosts: map[string]int64{}, unsure: map[string]int64{}, times: map[string]quiSeedTimes{}}
+	s := &quiSeeded{hosts: map[string]int64{}, unsure: map[string]int64{}, times: map[string]quiSeedTimes{},
+		downloads: map[string][]quiTorrent{}}
 	for _, t := range torrents {
+		if h := t.host(); h != "" && t.Helper == "" && t.Health != "unregistered" && t.downloaded() {
+			s.downloads[h] = append(s.downloads[h], t)
+		}
 		// Stopped and unfinished ones too: a tracker's average has them in.
 		if h := t.host(); h != "" && t.Helper == "" && t.State != "checkingResumeData" {
 			s.times[h] = s.times[h].plus(quiSeedTimes{t.SeedingTime, 1})

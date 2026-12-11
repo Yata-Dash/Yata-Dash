@@ -116,7 +116,8 @@ func quiStats(d *Deps) http.HandlerFunc {
 		// steering the request path — the destination host is fixed here, but
 		// a value carrying "../" or "?" still rewrites which endpoint is
 		// called and what it is asked for.
-		if _, err := strconv.Atoi(instID); err != nil {
+		id, err := strconv.Atoi(instID)
+		if err != nil {
 			jsonError(w, "invalid instance id", http.StatusBadRequest)
 			return
 		}
@@ -151,8 +152,14 @@ func quiStats(d *Deps) http.HandlerFunc {
 				}
 			}
 		}
+		// Absent while the counts are off, and until a refresh has read them.
+		var needSeeding any
+		if n, ok := d.quiNeeds.get(id); ok && set.QUIAlertsEnabled {
+			needSeeding = n
+		}
 		jsonOK(w, map[string]any{
 			"instance_id":          instID,
+			"need_seeding":         needSeeding,
 			"connection_status":    ss["connection_status"],
 			"dl_info_speed":        ss["dl_info_speed"],
 			"up_info_speed":        ss["up_info_speed"],

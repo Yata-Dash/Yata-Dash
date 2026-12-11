@@ -58,6 +58,7 @@ var quiFieldLabels = map[string]string{
 	"qui_tracker_down":  "torrents with tracker down",
 	"qui_tracker_error": "torrents with tracker error",
 	"qui_errored":       "errored torrents",
+	"qui_seed_stopped":  "torrents stopped before their minimum seed time",
 }
 
 // Engine evaluates alert rules against fresh stats and fires webhooks on the

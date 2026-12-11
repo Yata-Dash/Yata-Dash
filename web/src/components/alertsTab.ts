@@ -122,6 +122,8 @@ const FIELDS: FieldDef[] = [
   { value: 'qui_tracker_down',  label: 'Torrents with tracker down (qui only)',   type: 'numeric' },
   { value: 'qui_tracker_error', label: 'Torrents with tracker error (qui only)',  type: 'numeric' },
   { value: 'qui_errored',       label: 'Errored torrents (qui only)',             type: 'numeric' },
+  { value: 'qui_seed_stopped',  label: 'Torrents stopped too soon (qui only)',    type: 'numeric',
+    hint: 'Torrents you downloaded, but stopped seeding before the tracker’s minimum seed time. Only trackers whose rule Yata knows, and not where your rank gets no hit and run warnings.' },
   { value: 'group', label: 'Group / class', type: 'string', ops: GROUP_OPS,
     hint: '"changed" is checked on every refresh; promotions and demotions fire once, at the moment they are detected.' },
   // One-shot events (fire at the moment they happen, not polled) — see
@@ -748,7 +750,7 @@ function quiNeededNote(r: AlertRule): string {
   const url = (appSettings.qui_url ?? '').trim();
   const on = !!appSettings.qui_alerts_enabled;
   if (url && on) return '';
-  const why = !url ? 'qui is not set up' : 'qui alert counts are switched off';
+  const why = !url ? 'qui is not set up' : 'qui\'s counts are switched off';
   return `<div style="font-size:11px;color:var(--amber);margin-top:6px"><i class="fas fa-triangle-exclamation" style="margin-right:5px"></i>This rule uses a qui field but ${why} — it cannot fire until that changes (Settings → Integrations → qui).</div>`;
 }
 

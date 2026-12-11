@@ -25,6 +25,7 @@ import (
 
 // quiSnapshot is one instance's answer for this refresh.
 type quiSnapshot struct {
+	id       int
 	seed     *quiSeeded                  // nil = unread
 	problems map[string]quiProblemCounts // announce host → counts (alerts on only)
 }
@@ -90,8 +91,8 @@ func settleQUI(d *Deps, from quiConf) {
 // refreshQUI polls every enabled qui instance once and rewrites the qui stat
 // layer of every enabled tracker with whatever is switched on: seed size
 // (Settings.QUISeedsizeMode), average seed time (Settings.QUISeedTimeEstimate)
-// and the per-tracker problem counts the alert rules read
-// (Settings.QUIAlertsEnabled). One writer, because the layer is
+// and the per-tracker problem and still-need-seeding counts the alert rules
+// read (Settings.QUIAlertsEnabled). One writer, because the layer is
 // replaced wholesale — two independent halves would each wipe the other's
 // fields. No-op when neither is on or qui isn't configured. Errors are logged
 // and skipped: qui being down must never disturb a refresh cycle.
@@ -115,8 +116,10 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 	seedOn := quiSeedOn(set)
 	timeOn := set.QUISeedTimeEstimate
 	alertsOn := set.QUIAlertsEnabled
-	listOn := seedOn || timeOn
-	if (!listOn && !alertsOn) || set.QUIURL == "" {
+	if fresh || !alertsOn {
+		d.quiNeeds.clear()
+	}
+	if (!seedOn && !timeOn && !alertsOn) || set.QUIURL == "" {
 		return nil
 	}
 	instances := set.QUIEnabledInstances
@@ -129,26 +132,19 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 	var snaps []quiSnapshot
 	truncated := false
 	problemsComplete := alertsOn // false once any instance's problem fetch fails
-	pageSize := 1                // enough for the status counts
-	if listOn {
-		pageSize = quiPageSize
-	}
 	for _, id := range instances {
-		first, err := quiTorrentsPage(set.QUIURL, set.QUIAPIKey, id, 0, pageSize)
+		first, err := quiTorrentsPage(set.QUIURL, set.QUIAPIKey, id, 0, quiPageSize)
 		if err != nil {
 			d.logDebugf("qui: instance %d fetch failed: %v", id, err)
 			continue
 		}
-		snap := quiSnapshot{}
-		if listOn {
-			// Warn, not debug: this failing silently is how a qui upgrade
-			// left every seed size blank without a word in the log.
-			torrents, err := quiAllTorrents(set.QUIURL, set.QUIAPIKey, id, first)
-			if err != nil {
-				d.logWarnf("qui: instance %d seed sizes and times unavailable: %v", id, err)
-			} else {
-				snap.seed = quiSeededBy(torrents)
-			}
+		snap := quiSnapshot{id: id}
+		// Warn, not debug: this failing silently is how a qui upgrade left
+		// every seed size blank without a word in the log.
+		if torrents, err := quiAllTorrents(set.QUIURL, set.QUIAPIKey, id, first); err != nil {
+			d.logWarnf("qui: instance %d torrents unavailable: %v", id, err)
+		} else {
+			snap.seed = quiSeededBy(torrents)
 		}
 		if alertsOn {
 			// A failed problem fetch does not unsay the counts fetch that
@@ -177,18 +173,23 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 		d.logWarnf("qui: more than %d torrents in a problem class — counts are a floor", quiProblemLimit)
 	}
 
-	seedHosts := map[string][]string{}
-	if listOn {
-		groups, err := quiCustomizations(set.QUIURL, set.QUIAPIKey)
-		if err != nil {
-			// Without them a tracker's mirror domains go uncounted, so every
-			// seed size this pass would be a guess.
-			d.logWarnf("qui: seed sizes and times unavailable: tracker customizations: %v", err)
-			for i := range snaps {
-				snaps[i].seed = nil
-			}
+	groups, err := quiCustomizations(set.QUIURL, set.QUIAPIKey)
+	if err != nil {
+		// Without them a tracker's mirror domains go uncounted, so anything
+		// added up from the torrents this pass would be a guess.
+		d.logWarnf("qui: torrents unavailable: tracker customizations: %v", err)
+		for i := range snaps {
+			snaps[i].seed = nil
 		}
-		seedHosts = quiSeedHosts(d, groups)
+	}
+	seedHosts := quiSeedHosts(d, groups)
+
+	needs := map[int]*quiInstanceNeed{}
+	loading := map[int]bool{} // instances whose needs aren't all known yet
+	for _, snap := range snaps {
+		if snap.seed != nil {
+			needs[snap.id] = &quiInstanceNeed{}
+		}
 	}
 
 	written = map[string]bool{}
@@ -246,7 +247,7 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 		if alertsOn {
 			if !problemsComplete {
 				for k, fv := range existing {
-					if strings.HasPrefix(k, "qui_") {
+					if isQUIProblemField(k) {
 						layer[k] = fv.Value
 					}
 				}
@@ -267,6 +268,30 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 				layer["qui_tracker_error"] = c.TrackerError
 				layer["qui_errored"] = c.Errored
 			}
+			if rules := quiNeedRules(d, t); rules != nil {
+				var need quiNeed
+				unread := seedPartial
+				for _, snap := range snaps {
+					if snap.seed == nil {
+						continue
+					}
+					n, ok := snap.seed.needing(seedHosts[t.ID], rules)
+					need.add(n)
+					needs[snap.id].add(trackerLabel(d, t), n)
+					if !ok {
+						unread, loading[snap.id] = true, true
+					}
+				}
+				if unread {
+					for _, k := range quiNeedFields {
+						if fv, had := existing[k]; had {
+							layer[k] = fv.Value
+						}
+					}
+				} else {
+					layer["qui_seed_needed"], layer["qui_seed_stopped"] = need.Total, need.Stopped
+				}
+			}
 		}
 		if quiConfOf(d.Cfg.Settings()) != conf {
 			// The settle pass the change started runs after this one.
@@ -275,6 +300,13 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 		}
 		if d.Stats.SaveQUI(t.ID, layer) == nil {
 			written[t.ID] = true
+		}
+	}
+	if alertsOn {
+		for id, n := range needs {
+			if !loading[id] {
+				d.quiNeeds.set(id, *n)
+			}
 		}
 	}
 	d.logDebugf("qui: refreshed from %d instance(s)", len(snaps))

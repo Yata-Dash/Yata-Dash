@@ -39,6 +39,7 @@
   "rules": {
     "min_seed_days_episode": 1,
     "min_seed_days_season": 5,
+    "seed_exempt_ratio": 1,
     "login_immune_from_group": "Overlord",
     "note": "Ratioless: meet the seed-time rule or a 1:1 torrent ratio within 2 weeks, while seeding at least once every 12 hours. H&R applies from 10% downloaded. Any H&R stops bonus earnings and promotions; more than 15 disables the account."
   },

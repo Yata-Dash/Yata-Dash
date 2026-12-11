@@ -398,9 +398,9 @@ type Settings struct {
 	// tracker usually averages every one there has been, so it reads high.
 	QUISeedTimeEstimate bool `json:"qui_seed_time_estimate"`
 	// QUIAlertsEnabled polls qui for per-tracker problem counts (unregistered,
-	// tracker down/error, errored torrents) that alert rules can condition on.
-	// Off by default: a few extra requests per refresh, only useful to someone
-	// who has written such a rule. See QUI_ALERTS_PLAN.md.
+	// tracker down/error, errored torrents) that alert rules can condition on,
+	// and counts the torrents that still need seeding.
+	// Off by default: a few extra requests per refresh.
 	QUIAlertsEnabled bool `json:"qui_alerts_enabled"`
 
 	// ── Indexer-manager imports (saved on first successful fetch so the
