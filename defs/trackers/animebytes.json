@@ -5,7 +5,7 @@
   "abbr": "AB",
   "url": "https://animebytes.tv",
   "type": "custom",
-  "last_updated": "2026-09-22",
+  "last_updated": "2026-12-11",
   "scrape": {
     "disable_scraping": true
   },
@@ -167,6 +167,7 @@
     },
     {
       "name": "Editor",
+      "track": "Secondary",
       "style": {},
       "requirements": {
         "min_age": "3M",
@@ -175,6 +176,7 @@
     },
     {
       "name": "Forum Staff",
+      "track": "Secondary",
       "style": {},
       "requirements": {
         "min_age": "3M",

@@ -39,7 +39,7 @@
       "uploads_approved"
     ]
   },
-  "last_updated": "2026-09-01",
+  "last_updated": "2026-12-11",
   "approved_by": {
     "name": "Staff",
     "role": "Staff",
@@ -153,6 +153,7 @@
     },
     {
       "name": "Selene",
+      "track": "Uploader",
       "style": {
         "color": "#66d9a3",
         "icon": "fas fa-user-tag"
@@ -223,6 +224,7 @@
     },
     {
       "name": "Eos",
+      "track": "Uploader",
       "style": {
         "color": "#47c98d",
         "icon": "fas fa-user-tie"
@@ -302,6 +304,7 @@
     },
     {
       "name": "Epimetheus",
+      "track": "Uploader",
       "style": {
         "color": "#39b87d",
         "icon": "fas fa-user-graduate"
@@ -346,6 +349,7 @@
     },
     {
       "name": "Iapetus",
+      "track": "Uploader",
       "style": {
         "color": "#2fa36e",
         "icon": "fas fa-user-md",
@@ -435,6 +439,7 @@
     },
     {
       "name": "Hesperides",
+      "track": "Uploader",
       "style": {
         "color": "#258a5d",
         "icon": "fas fa-user-secret",
@@ -532,6 +537,7 @@
     },
     {
       "name": "Uranus",
+      "track": "Uploader",
       "style": {
         "color": "#1a6b48",
         "icon": "fas fa-user-astronaut",

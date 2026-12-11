@@ -5,7 +5,7 @@
   "abbr": "CBR",
   "url": "https://capybarabr.com",
   "type": "unit3d",
-  "last_updated": "2026-11-15",
+  "last_updated": "2026-12-11",
   "rules": {
     "min_ratio": 1.0,
     "note": "No hit-and-run system; keep your ratio at or above 1.00."
@@ -173,6 +173,7 @@
     },
     {
       "name": "Tartaruga",
+      "track": "Seeder",
       "style": { "color": "#8FBC8F", "icon": "fas fa-turtle", "sparkle": true },
       "requirements": {
         "min_ratio": 1.0,

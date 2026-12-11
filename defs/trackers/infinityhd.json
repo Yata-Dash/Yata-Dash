@@ -5,7 +5,7 @@
   "abbr": "IHD",
   "url": "https://infinityhd.net",
   "type": "unit3d",
-  "last_updated": "2026-10-10",
+  "last_updated": "2026-12-11",
   "approved_by": {
     "name": "Jeditwo",
     "role": "Magician",
@@ -150,6 +150,7 @@
     },
     {
       "name": "Spark",
+      "track": "Uploader",
       "style": {
         "color": "#b57cff",
         "icon": "fas fa-bolt"
@@ -220,6 +221,7 @@
     },
     {
       "name": "Beacon",
+      "track": "Uploader",
       "style": {
         "color": "#b57cff",
         "icon": "fas fa-tower-broadcast"
@@ -295,6 +297,7 @@
     },
     {
       "name": "Flare",
+      "track": "Uploader",
       "style": {
         "color": "#b57cff",
         "icon": "fas fa-fire"
@@ -375,6 +378,7 @@
     },
     {
       "name": "Nova",
+      "track": "Uploader",
       "style": {
         "color": "#b57cff",
         "icon": "fas fa-burst",
@@ -464,6 +468,7 @@
     },
     {
       "name": "Supernova",
+      "track": "Uploader",
       "style": {
         "color": "#b57cff",
         "icon": "fas fa-explosion",

@@ -1431,6 +1431,28 @@ button.ms-option{font-family:inherit;line-height:inherit;width:100%;text-align:l
   break-inside:avoid;-webkit-column-break-inside:avoid;
   margin-bottom:16px;
 }
+/* The progression coach: one quiet line until it's opened. */
+.coach{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px 16px;margin-bottom:16px;max-width:var(--reading-max)}
+.coach summary{display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;color:var(--text3)}
+.coach summary::-webkit-details-marker{display:none}
+.coach summary::before{content:'';border:4px solid transparent;border-left-color:currentColor;margin-right:-2px;transition:transform .15s ease;transform-origin:2px 50%;flex:none}
+.coach[open]>summary::before,.coach details[open]>summary::before{transform:rotate(90deg)}
+.coach summary:hover{color:var(--text2)}
+.coach>summary,.coach-every>summary,.coach-track{font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.coach-body{display:flex;flex-direction:column;gap:14px;padding:12px 0 4px}
+.coach-tips{margin:0;padding-left:18px;font-size:13px;line-height:1.6;color:var(--text2)}
+.coach-tips b{color:var(--text)}
+.coach-ranks,.coach-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;align-items:start}
+.coach-list{gap:8px 12px;padding-top:12px}
+.coach-track{grid-column:1/-1;color:var(--text3);padding-top:6px}
+.coach-rank{background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px 12px;min-width:0}
+.coach-rank.is-held{border-color:color-mix(in srgb,var(--green) 45%,transparent)}
+.coach-rank-head{display:flex;align-items:center;gap:8px}
+.coach-rank .targets-eta{margin-left:auto}
+.coach-rank-name{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;min-width:0;font-size:12.5px;font-weight:600;color:var(--text)}
+.coach-rank-body{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.coach-done{font-size:11px;color:var(--text3)}
+.coach-done i,.coach-on-course{color:var(--green)}
 .detail-empty{font-size:11.5px;color:var(--text3);font-style:italic}
 .detail-route{margin-bottom:9px;font-size:12.5px;color:var(--text)}
 .detail-route-to{font-weight:600;margin-right:8px}

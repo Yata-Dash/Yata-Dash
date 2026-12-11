@@ -14,6 +14,7 @@ import { accountWarningBadges, fmtKeyExpiry, fmtLastLogin, fmtLoginAgo, loginRul
 import { capabilityCard } from '../components/capabilities';
 import { appSettings, fieldOf, groupDefs, numOf, statsCache, strOf, trackers } from '../state';
 import { jsId, connectionEventText, esc, fieldLabel, fmtDay, fmtEtaDays, fmtStamp, safeIconClass, safeUrl, fmtTrackerName, isConnectionKind, outageBands, safeColor, unreadFlagsHtml } from '../utils/format';
+import { coachHtml, resetCoach, wireCoach } from './coach';
 import { buildTargets, fmtDateTime } from './grid';
 import { findGroupDef, renderGroupBadge, renderUsername } from '../utils/group';
 import { eventGlobeSvg } from '../utils/icons';
@@ -126,6 +127,7 @@ function chartMetrics(t: Tracker): string[] {
 // ── Entry / exit ────────────────────────────────────────────────────────────
 
 export function openTrackerDetail(id: string): void {
+  if (id !== trackerId) resetCoach();
   trackerId = id;
   lastResp = null;
   seriesState.reset();
@@ -303,6 +305,7 @@ function render(): void {
     ${seriesState.stale ? `<div class="detail-stale" style="font-size:12px;color:var(--amber);margin:0 0 8px">
       Couldn't refresh the history; these charts are from ${esc(fmtStamp(Math.floor(seriesState.at / 1000)))}.</div>` : ''}
     <div class="detail-charts">${chartCards}</div>
+    ${coachHtml(t, stats, groupDefs, appSettings)}
     <div class="detail-cols">
       <div class="detail-col" id="detail-stats"></div>
       <div class="detail-col" id="detail-targets"></div>
@@ -314,6 +317,7 @@ function render(): void {
   renderTargetsCol(t);
   renderPathwaysCol();
   renderTimelinesCol(t);
+  wireCoach(root);
   wireControls(t);
 }
 

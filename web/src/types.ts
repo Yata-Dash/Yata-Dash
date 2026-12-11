@@ -614,6 +614,8 @@ export interface MinCountReq {
 
 export interface GroupDef {
   name: string;
+  /** The side ladder this rank is on ("Uploader"); absent = the main one. */
+  track?: string;
   style: GroupStyle;
   requirements: GroupRequirements;
   perks?: GroupPerk[];
