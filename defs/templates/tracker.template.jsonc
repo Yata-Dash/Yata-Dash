@@ -31,8 +31,12 @@
   "url": "https://mytracker.example",
 
   // [OPTIONAL] Alternate base URLs that should also match this definition
-  // (mirror domains, old domains after a rename).
+  // (mirror domains).
   "aliases": ["https://mytracker-mirror.example"],
+
+  // [OPTIONAL] Addresses the site has left for "url", which must be https.
+  // Anyone who added it under one is moved to "url", key and cookie included.
+  "moved_from": ["https://mytracker-old.example"],
 
   // [REQUIRED] Tracker type key — must match a file in defs/types/.
   // Built-in types: "unit3d", "gazelle_json", "gazelle_games",

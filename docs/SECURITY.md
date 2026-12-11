@@ -90,7 +90,7 @@ and never runs it or renders it as HTML. Worst case is wrong numbers.
 | Owner-only file permissions, re-applied at startup | `internal/fsperm` |
 | Credentials stripped from every log line | `internal/redact` |
 | Outbound requests limited to `http(s)`, checked at connect time, redirects re-checked | `internal/netguard` |
-| Saved credentials only ever sent to the site they were saved for | `internal/api/{qui,prowlarr,jackett}.go` |
+| Saved credentials only ever sent to the site they were saved for, or to the new address its definition gives when it moves | `internal/api/{qui,prowlarr,jackett}.go` |
 | Cross-site requests blocked | `internal/api/security.go` |
 | Hostname check against DNS rebinding | `internal/api/hostguard.go` |
 | bcrypt passwords (cost 12, 12-character minimum); TOTP with single-use recovery codes; 15-minute lockout after 5 failed attempts, shared by every endpoint that checks the password | `internal/api/{auth,totp}.go` |

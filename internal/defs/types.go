@@ -213,6 +213,10 @@ type TrackerDef struct {
 	URL           string `json:"url"`
 	// Aliases are alternate base URLs that should match this def.
 	Aliases []string `json:"aliases,omitempty"`
+	// MovedFrom are addresses the site no longer uses. They match this def like
+	// an alias, and a tracker saved under one is given URL, its key and cookie
+	// along with it (see Registry.CurrentURL).
+	MovedFrom []string `json:"moved_from,omitempty"`
 	// Type references a TypeDef key.
 	Type string `json:"type"`
 

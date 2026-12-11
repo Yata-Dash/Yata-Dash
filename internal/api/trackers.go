@@ -43,6 +43,30 @@ func resolveMaskedSecret(sent, stored, newURL, storedURL string) string {
 	return ""
 }
 
+// MoveTrackers gives every tracker whose site has moved its new address (see
+// CurrentURL). The key and cookie stay: to its def it is the same site.
+func MoveTrackers(d *Deps) {
+	for _, t := range d.Cfg.Trackers() {
+		to := d.Reg.CurrentURL(t.URL)
+		if to == t.URL {
+			continue
+		}
+		if err := d.Cfg.UpdateTracker(t.ID, func(tr *models.Tracker) { tr.URL = d.Reg.CurrentURL(tr.URL) }); err != nil {
+			d.logWarnf("tracker: could not move %s (%s) to %s: %v", trackerLabel(d, t), t.ID, to, err)
+			continue
+		}
+		d.logInfof("tracker: %s (%s) has moved from %s to %s", trackerLabel(d, t), t.ID, t.URL, to)
+	}
+}
+
+// moveURL does the same for an address sent in a request, such as a form left
+// open since before the move.
+func moveURL(d *Deps, u *string) {
+	if u != nil {
+		*u = d.Reg.CurrentURL(*u)
+	}
+}
+
 func registerTrackers(r chi.Router, d *Deps) {
 	r.Get("/trackers", listTrackers(d))
 	r.Post("/trackers", createTracker(d))
@@ -265,6 +289,7 @@ func createTracker(d *Deps) http.HandlerFunc {
 			jsonError(w, "url is required", http.StatusBadRequest)
 			return
 		}
+		moveURL(d, p.URL)
 		if err := validateTrackerPayload(&p); err != nil {
 			jsonError(w, err.Error(), http.StatusBadRequest)
 			return
@@ -357,6 +382,8 @@ func updateTracker(d *Deps) http.HandlerFunc {
 			jsonError(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		moveURL(d, p.URL)
+		moveURL(d, p.ExpectedURL)
 		t, err := d.Cfg.EditTracker(id, func(t *models.Tracker) error {
 			// Checked against what is stored now, under the same lock as the
 			// write, so no move can land between the check and the save.

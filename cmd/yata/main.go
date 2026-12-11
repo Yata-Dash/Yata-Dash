@@ -189,6 +189,7 @@ func main() {
 		AllowedHosts: splitHosts(*allowedHosts),
 	}
 	api.RefuseRemovedTrackers(deps)
+	api.MoveTrackers(deps)
 	// A removal that stopped half-way (the tracker gone, its data still here)
 	// is finished now, and again with the housekeeping below.
 	if err := db.FinishRemovals(); err != nil {
