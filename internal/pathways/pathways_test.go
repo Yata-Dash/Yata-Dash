@@ -1045,6 +1045,21 @@ func TestTotalSeedTimeGroupRequirement(t *testing.T) {
 	}
 }
 
+func TestEstimatedSeedTimeIsNeverMet(t *testing.T) {
+	req := defs.GroupRequirements{MinSeedtime: "30D"}
+	for _, tc := range []struct {
+		days      float64
+		estimated bool
+		met       bool
+	}{{31, false, true}, {31, true, false}, {29, true, false}} {
+		u := UserTracker{Stats: Stats{AvgSeedSec: tc.days * 86400, AvgSeedEstimated: tc.estimated}}
+		rows, _, unknown := evalGroupReqs(req, u)
+		if len(rows) != 1 || rows[0].Met != tc.met || unknown == tc.met {
+			t.Errorf("%+v: rows = %+v unknown = %v", tc, rows, unknown)
+		}
+	}
+}
+
 func TestRealUploadGroupRequirement(t *testing.T) {
 	req := defs.GroupRequirements{MinUploaded: "1 TiB", MinRealUploaded: "512 GiB"}
 	stats := Stats{

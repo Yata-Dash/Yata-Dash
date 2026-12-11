@@ -3,7 +3,7 @@
 // separate profile cache anymore — API and scraped values arrive pre-merged.
 import type { AppSettings, StatField, Tracker, TrackerStatsResponse } from '../types';
 import { MANUAL_TYPE, usesAPIKey } from '../types';
-import { jsId, esc, fieldLabel, fmtRatio, fmtSeedTime, parseRatio, ratioColor, ratioColorFor, srcDot } from '../utils/format';
+import { jsId, esc, fieldLabel, fmtRatio, fmtSeedTime, isEstimate, parseRatio, ratioColor, ratioColorFor, srcDot } from '../utils/format';
 import { parseSeedTime } from '../utils/parse';
 import { displaySize } from '../utils/units';
 import { scrapeStatus } from '../state';
@@ -122,7 +122,7 @@ export function buildStatRows(
     const raw = String(f.value);
     rows.push({
       key, label,
-      value: fmt ? fmt(raw) : raw,
+      value: (isEstimate(key, f) ? '≈ ' : '') + (fmt ? fmt(raw) : raw),
       color: typeof colorDef === 'function' ? colorDef(raw) : colorDef,
       field: f,
     });

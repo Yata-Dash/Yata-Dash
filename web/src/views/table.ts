@@ -1,7 +1,7 @@
 // views/table.ts — sortable tracker table view (reads merged stats fields)
 import type { AppSettings, ColDef, ColPref, HistoryPoint, Tracker, TrackerGroupMap, TrackerStatsResponse } from '../types';
 import { MANUAL_TYPE, usesAPIKey } from '../types';
-import { jsId, esc, errLabel, fieldFreshness, fmtBonusPoints, fmtBonusPointsExact, fmtRatio, fmtSeedTime, fmtStamp, fmtTrackerName, parseRatio, rateTip, ratioColor, ratioColorFor, safeColor, safeIconClass, safeUrl, srcDot, unreadFlagsHtml } from '../utils/format';
+import { jsId, esc, errLabel, estMark, fieldFreshness, fmtBonusPoints, fmtBonusPointsExact, fmtRatio, fmtSeedTime, fmtStamp, fmtTrackerName, parseRatio, rateTip, ratioColor, ratioColorFor, safeColor, safeIconClass, safeUrl, srcDot, unreadFlagsHtml } from '../utils/format';
 import { getFaviconUrl, memberDur, parseSeedTime } from '../utils/parse';
 import { displaySize } from '../utils/units';
 import { getSortedTrackers } from '../utils/sort';
@@ -288,7 +288,7 @@ function buildCell(
     }
     case 'avg_seed_time': {
       const ast = parseSeedTime(strOf(s, 'avg_seed_time'));
-      return `<td class="td-mono td-center" style="color:var(--pink)">${ast !== null ? fmtSeedTime(ast) + dot('avg_seed_time') : dash}</td>`;
+      return `<td class="td-mono td-center" style="color:var(--pink)">${ast !== null ? estMark('avg_seed_time', fieldOf(s, 'avg_seed_time')) + fmtSeedTime(ast) + dot('avg_seed_time') : dash}</td>`;
     }
     case 'total_seedtime': {
       const tst = parseSeedTime(strOf(s, 'total_seedtime'));

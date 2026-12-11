@@ -217,6 +217,9 @@ func baseTargetMet(key, tgt string, merged models.MergedStats) bool {
 	case "days":
 		return ageDaysMet(mergedFieldString(merged, "join_date"), tgt)
 	case "avg_seed":
+		if merged.Estimated("avg_seed_time") {
+			return false
+		}
 		return seedTimeMet(mergedFieldString(merged, "avg_seed_time"), tgt)
 	case "total_seedtime":
 		return seedTimeMet(mergedFieldString(merged, "total_seedtime"), tgt)

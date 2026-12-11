@@ -393,6 +393,10 @@ type Settings struct {
 	//   "missing" — fills in only when neither the API nor a scrape has it
 	//   "prefer"  — beats scrapes, still loses to the tracker's API
 	QUISeedsizeMode string `json:"qui_seedsize_mode"`
+	// QUISeedTimeEstimate fills avg_seed_time in from qui where nothing else
+	// has it. Off by default: qui averages the torrents it has now, where a
+	// tracker usually averages every one there has been, so it reads high.
+	QUISeedTimeEstimate bool `json:"qui_seed_time_estimate"`
 	// QUIAlertsEnabled polls qui for per-tracker problem counts (unregistered,
 	// tracker down/error, errored torrents) that alert rules can condition on.
 	// Off by default: a few extra requests per refresh, only useful to someone
@@ -577,10 +581,10 @@ const (
 	// scrape both leave empty.
 	SourceManual Source = "manual"
 	// SourceQUI is client-side data computed by a linked qui instance
-	// (currently seed_size only, from its per-tracker torrent totals). It's a
-	// calculation over the torrents qui can see — not the tracker's own
-	// number — so its merge position is a setting (see
-	// Settings.QUISeedsizeMode) and it NEVER beats the tracker's API.
+	// (seed_size and avg_seed_time). It's a calculation over the torrents qui
+	// can see — not the tracker's own number — so whether it is used is a
+	// setting (see Settings.QUISeedsizeMode and QUISeedTimeEstimate) and it
+	// NEVER beats the tracker's API.
 	SourceQUI Source = "qui"
 )
 
@@ -594,6 +598,12 @@ type StatField struct {
 // MergedStats is the unified per-tracker stats view returned by /api/stats.
 // Keys are canonical field names (see internal/stats/fields.go).
 type MergedStats map[string]StatField
+
+// Estimated reports whether a field is a guess that reads high, and so can't
+// show that a requirement has been met.
+func (m MergedStats) Estimated(field string) bool {
+	return field == "avg_seed_time" && m[field].Source == SourceQUI
+}
 
 // TrackerStatsResponse is the per-tracker entry in the /api/stats response.
 type TrackerStatsResponse struct {

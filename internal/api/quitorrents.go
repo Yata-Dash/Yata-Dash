@@ -30,6 +30,7 @@ type quiTorrent struct {
 	State         string  `json:"state"`
 	Progress      float64 `json:"progress"`
 	Size          int64   `json:"size"`
+	SeedingTime   int64   `json:"seeding_time"` // seconds
 	Health        string  `json:"tracker_health"`
 	Helper        string  `json:"qui_helper"` // set on torrents qui made for itself
 }
@@ -104,15 +105,28 @@ func (t quiTorrent) seeding() bool {
 // host is the announce host, or "" when qui named no tracker.
 func (t quiTorrent) host() string { return normalizeHost(hostOfURL(t.Tracker)) }
 
-// quiSeeded is what one instance is seeding.
+// quiSeeded is what one instance is seeding, and for how long it has seeded
+// everything it has.
 type quiSeeded struct {
 	hosts  map[string]int64 // announce host → bytes
 	unsure map[string]int64 // announce host ("" = not known) → bytes that may belong in hosts
+	times  map[string]quiSeedTimes
+}
+
+// quiSeedTimes is enough to average seed times over more than one host.
+type quiSeedTimes struct{ seconds, torrents int64 }
+
+func (a quiSeedTimes) plus(b quiSeedTimes) quiSeedTimes {
+	return quiSeedTimes{a.seconds + b.seconds, a.torrents + b.torrents}
 }
 
 func quiSeededBy(torrents []quiTorrent) *quiSeeded {
-	s := &quiSeeded{hosts: map[string]int64{}, unsure: map[string]int64{}}
+	s := &quiSeeded{hosts: map[string]int64{}, unsure: map[string]int64{}, times: map[string]quiSeedTimes{}}
 	for _, t := range torrents {
+		// Stopped and unfinished ones too: a tracker's average has them in.
+		if h := t.host(); h != "" && t.Helper == "" && t.State != "checkingResumeData" {
+			s.times[h] = s.times[h].plus(quiSeedTimes{t.SeedingTime, 1})
+		}
 		switch h := t.host(); {
 		case t.State == "checkingResumeData": // qBittorrent is starting up
 			s.unsure[h] += t.Size
@@ -141,6 +155,16 @@ func (s *quiSeeded) on(hosts []string) (size, unsure int64) {
 		}
 	}
 	return size, unsure
+}
+
+// timesOn is the seed times on the tracker these hosts belong to.
+func (s *quiSeeded) timesOn(hosts []string) (times quiSeedTimes) {
+	for h, n := range s.times {
+		if matchesAny(h, hosts) {
+			times = times.plus(n)
+		}
+	}
+	return times
 }
 
 // withinQUISeed: the stored seed size is above what was just read, by no more

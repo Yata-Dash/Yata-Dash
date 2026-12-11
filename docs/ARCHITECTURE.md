@@ -100,12 +100,12 @@ Each tracker's stats are stored as separate **layers** in `stat_layers`:
 |---|---|
 | `api` | The fetcher, on every successful refresh. Replaced whole each time. |
 | `scrape` | The profile scraper. |
-| `qui` | Seed size computed from a linked qui (qBittorrent) instance. |
+| `qui` | Seed size, average seed time and problem counts from a linked qui (qBittorrent) instance. |
 | `manual` | Values typed in by the user, seeded from `config.json` at startup. |
 
 `stats.Merged` reads them in priority order, **api → scrape → manual**. The
 qui setting slots `qui` in ("missing": after scrape; "prefer": before scrape;
-never above the API). The first layer with a meaningful value wins each field,
+never above the API); its average seed time, an estimate, comes after everything. The first layer with a meaningful value wins each field,
 and each field keeps its source, which drives the coloured dots in the UI. Two
 refinements:
 

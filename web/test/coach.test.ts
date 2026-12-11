@@ -11,6 +11,7 @@ const page = openPage(r => r.path.startsWith('/api/history')
 const state = await import('../src/state.ts');
 const detail = await import('../src/views/detail.ts');
 const { coachTips, rankOutlook, ranksAhead } = await import('../src/views/coach.ts');
+const { renderTargetRow } = await import('../src/views/grid.ts');
 const { fmtDueDate } = await import('../src/utils/format.ts');
 
 const rank = (name: string, requirements: GroupDef['requirements'] = {}, track?: string): GroupDef =>
@@ -92,6 +93,23 @@ test('one of several ways, and what Yata cannot see', () => {
   const blind = account(400, { uploads_approved: undefined });
   assert.equal(tips(blind)[0], "*Elder* still needs Total Uploads (1, which Yata can't see here).");
   assert.equal(rankOutlook(ladder[4], tracker, blind).days, undefined);
+});
+
+test('an estimated seed time is shown as one, and reaches nothing', () => {
+  const longHaul = rank('Long Haul', { min_seedtime: '30D' });
+  const outlook = (days: number, source: string) => {
+    const stats = account(400, { avg_seed_time: days * 86400 });
+    stats.fields.avg_seed_time.source = source as 'qui';
+    return rankOutlook(longHaul, tracker, stats);
+  };
+  assert.equal(outlook(40, 'api').met, true);
+  const guess = outlook(40, 'qui');
+  assert.equal(guess.met, false);
+  assert.equal(coachTips([guess])[0],
+    "<b>Long Haul</b> still needs Avg Seed Time (1M, which qui's estimate says you have: check the tracker).");
+  assert.match(renderTargetRow(guess.rows[0]), /title="Estimated from qui[^>]*>≈ 1M 1W 3D/);
+  assert.doesNotMatch(renderTargetRow(outlook(40, 'api').rows[0]), /≈|Estimated/);
+  assert.equal(outlook(20, 'qui').days, 10, 'short of it, it is still a time to wait');
 });
 
 test('the top of the ladder', () => {

@@ -162,6 +162,7 @@ func main() {
 	// Read the qui seedsize mode live so a settings change re-slots the qui
 	// layer in the merge without a restart.
 	statsEngine.QUISeedMode = func() string { return cfg.Settings().QUISeedsizeMode }
+	statsEngine.QUISeedTime = func() bool { return cfg.Settings().QUISeedTimeEstimate }
 	// Resolve each tracker's inactivity policy from its def at read time, so a
 	// def edit followed by a reload takes effect without a restart — and so a
 	// tracker with no def (or no declared policy) simply reports none.

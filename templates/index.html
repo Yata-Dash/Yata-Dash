@@ -1264,6 +1264,12 @@
                     </div>
                   </div>
                   <div class="set-card-row">
+                    <div class="form-group" style="margin-bottom:0">
+                      <label class="set-toggle" style="margin-bottom:0"><button type="button" class="toggle-track" id="s-qui-seed-time-track" onclick="toggleSettingsQuiSeedTime()" role="switch" aria-checked="false" aria-describedby="s-qui-seed-time-hint"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Estimate average seed time</span></label>
+                      <span class="form-hint" id="s-qui-seed-time-hint" style="color:var(--amber)">Only an estimate, and likely higher than the tracker&rsquo;s own figure: qui can&rsquo;t count torrents you&rsquo;ve removed. Used only where a tracker doesn&rsquo;t report one, and never to say you&rsquo;ve reached a rank.</span>
+                    </div>
+                  </div>
+                  <div class="set-card-row">
                     <label class="set-toggle" style="margin-bottom:0"><button type="button" class="toggle-track" id="s-qui-alerts-track" onclick="toggleSettingsQuiAlerts()" role="switch" aria-checked="false"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Problem counts for alerts</span><i class="set-info" role="img" title="Counts unregistered, tracker-down, tracker-error and errored torrents per tracker on each refresh, for alert rules such as &ldquo;unregistered torrents &gt; 0&rdquo;. A few extra requests per refresh; nothing is shown on cards." aria-label="Counts unregistered, tracker-down, tracker-error and errored torrents per tracker on each refresh, for alert rules. A few extra requests per refresh."></i></label>
                   </div>
                 </div><!-- /s-qui-options -->

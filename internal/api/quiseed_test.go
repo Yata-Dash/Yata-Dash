@@ -131,6 +131,7 @@ type seedTorrent struct {
 	State    string  `json:"state"`
 	Progress float64 `json:"progress"`
 	Size     int64   `json:"size"`
+	Seeded   int64   `json:"seeding_time"`
 	Health   string  `json:"tracker_health,omitempty"`
 	Helper   string  `json:"qui_helper,omitempty"`
 }
@@ -346,6 +347,59 @@ func TestQUISeedSizeIsNotLoweredByTorrentsItCannotPlace(t *testing.T) {
 	silent.Trackers = 0
 	q.instances["1"] = []seedTorrent{seeding("a", 3*gib), silent}
 	wantSeedSizes(t, d, map[string]string{"t1": "3.00 GiB"})
+}
+
+// The average is over everything qui has from a tracker, stopped or not, on
+// every instance; it's read only when switched on, and kept while an instance
+// is down.
+func TestQUISeedTimeEstimate(t *testing.T) {
+	q := newTorrentQUI(t)
+	alpha := "https://tracker.alpha.example/a"
+	q.instances["1"] = []seedTorrent{
+		{Hash: "a", Tracker: alpha, State: "stalledUP", Seeded: 100},
+		{Hash: "b", Tracker: "https://other.alpha.example/a", State: "stoppedUP", Seeded: 500},
+		{Hash: "c", Tracker: alpha, State: "downloading"},
+		{Hash: "d", Tracker: alpha, State: "checkingResumeData"},
+		{Hash: "e", Tracker: alpha, State: "stalledUP", Seeded: 9999, Helper: "share"},
+		{Hash: "f", Tracker: "https://elsewhere.example/a", State: "stalledUP", Seeded: 9999},
+		{Hash: "g", Tracker: "https://beta.example/a", State: "downloading"},
+	}
+	q.instances["2"] = []seedTorrent{{Hash: "h", Tracker: alpha, State: "stalledUP", Seeded: 1000}}
+	d := seedDeps(t, q, 1, 2)
+	set := func(on bool) {
+		t.Helper()
+		from := quiConfOf(d.Cfg.Settings())
+		s := d.Cfg.Settings()
+		s.QUISeedTimeEstimate, s.QUISeedsizeMode = on, "off"
+		if err := d.Cfg.UpdateSettings(s); err != nil {
+			t.Fatal(err)
+		}
+		settleQUI(d, from)
+	}
+	want := func(id, w string) {
+		t.Helper()
+		layer, err := d.DB.Layer(id, string(models.SourceQUI))
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := ""
+		if fv, ok := layer["avg_seed_time"]; ok {
+			got = fmt.Sprint(fv.Value)
+		}
+		if got != w {
+			t.Errorf("%s avg_seed_time = %q, want %q", id, got, w)
+		}
+	}
+	set(false)
+	want("t1", "")
+	set(true)
+	want("t1", "400")
+	want("t2", "")
+	delete(q.instances, "2")
+	refreshQUI(d)
+	want("t1", "400")
+	set(false)
+	want("t1", "")
 }
 
 func TestHostOfURLAndNormalize(t *testing.T) {
