@@ -142,6 +142,7 @@ type torrentQUI struct {
 	instances map[string][]seedTorrent // instance ID → torrents; absent = down
 	customs   func(http.ResponseWriter)
 	failPage  string // a page that answers 500
+	after     func() // runs after each page
 	pages     int
 }
 
@@ -170,6 +171,9 @@ func newTorrentQUI(t *testing.T) *torrentQUI {
 			"total":    len(list),
 			"torrents": list[from:min(from+limit, len(list))],
 		})
+		if q.after != nil {
+			q.after()
+		}
 	}))
 	t.Cleanup(q.Close)
 	return q
@@ -267,6 +271,29 @@ func TestQUISeedSizeReadsEveryPage(t *testing.T) {
 	q.failPage = "2"
 	q.instances["1"] = q.instances["1"][:2*quiPageSize+1]
 	wantSeedSizes(t, d, map[string]string{"t1": "1.96 TiB"})
+
+	// Removing one that has been read moves the rest up, past the next page.
+	q.failPage = ""
+	q.after = func() { q.instances["1"] = q.instances["1"][1:] }
+	wantSeedSizes(t, d, map[string]string{"t1": "1.96 TiB"})
+}
+
+// With one of two instances down, what the other has is not a drop, however
+// much there is of it; growth still shows.
+func TestQUISeedSizeIsNotLoweredByAnInstanceBeingDown(t *testing.T) {
+	q := newTorrentQUI(t)
+	seeding := func(size int64) []seedTorrent {
+		return []seedTorrent{{Hash: fmt.Sprint(size), Tracker: "https://alpha.example/a", State: "stalledUP", Progress: 1, Size: size}}
+	}
+	q.instances["1"], q.instances["2"] = seeding(3*gib), seeding(5*gib)
+	d := seedDeps(t, q, 1, 2)
+	wantSeedSizes(t, d, map[string]string{"t1": "8.00 GiB"})
+	delete(q.instances, "2")
+	wantSeedSizes(t, d, map[string]string{"t1": "8.00 GiB"})
+	q.instances["1"] = seeding(9 * gib)
+	wantSeedSizes(t, d, map[string]string{"t1": "9.00 GiB"})
+	q.instances["1"], q.instances["2"] = seeding(2*gib), seeding(5*gib)
+	wantSeedSizes(t, d, map[string]string{"t1": "7.00 GiB"})
 }
 
 // qui's customizations put a tracker's mirror domains together. They can't

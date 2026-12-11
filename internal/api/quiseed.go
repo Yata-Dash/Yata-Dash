@@ -212,19 +212,17 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 				size, maybe := snap.seed.on(seedHosts[t.ID])
 				total, unsure = total+size, unsure+maybe
 			}
+			if seedPartial {
+				unsure = 1 << 60 // an instance is down or unreadable: it could hold anything
+			}
 			old, had := existing["seed_size"]
 			switch {
 			case had && withinQUISeed(old.Value, total, unsure):
-				// Torrents qui can't place right now would make up the
-				// difference: not a drop, so nothing changes.
+				// What qui can't say right now would make up the difference:
+				// not a drop, so nothing changes.
 				layer["seed_size"] = old.Value
 			case total > 0:
 				layer["seed_size"] = parse.BytesToSize(total)
-			case seedPartial && had:
-				// An instance is down (or its seed sizes couldn't be read) and
-				// this tracker read zero — ambiguous, keep what it had rather
-				// than risk wiping real data.
-				layer["seed_size"] = old.Value
 			}
 			// else: every instance answered and none has it — cleared.
 		}

@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"slices"
@@ -73,10 +74,15 @@ func quiAllTorrents(base, key string, id int, first quiTorrentPage) ([]quiTorren
 		if page++; page >= quiMaxPages {
 			return nil, fmt.Errorf("gave up after %d of %d torrents", read, data.Total)
 		}
-		var err error
-		if data, err = quiTorrentsPage(base, key, id, page, quiPageSize); err != nil {
+		next, err := quiTorrentsPage(base, key, id, page, quiPageSize)
+		if err != nil {
 			return nil, err
 		}
+		if next.Total < data.Total {
+			// Those after a removed one move up a place, so the pages miss one.
+			return nil, errors.New("torrents were removed while the list was read")
+		}
+		data = next
 	}
 }
 
@@ -138,7 +144,7 @@ func (s *quiSeeded) on(hosts []string) (size, unsure int64) {
 }
 
 // withinQUISeed: the stored seed size is above what was just read, by no more
-// than the bytes qui couldn't place.
+// than the bytes qui couldn't account for.
 func withinQUISeed(stored any, size, unsure int64) bool {
 	if unsure == 0 {
 		return false
