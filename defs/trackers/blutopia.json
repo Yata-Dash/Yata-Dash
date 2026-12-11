@@ -19,15 +19,70 @@
   },
   "groups": [
     {
+      "name": "Pruned",
+      "track": "Staff allocated",
+      "style": { "color": "#8d6262", "icon": "fas fa-times-circle" },
+      "requirements": { "description": "Account pruned for inactivity." },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 0" }
+      ]
+    },
+    {
+      "name": "Banned",
+      "track": "Staff allocated",
+      "style": { "color": "#87691a", "icon": "fas fa-user-slash" },
+      "requirements": { "description": "Account banned for breaking the rules." },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 0" }
+      ]
+    },
+    {
+      "name": "Disabled",
+      "track": "Staff allocated",
+      "style": { "color": "#8d6262", "icon": "fas fa-pause-circle" },
+      "requirements": { "description": "Account disabled for inactivity." },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 0" }
+      ]
+    },
+    {
+      "name": "Validating",
+      "track": "Staff allocated",
+      "style": { "color": "#95a5a6", "icon": "fas fa-question-circle" },
+      "requirements": { "description": "New account that hasn't been validated yet." },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 0" }
+      ]
+    },
+    {
       "name": "Leech",
-      "style": { "color": "#96281b", "icon": "fas fa-user-ninja" },
+      "style": { "color": "#96281b", "icon": "fas fa-user-xmark" },
       "requirements": {
         "note": "Ratio below 0.4."
       },
       "perks": [
-        { "icon": "", "label": "Cannot download" },
-        { "icon": "", "label": "Cannot invite" },
-        { "icon": "", "label": "Cannot make requests" }
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 0" },
+        { "icon": "fas fa-upload text-success", "label": "Upload Torrents" }
+      ]
+    },
+    {
+      "name": "Parked",
+      "track": "Staff allocated",
+      "style": { "color": "#96281b", "icon": "fas fa-user-xmark" },
+      "requirements": { "description": "Account parked by staff, with no hit-and-run warnings." },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 0" },
+        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" }
+      ]
+    },
+    {
+      "name": "User2",
+      "track": "Staff allocated",
+      "style": { "color": "#c2d7fb", "icon": "fas fa-user" },
+      "requirements": {},
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 1" },
+        { "icon": "fas fa-upload text-success", "label": "Upload Torrents" }
       ]
     },
     {
@@ -38,9 +93,8 @@
         "note": "Default active class. New users receive 50 GiB upload credit. Promotions and demotions update daily at midnight UTC."
       },
       "perks": [
-        { "icon": "", "label": "Upload and download access" },
-        { "icon": "", "label": "Access default forums" },
-        { "icon": "", "label": "3 download slots" }
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 3" },
+        { "icon": "fas fa-upload text-success", "label": "Upload Torrents" }
       ]
     },
     {
@@ -48,11 +102,13 @@
       "style": { "color": "#b7c6f1", "icon": "fas fa-user-tie" },
       "requirements": {
         "min_uploaded": "1 TiB",
+        "min_ratio": 0.4,
         "min_age": "1M",
         "note": "Promotions and demotions update daily at midnight UTC."
       },
       "perks": [
-        { "icon": "", "label": "5 download slots" }
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 5" },
+        { "icon": "fas fa-upload text-success", "label": "Upload Torrents" }
       ]
     },
     {
@@ -60,12 +116,13 @@
       "style": { "color": "#9ba9e5", "icon": "fas fa-user-graduate" },
       "requirements": {
         "min_uploaded": "5 TiB",
+        "min_ratio": 0.4,
         "min_age": "2M",
         "note": "Promotions and demotions update daily at midnight UTC."
       },
       "perks": [
-        { "icon": "", "label": "10 download slots" },
-        { "icon": "", "label": "Send invites" }
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 10" },
+        { "icon": "fas fa-upload text-success", "label": "Upload Torrents" }
       ]
     },
     {
@@ -73,14 +130,15 @@
       "style": { "color": "#707ed2", "icon": "fas fa-user-astronaut" },
       "requirements": {
         "min_uploaded": "20 TiB",
+        "min_ratio": 0.4,
         "min_age": "3M",
         "note": "Promotions and demotions update daily at midnight UTC."
       },
       "perks": [
-        { "icon": "", "label": "Automatic torrent approvals" },
-        { "icon": "", "label": "Access invite forums" },
-        { "icon": "", "label": "15 download slots" },
-        { "icon": "", "label": "Send invites" }
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 15" },
+        { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
+        { "icon": "fas fa-comments", "label": "Invites Forum" },
+        { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" }
       ]
     },
     {
@@ -88,31 +146,16 @@
       "style": { "color": "#515ec8", "icon": "fas fa-solid fa-user-bounty-hunter" },
       "requirements": {
         "min_uploaded": "50 TiB",
+        "min_ratio": 0.4,
         "min_age": "6M",
         "note": "Promotions and demotions update daily at midnight UTC."
       },
       "perks": [
-        { "icon": "", "label": "Automatic torrent approvals" },
-        { "icon": "", "label": "Access invite forums" },
-        { "icon": "", "label": "20 download slots" },
-        { "icon": "", "label": "Send invites" }
-      ]
-    },
-    {
-      "name": "Blutopian",
-      "style": { "color": "#2978d4", "icon": "fas fa-rocket-launch", "sparkle": true },
-      "requirements": {
-        "min_uploaded": "100 TiB",
-        "min_age": "1Y",
-        "note": "Promotions and demotions update daily at midnight UTC."
-      },
-      "perks": [
-        { "icon": "", "label": "Automatic torrent approvals" },
-        { "icon": "", "label": "Access invite forums" },
-        { "icon": "", "label": "Immune to automated H&R warnings" },
-        { "icon": "", "label": "Global freeleech" },
-        { "icon": "", "label": "25 download slots" },
-        { "icon": "", "label": "Send invites" }
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 20" },
+        { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
+        { "icon": "fas fa-paper-plane", "label": "Send invite" },
+        { "icon": "fas fa-comments", "label": "Invites Forum" },
+        { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" }
       ]
     },
     {
@@ -122,15 +165,36 @@
       "requirements": {
         "min_seed_size": "5 TiB",
         "min_seedtime": "1M",
+        "min_ratio": 0.4,
         "min_age": "1M",
-        "note": "Seed-size and average-seedtime progress is unavailable in API-only mode. Promotions and demotions update daily at midnight UTC."
+        "note": "Seed size is a 15-day average. Seed-size and average-seedtime progress is unavailable in API-only mode. Promotions and demotions update daily at midnight UTC."
       },
       "perks": [
-        { "icon": "", "label": "Automatic torrent approvals" },
-        { "icon": "", "label": "Access invite forums" },
-        { "icon": "", "label": "Immune to automated H&R warnings" },
-        { "icon": "", "label": "25 download slots" },
-        { "icon": "", "label": "Send invites" }
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 25" },
+        { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
+        { "icon": "fas fa-paper-plane", "label": "Send invite" },
+        { "icon": "fas fa-comments", "label": "Invites Forum" },
+        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" },
+        { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" }
+      ]
+    },
+    {
+      "name": "Blutopian",
+      "style": { "color": "#2978d4", "icon": "fas fa-rocket-launch", "sparkle": true },
+      "requirements": {
+        "min_uploaded": "100 TiB",
+        "min_ratio": 0.4,
+        "min_age": "1Y",
+        "note": "Promotions and demotions update daily at midnight UTC."
+      },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 50" },
+        { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
+        { "icon": "fas fa-paper-plane", "label": "Send invite" },
+        { "icon": "fas fa-comments", "label": "Invites Forum" },
+        { "icon": "fas fa-star text-gold", "label": "Freeleech" },
+        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" },
+        { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" }
       ]
     },
     {
@@ -140,16 +204,18 @@
       "requirements": {
         "min_seed_size": "10 TiB",
         "min_seedtime": "2M",
+        "min_ratio": 0.4,
         "min_age": "2M",
-        "note": "Seed-size and average-seedtime progress is unavailable in API-only mode. Promotions and demotions update daily at midnight UTC."
+        "note": "Seed size is a 15-day average. Seed-size and average-seedtime progress is unavailable in API-only mode. Promotions and demotions update daily at midnight UTC."
       },
       "perks": [
-        { "icon": "", "label": "Automatic torrent approvals" },
-        { "icon": "", "label": "Access invite forums" },
-        { "icon": "", "label": "Immune to automated H&R warnings" },
-        { "icon": "", "label": "Global freeleech" },
-        { "icon": "", "label": "75 download slots" },
-        { "icon": "", "label": "Send invites" }
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 75" },
+        { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
+        { "icon": "fas fa-paper-plane", "label": "Send invite" },
+        { "icon": "fas fa-comments", "label": "Invites Forum" },
+        { "icon": "fas fa-star text-gold", "label": "Freeleech" },
+        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" },
+        { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" }
       ]
     },
     {
@@ -159,54 +225,144 @@
       "requirements": {
         "min_seed_size": "20 TiB",
         "min_seedtime": "3M",
+        "min_ratio": 0.4,
         "min_age": "3M",
-        "note": "Seed-size and average-seedtime progress is unavailable in API-only mode. Promotions and demotions update daily at midnight UTC."
+        "note": "Seed size is a 15-day average. Seed-size and average-seedtime progress is unavailable in API-only mode. Promotions and demotions update daily at midnight UTC."
       },
       "perks": [
-        { "icon": "", "label": "Automatic torrent approvals" },
-        { "icon": "", "label": "Access invite forums" },
-        { "icon": "", "label": "Immune to automated H&R warnings" },
-        { "icon": "", "label": "Global freeleech" },
-        { "icon": "", "label": "Global double upload" },
-        { "icon": "", "label": "150 download slots" },
-        { "icon": "", "label": "Send invites" }
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 150" },
+        { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
+        { "icon": "fas fa-paper-plane", "label": "Send invite" },
+        { "icon": "fas fa-comments", "label": "Invites Forum" },
+        { "icon": "fas fa-star text-gold", "label": "Freeleech" },
+        { "icon": "fas fa-chevron-double-up torrent-icons__double-upload", "label": "Double upload" },
+        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" },
+        { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" }
       ]
     },
     {
       "name": "Junior Uploader",
       "track": "Staff allocated",
       "style": { "color": "#67dd99", "icon": "fas fa-angle-up" },
-      "requirements": { "description": "Discretionary group for users who bring fresh content to Blutopia." }
+      "requirements": { "description": "Discretionary group for users who bring fresh content to Blutopia." },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 25" },
+        { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
+        { "icon": "fas fa-paper-plane", "label": "Send invite" },
+        { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" }
+      ]
     },
     {
       "name": "Uploader",
       "track": "Staff allocated",
       "style": { "color": "#2ecc71", "icon": "fas fa-angle-double-up" },
-      "requirements": { "description": "Discretionary group for users who bring quality content to Blutopia." }
+      "requirements": { "description": "Discretionary group for users who bring quality content to Blutopia." },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 50" },
+        { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
+        { "icon": "fas fa-paper-plane", "label": "Send invite" },
+        { "icon": "fas fa-star text-gold", "label": "Freeleech" },
+        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" },
+        { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" }
+      ]
+    },
+    {
+      "name": "BluCeleb",
+      "track": "Staff allocated",
+      "style": { "color": "#8f8fb4", "icon": "fas fa-star" },
+      "requirements": { "description": "Well-known people from other private trackers." },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 35" },
+        { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
+        { "icon": "fas fa-paper-plane", "label": "Send invite" },
+        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" },
+        { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" }
+      ]
     },
     {
       "name": "Trustee",
       "track": "Staff allocated",
       "style": { "color": "#bf55ec", "icon": "fas fa-user-shield" },
-      "requirements": { "description": "Former staff, former internal-group members, and close associates." }
-    },
-    {
-      "name": "Internal",
-      "track": "Staff allocated",
-      "style": { "color": "#baaf92", "icon": "fas fa-wand-magic-sparkles" },
-      "requirements": { "description": "Member of a Blutopia internal release group." }
+      "requirements": { "description": "Former staff, former internal-group members, and close associates." },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: ∞" },
+        { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
+        { "icon": "fas fa-paper-plane", "label": "Send invite" },
+        { "icon": "fas fa-star text-gold", "label": "Freeleech" },
+        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" },
+        { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" }
+      ]
     },
     {
       "name": "Editor",
       "track": "Staff allocated",
       "style": { "color": "#15b097", "icon": "fas fa-user-pen" },
-      "requirements": { "description": "Discretionary group that fixes other users' torrent pages." }
+      "requirements": { "description": "Discretionary group that fixes other users' torrent pages." },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: ∞" },
+        { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
+        { "icon": "fas fa-paper-plane", "label": "Send invite" },
+        { "icon": "fas fa-star text-gold", "label": "Freeleech" },
+        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" },
+        { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" }
+      ]
+    },
+    {
+      "name": "BluRoyal",
+      "track": "Staff allocated",
+      "style": { "color": "#7b68ee", "icon": "fas fa-crown", "sparkle": true },
+      "requirements": { "description": "The site's founder, and winners of its birthday contest." },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 160" },
+        { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
+        { "icon": "fas fa-paper-plane", "label": "Send invite" },
+        { "icon": "fas fa-star text-gold", "label": "Freeleech" },
+        { "icon": "fas fa-chevron-double-up torrent-icons__double-upload", "label": "Double upload" },
+        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" },
+        { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" }
+      ]
+    },
+    {
+      "name": "Internal",
+      "track": "Staff allocated",
+      "style": { "color": "#baaf92", "icon": "fas fa-wand-magic-sparkles" },
+      "requirements": { "description": "Member of a Blutopia internal release group." },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: ∞" },
+        { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
+        { "icon": "fas fa-paper-plane", "label": "Send invite" },
+        { "icon": "fas fa-star text-gold", "label": "Freeleech" },
+        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" },
+        { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" }
+      ]
     },
     {
       "name": "Torrent Moderator",
       "track": "Staff allocated",
       "style": { "color": "#15b097", "icon": "fas fa-badge-check" },
-      "requirements": { "description": "Staff group that checks pending torrents in the moderation queue." }
+      "requirements": { "description": "Staff group that checks pending torrents in the moderation queue." },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: ∞" },
+        { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
+        { "icon": "fas fa-paper-plane", "label": "Send invite" },
+        { "icon": "fas fa-star text-gold", "label": "Freeleech" },
+        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" },
+        { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" }
+      ]
+    },
+    {
+      "name": "Dev",
+      "track": "Staff allocated",
+      "style": { "color": "#fd79a8", "icon": "fab fa-rust" },
+      "requirements": { "description": "Site developer." },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: ∞" },
+        { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
+        { "icon": "fas fa-paper-plane", "label": "Send invite" },
+        { "icon": "fas fa-star text-gold", "label": "Freeleech" },
+        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" },
+        { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" }
+      ]
     },
     {
       "name": "Moderator",
@@ -237,6 +393,17 @@
       "track": "Staff allocated",
       "style": { "color": "#ff0000", "icon": "fas fa-chess-king" },
       "requirements": { "description": "Staff administering Blutopia and its infrastructure." }
+    },
+    {
+      "name": "Bot",
+      "track": "Staff allocated",
+      "style": { "color": "#ff5252", "icon": "fas fa-robot-astromech" },
+      "requirements": { "description": "Site bot account." },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: ∞" },
+        { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
+        { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" }
+      ]
     }
   ]
 }
