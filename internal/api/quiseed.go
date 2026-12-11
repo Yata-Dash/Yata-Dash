@@ -43,12 +43,12 @@ var quiWork sync.WaitGroup
 // counts that were just switched off, and nothing after it would correct them.
 type quiConf struct {
 	url, key, seedMode, instances string
-	alerts                        bool
+	seedTime, alerts              bool
 }
 
 func quiConfOf(s models.Settings) quiConf {
 	return quiConf{url: s.QUIURL, key: s.QUIAPIKey, seedMode: s.QUISeedsizeMode,
-		instances: fmt.Sprint(s.QUIEnabledInstances), alerts: s.QUIAlertsEnabled}
+		instances: fmt.Sprint(s.QUIEnabledInstances), seedTime: s.QUISeedTimeEstimate, alerts: s.QUIAlertsEnabled}
 }
 
 // sameSource: both read the same qui, so what one stored the other may keep.
@@ -81,14 +81,17 @@ func settleQUI(d *Deps, from quiConf) {
 	for _, t := range d.Cfg.Trackers() {
 		// After a move, only what the new qui just wrote may stay.
 		current := !moved || written[t.ID]
-		stripQUIFieldsOf(d, t.ID, current && configured && quiSeedOn(set), current && configured && set.QUIAlertsEnabled)
+		stripQUIFieldsOf(d, t.ID, func(field string) bool {
+			return current && configured && quiFieldOn(set, field)
+		})
 	}
 }
 
 // refreshQUI polls every enabled qui instance once and rewrites the qui stat
 // layer of every enabled tracker with whatever is switched on: seed size
-// (Settings.QUISeedsizeMode) and the per-tracker problem counts the alert
-// rules read (Settings.QUIAlertsEnabled). One writer, because the layer is
+// (Settings.QUISeedsizeMode), average seed time (Settings.QUISeedTimeEstimate)
+// and the per-tracker problem counts the alert rules read
+// (Settings.QUIAlertsEnabled). One writer, because the layer is
 // replaced wholesale — two independent halves would each wipe the other's
 // fields. No-op when neither is on or qui isn't configured. Errors are logged
 // and skipped: qui being down must never disturb a refresh cycle.
@@ -110,8 +113,10 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 	set := d.Cfg.Settings()
 	conf := quiConfOf(set)
 	seedOn := quiSeedOn(set)
+	timeOn := set.QUISeedTimeEstimate
 	alertsOn := set.QUIAlertsEnabled
-	if (!seedOn && !alertsOn) || set.QUIURL == "" {
+	listOn := seedOn || timeOn
+	if (!listOn && !alertsOn) || set.QUIURL == "" {
 		return nil
 	}
 	instances := set.QUIEnabledInstances
@@ -125,7 +130,7 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 	truncated := false
 	problemsComplete := alertsOn // false once any instance's problem fetch fails
 	pageSize := 1                // enough for the status counts
-	if seedOn {
+	if listOn {
 		pageSize = quiPageSize
 	}
 	for _, id := range instances {
@@ -135,12 +140,12 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 			continue
 		}
 		snap := quiSnapshot{}
-		if seedOn {
+		if listOn {
 			// Warn, not debug: this failing silently is how a qui upgrade
 			// left every seed size blank without a word in the log.
 			torrents, err := quiAllTorrents(set.QUIURL, set.QUIAPIKey, id, first)
 			if err != nil {
-				d.logWarnf("qui: instance %d seed sizes unavailable: %v", id, err)
+				d.logWarnf("qui: instance %d seed sizes and times unavailable: %v", id, err)
 			} else {
 				snap.seed = quiSeededBy(torrents)
 			}
@@ -173,12 +178,12 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 	}
 
 	seedHosts := map[string][]string{}
-	if seedOn {
+	if listOn {
 		groups, err := quiCustomizations(set.QUIURL, set.QUIAPIKey)
 		if err != nil {
 			// Without them a tracker's mirror domains go uncounted, so every
 			// seed size this pass would be a guess.
-			d.logWarnf("qui: seed sizes unavailable: tracker customizations: %v", err)
+			d.logWarnf("qui: seed sizes and times unavailable: tracker customizations: %v", err)
 			for i := range snaps {
 				snaps[i].seed = nil
 			}
@@ -201,17 +206,28 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 		}
 		layer := map[string]any{}
 
-		if seedOn {
-			var total, unsure int64
-			seedPartial := partial
-			for _, snap := range snaps {
-				if snap.seed == nil {
-					seedPartial = true // answered, but its seed sizes weren't readable
-					continue
-				}
-				size, maybe := snap.seed.on(seedHosts[t.ID])
-				total, unsure = total+size, unsure+maybe
+		var total, unsure int64
+		var times quiSeedTimes
+		seedPartial := partial
+		for _, snap := range snaps {
+			if snap.seed == nil {
+				seedPartial = true // answered, but its torrents weren't readable
+				continue
 			}
+			size, maybe := snap.seed.on(seedHosts[t.ID])
+			total, unsure = total+size, unsure+maybe
+			times = times.plus(snap.seed.timesOn(seedHosts[t.ID]))
+		}
+		if timeOn {
+			old, had := existing["avg_seed_time"]
+			switch {
+			case had && seedPartial:
+				layer["avg_seed_time"] = old.Value // the rest could be anything
+			case times.seconds > 0:
+				layer["avg_seed_time"] = times.seconds / times.torrents
+			}
+		}
+		if seedOn {
 			if seedPartial {
 				unsure = 1 << 60 // an instance is down or unreadable: it could hold anything
 			}
@@ -265,19 +281,25 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 	return written
 }
 
-// stripQUIFields removes from every tracker's qui layer the seed size unless
-// keepSeed, and the qui_* problem counts unless keepCounts. A pass stops
-// writing a switched-off field, but a value already stored would otherwise go
-// on being merged (the counts matching rules) as though it were current, and
-// a pass that can't reach qui writes nothing at all. Call with quiMu held.
-func stripQUIFields(d *Deps, keepSeed, keepCounts bool) {
-	for _, t := range d.Cfg.Trackers() {
-		stripQUIFieldsOf(d, t.ID, keepSeed, keepCounts)
+// quiFieldOn reports whether the setting that writes a qui-layer field is on.
+func quiFieldOn(s models.Settings, field string) bool {
+	switch {
+	case field == "seed_size":
+		return quiSeedOn(s)
+	case field == "avg_seed_time":
+		return s.QUISeedTimeEstimate
+	case strings.HasPrefix(field, "qui_"):
+		return s.QUIAlertsEnabled
 	}
+	return true
 }
 
-// stripQUIFieldsOf is stripQUIFields for one tracker.
-func stripQUIFieldsOf(d *Deps, id string, keepSeed, keepCounts bool) {
+// stripQUIFieldsOf removes from a tracker's qui layer the fields keep doesn't
+// want. A pass stops writing a switched-off field, but a value already stored
+// would otherwise go on being merged (the counts matching rules) as though it
+// were current, and a pass that can't reach qui writes nothing at all. Call
+// with quiMu held.
+func stripQUIFieldsOf(d *Deps, id string, keep func(field string) bool) {
 	layers, err := d.Stats.DB.Layers(id)
 	if err != nil {
 		return
@@ -285,7 +307,7 @@ func stripQUIFieldsOf(d *Deps, id string, keepSeed, keepCounts bool) {
 	layer := map[string]any{}
 	had := false
 	for k, fv := range layers[string(models.SourceQUI)] {
-		if (k == "seed_size" && !keepSeed) || (strings.HasPrefix(k, "qui_") && !keepCounts) {
+		if !keep(k) {
 			had = true
 			continue
 		}

@@ -23,7 +23,10 @@ type Stats struct {
 	Ratio           float64
 	SeedSizeGiB     float64
 	AvgSeedSec      float64
-	TotalSeedSec    float64
+	// AvgSeedEstimated: AvgSeedSec reads high, so reaching a requirement by
+	// it proves nothing.
+	AvgSeedEstimated bool
+	TotalSeedSec     float64
 	// Counts is every numeric stat the tracker reports, by field, for a rank's
 	// min_counts. A field not in it is unknown.
 	Counts      map[string]float64
@@ -631,6 +634,11 @@ func statProgress(q Req, u UserTracker) ReqProgress {
 		return p
 	}
 	if have >= q.Value {
+		if q.Kind == "seedtime" && u.Stats.AvgSeedEstimated {
+			p.ETADays = -1
+			p.Note = "estimated from qui, which usually reads high — check the tracker"
+			return p
+		}
 		p.Met = true
 		return p
 	}

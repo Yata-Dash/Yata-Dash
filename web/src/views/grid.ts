@@ -5,7 +5,7 @@ import { appSettings, COL_DEFS, fieldOf, numOf, scrapeStatus, strOf } from '../s
 import { getSortedTrackers } from '../utils/sort';
 import type { SortDir } from '../types';
 import { eventGlobeSvg, unavailEyeSvg } from '../utils/icons';
-import { jsId, esc, errLabel, fieldLabel, fmtAgeDays, fmtBonusPoints, fmtBonusPointsExact, fmtDay, fmtDueDate, fmtEtaDays, fmtGib, fmtGoalRate, fmtRatio, fmtSeedTime, fmtSeedTimeStacked, fmtTrackerName, parseRatio, rateTip, ratioColorFor, safeColor, safeIconClass, safeUrl, srcDot, unreadFlagsHtml } from '../utils/format';
+import { jsId, esc, errLabel, estMark, fieldLabel, fmtAgeDays, fmtBonusPoints, fmtBonusPointsExact, fmtDay, fmtDueDate, fmtEtaDays, fmtGib, fmtGoalRate, fmtRatio, fmtSeedTime, fmtSeedTimeStacked, fmtTrackerName, isEstimate, parseRatio, rateTip, ratioColorFor, safeColor, safeIconClass, safeUrl, srcDot, unreadFlagsHtml } from '../utils/format';
 import { getFaviconUrl, memberDays, memberDur, parseAgeDays, parseSize, parseSeedTime } from '../utils/parse';
 import { findGroupDef, groupRequirementsToTargets, renderGroupBadge, renderUsername } from '../utils/group';
 import { computeGoalPacing } from '../utils/pacing';
@@ -428,7 +428,7 @@ export function renderCard(
         ${stat('Leeching',      'leeching',        'amber',  String(leeching))}
         ${stat('Buffer',        'buffer',          'blue',   esc(displaySize(strOf(stats, 'buffer'))     || '—'), rTip('buffer'))}
         ${stat('Seed Size',     'seed_size',       'teal',   esc(displaySize(strOf(stats, 'seed_size'))  || '—'))}
-        ${stat('Avg Seed Time', 'avg_seed_time',   'pink',   ast !== null ? fmtSeedTimeStacked(ast) : '—')}
+        ${stat('Avg Seed Time', 'avg_seed_time',   'pink',   ast !== null ? fmtSeedTimeStacked(ast, estMark('avg_seed_time', fieldOf(stats, 'avg_seed_time'))) : '—')}
         ${stat('Bonus',         'bonus_points',    'orange', esc(fmtBonusPoints(bonusRaw) || '—'), bonusTip)}
         ${stat('Total Uploads', 'uploads_approved','green',  esc(totalUploads || '—'), rTip('uploads_approved'))}
         ${stat('Warnings',      'warnings',        warnings !== null && warnings > 0 ? 'red' : 'text3', warnings !== null ? String(warnings) : '—')}
@@ -602,6 +602,7 @@ export type TgtRow = {
   etaDays?: number;   // projected/exact days to reach this target (only when unmet + projectable)
   etaApprox?: boolean; // true for projections that assume continuous activity (e.g. avg seed)
   etaExact?: boolean;  // true for account-age (exact countdown → "in X" not "≈ X")
+  estimated?: boolean; // the current figure is a guess that reads high, so it can't show the row as met
   unavailable?: boolean; // requirement the tracker's API can't report — shown with an icon, no bar
   key?: string;        // canonical target key — drives the goal-pacing lookup below
   pacing?: Pacing;      // computed goal pacing, only when this row carries a deadline
@@ -722,8 +723,10 @@ export function targetRowsFor(
     const curV = parseSeedTime(strOf(stats, 'avg_seed_time')), tgtV = parseSeedTime(targets['avg_seed']);
     if (curV !== null && tgtV && tgtV > 0) {
       const remainSec = tgtV - curV;
-      push('Avg Seed Time', fmtSeedTime(curV), fmtSeedTime(tgtV), (curV / tgtV) * 100, 'pink',
-        { ...(remainSec > 0 ? { etaDays: remainSec / 86400, etaApprox: true } : {}), ...pacingFor('avg_seed', targets['avg_seed']) });
+      const estimated = isEstimate('avg_seed_time', stats?.fields?.avg_seed_time);
+      const pct = (curV / tgtV) * 100;
+      push('Avg Seed Time', fmtSeedTime(curV), fmtSeedTime(tgtV), estimated ? Math.min(99, pct) : pct, 'pink',
+        { ...(estimated ? { estimated } : {}), ...(remainSec > 0 ? { etaDays: remainSec / 86400, etaApprox: true } : {}), ...pacingFor('avg_seed', targets['avg_seed']) });
     }
     else if (tgtV && tgtV > 0) miss('Avg Seed Time', fmtSeedTime(tgtV), 'pink');
   }
@@ -811,6 +814,8 @@ function targetEtaChip(r: TgtRow): string {
 const UNAVAIL_ICON = unavailEyeSvg('target-unavail-icon');
 
 const UNAVAIL_TIP = 'This tracker’s API doesn’t report this stat, so progress can’t be tracked — the requirement still applies.';
+
+const ESTIMATE_TIP = 'Estimated from qui, and likely higher than the tracker’s own figure: check there before counting on it.';
 
 /** Compact on-track/behind/overdue/neutral chip after a dated row's ETA
  *  chip — gated by show_goal_chips (default on). "done" rows render nothing
@@ -913,7 +918,7 @@ export const renderTargetRow = (r: TgtRow, settings: AppSettings = appSettings, 
   return `<div class="target-row">
   <div class="target-header">
     <span class="target-lbl">${esc(r.label)}</span>
-    <span class="target-vals">${esc(r.cur)} <span class="tgt">/ ${esc(r.tgt)}</span>${targetEtaChip(r)}${mode === 'chip' ? goalChip(r, settings) : ''}</span>
+    <span class="target-vals"${r.estimated ? ` title="${esc(ESTIMATE_TIP)}"` : ''}>${r.estimated ? '≈ ' : ''}${esc(r.cur)} <span class="tgt">/ ${esc(r.tgt)}</span>${targetEtaChip(r)}${mode === 'chip' ? goalChip(r, settings) : ''}</span>
   </div>
   <div class="progress-track"><div class="progress-fill ${r.color}" style="width:${r.pct.toFixed(1)}%"></div></div>
   ${mode === 'full' ? goalPacingLine(r, settings) : ''}

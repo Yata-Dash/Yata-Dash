@@ -250,8 +250,8 @@ export function fmtSeedTime(totalSec: number | null | undefined): string {
  *  h/m/s wrapped onto a smaller second line, so long durations (a heavy
  *  uploader's "333Y 9M 3W 4D 17h 30m 25s") stop overflowing horizontally
  *  while keeping every unit visible. Returns HTML. Sub-day values (only h/m/s)
- *  stay on one normal line. */
-export function fmtSeedTimeStacked(totalSec: number | null | undefined): string {
+ *  stay on one normal line. mark (HTML) goes before it, on the main line. */
+export function fmtSeedTimeStacked(totalSec: number | null | undefined, mark = ''): string {
   if (totalSec == null || isNaN(Number(totalSec))) return '—';
   let t = Math.abs(Math.round(Number(totalSec)));
   if (t === 0) return '0s';
@@ -268,9 +268,9 @@ export function fmtSeedTimeStacked(totalSec: number | null | undefined): string 
     // Y/M/W/D headline (case-sensitive: "M" month, not "m" minute); h/m/s wrap.
     (u === 'Y' || u === 'M' || u === 'W' || u === 'D' ? major : minor).push(`${v}${u}`);
   }
-  if (!major.length) return esc(minor.join(' ')) || '0s'; // sub-day → single line
+  if (!major.length) return mark + esc(minor.join(' ')) || '0s'; // sub-day → single line
   const minorHtml = minor.length ? `<span class="stat-time-minor">${esc(minor.join(' '))}</span>` : '';
-  return `<span class="stat-time-major">${esc(major.join(' '))}</span>${minorHtml}`;
+  return `<span class="stat-time-major">${mark}${esc(major.join(' '))}</span>${minorHtml}`;
 }
 
 /** Format account age in days to "1Y 2M 3W 4D" */
@@ -570,6 +570,15 @@ export function unreadFlagsHtml(
   return flag(mail, settings.show_unread_mail !== false, 'fa-envelope', 'Unread mail', ' — check your inbox')
     + flag(notifications, settings.show_unread_notifications !== false, 'fa-bell', 'Unread notifications');
 }
+
+/** Whether a field is a guess that reads high (the server's
+ *  MergedStats.Estimated): shown as one, and never enough to reach a rank. */
+export const isEstimate = (key: string, field: StatField | undefined): boolean =>
+  key === 'avg_seed_time' && field?.source === 'qui';
+
+/** Goes before a value that is an estimate; '' for any other. */
+export const estMark = (key: string, field: StatField | undefined): string =>
+  isEstimate(key, field) ? '<span title="Estimated from qui: likely higher than the tracker’s own figure">≈</span> ' : '';
 
 /**
  * Per-stat source indicator dot. Returns '' unless settings.show_stat_sources

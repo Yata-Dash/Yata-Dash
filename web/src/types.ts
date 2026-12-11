@@ -400,10 +400,12 @@ export interface AppSettings {
   qui_api_key: string;
   qui_enabled_instances: number[];
   qui_bars_visible: boolean | null; // null = true
-  /** Where qui's per-tracker seeding totals slot into the seed_size merge.
-   *  Never beats the tracker's own API in any mode. */
+  /** Fill avg_seed_time in from qui where nothing else has it. */
+  qui_seed_time_estimate?: boolean;
   /** Poll qui for per-tracker problem counts that alert rules can use. */
   qui_alerts_enabled?: boolean;
+  /** Where qui's per-tracker seeding totals slot into the seed_size merge.
+   *  Never beats the tracker's own API in any mode. */
   qui_seedsize_mode: 'off' | 'missing' | 'prefer';
   backup_enabled: boolean;          // automatic config backups (opt-in)
   backup_frequency: 'daily' | 'weekly' | 'monthly' | string;

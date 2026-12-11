@@ -98,6 +98,8 @@ const name = (o: RankOutlook) => `<b>${esc(o.def.name)}</b>`;
 function workLeft(o: RankOutlook): string[] {
   const word = (r: TgtRow) => r.unavailable
     ? `${esc(r.label)} (${esc(r.tgt)}, which Yata can't see here)`
+    : r.estimated
+    ? `${esc(r.label)} (${esc(r.tgt)}, which qui's estimate says you have: check the tracker)`
     : `${esc(r.label)} (${esc(r.cur)} of ${esc(r.tgt)})`;
   const work = (rs: TgtRow[]) => rs.filter(r => unmet(r) && !takesTime(r) && !onCourse(r));
   const out = work(o.rows).map(word);

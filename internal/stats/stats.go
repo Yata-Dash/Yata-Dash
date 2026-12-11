@@ -28,6 +28,8 @@ type Engine struct {
 	// config and mode changes apply to the next Merged call immediately.
 	// Nil is treated as "off": the qui layer is ignored entirely.
 	QUISeedMode func() string
+	// QUISeedTime returns the current Settings.QUISeedTimeEstimate. Nil is off.
+	QUISeedTime func() bool
 	// AccountPolicy returns the def-declared account rules for a tracker —
 	// today just its inactivity deadline. A callback for the same reason
 	// QUISeedMode is one: the engine deliberately doesn't depend on the defs
@@ -59,8 +61,7 @@ func (e *Engine) SaveManual(trackerID string, data map[string]any) error {
 	return e.DB.ReplaceLayer(trackerID, string(models.SourceManual), stripMeta(data), time.Now().UTC())
 }
 
-// SaveQUI replaces the qui layer (seed_size computed by a linked qui
-// instance). Pass an empty map to clear it — done for every tracker qui no
+// SaveQUI replaces the qui layer (what a linked qui instance worked out). Pass an empty map to clear it — done for every tracker qui no
 // longer reports, so a stale value can't outlive its source. Where the layer
 // sits in the merge is decided at read time by QUISeedMode, never here.
 func (e *Engine) SaveQUI(trackerID string, data map[string]any) error {
@@ -132,6 +133,9 @@ func (e *Engine) Merged(trackerID string) (models.MergedStats, error) {
 			if !reported(src, fv.Value) {
 				continue
 			}
+			if src == models.SourceQUI && field == "avg_seed_time" {
+				continue // not the seedsize mode's to place: below
+			}
 			if existing, ok := out[field]; ok && meaningful(existing.Value) {
 				// A higher-priority layer already gave a substantive answer.
 				// A zero-ish one does NOT close the question: some APIs return
@@ -142,6 +146,12 @@ func (e *Engine) Merged(trackerID string) (models.MergedStats, error) {
 				continue
 			}
 			out[field] = models.StatField{Value: fv.Value, Source: src, UpdatedAt: fv.UpdatedAt}
+		}
+	}
+	// Below everything else, a value typed in included: it is an estimate.
+	if fv, ok := layers[string(models.SourceQUI)]["avg_seed_time"]; ok && e.QUISeedTime != nil && e.QUISeedTime() {
+		if cur, ok := out["avg_seed_time"]; !ok || !meaningful(cur.Value) {
+			out["avg_seed_time"] = models.StatField{Value: fv.Value, Source: models.SourceQUI, UpdatedAt: fv.UpdatedAt}
 		}
 	}
 	// Derived last: these read the MERGED timestamp, not one layer's, so a
