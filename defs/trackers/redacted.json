@@ -24,7 +24,7 @@
       "style": {},
       "requirements": {},
       "perks": [
-        { "icon": "", "label": "Can make requests" }
+        { "icon": "fas fa-hands-helping", "label": "Can make requests" }
       ]
     },
     {
@@ -37,8 +37,8 @@
         "note": "Promotion requires no active warning and may take several hours. Demoted to User if ratio drops below 0.60."
       },
       "perks": [
-        { "icon": "", "label": "Can edit collages" },
-        { "icon": "", "label": "First promotion awards 25 Merit Tokens" }
+        { "icon": "fas fa-layer-group", "label": "Can edit collages" },
+        { "icon": "fas fa-coins", "label": "First promotion awards 25 Merit Tokens" }
       ]
     },
     {
@@ -52,15 +52,15 @@
         "note": "Promotion requires no active warning and may take several hours. Demoted to Member below 25 GB or 5 current uploads; demoted to User below 0.60 ratio."
       },
       "perks": [
-        { "icon": "", "label": "Receives invites" },
-        { "icon": "", "label": "Access notifications and collage subscriptions" },
-        { "icon": "", "label": "Create collages and one personal collage" },
-        { "icon": "", "label": "Access Power User and Invites forums" },
-        { "icon": "", "label": "Create forum polls" },
-        { "icon": "", "label": "Artist and personal Collector features" },
-        { "icon": "", "label": "Profile stat graphs" },
-        { "icon": "", "label": "Immune from inactivity disabling" },
-        { "icon": "", "label": "First promotion awards 25 Merit Tokens" }
+        { "icon": "fas fa-ticket", "label": "Receives invites" },
+        { "icon": "fas fa-bell", "label": "Access notifications and collage subscriptions" },
+        { "icon": "fas fa-layer-group", "label": "Create collages and one personal collage" },
+        { "icon": "fas fa-comments", "label": "Access Power User and Invites forums" },
+        { "icon": "fas fa-square-poll-horizontal", "label": "Create forum polls" },
+        { "icon": "fas fa-download", "label": "Artist and personal Collector features" },
+        { "icon": "fas fa-chart-line", "label": "Profile stat graphs" },
+        { "icon": "fas fa-shield", "label": "Immune from inactivity disabling" },
+        { "icon": "fas fa-coins", "label": "First promotion awards 25 Merit Tokens" }
       ]
     },
     {
@@ -74,10 +74,10 @@
         "note": "Promotion requires no active warning and may take several hours. Demoted to Power User below 100 GB or 50 current uploads; demoted to User below 0.60 ratio."
       },
       "perks": [
-        { "icon": "", "label": "Access Elite forum and Top 10 filters" },
-        { "icon": "", "label": "Second personal collage" },
-        { "icon": "", "label": "Profile album" },
-        { "icon": "", "label": "Torrent editing privileges" }
+        { "icon": "fas fa-comment-dots", "label": "Access Elite forum and Top 10 filters" },
+        { "icon": "fas fa-folder-open", "label": "Second personal collage" },
+        { "icon": "fas fa-compact-disc", "label": "Profile album" },
+        { "icon": "fas fa-pen-to-square", "label": "Torrent editing privileges" }
       ]
     },
     {
@@ -91,10 +91,10 @@
         "note": "Promotion requires no active warning and may take several hours. Demoted to Elite below 500 GB or 500 current uploads; demoted to User below 0.60 ratio."
       },
       "perks": [
-        { "icon": "", "label": "Access Torrent Master forum" },
-        { "icon": "", "label": "Custom title" },
-        { "icon": "", "label": "Third personal collage and optional collage-name omission" },
-        { "icon": "", "label": "Unlimited invites" }
+        { "icon": "fas fa-comment-dots", "label": "Access Torrent Master forum" },
+        { "icon": "fas fa-id-badge", "label": "Custom title" },
+        { "icon": "fas fa-folder-open", "label": "Third personal collage and optional collage-name omission" },
+        { "icon": "fas fa-paper-plane", "label": "Unlimited invites" }
       ]
     },
     {
@@ -111,9 +111,9 @@
         "note": "Promotion requires no active warning and may take several hours. Demoted to Torrent Master below 500 unique groups, to Elite below 500 GB or 500 current uploads, or to User below 0.60 ratio."
       },
       "perks": [
-        { "icon": "", "label": "All Torrent Master perks" },
-        { "icon": "", "label": "Fourth personal collage" },
-        { "icon": "", "label": "Double posting" }
+        { "icon": "fas fa-list-check", "label": "All Torrent Master perks" },
+        { "icon": "fas fa-folder-open", "label": "Fourth personal collage" },
+        { "icon": "fas fa-comments", "label": "Double posting" }
       ]
     },
     {
@@ -131,8 +131,8 @@
         "note": "Promotion requires no active warning and may take several hours. Must also meet Power TM requirements. Below 500 qualifying FLACs demotes to Power TM or Torrent Master; below 500 GB or 500 current uploads demotes to Elite; below 0.60 ratio demotes to User."
       },
       "perks": [
-        { "icon": "", "label": "All Power TM perks" },
-        { "icon": "", "label": "Fifth personal collage" }
+        { "icon": "fas fa-list-check", "label": "All Power TM perks" },
+        { "icon": "fas fa-folder-open", "label": "Fifth personal collage" }
       ]
     },
     {
@@ -143,9 +143,9 @@
         "description": "Be Awesome."
       },
       "perks": [
-        { "icon": "", "label": "VIP forum and advanced Wiki editing" },
-        { "icon": "", "label": "Custom title and five personal collages" },
-        { "icon": "", "label": "Double posting and unlimited invites" }
+        { "icon": "fas fa-comment-dots", "label": "VIP forum and advanced Wiki editing" },
+        { "icon": "fas fa-id-badge", "label": "Custom title and five personal collages" },
+        { "icon": "fas fa-paper-plane", "label": "Double posting and unlimited invites" }
       ]
     },
     {
@@ -156,9 +156,9 @@
         "description": "Former Redacted staff member."
       },
       "perks": [
-        { "icon": "", "label": "Special forum and advanced Wiki editing" },
-        { "icon": "", "label": "Custom title and five personal collages" },
-        { "icon": "", "label": "Unlimited invites" }
+        { "icon": "fas fa-comment-dots", "label": "Special forum and advanced Wiki editing" },
+        { "icon": "fas fa-id-badge", "label": "Custom title and five personal collages" },
+        { "icon": "fas fa-paper-plane", "label": "Unlimited invites" }
       ]
     },
     {
