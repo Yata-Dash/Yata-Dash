@@ -1,0 +1,208 @@
+package api
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"slices"
+
+	"github.com/Yata-Dash/Yata-Dash/internal/models"
+	"github.com/Yata-Dash/Yata-Dash/internal/parse"
+)
+
+// qui's torrent list, read whole: the torrents of one instance with what
+// qBittorrent knows of each.
+
+// quiPageSize keeps a page well inside netguard.MaxResponseBytes: a torrent
+// runs to a couple of KB. qui allows 2000.
+const quiPageSize = 1000
+
+// quiMaxPages stops a qui that never reaches its own total.
+const quiMaxPages = 500
+
+// quiTorrent is the part of a torrent Yata reads. The names are qBittorrent's
+// own, which qui passes through, bar the last two, which qui adds.
+type quiTorrent struct {
+	Hash          string  `json:"hash"`
+	Tracker       string  `json:"tracker"` // the announce URL in use
+	TrackersCount int     `json:"trackers_count"`
+	State         string  `json:"state"`
+	Progress      float64 `json:"progress"`
+	Size          int64   `json:"size"`
+	Health        string  `json:"tracker_health"`
+	Helper        string  `json:"qui_helper"` // set on torrents qui made for itself
+}
+
+// quiTorrentPage is the (partial) shape of GET /api/instances/{id}/torrents.
+// The status counts cover the whole instance, whatever the page.
+type quiTorrentPage struct {
+	Total    int          `json:"total"`
+	Torrents []quiTorrent `json:"torrents"`
+	Counts   struct {
+		Status map[string]int `json:"status"`
+	} `json:"counts"`
+}
+
+func quiTorrentsPage(base, key string, id, page, limit int) (quiTorrentPage, error) {
+	var data quiTorrentPage
+	// Oldest first, so one added while the pages are read lands on the last.
+	body, _, err := quiFetch(fmt.Sprintf("%s/api/instances/%d/torrents?page=%d&limit=%d&sort=added_on&order=asc",
+		base, id, page, limit), key)
+	if err != nil {
+		return data, err
+	}
+	return data, json.Unmarshal(body, &data)
+}
+
+// quiAllTorrents returns every torrent of an instance, given its first page.
+func quiAllTorrents(base, key string, id int, first quiTorrentPage) ([]quiTorrent, error) {
+	var out []quiTorrent
+	seen := map[string]bool{}
+	read := 0
+	for page, data := 0, first; ; {
+		for _, t := range data.Torrents {
+			if !seen[t.Hash] {
+				seen[t.Hash] = true
+				out = append(out, t)
+			}
+		}
+		read += len(data.Torrents)
+		if read >= data.Total || len(data.Torrents) == 0 {
+			return out, nil
+		}
+		if page++; page >= quiMaxPages {
+			return nil, fmt.Errorf("gave up after %d of %d torrents", read, data.Total)
+		}
+		var err error
+		if data, err = quiTorrentsPage(base, key, id, page, quiPageSize); err != nil {
+			return nil, err
+		}
+	}
+}
+
+// seeding reports whether the tracker should be counting this torrent as
+// seeded. A queued one isn't announced, and an unregistered one isn't there.
+func (t quiTorrent) seeding() bool {
+	if t.Helper != "" || t.Health == "unregistered" {
+		return false
+	}
+	switch t.State {
+	case "uploading", "stalledUP", "forcedUP", "checkingUP":
+		return true
+	case "moving":
+		return t.Progress >= 1
+	}
+	return false
+}
+
+// host is the announce host, or "" when qui named no tracker.
+func (t quiTorrent) host() string { return normalizeHost(hostOfURL(t.Tracker)) }
+
+// quiSeeded is what one instance is seeding.
+type quiSeeded struct {
+	hosts  map[string]int64 // announce host → bytes
+	unsure map[string]int64 // announce host ("" = not known) → bytes that may belong in hosts
+}
+
+func quiSeededBy(torrents []quiTorrent) *quiSeeded {
+	s := &quiSeeded{hosts: map[string]int64{}, unsure: map[string]int64{}}
+	for _, t := range torrents {
+		switch h := t.host(); {
+		case t.State == "checkingResumeData": // qBittorrent is starting up
+			s.unsure[h] += t.Size
+		case !t.seeding():
+		case h != "":
+			s.hosts[h] += t.Size
+		case t.TrackersCount > 0:
+			// qBittorrent 4 names no tracker while none of them answers.
+			s.unsure[""] += t.Size
+		}
+	}
+	return s
+}
+
+// on is what is being seeded on the tracker these hosts belong to, and how
+// much more may be.
+func (s *quiSeeded) on(hosts []string) (size, unsure int64) {
+	for h, n := range s.hosts {
+		if matchesAny(h, hosts) {
+			size += n
+		}
+	}
+	for h, n := range s.unsure {
+		if h == "" || matchesAny(h, hosts) {
+			unsure += n
+		}
+	}
+	return size, unsure
+}
+
+// withinQUISeed: the stored seed size is above what was just read, by no more
+// than the bytes qui couldn't place.
+func withinQUISeed(stored any, size, unsure int64) bool {
+	if unsure == 0 {
+		return false
+	}
+	g := parse.SizeToGiB(fmt.Sprint(stored))
+	if g == nil {
+		return false
+	}
+	have := *g * (1 << 30)
+	// The stored text is rounded, hence the 1%.
+	return have > float64(size) && have <= float64(size+unsure)*1.01
+}
+
+// quiCustomizations returns the domains qui's tracker customizations put
+// together, one list each.
+func quiCustomizations(base, key string) ([][]string, error) {
+	body, status, err := quiFetch(base+"/api/tracker-customizations", key)
+	if err != nil {
+		switch status {
+		case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound:
+			return nil, nil // an older qui, or a key not allowed to read them
+		}
+		return nil, err
+	}
+	var list []struct {
+		Domains []string `json:"domains"`
+	}
+	if err := json.Unmarshal(body, &list); err != nil {
+		return nil, err
+	}
+	out := make([][]string, 0, len(list))
+	for _, c := range list {
+		out = append(out, c.Domains)
+	}
+	return out, nil
+}
+
+// quiSeedHosts returns the domains each tracker announces on: those it is
+// known by, and those qui groups with one of them, unless another tracker here
+// is known by it.
+func quiSeedHosts(d *Deps, groups [][]string) map[string][]string {
+	trackers := d.Cfg.Trackers()
+	own := map[string][]string{}
+	for _, t := range trackers {
+		own[t.ID] = trackerSiteHosts(d, t.URL)
+	}
+	out := map[string][]string{}
+	for _, t := range trackers {
+		hosts := slices.Clone(own[t.ID])
+		for _, group := range groups {
+			if !slices.ContainsFunc(group, func(dom string) bool { return matchesAny(normalizeHost(dom), own[t.ID]) }) {
+				continue
+			}
+			for _, dom := range group {
+				dom = normalizeHost(dom)
+				taken := slices.ContainsFunc(trackers, func(o models.Tracker) bool {
+					return o.ID != t.ID && matchesAny(dom, own[o.ID])
+				})
+				if dom != "" && !taken {
+					hosts = append(hosts, dom)
+				}
+			}
+		}
+		out[t.ID] = hosts
+	}
+	return out
+}

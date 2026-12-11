@@ -1,7 +1,6 @@
 package api
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/url"
 	"slices"
@@ -13,10 +12,10 @@ import (
 	"github.com/Yata-Dash/Yata-Dash/internal/store"
 )
 
-// QUI seedsize: qui reports, per tracker, the total size of the torrents it
-// can see. Up to v1.36 that came with the torrents endpoint, per announce host
-// (counts.trackerTransfers[host].totalSize); from v1.37 it comes from the
-// tracker-groups endpoint instead (see quiSeedSizes).
+// QUI seedsize: the size of the torrents qui says are being seeded on each
+// tracker, added up from its torrent list (see quitorrents.go). qui's own
+// per-tracker totals won't do: they include paused and unfinished torrents,
+// which a tracker doesn't count.
 // When Settings.QUISeedsizeMode is on, that number is written into each
 // matching tracker's "qui" stat layer as seed_size, where the merge slots it
 // under or over scrapes per the mode (never over the tracker's own API — see
@@ -24,25 +23,9 @@ import (
 // qBittorrent instances, so it can undercount for multi-client or seedbox
 // setups; the tracker-reported figure is always the truth for progressions.
 
-// quiTrackerTransfer is one announce host's totals in the torrents response.
-type quiTrackerTransfer struct {
-	TotalSize int64 `json:"totalSize"`
-}
-
-// quiTorrentsCounts is the (partial) shape of GET
-// /api/instances/{id}/torrents?page=0&limit=1: the per-host byte totals that
-// feed seed size, and the instance-wide status counts that say which problem
-// classes are worth a filtered fetch at all.
-type quiTorrentsCounts struct {
-	Counts struct {
-		Status           map[string]int                `json:"status"`
-		TrackerTransfers map[string]quiTrackerTransfer `json:"trackerTransfers"`
-	} `json:"counts"`
-}
-
 // quiSnapshot is one instance's answer for this refresh.
 type quiSnapshot struct {
-	seed     map[string]int64            // announce host → max totalSize; nil = unread
+	seed     *quiSeeded                  // nil = unread
 	problems map[string]quiProblemCounts // announce host → counts (alerts on only)
 }
 
@@ -136,43 +119,37 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 		instances = []int{1}
 	}
 
-	// Announce host → max totalSize across that host's entries, per instance,
-	// SUMMED across instances afterwards. Within one instance a tracker's
-	// mirror hosts (speedapp's three announce domains) all report the same
-	// torrents, so matching takes the MAX across hosts; across instances the
-	// torrent sets are genuinely different boxes, so those add.
+	// Each torrent is counted once, under the host it announces to, so a
+	// tracker's hosts add up, within an instance and across them.
 	var snaps []quiSnapshot
 	truncated := false
 	problemsComplete := alertsOn // false once any instance's problem fetch fails
-	customs := quiCustomizations(set.QUIURL, set.QUIAPIKey)
+	pageSize := 1                // enough for the status counts
+	if seedOn {
+		pageSize = quiPageSize
+	}
 	for _, id := range instances {
-		u := fmt.Sprintf("%s/api/instances/%d/torrents?page=0&limit=1", set.QUIURL, id)
-		body, _, err := quiFetch(u, set.QUIAPIKey)
+		first, err := quiTorrentsPage(set.QUIURL, set.QUIAPIKey, id, 0, pageSize)
 		if err != nil {
 			d.logDebugf("qui: instance %d fetch failed: %v", id, err)
-			continue
-		}
-		var data quiTorrentsCounts
-		if err := json.Unmarshal(body, &data); err != nil {
-			d.logDebugf("qui: instance %d parse failed: %v", id, err)
 			continue
 		}
 		snap := quiSnapshot{}
 		if seedOn {
 			// Warn, not debug: this failing silently is how a qui upgrade
 			// left every seed size blank without a word in the log.
-			seed, err := quiSeedSizes(set.QUIURL, set.QUIAPIKey, id, data.Counts.TrackerTransfers, customs)
+			torrents, err := quiAllTorrents(set.QUIURL, set.QUIAPIKey, id, first)
 			if err != nil {
 				d.logWarnf("qui: instance %d seed sizes unavailable: %v", id, err)
 			} else {
-				snap.seed = seed
+				snap.seed = quiSeededBy(torrents)
 			}
 		}
 		if alertsOn {
 			// A failed problem fetch does not unsay the counts fetch that
 			// just succeeded: the seed snapshot is kept, and only the problem
 			// counts are treated as unread this pass.
-			problems, trunc, err := fetchQUIProblems(set.QUIURL, set.QUIAPIKey, id, data.Counts.Status)
+			problems, trunc, err := fetchQUIProblems(set.QUIURL, set.QUIAPIKey, id, first.Counts.Status)
 			if err != nil {
 				d.logDebugf("qui: instance %d problem counts failed: %v", id, err)
 				problemsComplete = false
@@ -195,6 +172,20 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 		d.logWarnf("qui: more than %d torrents in a problem class — counts are a floor", quiProblemLimit)
 	}
 
+	seedHosts := map[string][]string{}
+	if seedOn {
+		groups, err := quiCustomizations(set.QUIURL, set.QUIAPIKey)
+		if err != nil {
+			// Without them a tracker's mirror domains go uncounted, so every
+			// seed size this pass would be a guess.
+			d.logWarnf("qui: seed sizes unavailable: tracker customizations: %v", err)
+			for i := range snaps {
+				snaps[i].seed = nil
+			}
+		}
+		seedHosts = quiSeedHosts(d, groups)
+	}
+
 	written = map[string]bool{}
 	for _, t := range d.Cfg.Trackers() {
 		if !t.Enabled {
@@ -211,36 +202,29 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 		layer := map[string]any{}
 
 		if seedOn {
-			var total int64
+			var total, unsure int64
 			seedPartial := partial
 			for _, snap := range snaps {
 				if snap.seed == nil {
 					seedPartial = true // answered, but its seed sizes weren't readable
 					continue
 				}
-				// MAX across every candidate domain, not a sum: a tracker's
-				// alias domains (retroflix.net / retroflix.club) and mirror
-				// hosts all announce the same torrents.
-				var best int64
-				for h, size := range snap.seed {
-					for _, site := range siteHosts {
-						if hostMatches(h, site) && size > best {
-							best = size
-						}
-					}
-				}
-				total += best
+				size, maybe := snap.seed.on(seedHosts[t.ID])
+				total, unsure = total+size, unsure+maybe
 			}
+			old, had := existing["seed_size"]
 			switch {
+			case had && withinQUISeed(old.Value, total, unsure):
+				// Torrents qui can't place right now would make up the
+				// difference: not a drop, so nothing changes.
+				layer["seed_size"] = old.Value
 			case total > 0:
 				layer["seed_size"] = parse.BytesToSize(total)
-			case seedPartial:
+			case seedPartial && had:
 				// An instance is down (or its seed sizes couldn't be read) and
 				// this tracker read zero — ambiguous, keep what it had rather
 				// than risk wiping real data.
-				if fv, ok := existing["seed_size"]; ok {
-					layer["seed_size"] = fv.Value
-				}
+				layer["seed_size"] = old.Value
 			}
 			// else: every instance answered and none has it — cleared.
 		}
@@ -281,95 +265,6 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 	}
 	d.logDebugf("qui: refreshed from %d instance(s)", len(snaps))
 	return written
-}
-
-// quiSeedSizes returns one instance's announce host → total size.
-//
-// Up to qui v1.36 the torrents response carried per-host totals
-// (counts.trackerTransfers), passed in as transfers; present, even empty, it is
-// the answer. From v1.37 that block is gone and the totals come from
-// GET /api/instances/{id}/tracker-groups, one row per group. A group is named
-// after its tracker customization's display name ("Aither"), or after the
-// domain itself when there is none ("blutopia.cc"), so display names are
-// turned back into their domains with the customizations list. Groups that
-// are neither ("Public", "No tracker") match no tracker and are harmless.
-func quiSeedSizes(base, key string, id int, transfers map[string]quiTrackerTransfer, customs func() (map[string][]string, error)) (map[string]int64, error) {
-	seed := map[string]int64{}
-	add := func(host string, size int64) {
-		if h := normalizeHost(host); h != "" && size > seed[h] {
-			seed[h] = size
-		}
-	}
-	if transfers != nil {
-		for host, tt := range transfers {
-			add(host, tt.TotalSize)
-		}
-		return seed, nil
-	}
-	body, _, err := quiFetch(fmt.Sprintf("%s/api/instances/%d/tracker-groups", base, id), key)
-	if err != nil {
-		return nil, fmt.Errorf("tracker groups: %w", err)
-	}
-	var resp struct {
-		Groups []struct {
-			Group string `json:"group"`
-			Size  int64  `json:"size"`
-		} `json:"groups"`
-	}
-	if err := json.Unmarshal(body, &resp); err != nil {
-		return nil, fmt.Errorf("tracker groups: %w", err)
-	}
-	names, err := customs()
-	if err != nil {
-		return nil, fmt.Errorf("tracker customizations: %w", err)
-	}
-	for _, g := range resp.Groups {
-		name := strings.TrimSpace(g.Group)
-		if domains, ok := names[name]; ok {
-			for _, dom := range domains {
-				add(dom, g.Size)
-			}
-			continue
-		}
-		add(name, g.Size)
-	}
-	return seed, nil
-}
-
-// quiCustomizations returns a loader for qui's tracker customizations as
-// display name → domains, fetched at most once per refresh however many
-// instances ask (customizations are global, not per instance).
-func quiCustomizations(base, key string) func() (map[string][]string, error) {
-	var (
-		done  bool
-		names map[string][]string
-		err   error
-	)
-	return func() (map[string][]string, error) {
-		if done {
-			return names, err
-		}
-		done = true
-		var body []byte
-		body, _, err = quiFetch(base+"/api/tracker-customizations", key)
-		if err != nil {
-			return nil, err
-		}
-		var list []struct {
-			DisplayName string   `json:"displayName"`
-			Domains     []string `json:"domains"`
-		}
-		if err = json.Unmarshal(body, &list); err != nil {
-			return nil, err
-		}
-		names = map[string][]string{}
-		for _, c := range list {
-			if n := strings.TrimSpace(c.DisplayName); n != "" {
-				names[n] = append(names[n], c.Domains...)
-			}
-		}
-		return names, nil
-	}
 }
 
 // stripQUIFields removes from every tracker's qui layer the seed size unless
@@ -448,11 +343,14 @@ func normalizeHost(h string) string {
 
 // hostMatches reports whether an announce host belongs to a tracker site
 // host: exact match, or a subdomain of it ("peer.retroflix.club" →
-// retroflix.club, "ramjet.speedapp.io" → speedapp.io). Sibling mirror
-// domains on a different registrable name (speedapp.to, speedappio.org)
-// don't match — they duplicate a host that does, and the per-instance MAX
-// makes that loss free. Unrelated trackers (public announce hosts, other
-// sites) must never match.
+// retroflix.club, "ramjet.speedapp.io" → speedapp.io). A mirror on a
+// different registrable name (speedapp.to) matches only where the def lists it
+// or qui groups it with one that does. Unrelated trackers (public announce
+// hosts, other sites) must never match.
 func hostMatches(announce, site string) bool {
 	return announce == site || strings.HasSuffix(announce, "."+site)
+}
+
+func matchesAny(announce string, sites []string) bool {
+	return slices.ContainsFunc(sites, func(site string) bool { return hostMatches(announce, site) })
 }
