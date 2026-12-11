@@ -42,8 +42,8 @@ func newHeldQUI(t *testing.T) *heldQUI {
 			close(q.arrived)
 			<-q.release
 		}
-		fmt.Fprint(w, `{"counts":{"status":{"unregistered":1,"tracker_down":0,"tracker_error":0,"errored":0},
-			"trackerTransfers":{"mytracker.example":{"totalSize":1099511627776}}}}`)
+		fmt.Fprint(w, `{"counts":{"status":{"unregistered":1,"tracker_down":0,"tracker_error":0,"errored":0}},"total":1,
+			"torrents":[{"hash":"a","tracker":"https://mytracker.example/announce","state":"stalledUP","progress":1,"size":1099511627776}]}`)
 	}))
 	t.Cleanup(func() {
 		q.once.Do(func() {})
