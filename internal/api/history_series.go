@@ -55,7 +55,7 @@ var rangeWindows = map[string]time.Duration{
 // units used by stats.RecordHistory's extractors).
 func fieldUnit(field string) string {
 	switch field {
-	case "uploaded", "downloaded", "buffer", "seed_size":
+	case "uploaded", "downloaded", "total_transfer", "buffer", "seed_size":
 		return "GiB"
 	case "ratio":
 		return "ratio"
@@ -183,6 +183,69 @@ func seriesOutages(d *Deps, trackerIDs []string, events []store.TrackerEvent, si
 	return out
 }
 
+// rankField asks for how long each rank has been held, which comes as its own
+// `ranks` list rather than a series (see rankStints). Like uptime, only when
+// it is named.
+const rankField = "rank"
+
+// rankStint is one stretch of an account's time in one rank.
+type rankStint struct {
+	TrackerID string `json:"tracker_id"`
+	Rank      string `json:"rank"`
+	From      int64  `json:"from"`
+	To        int64  `json:"to"` // now, for the rank it holds
+	// AtLeast marks a stint already under way when the tracker's history begins.
+	AtLeast bool `json:"at_least"`
+}
+
+// rankStints works out each tracker's time in its ranks from every recorded
+// change of rank, oldest first.
+func rankStints(d *Deps, trackerIDs []string, now time.Time) []rankStint {
+	out := []rankStint{}
+	changes, err := d.DB.EventsOfKind(trackerIDs, "group_change")
+	if err != nil {
+		return out
+	}
+	byID := map[string][]store.TrackerEvent{}
+	for _, e := range changes {
+		byID[e.TrackerID] = append(byID[e.TrackerID], e)
+	}
+	if len(trackerIDs) == 0 {
+		for _, t := range d.Cfg.Trackers() {
+			trackerIDs = append(trackerIDs, t.ID)
+		}
+	}
+	for _, id := range trackerIDs {
+		from, err := d.DB.FirstRecordedAt(id)
+		if err != nil || from == 0 {
+			continue
+		}
+		atLeast := true
+		// Named for the rank it ends with: a change Yata never saw leaves the
+		// start of a stint wrong, not its end.
+		held := func(rank string, to int64) {
+			if rank = strings.TrimSpace(rank); rank != "" && to > from {
+				out = append(out, rankStint{TrackerID: id, Rank: rank, From: from, To: to, AtLeast: atLeast})
+			}
+			from, atLeast = to, false
+		}
+		last := ""
+		for _, e := range byID[id] {
+			old, rank, ok := strings.Cut(e.Detail, "→")
+			if !ok {
+				continue
+			}
+			held(old, e.At)
+			last = rank
+		}
+		if rank := mergedString(d, id, "group"); rank != "" {
+			last = rank
+		}
+		held(last, now.Unix())
+	}
+	return out
+}
+
 // csvParam splits a comma-separated query param into trimmed non-empty parts.
 func csvParam(r *http.Request, key string) []string {
 	raw := r.URL.Query().Get(key)
@@ -286,7 +349,7 @@ func getHistorySeries(d *Deps) http.HandlerFunc {
 			events = []store.TrackerEvent{}
 		}
 
-		jsonOK(w, map[string]any{
+		resp := map[string]any{
 			"range": seriesRange{
 				From:        since.Unix(),
 				To:          now.Unix(),
@@ -295,6 +358,10 @@ func getHistorySeries(d *Deps) http.HandlerFunc {
 			"series":  series,
 			"events":  events,
 			"outages": seriesOutages(d, trackers, events, since, now),
-		})
+		}
+		if slices.Contains(fields, rankField) {
+			resp["ranks"] = rankStints(d, trackers, now)
+		}
+		jsonOK(w, resp)
 	}
 }

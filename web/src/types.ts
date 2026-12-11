@@ -334,11 +334,21 @@ export interface HistoryOutage {
   reason: string; // the error kind it began with
 }
 
+/** A stretch of an account's time in one rank. */
+export interface RankStint {
+  tracker_id: string;
+  rank: string;
+  from: number;      // unix sec
+  to: number;        // now, for the rank it holds
+  at_least: boolean; // it began before the tracker's history does
+}
+
 export interface HistorySeriesResponse {
   range: { from: number; to: number; granularity: 'fine' | 'daily' };
   series: HistorySeries[];
   events: HistoryEvent[];
   outages: HistoryOutage[];
+  ranks?: RankStint[]; // asked for with the field "rank"
 }
 
 // ── Settings ──────────────────────────────────────────────────────────────

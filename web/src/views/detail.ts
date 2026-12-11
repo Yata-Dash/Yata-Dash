@@ -1,6 +1,6 @@
 // views/detail.ts — the per-tracker detail page: identity header, mini-charts
-// driven by the tracker's targets (fallback: the main six; user-overridable,
-// up to ten), then a row of cards — every reported stat, targets progress and
+// driven by the tracker's targets (fallback: the main six; user-overridable),
+// then a row of cards — every reported stat, targets progress and
 // account rules, the direct invite routes leaving this tracker, and the group
 // + connection timelines.
 // Entered by clicking a tracker's name on a card/row (or the edit screen's
@@ -13,7 +13,7 @@ import { buildStatRows } from '../components/profile';
 import { accountWarningBadges, fmtKeyExpiry, fmtLastLogin, fmtLoginAgo, loginRuleText, statDate } from '../utils/account';
 import { capabilityCard } from '../components/capabilities';
 import { appSettings, fieldOf, groupDefs, numOf, statsCache, strOf, trackers } from '../state';
-import { jsId, connectionEventText, esc, fieldLabel, fmtDay, fmtEtaDays, fmtStamp, safeIconClass, safeUrl, fmtTrackerName, isConnectionKind, outageBands, unreadFlagsHtml } from '../utils/format';
+import { jsId, connectionEventText, esc, fieldLabel, fmtDay, fmtEtaDays, fmtStamp, safeIconClass, safeUrl, fmtTrackerName, isConnectionKind, outageBands, safeColor, unreadFlagsHtml } from '../utils/format';
 import { buildTargets, fmtDateTime } from './grid';
 import { findGroupDef, renderGroupBadge, renderUsername } from '../utils/group';
 import { eventGlobeSvg } from '../utils/icons';
@@ -22,7 +22,7 @@ import {
   fmtGiB, HISTORY_METRICS, metricLabel, metricUnit, recentRatePerDay, targetRefLinesFor,
 } from '../utils/series';
 import type { HistoryRangeKey, SeriesUnit } from '../utils/series';
-import type { ActiveEvent, HistoryEvent, HistorySeriesResponse, PathwayStep, Tracker, TrackerStatsResponse } from '../types';
+import type { ActiveEvent, HistoryEvent, HistorySeriesResponse, PathwayStep, RankStint, Tracker, TrackerStatsResponse } from '../types';
 import { isPinned, pinTitle, togglePin } from '../utils/pins';
 import { localStore } from '../utils/storage';
 import { dataStamp, LastGood } from '../utils/freshness';
@@ -51,9 +51,18 @@ const TARGET_KEY_TO_METRIC: Record<string, string> = {
   avg_seed: 'avg_seed_time',
 };
 
-/** Every canonical recorded field, requested in the one series call below —
- *  see loadData() for why this is a superset of chartMetrics(t). */
-const ALL_METRIC_KEYS = HISTORY_METRICS.map(m => m.key);
+const RANK_TIME = 'rank_time';
+
+/** Everything the Charts menu offers: the metrics, then what only this page draws. */
+const CHARTS: { key: string; label: string }[] = [
+  ...HISTORY_METRICS,
+  { key: RANK_TIME, label: 'Time in Each Rank' },
+];
+
+/** Every canonical recorded field and the ranks held, requested in the one
+ *  series call below — see loadData() for why this is a superset of
+ *  chartMetrics(t). */
+const SERIES_FIELDS = [...HISTORY_METRICS.map(m => m.key), 'rank'];
 
 let trackerId: string | null = null;
 let range: HistoryRangeKey = (localStore.get(RANGE_KEY) as HistoryRangeKey) || '90d';
@@ -77,16 +86,6 @@ function saveMetrics(id: string, keys: string[]) {
   localStore.set(METRICS_KEY, JSON.stringify(map));
 }
 
-/** Charts a tracker's Detail page will show at once.
- *
- *  Tied to the metric list rather than being a number: at 10 it silently
- *  withheld two of the 12 metrics from anyone who wanted them all, and the
- *  ceiling had no reason behind it — the user opts into each chart from the
- *  Charts menu, so the only real limit is how many metrics exist. If that list
- *  ever grows enough for the page to feel silly, give this a real ceiling then,
- *  with a reason. */
-const MAX_CHARTS = HISTORY_METRICS.length;
-
 /** Invite routes listed before "+N more". Its own card now, so it can afford
  *  more than it could when it shared one with the timelines. */
 const MAX_ROUTES = 12;
@@ -96,8 +95,7 @@ const MAX_ROUTES = 12;
 const TIMELINE_ROWS = 12;
 
 /** Chart metrics for a tracker: its set targets first (that's what the page
- *  is for — watching progress toward them), padded to six with the classics.
- *  The Charts menu lets the user go up to MAX_CHARTS. */
+ *  is for — watching progress toward them), padded to six with the classics. */
 function defaultMetrics(t: Tracker): string[] {
   const out: string[] = [];
   for (const key of Object.keys(t.targets ?? {})) {
@@ -108,14 +106,14 @@ function defaultMetrics(t: Tracker): string[] {
     if (out.length >= 6) break;
     if (!out.includes(m)) out.push(m);
   }
-  return out.slice(0, MAX_CHARTS);
+  return out;
 }
 
 function chartMetrics(t: Tracker): string[] {
   const saved = savedMetricsMap()[t.id];
   if (Array.isArray(saved)) {
-    const valid = saved.filter(m => HISTORY_METRICS.some(hm => hm.key === m));
-    if (valid.length) return valid.slice(0, MAX_CHARTS);
+    const valid = saved.filter(m => CHARTS.some(c => c.key === m));
+    if (valid.length) return valid;
   }
   return defaultMetrics(t);
 }
@@ -193,7 +191,7 @@ async function loadData(): Promise<void> {
   // shape as before, just a wider (and bounded — 11 keys, one tracker) field
   // list — so it stays within "no per-stat network calls".
   const [seriesRes, fromRes] = await Promise.all([
-    api.fetchHistorySeries({ trackers: [t.id], fields: ALL_METRIC_KEYS, range }),
+    api.fetchHistorySeries({ trackers: [t.id], fields: SERIES_FIELDS, range }),
     api.fetchPathwaysFrom(t.id),
   ]);
   if (seq !== fetchSeq || trackerId !== t.id) return; // superseded / page left
@@ -275,9 +273,8 @@ function render(): void {
     <div class="history-menu-wrap">
       <button type="button" class="history-menu-btn" id="detail-metrics-btn">Charts <span style="opacity:.6">▾</span></button>
       <div class="history-menu" id="detail-metrics-menu" style="display:none">
-        ${HISTORY_METRICS.map(m => `<label><input type="checkbox" data-metric="${m.key}"
-          ${chartMetrics(t).includes(m.key) ? 'checked' : ''}> ${esc(m.label)}</label>`).join('')}
-        <div class="detail-menu-hint">Up to ten charts.</div>
+        ${CHARTS.map(c => `<label><input type="checkbox" data-metric="${c.key}"
+          ${chartMetrics(t).includes(c.key) ? 'checked' : ''}> ${esc(c.label)}</label>`).join('')}
       </div>
     </div>
   </div>`;
@@ -285,9 +282,9 @@ function render(): void {
   const chartCards = chartMetrics(t).map(m => `
     <div class="detail-chart-card">
       <div class="detail-chart-head">
-        <span>${esc(metricLabel(m))}</span>
-        <button type="button" class="detail-chart-open" data-metric="${m}"
-          title="Open in History"><i class="fas fa-chart-line"></i></button>
+        <span>${esc(CHARTS.find(c => c.key === m)?.label ?? m)}</span>
+        ${HISTORY_METRICS.some(hm => hm.key === m) ? `<button type="button" class="detail-chart-open" data-metric="${m}"
+          title="Open in History"><i class="fas fa-chart-line"></i></button>` : ''}
       </div>
       <div class="detail-chart" id="dchart-${m}"></div>
     </div>`).join('');
@@ -780,6 +777,10 @@ function drawCharts(): void {
   for (const m of chartMetrics(t)) {
     const el = document.getElementById(`dchart-${m}`);
     if (!el) continue;
+    if (m === RANK_TIME && lastResp) {
+      el.innerHTML = rankTimeHtml(t, (lastResp.ranks ?? []).filter(r => r.tracker_id === t.id));
+      continue;
+    }
     const s = lastResp?.series.find(x => x.tracker_id === t.id && x.field === m);
     if (!lastResp || !s || s.points.length < 2) {
       el.innerHTML = `<div class="detail-empty" style="padding:24px 10px;text-align:center">${lastResp ? 'No history yet' : seriesState.failed ? 'Couldn’t load the history' : 'Loading…'}</div>`;
@@ -819,6 +820,33 @@ function drawCharts(): void {
       bands: unit === 'percent' ? [] : outageBands(lastResp.outages, t.id, lastResp.range.to),
     });
   }
+}
+
+/** How long the account has held each rank, all its time in one added up. Every
+ *  recorded change counts, whatever range the other charts show. */
+function rankTimeHtml(t: Tracker, stints: RankStint[]): string {
+  if (!stints.length) return '<div class="detail-empty" style="padding:24px 10px;text-align:center">No rank recorded yet</div>';
+  const ranks = new Map<string, { sec: number; atLeast: boolean; when: string[] }>();
+  const held = stints[stints.length - 1];
+  for (const s of stints) {
+    const r = ranks.get(s.rank) ?? { sec: 0, atLeast: false, when: [] };
+    const from = fmtDay(new Date(s.from * 1000));
+    r.sec += s.to - s.from;
+    r.atLeast ||= s.at_least;
+    r.when.push((s === held ? `since ${from}` : `${from} to ${fmtDay(new Date(s.to * 1000))}`)
+      + (s.at_least ? ', where your history begins' : ''));
+    ranks.set(s.rank, r);
+  }
+  const longest = Math.max(...[...ranks.values()].map(r => r.sec));
+  return `<div class="rank-time">${[...ranks].map(([name, r]) => {
+    const color = safeColor(findGroupDef(groupDefs, t.def_key ?? '', name)?.style.color) || 'var(--accent)';
+    const len = r.sec < 86400 ? 'under a day' : fmtEtaDays(r.sec / 86400) + (r.atLeast ? '+' : '');
+    return `<div class="rank-time-row${name === held.rank ? ' is-held' : ''}" title="${esc(`${name}: ${r.when.join('; ')}`)}">
+      <span class="rank-time-name">${esc(name)}</span>
+      <span class="rank-time-bar"><span style="width:${(r.sec / longest * 100).toFixed(1)}%;background:${esc(color)}"></span></span>
+      <span class="rank-time-len">${esc(len)}${name === held.rank ? ' so far' : ''}</span>
+    </div>`;
+  }).join('')}</div>`;
 }
 
 // ── Controls ────────────────────────────────────────────────────────────────
@@ -881,9 +909,8 @@ function wireControls(t: Tracker): void {
     }
     menu.querySelectorAll<HTMLInputElement>('input[data-metric]').forEach(cb => {
       cb.onchange = () => {
-        let picked = [...menu.querySelectorAll<HTMLInputElement>('input[data-metric]:checked')]
+        const picked = [...menu.querySelectorAll<HTMLInputElement>('input[data-metric]:checked')]
           .map(x => x.dataset['metric']!);
-        if (picked.length > MAX_CHARTS) { cb.checked = false; picked = picked.filter(m => m !== cb.dataset['metric']); }
         if (!picked.length) { cb.checked = true; return; } // keep at least one
         saveMetrics(t.id, picked);
         render();

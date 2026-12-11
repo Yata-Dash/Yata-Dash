@@ -885,6 +885,19 @@ func (d *DB) AllDailySince(since time.Time) ([]HistoryPoint, error) {
 	return out, rows.Err()
 }
 
+// FirstRecordedAt returns when a tracker's history begins (unix seconds), or 0
+// if it has none.
+func (d *DB) FirstRecordedAt(trackerID string) (int64, error) {
+	var at int64
+	err := d.sql.QueryRow(
+		`SELECT MAX(day, recorded_at) FROM history_daily WHERE tracker_id = ? ORDER BY day LIMIT 1`,
+		trackerID).Scan(&at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return at, err
+}
+
 // PruneDaily deletes daily rollups older than before.
 func (d *DB) PruneDaily(before time.Time) error {
 	_, err := d.sql.Exec(`DELETE FROM history_daily WHERE day < ?`, utcDay(before))
