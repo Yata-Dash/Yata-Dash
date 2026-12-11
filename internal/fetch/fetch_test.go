@@ -1396,17 +1396,18 @@ func fetchSpeedapp(t *testing.T, up, down int64) map[string]any {
 }
 
 // TestFetchCustomBufferFillsOnly: buffer_from_bytes fills in a buffer the API
-// doesn't report. One it does report wins, and a reply with no transfer counts
-// gives none, rather than one of 0.
+// doesn't report. One it does report wins, and what the reply leaves out gives
+// no value, rather than one of 0.
 func TestFetchCustomBufferFillsOnly(t *testing.T) {
 	const gib = 1 << 30
 	for name, tc := range map[string]struct {
-		reply string
-		want  any
+		reply         string
+		want, seeding any
 	}{
-		"not reported":       {fmt.Sprintf(`{"up":%d,"down":%d}`, 5*gib, 2*gib), "3.00 GiB"},
-		"reported":           {fmt.Sprintf(`{"up":%d,"down":%d,"headroom":%d}`, 5*gib, 2*gib, 10*gib), "10.00 GiB"},
-		"no transfer counts": {`{"name":"alice"}`, nil},
+		"not reported":       {fmt.Sprintf(`{"up":%d,"down":%d}`, 5*gib, 2*gib), "3.00 GiB", nil},
+		"reported":           {fmt.Sprintf(`{"up":%d,"down":%d,"bonus":{"a":%d}}`, 5*gib, 2*gib, 10*gib), "10.00 GiB", nil},
+		"reported as 0":      {fmt.Sprintf(`{"up":%d,"down":%d,"bonus":{"a":0,"b":0},"hd":0}`, 5*gib, 2*gib), "0.00 B", 0},
+		"no transfer counts": {`{"name":"alice"}`, nil, nil},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -1419,7 +1420,9 @@ func TestFetchCustomBufferFillsOnly(t *testing.T) {
 				"trackers/madeup.json": fmt.Sprintf(`{"schema_version":1,"key":"madeup","name":"Made Up","abbr":"MU",
 					"url":%q,"type":"custom","api":{"path":"/me","auth_method":"api_key_header",
 					"field_map":{"name":"username"},
-					"byte_fields":{"up":"uploaded","down":"downloaded","headroom":"buffer"},
+					"byte_fields":{"up":"uploaded","down":"downloaded"},
+					"sum_fields":{"seeding":["hd","sd"]},
+					"sum_bytes_fields":{"buffer":["bonus.a","bonus.b"]},
 					"buffer_from_bytes":true}}`, ts.URL),
 			} {
 				p := filepath.Join(dir, file)
@@ -1440,6 +1443,9 @@ func TestFetchCustomBufferFillsOnly(t *testing.T) {
 			}
 			if got := data["buffer"]; got != tc.want {
 				t.Errorf("buffer = %v, want %v", got, tc.want)
+			}
+			if got := data["seeding"]; got != tc.seeding {
+				t.Errorf("seeding = %v, want %v", got, tc.seeding)
 			}
 		})
 	}

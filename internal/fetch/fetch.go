@@ -1366,15 +1366,20 @@ func mapPaths(raw map[string]any, api *defs.CustomAPI) (map[string]any, map[stri
 		return true
 	})
 
-	// Summed count fields.
+	// Summed count fields. Parts may be missing, but a sum of none is unknown
+	// rather than 0.
 	for canonical, paths := range api.SumFields {
 		var total float64
+		found := false
 		for _, p := range paths {
 			if v := nested(raw, p); v != nil {
 				total += parse.AnyFloat(v)
+				found = true
 			}
 		}
-		out[canonical] = int(total)
+		if found {
+			out[canonical] = int(total)
+		}
 	}
 
 	// Unix-second fields → YYYY-MM-DD.
@@ -1407,12 +1412,16 @@ func mapPaths(raw map[string]any, api *defs.CustomAPI) (map[string]any, map[stri
 	// Summed byte fields → size strings.
 	for canonical, paths := range api.SumBytesFields {
 		var total int64
+		found := false
 		for _, p := range paths {
 			if v := nested(raw, p); v != nil {
 				total += int64(parse.AnyFloat(v))
+				found = true
 			}
 		}
-		out[canonical] = parse.BytesToSize(total)
+		if found {
+			out[canonical] = parse.BytesToSize(total)
+		}
 	}
 	return out, rawBytes
 }
