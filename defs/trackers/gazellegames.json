@@ -26,7 +26,7 @@
       "style": {},
       "requirements": {},
       "perks": [
-        { "icon": "", "label": "Default starting class" }
+        { "icon": "fas fa-play", "label": "Default starting class" }
       ]
     },
     {
@@ -39,11 +39,11 @@
         "note": "Achievement points do not stack across tiers. Automatic promotion is disabled while warned; demotion can still occur."
       },
       "perks": [
-        { "icon": "", "label": "Send invites when invite tokens are available" },
-        { "icon": "", "label": "Download all torrents from a torrent group" },
-        { "icon": "", "label": "Create requests and collections" },
-        { "icon": "", "label": "Access Top 10, peer lists, Gamer forums, and Mass Torrent Downloader" },
-        { "icon": "", "label": "Create forum polls and forum games" }
+        { "icon": "fas fa-paper-plane", "label": "Send invites when invite tokens are available" },
+        { "icon": "fas fa-download", "label": "Download all torrents from a torrent group" },
+        { "icon": "fas fa-hands-helping", "label": "Create requests and collections" },
+        { "icon": "fas fa-trophy", "label": "Access Top 10, peer lists, Gamer forums, and Mass Torrent Downloader" },
+        { "icon": "fas fa-square-poll-horizontal", "label": "Create forum polls and forum games" }
       ]
     },
     {
@@ -56,12 +56,12 @@
         "note": "Achievement points do not stack across tiers. Automatic promotion is disabled while warned; demotion can still occur."
       },
       "perks": [
-        { "icon": "", "label": "One invite at promotion, up to a maximum of two" },
-        { "icon": "", "label": "Edit unchecked groups and their torrents" },
-        { "icon": "", "label": "Add external links and view Top 10 torrents by tag" },
-        { "icon": "", "label": "Trade items with Pro Gamer+ users" },
-        { "icon": "", "label": "Access Pro Gamer and Invites forums; Invites forum requires one month account age" },
-        { "icon": "", "label": "Immune from inactivity pruning" }
+        { "icon": "fas fa-ticket", "label": "One invite at promotion, up to a maximum of two" },
+        { "icon": "fas fa-pen-to-square", "label": "Edit unchecked groups and their torrents" },
+        { "icon": "fas fa-link", "label": "Add external links and view Top 10 torrents by tag" },
+        { "icon": "fas fa-right-left", "label": "Trade items with Pro Gamer+ users" },
+        { "icon": "fas fa-comments", "label": "Access Pro Gamer and Invites forums; Invites forum requires one month account age" },
+        { "icon": "fas fa-shield", "label": "Immune from inactivity pruning" }
       ]
     },
     {
@@ -74,12 +74,12 @@
         "note": "Achievement points do not stack across tiers. Automatic promotion is disabled while warned; demotion can still occur."
       },
       "perks": [
-        { "icon": "", "label": "Two invites at promotion, up to a maximum of two" },
-        { "icon": "", "label": "Edit descriptions for any group, torrent, or collection" },
-        { "icon": "", "label": "Add internal links and delete tags" },
-        { "icon": "", "label": "View anonymized download and snatch lists" },
-        { "icon": "", "label": "Edit custom title with BBCode and double-post in forums" },
-        { "icon": "", "label": "Immune from Hit 'n' Runs" }
+        { "icon": "fas fa-ticket", "label": "Two invites at promotion, up to a maximum of two" },
+        { "icon": "fas fa-pen-to-square", "label": "Edit descriptions for any group, torrent, or collection" },
+        { "icon": "fas fa-tags", "label": "Add internal links and delete tags" },
+        { "icon": "fas fa-eye", "label": "View anonymized download and snatch lists" },
+        { "icon": "fas fa-id-badge", "label": "Edit custom title with BBCode and double-post in forums" },
+        { "icon": "fas fa-syringe", "label": "Immune from Hit 'n' Runs" }
       ]
     },
     {
@@ -92,10 +92,10 @@
         "note": "Achievement points do not stack across tiers. Automatic promotion is disabled while warned; demotion can still occur."
       },
       "perks": [
-        { "icon": "", "label": "Two invites monthly, up to a maximum of two" },
-        { "icon": "", "label": "Search with more than 5,000 results" },
-        { "icon": "", "label": "Access Legendary Gamer forum, full site log, statistics, and BBCode sandbox" },
-        { "icon": "", "label": "Access Legendary Gamer Invites forum after 90 days" }
+        { "icon": "fas fa-ticket", "label": "Two invites monthly, up to a maximum of two" },
+        { "icon": "fas fa-magnifying-glass", "label": "Search with more than 5,000 results" },
+        { "icon": "fas fa-comment-dots", "label": "Access Legendary Gamer forum, full site log, statistics, and BBCode sandbox" },
+        { "icon": "fas fa-comments", "label": "Access Legendary Gamer Invites forum after 90 days" }
       ]
     },
     {
@@ -108,11 +108,11 @@
         "note": "Achievement points do not stack across tiers. Automatic promotion is disabled while warned; demotion can still occur."
       },
       "perks": [
-        { "icon": "", "label": "Two invites monthly, up to a maximum of four" },
-        { "icon": "", "label": "Delete and recover collections" },
-        { "icon": "", "label": "Send re-seed requests regardless of timing" },
-        { "icon": "", "label": "Add torrent recommendations" },
-        { "icon": "", "label": "Access special forums and item statistics" }
+        { "icon": "fas fa-ticket", "label": "Two invites monthly, up to a maximum of four" },
+        { "icon": "fas fa-layer-group", "label": "Delete and recover collections" },
+        { "icon": "fas fa-seedling", "label": "Send re-seed requests regardless of timing" },
+        { "icon": "fas fa-thumbs-up", "label": "Add torrent recommendations" },
+        { "icon": "fas fa-comment-dots", "label": "Access special forums and item statistics" }
       ]
     },
     {
@@ -125,9 +125,9 @@
         "note": "Achievement points do not stack across tiers. Automatic promotion is disabled while warned; demotion can still occur."
       },
       "perks": [
-        { "icon": "", "label": "Send unlimited invites" },
-        { "icon": "", "label": "Access Torrent Bump tool" },
-        { "icon": "", "label": "Automatic voice in the GazelleGames IRC channel" }
+        { "icon": "fas fa-paper-plane", "label": "Send unlimited invites" },
+        { "icon": "fas fa-circle-arrow-up", "label": "Access Torrent Bump tool" },
+        { "icon": "fas fa-plus", "label": "Automatic voice in the GazelleGames IRC channel" }
       ]
     },
     {
@@ -136,8 +136,8 @@
       "style": {},
       "requirements": { "description": "Special users; similar to Elite Gamer with additional privileges." },
       "perks": [
-        { "icon": "", "label": "Access special forums" },
-        { "icon": "", "label": "Add torrent recommendations" }
+        { "icon": "fas fa-comment-dots", "label": "Access special forums" },
+        { "icon": "fas fa-thumbs-up", "label": "Add torrent recommendations" }
       ]
     },
     {

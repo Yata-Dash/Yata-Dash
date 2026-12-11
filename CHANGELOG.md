@@ -10,6 +10,10 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 - **The progression coach lists staff-allocated ranks apart** from the ones you can work toward.
 
+### Fixed
+
+- **AnimeBytes, BTN, GazelleGames, Orpheus and Redacted**: their ranks show their perks.
+
 
 ## [Beta-20261211]
 

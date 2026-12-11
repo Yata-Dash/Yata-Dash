@@ -83,10 +83,10 @@
         "note": "Promotion costs 250,000 bonus points. Classes must be purchased sequentially; H&Rs block promotion."
       },
       "perks": [
-        { "icon": "", "label": "Access Power User forum" },
-        { "icon": "", "label": "Access Official and Unofficial Invites forums" },
-        { "icon": "", "label": "Access Top 10 filters" },
-        { "icon": "", "label": "Access notifications" }
+        { "icon": "fas fa-comment-dots", "label": "Access Power User forum" },
+        { "icon": "fas fa-comments", "label": "Access Official and Unofficial Invites forums" },
+        { "icon": "fas fa-trophy", "label": "Access Top 10 filters" },
+        { "icon": "fas fa-bell", "label": "Access notifications" }
       ]
     },
     {
@@ -102,7 +102,7 @@
         "note": "Promotion costs 500,000 bonus points. Classes must be purchased sequentially; H&Rs block promotion."
       },
       "perks": [
-        { "icon": "", "label": "Access Extreme User forum" }
+        { "icon": "fas fa-comment-dots", "label": "Access Extreme User forum" }
       ]
     },
     {
@@ -118,10 +118,10 @@
         "note": "Promotion costs 850,000 bonus points. Classes must be purchased sequentially; H&Rs block promotion."
       },
       "perks": [
-        { "icon": "", "label": "Access Elite forum" },
-        { "icon": "", "label": "Set a custom title" },
-        { "icon": "", "label": "Send invites purchased from the Lumens Store" },
-        { "icon": "", "label": "Edit torrents" }
+        { "icon": "fas fa-comment-dots", "label": "Access Elite forum" },
+        { "icon": "fas fa-id-badge", "label": "Set a custom title" },
+        { "icon": "fas fa-paper-plane", "label": "Send invites purchased from the Lumens Store" },
+        { "icon": "fas fa-pen-to-square", "label": "Edit torrents" }
       ]
     },
     {
@@ -137,7 +137,7 @@
         "note": "Promotion costs 1,500,000 bonus points. Classes must be purchased sequentially; H&Rs block promotion."
       },
       "perks": [
-        { "icon": "", "label": "Access Guru forum" }
+        { "icon": "fas fa-comment-dots", "label": "Access Guru forum" }
       ]
     },
     {
@@ -153,7 +153,7 @@
         "note": "Promotion costs 3,000,000 bonus points. Classes must be purchased sequentially; H&Rs block promotion."
       },
       "perks": [
-        { "icon": "", "label": "Access Master forum" }
+        { "icon": "fas fa-comment-dots", "label": "Access Master forum" }
       ]
     },
     {
@@ -170,10 +170,10 @@
         "note": "Also requires 250,000 days of total seed time. Upload-count and total-seed-time progress are unavailable through userInfo. Promotion costs 250,000,000 bonus points; classes are sequential and H&Rs block promotion."
       },
       "perks": [
-        { "icon": "", "label": "Access Overlord forum" },
-        { "icon": "", "label": "Set a custom title" },
-        { "icon": "", "label": "Send unlimited invites" },
-        { "icon": "", "label": "Immune to inactivity pruning" }
+        { "icon": "fas fa-comment-dots", "label": "Access Overlord forum" },
+        { "icon": "fas fa-id-badge", "label": "Set a custom title" },
+        { "icon": "fas fa-paper-plane", "label": "Send unlimited invites" },
+        { "icon": "fas fa-shield", "label": "Immune to inactivity pruning" }
       ]
     },
     {

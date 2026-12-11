@@ -33,11 +33,11 @@
         "note": "Demoted to User when ratio drops below 0.60."
       },
       "perks": [
-        { "icon": "", "label": "Advanced Search" },
-        { "icon": "", "label": "Make requests" },
-        { "icon": "", "label": "Purchase invites" },
-        { "icon": "", "label": "Basic torrent editing privileges" },
-        { "icon": "", "label": "Auto-subscribe to forum threads" }
+        { "icon": "fas fa-magnifying-glass", "label": "Advanced Search" },
+        { "icon": "fas fa-hands-helping", "label": "Make requests" },
+        { "icon": "fas fa-ticket", "label": "Purchase invites" },
+        { "icon": "fas fa-pen", "label": "Basic torrent editing privileges" },
+        { "icon": "fas fa-bell", "label": "Auto-subscribe to forum threads" }
       ]
     },
     {
@@ -51,13 +51,13 @@
         "note": "Demoted to Member when ratio drops below 0.95, or torrent count falls below 5."
       },
       "perks": [
-        { "icon": "", "label": "Immune to inactivity pruning" },
-        { "icon": "", "label": "Torrent notification system" },
-        { "icon": "", "label": "Collage creation (non-personal)" },
-        { "icon": "", "label": "RSS feed access" },
-        { "icon": "", "label": "Use the collector" },
-        { "icon": "", "label": "View upload/download/bonus history stats" },
-        { "icon": "", "label": "Power User forums and IRC channels" }
+        { "icon": "fas fa-shield", "label": "Immune to inactivity pruning" },
+        { "icon": "fas fa-bell", "label": "Torrent notification system" },
+        { "icon": "fas fa-layer-group", "label": "Collage creation (non-personal)" },
+        { "icon": "fas fa-rss", "label": "RSS feed access" },
+        { "icon": "fas fa-download", "label": "Use the collector" },
+        { "icon": "fas fa-chart-line", "label": "View upload/download/bonus history stats" },
+        { "icon": "fas fa-comment-dots", "label": "Power User forums and IRC channels" }
       ]
     },
     {
@@ -71,9 +71,9 @@
         "note": "Demoted to Member when ratio drops below 0.95."
       },
       "perks": [
-        { "icon": "", "label": "Invitations and Elite forums/IRC" },
-        { "icon": "", "label": "Edit torrents" },
-        { "icon": "", "label": "Rename personal collages" }
+        { "icon": "fas fa-comments", "label": "Invitations and Elite forums/IRC" },
+        { "icon": "fas fa-pen-to-square", "label": "Edit torrents" },
+        { "icon": "fas fa-folder-open", "label": "Rename personal collages" }
       ]
     },
     {
@@ -87,8 +87,8 @@
         "note": "Demoted to Member when ratio drops below 0.95."
       },
       "perks": [
-        { "icon": "", "label": "Torrent Master forums and IRC" },
-        { "icon": "", "label": "Custom title" }
+        { "icon": "fas fa-comment-dots", "label": "Torrent Master forums and IRC" },
+        { "icon": "fas fa-id-badge", "label": "Custom title" }
       ]
     },
     {
@@ -117,9 +117,9 @@
         "note": "Demoted to Member when ratio drops below 0.95."
       },
       "perks": [
-        { "icon": "", "label": "Elite Torrent Master forums/IRC" },
-        { "icon": "", "label": "Unlimited invites" },
-        { "icon": "", "label": "Edit Missing Lineage flag on torrents" }
+        { "icon": "fas fa-comment-dots", "label": "Elite Torrent Master forums/IRC" },
+        { "icon": "fas fa-paper-plane", "label": "Unlimited invites" },
+        { "icon": "fas fa-flag", "label": "Edit Missing Lineage flag on torrents" }
       ]
     },
     {
@@ -135,7 +135,7 @@
         "note": "OPS-only upload credit. Only one 24-bit torrent per edition counted; web-sourced uploads not counted. Demoted to Member when ratio drops below 0.95."
       },
       "perks": [
-        { "icon": "", "label": "View search results past page 20" }
+        { "icon": "fas fa-magnifying-glass", "label": "View search results past page 20" }
       ]
     },
     {
