@@ -582,9 +582,8 @@ function buildMoreStatsBoxes(
   // (detail page, table) keep the single-line form from buildStatRows.
   const isSeedTime = (key: string) => /seed_?time$/.test(key);
   const grid = `<div class="stats-grid" style="margin-top:0">${rows.map(r => {
-    const value = isSeedTime(r.key)
-      ? fmtSeedTimeStacked(parseSeedTime(strOf(stats, r.key)))
-      : esc(r.value);
+    const secs = isSeedTime(r.key) ? parseSeedTime(strOf(stats, r.key)) : null;
+    const value = secs === null ? esc(r.value) : fmtSeedTimeStacked(secs);
     return `<div class="stat-item"><div class="stat-label">${esc(r.label)}</div><div class="stat-value ${esc(r.color)}">${value}${srcDot(r.field, settings)}</div></div>`;
   }).join('')}</div>`;
 
