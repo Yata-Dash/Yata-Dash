@@ -601,7 +601,8 @@ type CustomAPI struct {
 	// would move the date by up to a day.
 	AgeFields map[string]string `json:"age_fields,omitempty"`
 	// BufferFromBytes computes buffer = uploaded_bytes − downloaded_bytes,
-	// using the byte_fields entries mapped to "uploaded" and "downloaded".
+	// using the byte_fields entries mapped to "uploaded" and "downloaded". A
+	// buffer the API reports wins.
 	BufferFromBytes bool `json:"buffer_from_bytes,omitempty"`
 	// RatioFromBytes computes ratio = uploaded_bytes / downloaded_bytes from
 	// the same byte_fields entries, for APIs that return raw transfer counts

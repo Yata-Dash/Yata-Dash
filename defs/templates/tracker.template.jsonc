@@ -283,7 +283,8 @@
     },
 
     // Compute buffer = uploaded bytes − downloaded bytes (requires
-    // byte_fields entries mapped to "uploaded" and "downloaded").
+    // byte_fields entries mapped to "uploaded" and "downloaded"). A buffer the
+    // API reports wins.
     "buffer_from_bytes": true,
 
     // Map paths → canonical BOOLEAN fields, emitting "true"/"false" from any

@@ -1264,7 +1264,12 @@ func (c *Client) fetchCustom(t models.Tracker) (map[string]any, *Error) {
 	out, rawBytes := mapPaths(raw, api)
 
 	if api.BufferFromBytes {
-		out["buffer"] = parse.BytesToSize(max(rawBytes["uploaded"]-rawBytes["downloaded"], 0))
+		// Fills a gap only: the tracker's own buffer wins, and with no upload
+		// count there is nothing to work one out from.
+		_, reported := out["buffer"]
+		if up, ok := rawBytes["uploaded"]; ok && !reported {
+			out["buffer"] = parse.BytesToSize(max(up-rawBytes["downloaded"], 0))
+		}
 	}
 
 	if api.RatioFromBytes {

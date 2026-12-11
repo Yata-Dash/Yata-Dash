@@ -1395,6 +1395,56 @@ func fetchSpeedapp(t *testing.T, up, down int64) map[string]any {
 	return data
 }
 
+// TestFetchCustomBufferFillsOnly: buffer_from_bytes fills in a buffer the API
+// doesn't report. One it does report wins, and a reply with no transfer counts
+// gives none, rather than one of 0.
+func TestFetchCustomBufferFillsOnly(t *testing.T) {
+	const gib = 1 << 30
+	for name, tc := range map[string]struct {
+		reply string
+		want  any
+	}{
+		"not reported":       {fmt.Sprintf(`{"up":%d,"down":%d}`, 5*gib, 2*gib), "3.00 GiB"},
+		"reported":           {fmt.Sprintf(`{"up":%d,"down":%d,"headroom":%d}`, 5*gib, 2*gib, 10*gib), "10.00 GiB"},
+		"no transfer counts": {`{"name":"alice"}`, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				fmt.Fprint(w, tc.reply)
+			}))
+			defer ts.Close()
+			dir := t.TempDir()
+			for file, body := range map[string]string{
+				"types/custom.json": `{"schema_version":1,"key":"custom","label":"Custom API","api":{"kind":"custom"}}`,
+				"trackers/madeup.json": fmt.Sprintf(`{"schema_version":1,"key":"madeup","name":"Made Up","abbr":"MU",
+					"url":%q,"type":"custom","api":{"path":"/me","auth_method":"api_key_header",
+					"field_map":{"name":"username"},
+					"byte_fields":{"up":"uploaded","down":"downloaded","headroom":"buffer"},
+					"buffer_from_bytes":true}}`, ts.URL),
+			} {
+				p := filepath.Join(dir, file)
+				if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			reg, err := defs.Load(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			data, ferr := NewClient(reg, "").Fetch(models.Tracker{URL: ts.URL, Type: "custom", APIKey: "k"})
+			if ferr != nil {
+				t.Fatalf("Fetch: %v", ferr)
+			}
+			if got := data["buffer"]; got != tc.want {
+				t.Errorf("buffer = %v, want %v", got, tc.want)
+			}
+		})
+	}
+}
+
 // TestFetchCustomRatioFromBytes: an API with raw transfer bytes and no ratio
 // field gets ratio = uploaded/downloaded computed by the fetcher.
 func TestFetchCustomRatioFromBytes(t *testing.T) {
