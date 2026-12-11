@@ -2,7 +2,6 @@ package api
 
 import (
 	"slices"
-	"strings"
 	"sync"
 	"time"
 
@@ -12,8 +11,8 @@ import (
 
 // Torrents that still need seeding: those downloaded from a tracker and not
 // yet seeded for as long as its rules ask, counted from qui's torrent list.
-// Only where the tracker's def gives a seed time, and not for a rank spared
-// hit and run warnings.
+// Only where the tracker's def gives a seed time. A rank that gets no hit and
+// run warnings is counted all the same: its user may still want to know.
 
 // quiNeed counts torrents that still need seeding, and those of them that
 // aren't being seeded.
@@ -121,24 +120,11 @@ func (s *quiSeeded) needing(hosts []string, rules *defs.TrackerRules) (n quiNeed
 }
 
 // quiNeedRules returns the rules a tracker's torrents are measured against,
-// or nil where none apply to this user.
+// or nil where none are known.
 func quiNeedRules(d *Deps, t models.Tracker) *defs.TrackerRules {
 	td, ok := d.Reg.TrackerByURL(t.URL)
 	if !ok || !td.Rules.HasSeedTime() {
 		return nil
 	}
-	merged, err := d.Stats.Merged(t.ID)
-	if err != nil {
-		return nil
-	}
-	groups := groupsFor(d, td, t.ID)
-	if i := defs.LadderIndex(groups, mergedFieldString(merged, "group")); i >= 0 && groups[i].HnRImmune() {
-		return nil
-	}
 	return td.Rules
-}
-
-// isQUIProblemField: a qui_ field that isn't one of quiNeedFields.
-func isQUIProblemField(field string) bool {
-	return strings.HasPrefix(field, "qui_") && !slices.Contains(quiNeedFields, field)
 }

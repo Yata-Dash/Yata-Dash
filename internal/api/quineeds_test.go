@@ -12,14 +12,13 @@ import (
 
 const daySeconds = 24 * 60 * 60
 
-// needDeps: Alpha (t1) asks for five days' seeding and spares its Elite rank
-// the warnings; Beta (t2) gives no seed time. Every count is on.
+// needDeps: Alpha (t1) asks for five days' seeding; Beta (t2) gives no seed
+// time. Every count is on.
 func needDeps(t *testing.T, q *torrentQUI, instances ...int) *Deps {
 	t.Helper()
 	d := seedDeps(t, q, instances...)
 	onlyDef(t, d, `{"schema_version":1,"key":"alpha","name":"Alpha","abbr":"AL","url":"https://alpha.example","type":"unit3d",
-		"rules":{"min_seed_days":5},
-		"groups":[{"name":"Member"},{"name":"Elite","perks":[{"icon":"fas fa-syringe","label":"Immune to automated HnR warnings"}]}]}`)
+		"rules":{"min_seed_days":5}}`)
 	s := d.Cfg.Settings()
 	s.QUIAlertsEnabled = true
 	if err := d.Cfg.UpdateSettings(s); err != nil {
@@ -133,26 +132,6 @@ func TestQUICountsTorrentsThatStillNeedSeeding(t *testing.T) {
 	}
 	wantBar(t, d, 1, nil)
 	wantNeeds(t, d, "t1", "", "")
-}
-
-// A rank that gets no hit and run warnings owes nothing.
-func TestQUISeedNeedIsNotCountedForAnImmuneRank(t *testing.T) {
-	q := newTorrentQUI(t)
-	q.instances["1"] = []seedTorrent{owing("a", "stoppedUP")}
-	q.instances["2"] = nil
-	d := needDeps(t, q, 1, 2)
-	in := func(group, want string) {
-		t.Helper()
-		if err := d.Stats.SaveAPI("t1", map[string]any{"group": group}); err != nil {
-			t.Fatal(err)
-		}
-		wantNeeds(t, d, "t1", want, want)
-	}
-	in("Member", "1")
-	in("elite", "")
-	in("Unheard Of", "1")
-	delete(q.instances, "2") // an instance being down keeps no count for it either
-	in("Elite", "")
 }
 
 // What qui can't say keeps the last count, rather than lowering it.

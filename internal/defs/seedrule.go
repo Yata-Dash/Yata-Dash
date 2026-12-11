@@ -40,17 +40,3 @@ func (r *TrackerRules) MinSeedTime(name string, size int64, ratio float64) time.
 func (r *TrackerRules) HasSeedTime() bool {
 	return r != nil && (r.MinSeedDays > 0 || r.MinSeedHours > 0 || r.MinSeedDaysEpisode > 0 || r.MinSeedDaysSeason > 0)
 }
-
-// hnrPerk matches a perk about hit and runs. No tracker lists one that isn't
-// an immunity, however it words it and in whatever language.
-var hnrPerk = regexp.MustCompile(`(?i)\b(?:hnrs?|h&rs?|hit\W+(?:(?:and|n)\W+)?runs?)\b`)
-
-// HnRImmune reports whether the group gets no hit and run warnings.
-func (g GroupDef) HnRImmune() bool {
-	for _, p := range g.Perks {
-		if hnrPerk.MatchString(p.Label) {
-			return true
-		}
-	}
-	return false
-}

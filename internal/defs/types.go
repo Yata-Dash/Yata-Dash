@@ -731,8 +731,7 @@ type MinCountReq struct {
 	Label string `json:"label,omitempty"`
 }
 
-// GroupPerk is one benefit a group enjoys. A perk whose label mentions hit and
-// run says the group gets no warnings for them (see GroupDef.HnRImmune).
+// GroupPerk is one benefit a group enjoys.
 type GroupPerk struct {
 	Icon  string `json:"icon"`
 	Label string `json:"label"`

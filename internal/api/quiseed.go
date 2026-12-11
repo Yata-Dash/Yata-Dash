@@ -247,7 +247,7 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 		if alertsOn {
 			if !problemsComplete {
 				for k, fv := range existing {
-					if isQUIProblemField(k) {
+					if strings.HasPrefix(k, "qui_") {
 						layer[k] = fv.Value
 					}
 				}

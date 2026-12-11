@@ -44,21 +44,3 @@ func TestMinSeedTime(t *testing.T) {
 		}
 	}
 }
-
-func TestHnRImmune(t *testing.T) {
-	for label, want := range map[string]bool{
-		"Immune to automated HnR warnings": true, "Immune to automated H&R warnings": true,
-		"Immune to Hit & Run warnings": true, "No hit and run warnings": true, "Immune from Hit 'n' Runs": true,
-		"Hit-and-run immunity": true, "HnR bypass": true, "Imune a avisos automáticos de HnR": true,
-		"Immune to inactivity pruning": false, "Immune from ratio watch": false, "Can see who hit the runner": false,
-		"Double upload": false, "": false,
-	} {
-		g := GroupDef{Perks: []GroupPerk{{Label: "Send invites"}, {Label: label}}}
-		if got := g.HnRImmune(); got != want {
-			t.Errorf("%q: HnRImmune = %v, want %v", label, got, want)
-		}
-	}
-	if (GroupDef{}).HnRImmune() {
-		t.Error("a group with no perks is immune")
-	}
-}
