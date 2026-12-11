@@ -325,10 +325,20 @@ export interface HistoryEvent {
   detail: string;
 }
 
+/** A stretch in which Yata couldn't reach a tracker and recorded no history. */
+export interface HistoryOutage {
+  tracker_id: string;
+  from: number;   // unix sec; may be before the range
+  to: number;     // the range's end when it is still down
+  kind: string;   // the connection event's kind
+  reason: string; // the error kind it began with
+}
+
 export interface HistorySeriesResponse {
   range: { from: number; to: number; granularity: 'fine' | 'daily' };
   series: HistorySeries[];
   events: HistoryEvent[];
+  outages: HistoryOutage[];
 }
 
 // ── Settings ──────────────────────────────────────────────────────────────

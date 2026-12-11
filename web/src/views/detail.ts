@@ -13,7 +13,7 @@ import { buildStatRows } from '../components/profile';
 import { accountWarningBadges, fmtKeyExpiry, fmtLastLogin, fmtLoginAgo, loginRuleText, statDate } from '../utils/account';
 import { capabilityCard } from '../components/capabilities';
 import { appSettings, fieldOf, groupDefs, numOf, statsCache, strOf, trackers } from '../state';
-import { jsId, connectionEventText, esc, fieldLabel, fmtDay, fmtEtaDays, fmtStamp, safeIconClass, safeUrl, fmtTrackerName, isConnectionKind, unreadFlagsHtml } from '../utils/format';
+import { jsId, connectionEventText, esc, fieldLabel, fmtDay, fmtEtaDays, fmtStamp, safeIconClass, safeUrl, fmtTrackerName, isConnectionKind, outageBands, unreadFlagsHtml } from '../utils/format';
 import { buildTargets, fmtDateTime } from './grid';
 import { findGroupDef, renderGroupBadge, renderUsername } from '../utils/group';
 import { eventGlobeSvg } from '../utils/icons';
@@ -815,6 +815,8 @@ function drawCharts(): void {
     renderChart(el as HTMLElement, {
       series, from, to, height: 130, pins: [],
       refLines, integerTicks: unit === 'count', tooltip: true,
+      // Uptime already shows an outage as its dip.
+      bands: unit === 'percent' ? [] : outageBands(lastResp.outages, t.id, lastResp.range.to),
     });
   }
 }

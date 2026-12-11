@@ -137,6 +137,15 @@ func (d *DB) ConnectionDaily(trackerIDs []string, since time.Time) ([]Connection
 	return out, rows.Err()
 }
 
+// LastContactDay returns the UTC midnight of the last day Yata tried to contact
+// a tracker, or 0 if it never has.
+func (d *DB) LastContactDay(trackerID string) (int64, error) {
+	var day int64
+	err := d.sql.QueryRow(
+		`SELECT COALESCE(MAX(day), 0) FROM connection_daily WHERE tracker_id = ?`, trackerID).Scan(&day)
+	return day, err
+}
+
 // PruneConnectionDaily deletes rollups older than `before`, kept in step with
 // the daily history retention so the strip covers the same window the charts do.
 func (d *DB) PruneConnectionDaily(before time.Time) error {

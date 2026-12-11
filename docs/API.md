@@ -203,6 +203,10 @@ ranges up to 14 days and daily rollups (kept ~2 years by default) beyond.
 
 Points are `[unixSeconds, value]` tuples, oldest first.
 
+The response also has `events` (rank changes, and a tracker going down or coming
+back) and `outages`: each stretch (`from`, `to`, `reason`) in which a tracker
+couldn't be reached, so nothing was recorded.
+
 ### `POST /api/logins` — record a login
 
 Marks you as logged in to a tracker now, like the button on its page, for

@@ -61,6 +61,39 @@ func (d *DB) EventsSince(trackerIDs []string, since time.Time) ([]TrackerEvent, 
 	return out, rows.Err()
 }
 
+// LastEventsBefore returns each tracker's newest event of each kind before
+// `before`: the state those kinds were in when a window opens. Filtered to the
+// given trackers (empty = all).
+func (d *DB) LastEventsBefore(trackerIDs, kinds []string, before time.Time) ([]TrackerEvent, error) {
+	// SQLite takes a grouped query's other columns from the row MAX() picked.
+	q := `SELECT tracker_id, MAX(at), kind, detail FROM tracker_events
+	       WHERE at < ? AND kind IN (` + placeholders(len(kinds)) + `)`
+	args := []any{before.Unix()}
+	for _, k := range kinds {
+		args = append(args, k)
+	}
+	if len(trackerIDs) > 0 {
+		q += ` AND tracker_id IN (` + placeholders(len(trackerIDs)) + `)`
+		for _, id := range trackerIDs {
+			args = append(args, id)
+		}
+	}
+	rows, err := d.sql.Query(q+` GROUP BY tracker_id, kind`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []TrackerEvent
+	for rows.Next() {
+		var e TrackerEvent
+		if err := rows.Scan(&e.TrackerID, &e.At, &e.Kind, &e.Detail); err != nil {
+			return nil, err
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
 // LatestEventDetail returns the detail of the most recent event of a kind for a
 // tracker (empty when none). Used to de-dupe repeated group readings.
 func (d *DB) LatestEventDetail(trackerID, kind string) (string, error) {

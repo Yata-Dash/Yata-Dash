@@ -113,6 +113,76 @@ func uptimeSeries(d *Deps, trackerIDs []string, since time.Time) []*historySerie
 	return out
 }
 
+// seriesOutage is a stretch in which a tracker couldn't be reached and so
+// recorded no history: a chart's line runs straight across it.
+type seriesOutage struct {
+	TrackerID string `json:"tracker_id"`
+	From      int64  `json:"from"`   // may be before the window opens
+	To        int64  `json:"to"`     // the window's end when it is still down
+	Kind      string `json:"kind"`   // the event kind it comes from: connection_api | connection_scrape
+	Reason    string `json:"reason"` // the error kind it began with
+}
+
+// seriesOutages pairs the connection events since `since` into outages, with
+// any that was already under way then.
+// Only the channel a tracker's history comes from counts: a dead API records
+// nothing even while the profile scrape still works, and the scrape matters
+// only where there is no API.
+func seriesOutages(d *Deps, trackerIDs []string, events []store.TrackerEvent, since, now time.Time) []seriesOutage {
+	out := []seriesOutage{}
+	channels := []string{connectionKind("api"), connectionKind("scrape")}
+	before, err := d.DB.LastEventsBefore(trackerIDs, channels, since)
+	if err != nil {
+		return out
+	}
+
+	channel := map[string]string{}
+	open := map[string]seriesOutage{}
+	var order []string // of the open ones, so the result doesn't follow map order
+	for _, e := range append(before, events...) {
+		ch, ok := channel[e.TrackerID]
+		if !ok {
+			ch = channels[0]
+			if t, found := d.Cfg.Tracker(e.TrackerID); found && d.Reg.APIKind(t.URL, t.Type) == "none" {
+				ch = channels[1]
+			}
+			channel[e.TrackerID] = ch
+		}
+		if e.Kind != ch {
+			continue
+		}
+		o, down := open[e.TrackerID]
+		switch reason, failed := strings.CutPrefix(e.Detail, "down:"); {
+		case failed && !down: // a later failure of another kind is the same outage
+			open[e.TrackerID] = seriesOutage{TrackerID: e.TrackerID, From: e.At, Kind: ch, Reason: reason}
+			order = append(order, e.TrackerID)
+		case !failed && down:
+			o.To = e.At
+			if o.To > o.From {
+				out = append(out, o)
+			}
+			delete(open, e.TrackerID)
+		}
+	}
+	for _, id := range order {
+		o, down := open[id]
+		if !down {
+			continue
+		}
+		delete(open, id)
+		// Still down, or Yata stopped trying: a disabled tracker isn't down
+		// for every day since.
+		o.To = now.Unix()
+		if day, err := d.DB.LastContactDay(id); err == nil {
+			o.To = min(o.To, day+24*60*60)
+		}
+		if o.To > o.From {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
 // csvParam splits a comma-separated query param into trimmed non-empty parts.
 func csvParam(r *http.Request, key string) []string {
 	raw := r.URL.Query().Get(key)
@@ -222,8 +292,9 @@ func getHistorySeries(d *Deps) http.HandlerFunc {
 				To:          now.Unix(),
 				Granularity: gran,
 			},
-			"series": series,
-			"events": events,
+			"series":  series,
+			"events":  events,
+			"outages": seriesOutages(d, trackers, events, since, now),
 		})
 	}
 }
