@@ -25,7 +25,7 @@ const ladder = [
   rank('Courier', { min_ratio: 0.8, min_age: '180D', min_uploads: 60 }, 'Uploader'),
   rank('Sage', { min_ratio: 1, min_age: '240D', min_uploads: 5, any_of: [{ min_uploaded: '10 TiB' }, { min_seed_size: '10 TiB' }] }),
   rank('Titan', { min_ratio: 1.5, min_age: '365D', min_uploads: 10, min_seed_size: '20 TiB' }),
-  rank('Staff', { description: 'Runs the place' }),
+  rank('Staff', { description: 'Runs the place' }, 'Staff allocated'),
 ];
 const tracker = { id: 'alpha', name: 'Alpha', abbr: '', def_key: 'madeup', url: '', type: 'unit3d', enabled: true, targets: {}, target_group: '' } as unknown as Tracker;
 
@@ -45,6 +45,7 @@ test('the ranks ahead are those after the one held, on its own ladder', () => {
   assert.deepEqual(names('keeper '), ['Elder', 'Sage', 'Titan']);
   assert.deepEqual(names('Porter'), ['Courier']);
   assert.deepEqual(names('Titan'), []);
+  assert.deepEqual(names('Staff'), [], 'a rank that is given leads nowhere');
   assert.deepEqual(names('Nobody'), ['Member', 'Keeper', 'Elder', 'Sage', 'Titan'], 'a rank the def lacks');
 });
 
@@ -133,7 +134,7 @@ test('it stays closed until opened, and open once it is', async () => {
 });
 
 test('it draws the ranks ahead, and every rank by ladder', async () => {
-  await open(account(205, {}));
+  await open(account(205, {}), [rank('Parked', { description: 'On leave' }, 'Staff allocated'), ...ladder]);
   assert.deepEqual($$('.coach-ranks .coach-rank-head').map(text), ['Elder', 'Sage1M 1W+', 'Titan5M 1W+']);
   const sage = $$('.coach-ranks .coach-rank')[1];
   assert.match(text(sage.querySelector('.target-goal-line')!), /^5 more by (?!.*\d{4})/);
@@ -141,9 +142,10 @@ test('it draws the ranks ahead, and every rank by ladder', async () => {
   assert.equal(sage.querySelectorAll('.anyof-wrap').length, 0, 'one of the two is met already');
 
   assert.deepEqual($$('.coach-list > *').map(e => text(e.querySelector('summary') ?? e)), [
-    'Leech', 'Member', 'Keeperyour rank', 'Elder', 'Sage1M 1W+', 'Titan5M 1W+', 'Staff',
+    'Leech', 'Member', 'Keeperyour rank', 'Elder', 'Sage1M 1W+', 'Titan5M 1W+',
     'Uploader', 'Porter', 'Courier',
-  ]);
+    'Staff allocated', 'Parked', 'Staff',
+  ], 'the main ladder, then those to work up, then the ranks that are given');
   assert.match(text($$('.coach-list .coach-rank').find(e => /Staff/.test(e.textContent!))!), /Runs the place/);
 });
 

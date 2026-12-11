@@ -365,6 +365,7 @@
     },
     {
       "name": "Celebrity",
+      "track": "Staff allocated",
       "style": {
         "color": "#af7ac5",
         "icon": "fal fa-martini-glass-citrus"
@@ -389,6 +390,7 @@
     },
     {
       "name": "Legend",
+      "track": "Staff allocated",
       "style": {
         "color": "#dbb42c",
         "icon": "fal fa-star-shooting",
@@ -414,6 +416,7 @@
     },
     {
       "name": "Internal",
+      "track": "Staff allocated",
       "style": {
         "color": "#c40018",
         "icon": "far fa-cassette-vhs"
@@ -438,6 +441,7 @@
     },
     {
       "name": "Torrent Moderator",
+      "track": "Staff allocated",
       "style": {
         "color": "#15b097",
         "icon": "fal fa-badge-check"

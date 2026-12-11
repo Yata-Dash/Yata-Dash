@@ -332,6 +332,7 @@
     },
     {
       "name": "Uploader",
+      "track": "Staff allocated",
       "style": {
         "color": "#2ECC71",
         "icon": "fas fa-upload"
@@ -413,6 +414,7 @@
     },
     {
       "name": "Essential Uploader",
+      "track": "Staff allocated",
       "style": {
         "color": "#7FFF00",
         "icon": "fas fa-fire",
@@ -454,6 +456,7 @@
     },
     {
       "name": "Encoder",
+      "track": "Staff allocated",
       "style": {
         "color": "#BAAF92",
         "icon": "fas fa-hat-wizard",
@@ -491,6 +494,7 @@
     },
     {
       "name": "Trustee",
+      "track": "Staff allocated",
       "style": {
         "color": "#BF55EC",
         "icon": "fas fa-shield-check",
@@ -528,6 +532,7 @@
     },
     {
       "name": "Vip",
+      "track": "Staff allocated",
       "style": {
         "color": "#FFDF00",
         "icon": "fas fa-star",
@@ -565,6 +570,7 @@
     },
     {
       "name": "Legend Vip",
+      "track": "Staff allocated",
       "style": {
         "color": "#9affc7",
         "icon": "fas fa-crown",
@@ -606,6 +612,7 @@
     },
     {
       "name": "Pirate King",
+      "track": "Staff allocated",
       "style": {
         "color": "#C71585",
         "icon": "fas fa-skull-crossbones",
@@ -647,6 +654,7 @@
     },
     {
       "name": "Consigliere",
+      "track": "Staff allocated",
       "style": {
         "color": "#E9967A",
         "icon": "fas fa-dove",
@@ -688,6 +696,7 @@
     },
     {
       "name": "FLS",
+      "track": "Staff allocated",
       "style": {
         "color": "#E0B0FF",
         "icon": "fas fa-hand-holding-heart",
@@ -725,6 +734,7 @@
     },
     {
       "name": "Forum Moderator",
+      "track": "Staff allocated",
       "style": {
         "color": "#5F7152",
         "icon": "fas fa-user-pen",
@@ -762,6 +772,7 @@
     },
     {
       "name": "Torrent Moderator",
+      "track": "Staff allocated",
       "style": {
         "color": "#6495ED",
         "icon": "fas fa-badge-check",

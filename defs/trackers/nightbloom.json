@@ -669,6 +669,7 @@
     },
     {
       "name": "Greenhouse",
+      "track": "Staff allocated",
       "style": {
         "color": "#BAD9A0"
       },
@@ -692,6 +693,7 @@
     },
     {
       "name": "Gardener",
+      "track": "Staff allocated",
       "style": {
         "color": "#9FE8FF"
       },
@@ -715,6 +717,7 @@
     },
     {
       "name": "Grove Keeper",
+      "track": "Staff allocated",
       "style": {
         "color": "#BFE3FF"
       },
@@ -738,6 +741,7 @@
     },
     {
       "name": "Botanist",
+      "track": "Staff allocated",
       "style": {
         "color": "#FFC9E6"
       },
@@ -761,6 +765,7 @@
     },
     {
       "name": "Groundskeeper",
+      "track": "Staff allocated",
       "style": {
         "color": "#FFC9E6"
       },
@@ -784,6 +789,7 @@
     },
     {
       "name": "Warden",
+      "track": "Staff allocated",
       "style": {
         "color": "#FFB4D6"
       },
@@ -807,6 +813,7 @@
     },
     {
       "name": "Head Gardener",
+      "track": "Staff allocated",
       "style": {
         "color": "#FFB4A8"
       },
@@ -830,6 +837,7 @@
     },
     {
       "name": "Moonkeeper",
+      "track": "Staff allocated",
       "style": {
         "color": "#FFE9A8"
       },
@@ -853,6 +861,7 @@
     },
     {
       "name": "Firefly",
+      "track": "Staff allocated",
       "style": {
         "color": "#E9FF9A"
       },

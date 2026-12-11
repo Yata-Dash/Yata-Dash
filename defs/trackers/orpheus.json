@@ -5,7 +5,7 @@
   "abbr": "OPS",
   "url": "https://orpheus.network",
   "type": "gazelle_json",
-  "last_updated": "2026-07-22",
+  "last_updated": "2026-12-11",
   "api": {
     "api_key_hint": "User Settings → API Keys. Paste the value as 'token <key>' (including the word token) — Orpheus deprecates the bare-key Authorization header."
   },
@@ -140,6 +140,7 @@
     },
     {
       "name": "Interviewer",
+      "track": "Staff allocated",
       "style": {},
       "requirements": {
         "description": "Selected by staff to conduct interviews and invite new members."
@@ -147,6 +148,7 @@
     },
     {
       "name": "VIP",
+      "track": "Staff allocated",
       "style": {},
       "requirements": {
         "description": "Member with extraordinary contributions to the site. Cannot be requested."
@@ -154,6 +156,7 @@
     },
     {
       "name": "Legend",
+      "track": "Staff allocated",
       "style": {},
       "requirements": {
         "description": "Past member of Staff."
@@ -161,6 +164,7 @@
     },
     {
       "name": "Archive Team",
+      "track": "Staff allocated",
       "style": {},
       "requirements": {
         "description": "Specializes in maintaining seeding on low-seeded and orphaned uploads."
@@ -168,6 +172,7 @@
     },
     {
       "name": "Beta Team",
+      "track": "Staff allocated",
       "style": {},
       "requirements": {
         "description": "Beta testers."
@@ -175,6 +180,7 @@
     },
     {
       "name": "Charlie Team",
+      "track": "Staff allocated",
       "style": {},
       "requirements": {
         "description": "Quality Assurance team."
@@ -182,6 +188,7 @@
     },
     {
       "name": "Designer",
+      "track": "Staff allocated",
       "style": {},
       "requirements": {
         "description": "Artistic Director. Handles the stylesheets and general art direction of the site."
@@ -189,6 +196,7 @@
     },
     {
       "name": "First-Line Support",
+      "track": "Staff allocated",
       "style": {},
       "requirements": {
         "description": "Helps with day-to-day site tasks and supports users when they need help."
@@ -196,6 +204,7 @@
     },
     {
       "name": "Forum Moderator",
+      "track": "Staff allocated",
       "style": {},
       "requirements": {
         "description": "Supervises and moderates forums and torrent comments."
@@ -203,6 +212,7 @@
     },
     {
       "name": "Production Manager",
+      "track": "Staff allocated",
       "style": {},
       "requirements": {
         "description": "Moderates torrents and general site content. Also supports and instructs secondary user classes."
@@ -210,6 +220,7 @@
     },
     {
       "name": "Technician, Sound Engineer",
+      "track": "Staff allocated",
       "style": {},
       "requirements": {
         "description": "Designs and writes the site code."
@@ -217,6 +228,7 @@
     },
     {
       "name": "Roadie",
+      "track": "Staff allocated",
       "style": {},
       "requirements": {
         "description": "In charge of everything."
@@ -224,6 +236,7 @@
     },
     {
       "name": "Donor",
+      "track": "Staff allocated",
       "style": {},
       "requirements": {
         "description": "Has donated money to help keep the site running."
@@ -231,6 +244,7 @@
     },
     {
       "name": "Torrent Celebrity",
+      "track": "Staff allocated",
       "style": {},
       "requirements": {
         "description": "Approved staff member of another tracker Orpheus works closely with. Not granted on request."

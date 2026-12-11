@@ -274,6 +274,7 @@
     },
     {
       "name": "Uploader",
+      "track": "Staff allocated",
       "style": { "color": "#00ff2d", "icon": "fas fa-upload", "sparkle": true },
       "requirements": { "description": "Discretionary group for trusted uploaders." },
       "perks": [
@@ -287,6 +288,7 @@
     },
     {
       "name": "Torrent Moderator",
+      "track": "Staff allocated",
       "style": { "color": "#2980b9", "icon": "fas fa-badge-check" },
       "requirements": { "description": "Staff group that checks pending torrents in the moderation queue." },
       "perks": [
@@ -300,6 +302,7 @@
     },
     {
       "name": "Editor",
+      "track": "Staff allocated",
       "style": { "color": "#15B097", "icon": "fas fa-user-pen" },
       "requirements": { "description": "Discretionary group that fixes other users' torrent pages." },
       "perks": [
@@ -312,6 +315,7 @@
     },
     {
       "name": "Trustee",
+      "track": "Staff allocated",
       "style": { "color": "#272727", "icon": "fas fa-shield" },
       "requirements": { "description": "Discretionary group for close associates of the site." },
       "perks": [
@@ -325,16 +329,19 @@
     },
     {
       "name": "Moderador",
+      "track": "Staff allocated",
       "style": { "color": "#4ECDC4", "icon": "fas fa-user-shield" },
       "requirements": { "description": "Samaritano moderator." }
     },
     {
       "name": "Administrator",
+      "track": "Staff allocated",
       "style": { "color": "#f92672", "icon": "fas fa-user-secret" },
       "requirements": { "description": "Samaritano administrator." }
     },
     {
       "name": "Owner",
+      "track": "Staff allocated",
       "style": { "color": "#c3f32f", "icon": "fas fa-crown" },
       "requirements": { "description": "Samaritano owner." }
     }

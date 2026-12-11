@@ -141,6 +141,7 @@
     },
     {
       "name": "VIP",
+      "track": "Staff allocated",
       "style": { "color": "#ff473d" },
       "requirements": { "description": "Appointed by staff for significant contributions to AnimeBytes." },
       "perks": [
@@ -150,6 +151,7 @@
     },
     {
       "name": "Sensei",
+      "track": "Staff allocated",
       "style": { "color": "#c36d50" },
       "requirements": { "description": "Retired AnimeBytes staff member." },
       "perks": [
@@ -159,6 +161,7 @@
     },
     {
       "name": "Staff",
+      "track": "Staff allocated",
       "style": { "color": "#ff1a1a" },
       "requirements": { "description": "Current AnimeBytes staff member." },
       "perks": [
@@ -185,21 +188,25 @@
     },
     {
       "name": "App Reviewer",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Secondary role with undisclosed requirements; selected by staff." }
     },
     {
       "name": "Torrent Support",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Secondary role assisting staff with torrents; requirements are undisclosed." }
     },
     {
       "name": "First Line Support",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Secondary role assisting staff with non-user-facing functions; requirements are undisclosed." }
     },
     {
       "name": "Community Celebrity",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Full staff member at another tracker that meets AnimeBytes' requirements." },
       "perks": [

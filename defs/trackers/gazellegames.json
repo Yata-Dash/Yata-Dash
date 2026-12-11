@@ -5,7 +5,7 @@
   "abbr": "GGn",
   "url": "https://gazellegames.net",
   "type": "gazelle_games",
-  "last_updated": "2026-09-22",
+  "last_updated": "2026-12-11",
   "api": {
     "api_key_hint": "Profile Settings → API Keys. Create a key with the User permission; it is shown only once."
   },
@@ -132,6 +132,7 @@
     },
     {
       "name": "VIP",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Special users; similar to Elite Gamer with additional privileges." },
       "perks": [
@@ -141,66 +142,79 @@
     },
     {
       "name": "Uploader",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Member of the dedicated internal upload team." }
     },
     {
       "name": "Legend",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Former senior staff member." }
     },
     {
       "name": "VIP+",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Hand-picked members who played an integral role in GazelleGames' development." }
     },
     {
       "name": "Staff Trainee",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Entry-level moderator learning staff responsibilities." }
     },
     {
       "name": "Moderator",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Journeyman staff moderating site areas." }
     },
     {
       "name": "Community Moderator",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Moderator responsible for community involvement." }
     },
     {
       "name": "Torrent Moderator",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Moderator responsible for torrent quality." }
     },
     {
       "name": "Junior Developer",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Developer whose live changes require senior approval." }
     },
     {
       "name": "Senior Moderator",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Experienced moderator who also assists with account management." }
     },
     {
       "name": "Team Leaders",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Staff responsible for major site areas and junior teams." }
     },
     {
       "name": "Senior Developer",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Senior site developer who reviews junior developers' work." }
     },
     {
       "name": "Administrators",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Staff overseeing the site, accounts, donations, and staff team." }
     },
     {
       "name": "Sysop",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Staff responsible for site operations, development, infrastructure, finances, and legal matters." }
     }

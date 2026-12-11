@@ -174,56 +174,67 @@
     },
     {
       "name": "Junior Uploader",
+      "track": "Staff allocated",
       "style": { "color": "#67dd99", "icon": "fas fa-angle-up" },
       "requirements": { "description": "Discretionary group for users who bring fresh content to Blutopia." }
     },
     {
       "name": "Uploader",
+      "track": "Staff allocated",
       "style": { "color": "#2ecc71", "icon": "fas fa-angle-double-up" },
       "requirements": { "description": "Discretionary group for users who bring quality content to Blutopia." }
     },
     {
       "name": "Trustee",
+      "track": "Staff allocated",
       "style": { "color": "#bf55ec", "icon": "fas fa-user-shield" },
       "requirements": { "description": "Former staff, former internal-group members, and close associates." }
     },
     {
       "name": "Internal",
+      "track": "Staff allocated",
       "style": { "color": "#baaf92", "icon": "fas fa-wand-magic-sparkles" },
       "requirements": { "description": "Member of a Blutopia internal release group." }
     },
     {
       "name": "Editor",
+      "track": "Staff allocated",
       "style": { "color": "#15b097", "icon": "fas fa-user-pen" },
       "requirements": { "description": "Discretionary group that fixes other users' torrent pages." }
     },
     {
       "name": "Torrent Moderator",
+      "track": "Staff allocated",
       "style": { "color": "#15b097", "icon": "fas fa-badge-check" },
       "requirements": { "description": "Staff group that checks pending torrents in the moderation queue." }
     },
     {
       "name": "Moderator",
+      "track": "Staff allocated",
       "style": { "color": "#0beac5", "icon": "fas fa-gavel" },
       "requirements": { "description": "Blutopia moderator." }
     },
     {
       "name": "Super Mod",
+      "track": "Staff allocated",
       "style": { "color": "#ea7c0b", "icon": "fas fa-dragon" },
       "requirements": { "description": "Blutopia senior moderation group." }
     },
     {
       "name": "systemd",
+      "track": "Staff allocated",
       "style": { "color": "#3fd475", "icon": "fas fa-code-compare" },
       "requirements": { "description": "Staff supporting administrators with site and infrastructure management." }
     },
     {
       "name": "Administrator",
+      "track": "Staff allocated",
       "style": { "color": "#e30b5d", "icon": "fas fa-chess-queen" },
       "requirements": { "description": "Blutopia administrator." }
     },
     {
       "name": "Super Admin",
+      "track": "Staff allocated",
       "style": { "color": "#ff0000", "icon": "fas fa-chess-king" },
       "requirements": { "description": "Staff administering Blutopia and its infrastructure." }
     }

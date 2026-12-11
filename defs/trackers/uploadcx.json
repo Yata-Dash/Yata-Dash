@@ -29,6 +29,7 @@
     },
     {
       "name": "Parked",
+      "track": "Staff allocated",
       "style": { "icon": "fas fa-box-open-full" },
       "requirements": { "description": "Staff-assigned group; immune to automated H&R warnings." },
       "perks": [
@@ -325,6 +326,7 @@
     },
     {
       "name": "Network Affiliate",
+      "track": "Staff allocated",
       "style": { "color": "#78bdbf", "icon": "fas fa-sitemap" },
       "requirements": { "description": "No automatic promotion requirements are published." },
       "perks": [
@@ -337,6 +339,7 @@
     },
     {
       "name": "Junior Uploader",
+      "track": "Staff allocated",
       "style": { "color": "#2ecc71", "icon": "fas fa-file-arrow-up" },
       "requirements": { "description": "No automatic promotion requirements are published." },
       "perks": [
@@ -351,6 +354,7 @@
     },
     {
       "name": "Uploader",
+      "track": "Staff allocated",
       "style": { "color": "#2ecca0", "icon": "fas fa-cloud-arrow-up", "sparkle": true },
       "requirements": { "description": "No automatic promotion requirements are published." },
       "perks": [
@@ -366,6 +370,7 @@
     },
     {
       "name": "Trustee",
+      "track": "Staff allocated",
       "style": { "color": "#bf55ec", "icon": "fas fa-badge-check", "sparkle": true },
       "requirements": { "description": "No automatic promotion requirements are published." },
       "perks": [
@@ -381,6 +386,7 @@
     },
     {
       "name": "Internal",
+      "track": "Staff allocated",
       "style": { "color": "#ffce2e", "icon": "fas fa-cards", "sparkle": true },
       "requirements": { "description": "No automatic promotion requirements are published." },
       "perks": [
@@ -396,6 +402,7 @@
     },
     {
       "name": "Editor",
+      "track": "Staff allocated",
       "style": { "color": "#159ab0", "icon": "fas fa-square-quote" },
       "requirements": { "description": "No automatic promotion requirements are published." },
       "perks": [
@@ -411,6 +418,7 @@
     },
     {
       "name": "Torrent Moderator",
+      "track": "Staff allocated",
       "style": { "color": "#15b097", "icon": "fas fa-clipboard-list" },
       "requirements": { "description": "No automatic promotion requirements are published." },
       "perks": [

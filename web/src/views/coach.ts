@@ -205,7 +205,9 @@ export function coachHtml(t: Tracker, stats: TrackerStatsResponse | undefined, g
       ${rankBody(o, settings)}
     </div>`).join('');
 
-  const tracks = [...new Set(groups.map(trackOf))].sort((a, b) => Number(!!a) - Number(!!b)); // the main ladder first
+  // The main ladder, then those to work up, then the ranks that are only given.
+  const place = (track: string) => !track ? 0 : groups.some(g => trackOf(g) === track && canBeEarned(g)) ? 1 : 2;
+  const tracks = [...new Set(groups.map(trackOf))].sort((a, b) => place(a) - place(b));
   const every = tracks.map(track => `${track ? `<div class="coach-track">${esc(track)}</div>` : ''}
     ${groups.map((g, i) => {
       if (trackOf(g) !== track) return '';

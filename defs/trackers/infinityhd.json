@@ -522,6 +522,7 @@
     },
     {
       "name": "Parked",
+      "track": "Staff allocated",
       "style": {
         "color": "#B0BEC5",
         "icon": "fas fa-user-lock"
@@ -533,6 +534,7 @@
     },
     {
       "name": "Lodestar",
+      "track": "Staff allocated",
       "style": {
         "color": "#ffc23d",
         "icon": "fas fa-star-sharp",
@@ -545,6 +547,7 @@
     },
     {
       "name": "Internal",
+      "track": "Staff allocated",
       "style": {
         "color": "#BAAF92",
         "icon": "fas fa-satellite",
@@ -557,6 +560,7 @@
     },
     {
       "name": "Fusion",
+      "track": "Staff allocated",
       "style": {
         "color": "#ff8c42",
         "icon": "fas fa-atom",
@@ -569,6 +573,7 @@
     },
     {
       "name": "Pathfinder",
+      "track": "Staff allocated",
       "style": {
         "color": "#4bb8ff",
         "icon": "fas fa-location-arrow",
@@ -581,6 +586,7 @@
     },
     {
       "name": "Torrent Editor",
+      "track": "Staff allocated",
       "style": {
         "color": "#94a3b8",
         "icon": "fas fa-pen-to-square"
@@ -592,6 +598,7 @@
     },
     {
       "name": "Torrent Moderator",
+      "track": "Staff allocated",
       "style": {
         "color": "#34d399",
         "icon": "fas fa-clipboard-check"
@@ -603,6 +610,7 @@
     },
     {
       "name": "Moderator",
+      "track": "Staff allocated",
       "style": {
         "color": "#f59e0b",
         "icon": "fas fa-gavel"
@@ -614,6 +622,7 @@
     },
     {
       "name": "Sysop",
+      "track": "Staff allocated",
       "style": {
         "color": "#22d3ee",
         "icon": "fas fa-rectangle-terminal"
@@ -625,6 +634,7 @@
     },
     {
       "name": "Admin",
+      "track": "Staff allocated",
       "style": {
         "color": "#ef4d5e",
         "icon": "fas fa-key"
@@ -636,6 +646,7 @@
     },
     {
       "name": "Owner",
+      "track": "Staff allocated",
       "style": {
         "color": "#ffcf3f",
         "icon": "fas fa-crown"
@@ -647,6 +658,7 @@
     },
     {
       "name": "Bot",
+      "track": "Staff allocated",
       "style": {
         "color": "#FFB300",
         "icon": "fas fa-gear"
