@@ -6,7 +6,7 @@
   "url": "https://retroflix.net",
   "aliases": ["https://retroflix.club"],
   "type": "custom",
-  "last_updated": "2026-07-16",
+  "last_updated": "2026-12-11",
   "approved_by": {
     "name": "ovrflo",
     "role": "Special Effects",
@@ -141,6 +141,7 @@
     },
     {
       "name": "VIP",
+      "track": "Staff allocated",
       "style": {
         "color": "#009f00",
         "icon": "fas fa-gem",
@@ -152,6 +153,7 @@
     },
     {
       "name": "Retiree",
+      "track": "Staff allocated",
       "style": {
         "color": "#1cc6d5",
         "icon": "fas fa-umbrella-beach"
@@ -162,6 +164,7 @@
     },
     {
       "name": "Uploader",
+      "track": "Staff allocated",
       "style": {
         "color": "#2ECC71",
         "icon": "fas fa-upload"
@@ -172,6 +175,7 @@
     },
     {
       "name": "Director",
+      "track": "Staff allocated",
       "style": {
         "color": "#6495ed",
         "icon": "fas fa-clapperboard"
@@ -182,6 +186,7 @@
     },
     {
       "name": "Producer",
+      "track": "Staff allocated",
       "style": {
         "color": "#4b0082",
         "icon": "fas fa-user-tie"
@@ -192,6 +197,7 @@
     },
     {
       "name": "Executive Producer",
+      "track": "Staff allocated",
       "style": {
         "color": "#ff0000",
         "icon": "fas fa-crown"

@@ -4,6 +4,13 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 `Beta-YYYYMMDD[letter]`.
 
 
+## [Unreleased]
+
+### Changed
+
+- **The progression coach lists staff-allocated ranks apart** from the ones you can work toward.
+
+
 ## [Beta-20261211]
 
 ### Added

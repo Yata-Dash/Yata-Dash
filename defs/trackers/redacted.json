@@ -5,7 +5,7 @@
   "abbr": "RED",
   "url": "https://redacted.sh",
   "type": "gazelle_json",
-  "last_updated": "2026-09-22",
+  "last_updated": "2026-12-11",
   "api": {
     "api_key_hint": "User Settings → API Keys. Grant the read-only User scope."
   },
@@ -137,6 +137,7 @@
     },
     {
       "name": "VIP",
+      "track": "Staff allocated",
       "style": {},
       "requirements": {
         "description": "Be Awesome."
@@ -149,6 +150,7 @@
     },
     {
       "name": "Legend",
+      "track": "Staff allocated",
       "style": {},
       "requirements": {
         "description": "Former Redacted staff member."
@@ -161,6 +163,7 @@
     },
     {
       "name": "Forum Moderator",
+      "track": "Staff allocated",
       "style": {},
       "requirements": {
         "description": "Don't ask us; be awesome."
@@ -168,6 +171,7 @@
     },
     {
       "name": "Moderator",
+      "track": "Staff allocated",
       "style": {},
       "requirements": {
         "description": "Redacted staff class."
@@ -175,6 +179,7 @@
     },
     {
       "name": "Senior Moderator",
+      "track": "Staff allocated",
       "style": {},
       "requirements": {
         "description": "Redacted senior staff class."
@@ -182,6 +187,7 @@
     },
     {
       "name": "Developer",
+      "track": "Staff allocated",
       "style": {},
       "requirements": {
         "description": "Redacted developer staff class."
@@ -189,6 +195,7 @@
     },
     {
       "name": "Administrator",
+      "track": "Staff allocated",
       "style": {},
       "requirements": {
         "description": "Redacted administrator class."
@@ -196,6 +203,7 @@
     },
     {
       "name": "Sysop",
+      "track": "Staff allocated",
       "style": {},
       "requirements": {
         "description": "Redacted Sysop class."

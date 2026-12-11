@@ -7,7 +7,7 @@
   "aliases": ["https://speedapp.to", "https://speedappio.org"],
   "notes": "Aliases are its announce mirrors (ramjet.speedapp.to, ramjet.speedappio.org): qui counts torrents by primary announce host, and a mirror the def does not name is a torrent Yata cannot attribute.",
   "type": "custom",
-  "last_updated": "2026-09-15",
+  "last_updated": "2026-12-11",
   "approved_by": {
     "name": "ovrflo",
     "role": "Staff",
@@ -161,6 +161,7 @@
     },
     {
       "name": "Star",
+      "track": "Staff allocated",
       "style": {
         "color": "#f5c518",
         "icon": "fas fa-star"
@@ -171,6 +172,7 @@
     },
     {
       "name": "VIP",
+      "track": "Staff allocated",
       "style": {
         "color": "#009f00",
         "icon": "fas fa-gem"
@@ -181,6 +183,7 @@
     },
     {
       "name": "Legend VIP",
+      "track": "Staff allocated",
       "style": {
         "color": "#50c878",
         "icon": "fas fa-gem",
@@ -202,6 +205,7 @@
     },
     {
       "name": "Hall of Fame",
+      "track": "Staff allocated",
       "style": {
         "color": "#daa520",
         "icon": "fas fa-trophy"
@@ -212,6 +216,7 @@
     },
     {
       "name": "Helper",
+      "track": "Staff allocated",
       "style": {
         "color": "#87ceeb",
         "icon": "fas fa-handshake-angle"
@@ -222,6 +227,7 @@
     },
     {
       "name": "Junior Uploader",
+      "track": "Staff allocated",
       "style": {
         "color": "#98fb98",
         "icon": "fas fa-upload"
@@ -232,6 +238,7 @@
     },
     {
       "name": "Uploader",
+      "track": "Staff allocated",
       "style": {
         "color": "#32cd32",
         "icon": "fas fa-upload"
@@ -242,6 +249,7 @@
     },
     {
       "name": "Elite Uploader",
+      "track": "Staff allocated",
       "style": {
         "color": "#228b22",
         "icon": "fas fa-cloud-arrow-up"
@@ -252,6 +260,7 @@
     },
     {
       "name": "Encoder",
+      "track": "Staff allocated",
       "style": {
         "color": "#ba55d3",
         "icon": "fas fa-photo-film"
@@ -262,6 +271,7 @@
     },
     {
       "name": "Junior Moderator",
+      "track": "Staff allocated",
       "style": {
         "color": "#ff7f50",
         "icon": "fas fa-gavel"
@@ -272,6 +282,7 @@
     },
     {
       "name": "Moderator",
+      "track": "Staff allocated",
       "style": {
         "color": "#ff0000",
         "icon": "fas fa-gavel"
@@ -282,6 +293,7 @@
     },
     {
       "name": "Administrator",
+      "track": "Staff allocated",
       "style": {
         "color": "#ff4500",
         "icon": "fas fa-user-shield"
@@ -292,6 +304,7 @@
     },
     {
       "name": "Supervisor",
+      "track": "Staff allocated",
       "style": {
         "color": "#b22222",
         "icon": "fas fa-user-tie"
@@ -302,6 +315,7 @@
     },
     {
       "name": "Owner",
+      "track": "Staff allocated",
       "style": {
         "color": "#ff3030",
         "icon": "fas fa-chess-king",
@@ -313,6 +327,7 @@
     },
     {
       "name": "Coder",
+      "track": "Staff allocated",
       "style": {
         "color": "#00ced1",
         "icon": "fas fa-code"

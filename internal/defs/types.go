@@ -644,7 +644,8 @@ type CustomAPI struct {
 type GroupDef struct {
 	Name string `json:"name"`
 	// Track names the side ladder a rank belongs to ("Uploader", "Seeder"),
-	// where a tracker has one beside its main ladder. Empty = the main one.
+	// where a tracker has one beside its main ladder, or sets apart the ranks
+	// staff give ("Staff allocated"). Empty = the main ladder.
 	// What comes after a rank is the next one on the same track.
 	Track        string            `json:"track,omitempty"`
 	Style        GroupStyle        `json:"style"`

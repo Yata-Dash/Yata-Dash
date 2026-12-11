@@ -5,7 +5,7 @@
   "abbr": "BTN",
   "url": "https://broadcasthe.net",
   "type": "custom",
-  "last_updated": "2026-09-22",
+  "last_updated": "2026-12-11",
   "scrape": {
     "disable_scraping": true
   },
@@ -178,71 +178,85 @@
     },
     {
       "name": "Encoder",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Member of BTN's Encoding or Capping Team, or an external encoder who uploads their content to BTN." }
     },
     {
       "name": "VIP",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Selected by administrators or SysOps for significant contributions to BTN." }
     },
     {
       "name": "Torrent Celebrity",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Administrator or SysOp at a tracker with a close relationship to BTN." }
     },
     {
       "name": "Legend",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Former BTN staff member." }
     },
     {
       "name": "First-Line Support",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Support staff assisting with general issues and questions." }
     },
     {
       "name": "TV Technician",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Staff maintaining BTN's torrent quality and metadata." }
     },
     {
       "name": "Designer",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Staff responsible for BTN graphics and layouts." }
     },
     {
       "name": "Junior Coder",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Development staff fixing bugs and creating features under senior oversight." }
     },
     {
       "name": "Moderator",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Staff moderating IRC and forums, editing torrents, and assisting with accounts." }
     },
     {
       "name": "Developer",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Staff leading and coordinating BTN development and release management." }
     },
     {
       "name": "Team Leader",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Staff member responsible for managing a BTN staff team." }
     },
     {
       "name": "Administrator",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Senior management responsible for BTN operations, staff, security, and strategy." }
     },
     {
       "name": "Lead Developer",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Senior development staff responsible for resolving site-wide technical issues." }
     },
     {
       "name": "SysOp",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "BTN system operator." }
     }

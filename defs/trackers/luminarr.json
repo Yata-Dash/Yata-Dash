@@ -374,6 +374,7 @@
     },
     {
       "name": "Luminal",
+      "track": "Staff allocated",
       "style": {
         "color": "#5a3ccd",
         "icon": "fas fa-sparkles",

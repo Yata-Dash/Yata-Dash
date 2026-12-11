@@ -5,7 +5,7 @@
   "abbr": "NBL",
   "url": "https://nebulance.io",
   "type": "gazelle_antneb",
-  "last_updated": "2026-07-27",
+  "last_updated": "2026-12-11",
   "api": {
     "api_key_hint": "User Settings → API Keys. Create a key with permission to access your own user information."
   },
@@ -258,6 +258,7 @@
     },
     {
       "name": "Torrent Celebrity",
+      "track": "Staff allocated",
       "style": {
         "color": "#9933ff"
       },
@@ -267,6 +268,7 @@
     },
     {
       "name": "Cylon",
+      "track": "Staff allocated",
       "style": {
         "color": "#40bfff"
       },
@@ -276,6 +278,7 @@
     },
     {
       "name": "Legend",
+      "track": "Staff allocated",
       "style": {
         "color": "#d59017"
       },
@@ -285,6 +288,7 @@
     },
     {
       "name": "Moderator",
+      "track": "Staff allocated",
       "style": {
         "color": "#c63526"
       },
@@ -300,6 +304,7 @@
     },
     {
       "name": "Administrator",
+      "track": "Staff allocated",
       "style": {
         "color": "#bf5fff"
       },
@@ -309,6 +314,7 @@
     },
     {
       "name": "SysOp",
+      "track": "Staff allocated",
       "style": {
         "color": "#33cc33"
       },
