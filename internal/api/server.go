@@ -35,6 +35,8 @@ type Deps struct {
 	// literals and localhost — a reverse proxy's domain, typically. "*"
 	// disables the check. See hostguard.go for why the default is narrow.
 	AllowedHosts []string
+
+	quiNeeds quiNeedCache
 }
 
 // compressible lists the response types worth gzipping; text/plain and

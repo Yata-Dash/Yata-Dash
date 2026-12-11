@@ -132,6 +132,9 @@ type seedTorrent struct {
 	Progress float64 `json:"progress"`
 	Size     int64   `json:"size"`
 	Seeded   int64   `json:"seeding_time"`
+	Name     string  `json:"name,omitempty"`
+	Full     int64   `json:"total_size,omitempty"`
+	Got      int64   `json:"downloaded,omitempty"`
 	Health   string  `json:"tracker_health,omitempty"`
 	Helper   string  `json:"qui_helper,omitempty"`
 }

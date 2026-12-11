@@ -35,6 +35,10 @@
   "rules": {
     "min_ratio": 0.2,
     "min_seed_hours": 72,
+    "min_seed_hours_per_gib": 5,
+    "min_seed_hours_over_gib": 10,
+    "max_seed_days": 21,
+    "seed_exempt_ratio": 1,
     "login_immune_from_group": "Power User",
     "note": "Seed time adds 5 hours per GiB over 10 GiB, capped at 21 days. It applies from 10% downloaded; grace is four times the minimum when complete or 7 days when incomplete. Uploaders, connected peers, and torrents with ratio at least 1.0 are exempt. Five H&Rs revoke download privileges."
   },

@@ -100,7 +100,7 @@ Each tracker's stats are stored as separate **layers** in `stat_layers`:
 |---|---|
 | `api` | The fetcher, on every successful refresh. Replaced whole each time. |
 | `scrape` | The profile scraper. |
-| `qui` | Seed size, average seed time and problem counts from a linked qui (qBittorrent) instance. |
+| `qui` | Seed size, average seed time, and problem and still-need-seeding counts from a linked qui (qBittorrent) instance. |
 | `manual` | Values typed in by the user, seeded from `config.json` at startup. |
 
 `stats.Merged` reads them in priority order, **api → scrape → manual**. The
@@ -217,7 +217,7 @@ views render HTML strings and re-render on state changes.
 | Rank ladder and capabilities | `defs/capabilities.go`, `api/groupladder.go` | `views/detail.ts`, `components/capabilities.ts` |
 | Alerts and weekly digest | `internal/notify`, `api/alerts.go`, `digest.go` | `components/alertsPanel.ts`, `alertsTab.ts` |
 | Pathways (invite routes) | `internal/pathways`, `api/pathways.go` | `views/pathways.ts`, `utils/pins.ts` |
-| qui (qBittorrent) integration | `api/qui.go`, `quiseed.go`, `quiproblems.go` | `components/qui.ts` |
+| qui (qBittorrent) integration | `api/qui.go`, `quiseed.go`, `quiproblems.go`, `quineeds.go` | `components/qui.ts` |
 | Import from Prowlarr or Jackett | `api/prowlarr.go`, `jackett.go` | Add-tracker modal |
 | Tracker test and type detection | `api/trackertest.go`, `trackerdetect.go` | `components/trackerTest.ts` |
 | Login, 2FA, API tokens | `api/auth.go`, `auth_2fa.go`, `totp.go`, `tokens.go`, `logins.go` | `components/tokensTab.ts` |

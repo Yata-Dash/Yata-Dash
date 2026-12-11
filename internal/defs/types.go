@@ -406,9 +406,9 @@ type TrackerRules struct {
 	// red ONLY below this value when set (otherwise generic thresholds).
 	MinRatio float64 `json:"min_ratio,omitempty"`
 	// MinSeedDays is the tracker's minimum seed time per torrent, in days
-	// (e.g. seedpool 10, InfinityHD 3). DISPLAY-ONLY reference — Yata does
-	// no per-torrent tracking or calculations with it, and the fine print
-	// (partial-download thresholds, exemptions, …) stays on the tracker.
+	// (e.g. seedpool 10, InfinityHD 3). Shown as a reference, and measured
+	// against qui's torrents to count those that still need seeding (see
+	// MinSeedTime); other fine print stays on the tracker.
 	MinSeedDays int `json:"min_seed_days,omitempty"`
 	// MinSeedHours represents exact minimums that are not a whole number of
 	// days (e.g. GazelleGames requires 80 hours). It takes precedence over
@@ -419,6 +419,14 @@ type TrackerRules struct {
 	// the UI when present.
 	MinSeedDaysEpisode int `json:"min_seed_days_episode,omitempty"`
 	MinSeedDaysSeason  int `json:"min_seed_days_season,omitempty"`
+	// MinSeedHoursPerGiB is added to the minimum for each GiB of a torrent
+	// above MinSeedHoursOverGiB, up to MaxSeedDays (0 = no limit).
+	MinSeedHoursPerGiB  float64 `json:"min_seed_hours_per_gib,omitempty"`
+	MinSeedHoursOverGiB float64 `json:"min_seed_hours_over_gib,omitempty"`
+	MaxSeedDays         int     `json:"max_seed_days,omitempty"`
+	// SeedExemptRatio is the ratio at which a torrent no longer has to meet
+	// the minimum seed time (0 = none).
+	SeedExemptRatio float64 `json:"seed_exempt_ratio,omitempty"`
 	// MaxLoginGapDays is how long an account may go without a login before
 	// the tracker acts on it — disabling, parking or pruning. Unlike the seed
 	// minimums above this is NOT display-only: it is the denominator for

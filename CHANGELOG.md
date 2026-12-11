@@ -10,6 +10,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 - **Skip the Commercials** (STC): API only.
 - **Average seed time from qui**, for trackers that don't report it: an estimate that likely reads high, so it's off until you turn it on in Settings → Integrations.
+- **Torrents that still need seeding**: the qui bar counts those you haven't seeded for as long as the tracker asks, and an alert can watch for any you've stopped. Turn it on in Settings → Integrations.
 
 ### Changed
 
