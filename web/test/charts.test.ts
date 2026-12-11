@@ -94,6 +94,30 @@ test('the Charts menu adds and removes a chart', async () => {
   assert.deepEqual(shown(), ['dchart-uploaded'], 'the last one stays');
 });
 
+test('the Charts menu opens again after a click elsewhere or Escape closes it', async () => {
+  answer();
+  await openDetail(['uploaded']);
+  const button = $('#detail-metrics-btn');
+  const menu = $('#detail-metrics-menu');
+  const open = () => !menu.hidden;
+  assert.equal(open(), false, 'closed to start with');
+  button.click();
+  assert.equal(open(), true);
+  button.click();
+  assert.equal(open(), false);
+  button.click();
+  doc.body.click();
+  assert.equal(open(), false, 'a click elsewhere closes it');
+  button.click();
+  assert.equal(open(), true, 'it opens after a click elsewhere');
+  doc.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+  assert.equal(open(), false, 'Escape closes it');
+  button.click();
+  assert.equal(open(), true, 'it opens after Escape');
+  menu.click();
+  assert.equal(open(), true, 'a click inside leaves it open');
+});
+
 // ── Per day ─────────────────────────────────────────────────────────────────
 
 test('a rate covers the days up to each point, once there are enough of them', () => {

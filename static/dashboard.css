@@ -1373,6 +1373,8 @@ button.ms-option{font-family:inherit;line-height:inherit;width:100%;text-align:l
   margin-bottom:12px;flex-wrap:wrap;
 }
 .detail-controls-right{display:flex;align-items:center;gap:8px}
+/* Its button ends the row: opening rightwards, the menu left the window. */
+.detail-controls-right .history-menu{left:auto;right:0}
 /* Built-in chart hover tooltip (mini-charts) */
 .hc-tip{
   position:absolute;pointer-events:none;z-index:5;
