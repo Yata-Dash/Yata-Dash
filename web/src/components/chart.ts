@@ -86,6 +86,13 @@ export interface ChartMilestone {
   label: string; // e.g. "10 TiB"
 }
 
+/** A shaded stretch of time, e.g. an outage. */
+export interface ChartBand {
+  from: number;  // unix sec
+  to: number;
+  title: string; // hover text
+}
+
 export interface ChartOptions {
   series: ChartSeries[];
   from: number; // unix sec window (from the API's range echo)
@@ -95,6 +102,7 @@ export interface ChartOptions {
   refLines?: ChartRefLine[];
   events?: ChartEvent[];
   milestones?: ChartMilestone[];
+  bands?: ChartBand[];
   // Floor the y-tick step at 1 — for whole-number metrics (uploads, seeding)
   // in value mode. Rate mode stays fractional (0.5 uploads/day is real).
   integerTicks?: boolean;
@@ -171,7 +179,7 @@ export function renderChart(container: HTMLElement, opts: ChartOptions): void {
     // Growing/varying, no target: ground at zero (or the negative floor) so the
     // climb reads against a fixed baseline.
     yMin = Math.min(0, dMin);
-    yMax = dMax;
+    yMax = Math.max(0, dMax);
   }
   if (yMin === yMax) { yMin -= 1; yMax += 1; }
   // Headroom so lines and target labels don't kiss the frame. The centred-flat
@@ -229,6 +237,9 @@ export function renderChart(container: HTMLElement, opts: ChartOptions): void {
     x1: M.left, x2: M.left + plotW, y1: M.top + plotH, y2: M.top + plotH, class: 'hc-axis',
   }));
 
+  // Where losing begins, on a chart that goes below it.
+  if (yMin < 0) svg.appendChild(svgEl('line', { x1: M.left, x2: M.left + plotW, y1: y(0), y2: y(0), class: 'hc-zero' }));
+
   // ── Reference lines (targets) ─────────────────────────────────────────────
   for (const r of opts.refLines ?? []) {
     const ry = y(r.value);
@@ -236,6 +247,16 @@ export function renderChart(container: HTMLElement, opts: ChartOptions): void {
     const lbl = svgEl('text', { x: M.left + plotW - 4, y: ry - 4, class: 'hc-ref-label' });
     lbl.textContent = r.label;
     svg.appendChild(lbl);
+  }
+
+  // ── Bands (under the lines) ───────────────────────────────────────────────
+  // One too narrow to see is left out rather than widened into a longer outage.
+  const bands = (opts.bands ?? []).flatMap(b => {
+    const x1 = x(Math.max(b.from, from)), x2 = x(Math.min(b.to, to));
+    return x2 - x1 >= 1 ? [{ x: x1, width: x2 - x1, title: b.title }] : [];
+  });
+  for (const b of bands) {
+    svg.appendChild(svgEl('rect', { x: b.x, width: b.width, y: M.top, height: plotH, class: 'hc-band', opacity: 0.12 }));
   }
 
   // Event / milestone markers are drawn LAST (after the hit layer) so their
@@ -373,6 +394,15 @@ export function renderChart(container: HTMLElement, opts: ChartOptions): void {
   });
 
   // ── Annotations (drawn on TOP of the hit layer so hover tooltips work) ─────
+  // Each band's foot, along the axis: the part that can be hovered.
+  for (const b of bands) {
+    const foot = svgEl('rect', { x: b.x, width: b.width, y: M.top + plotH - 4, height: 8, class: 'hc-band-foot', opacity: 0.5 });
+    const title = svgEl('title', {});
+    title.textContent = b.title;
+    foot.appendChild(title);
+    svg.appendChild(foot);
+  }
+
   const dateStr = (t: number) => fmtDay(new Date(t * 1000));
   const good = (k: ChartEvent['kind']) => k === 'promotion' || k === 'up';
   const bad = (k: ChartEvent['kind']) => k === 'demotion' || k === 'down';

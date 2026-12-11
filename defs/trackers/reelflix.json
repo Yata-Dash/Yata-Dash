@@ -5,7 +5,7 @@
   "abbr": "RFX",
   "url": "https://reelflix.cc",
   "type": "unit3d",
-  "last_updated": "2026-09-20",
+  "last_updated": "2026-12-11",
   "approved_by": {
     "name": "Slikk",
     "role": "SysOp",
@@ -316,6 +316,7 @@
     },
     {
       "name": "Uploader",
+      "track": "Uploader",
       "style": {
         "color": "#ff5f1f",
         "icon": "fal fa-video-plus"

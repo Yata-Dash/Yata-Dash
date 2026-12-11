@@ -31,8 +31,12 @@
   "url": "https://mytracker.example",
 
   // [OPTIONAL] Alternate base URLs that should also match this definition
-  // (mirror domains, old domains after a rename).
+  // (mirror domains).
   "aliases": ["https://mytracker-mirror.example"],
+
+  // [OPTIONAL] Addresses the site has left for "url", which must be https.
+  // Anyone who added it under one is moved to "url", key and cookie included.
+  "moved_from": ["https://mytracker-old.example"],
 
   // [REQUIRED] Tracker type key — must match a file in defs/types/.
   // Built-in types: "unit3d", "gazelle_json", "gazelle_games",
@@ -283,7 +287,8 @@
     },
 
     // Compute buffer = uploaded bytes − downloaded bytes (requires
-    // byte_fields entries mapped to "uploaded" and "downloaded").
+    // byte_fields entries mapped to "uploaded" and "downloaded"). A buffer the
+    // API reports wins.
     "buffer_from_bytes": true,
 
     // Map paths → canonical BOOLEAN fields, emitting "true"/"false" from any
@@ -379,6 +384,10 @@
       // Group name EXACTLY as the tracker displays it.
       "name": "Power User",
 
+      // Only for a rank on a side ladder (uploaders, seeders) beside the main
+      // one: that ladder's name. What follows a rank is the next on its own.
+      "track": "",
+
       // Visual style for the badge and styled-username rendering.
       "style": {
         "color": "#3b82f6",          // hex colour; omit for theme default
@@ -401,6 +410,7 @@
         "min_total_transfer": "2 TiB", // combined upload + download threshold
         "min_ratio": 1.0,            // number
         "min_seedtime": "1M",        // avg seedtime: 30D / 1M / 1Y style
+        "min_total_seedtime": "500D", // seed time of every torrent added together, same style
         "min_seed_size": "5 TiB",    // concurrent seeding size
         "min_uploads": 0,            // torrent upload count
         "min_adoptions": 0,          // adopted-torrent count (e.g. ANT's adoption program)

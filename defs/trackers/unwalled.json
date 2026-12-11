@@ -3,9 +3,10 @@
   "key": "unwalled",
   "name": "Unwalled",
   "abbr": "UNW",
-  "url": "https://unwalled.cc/",
+  "url": "https://unwalled.me",
+  "moved_from": ["https://unwalled.cc"],
   "type": "unit3d",
-  "last_updated": "2026-07-18",
+  "last_updated": "2026-12-11",
   "approved_by": {
     "name": "VisionsofJoanne",
     "role": "Senior Moderator",

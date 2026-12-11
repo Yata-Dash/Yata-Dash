@@ -4,7 +4,7 @@
 // and exported function names so existing wiring keeps working.
 import type {
   AppSettings, DefInfo, DefsPayload, DetectAttempt, GroupDef, GroupRequirements, OptOutEntry, StatsMap,
-  Tracker, TrackerPayload, TrackerStatsResponse, TrackerTestOverrides, UpdateStatus,
+  Tracker, TrackerPayload, TrackerTestOverrides, UpdateStatus,
 } from '../types';
 import { MANUAL_TYPE, MASKED_KEY, UNKNOWN_TYPE } from '../types';
 import * as api from '../api';
@@ -12,12 +12,15 @@ import { approvalIcon, approvalWarns, scrapeSanctioned } from '../utils/approval
 import { capabilityRow } from './capabilities';
 import { STAT_ROW_DEFS } from './profile';
 import { eventGlobeSvg } from '../utils/icons';
-import { jsId, esc, fieldLabel, fmtAgeDays, fmtBytes, fmtEtaDays, fmtSeedTime, fmtTrackerName, safeColor, safeIconClass } from '../utils/format';
-import { parseAgeDays, parseSeedTime, parseSize } from '../utils/parse';
+import { jsId, esc, fieldLabel, fmtBytes, fmtEtaDays, fmtTrackerName, safeColor, safeIconClass } from '../utils/format';
+import { parseSize } from '../utils/parse';
+import { buildAvailableTargetSpecs, normalizeTargetValue, targetDisplayValue, targetSpecFor } from '../utils/targets';
+import type { TargetSpec } from '../utils/targets';
 import { displaySize, manualShape, normalizeInput, targetShape } from '../utils/units';
 import { findGroupDef, groupRequirementsToTargets, renderGroupBadge, renderUsername } from '../utils/group';
 import { findOptOut, optOutMessage } from '../utils/optout';
-import { addHosts, parseHosts, removeHost } from '../utils/hostList';
+import { parseHosts } from '../utils/hostList';
+import type { HostEdits } from '../utils/hostList';
 import { SettingsSaves } from '../utils/saveQueue';
 import { Generation } from '../utils/inflight';
 import { flipSwitch, setSwitch } from '../utils/controls';
@@ -683,32 +686,6 @@ export async function openAddModal(deps: ModalDeps) {
 // picker offering every stat this tracker actually reports.
 // ─────────────────────────────────────────────────────────────────────────────
 
-export interface TargetSpec {
-  key: string;         // targets-map key
-  label: string;
-  placeholder: string;
-  hint?: string;
-}
-
-/** The classic targets with friendly labels/formats. Availability is still
- *  gated on the tracker reporting the backing stat. */
-const CORE_TARGET_SPECS: TargetSpec[] = [
-  { key: 'uploaded',      label: 'Uploaded',      placeholder: 'e.g. 500 GiB' },
-  { key: 'downloaded',    label: 'Downloaded',    placeholder: 'e.g. 100 GiB' },
-  { key: 'ratio',         label: 'Ratio',         placeholder: 'e.g. 5.00' },
-  { key: 'seed_size',     label: 'Seed Size',     placeholder: 'e.g. 5 TiB' },
-  { key: 'total_uploads', label: 'Total Uploads', placeholder: 'e.g. 50' },
-  { key: 'avg_seed',      label: 'Avg Seed Time', placeholder: 'e.g. 3M or 90D' },
-  { key: 'days',          label: 'Account Age',   placeholder: 'e.g. 1Y 6M or 365', hint: 'Y M W D or plain days — needs a join date' },
-  { key: 'bonus_points',  label: 'Bonus Points',  placeholder: 'e.g. 25000' },
-  { key: 'snatched',      label: 'Snatched',      placeholder: 'e.g. 100' },
-  { key: 'adoptions',     label: 'Adoptions',     placeholder: 'e.g. 10' },
-  // Backed by the monthly_uploads stat where a tracker reports it (Aither's
-  // torrent_uploads_month); still offered where none does, so the requirement
-  // can be recorded — it just renders as an untrackable row there.
-  { key: 'monthly_uploads', label: 'Monthly Uploads', placeholder: 'e.g. 4', hint: 'Uploads this month, where the tracker reports it' },
-];
-
 // ── Manual stats (typed in by the user) ──────────────────────────────────────
 //
 // The same shape as the targets builder below, deliberately: rows of
@@ -943,70 +920,10 @@ function setupManualSection(typeKey: string, stats: Record<string, string> | und
   renderManualRows(_editManualStats);
 }
 
-/** Merged stat field that backs each core target key. */
-const TARGET_BACKING_FIELD: Record<string, string> = {
-  uploaded: 'uploaded', downloaded: 'downloaded', ratio: 'ratio',
-  seed_size: 'seed_size', total_uploads: 'uploads_approved',
-  avg_seed: 'avg_seed_time', days: 'join_date', bonus_points: 'bonus_points',
-  snatched: 'snatched', adoptions: 'adoptions', monthly_uploads: 'monthly_uploads',
-};
-
-/** Fields that never make sense as numeric targets (identity/meta/duration
- *  strings the generic compare can't handle). */
-const TARGET_EXCLUDED_FIELDS = new Set([
-  'username', 'group', 'join_date', 'user_id', 'active_event',
-  'active_event_ends_at', 'active_events', 'unread_mail', 'unread_notifications',
-  'total_seedtime',
-]);
-
 let _targetSpecs: TargetSpec[] = [];             // available for the open tracker
 let _editTargets: Record<string, string> = {};   // targets when the modal opened
 let _editDeadlines: Record<string, string> = {}; // target_deadlines when the modal opened
 let _editJoinDate = '';                          // merged/manual join_date — feeds the default-deadline rule
-
-function targetSpecFor(key: string): TargetSpec {
-  return _targetSpecs.find(s => s.key === key)
-    ?? CORE_TARGET_SPECS.find(s => s.key === key)
-    ?? { key, label: fieldLabel(key), placeholder: 'e.g. 100' };
-}
-
-/** Stats this tracker can target: the core set (where the backing stat is
- *  reported — or all of it before any stats exist) plus every numeric
- *  tracker-specific extra (fl_tokens, upload_snatches, HUNO's *_seeds, …). */
-export function buildAvailableTargetSpecs(t: Tracker, resp: TrackerStatsResponse | undefined): TargetSpec[] {
-  const fields = resp?.fields ?? {};
-  const noStats = Object.keys(fields).length === 0;
-  const have = (f: string) =>
-    fields[f]?.value != null || (f === 'join_date' && !!t.join_date);
-
-  const out: TargetSpec[] = [];
-  for (const spec of CORE_TARGET_SPECS) {
-    // monthly_uploads stays offered even where the tracker doesn't report it,
-    // so the requirement can still be recorded against a ladder that uses it.
-    if (spec.key === 'monthly_uploads' || noStats || have(TARGET_BACKING_FIELD[spec.key])) out.push(spec);
-  }
-  const coreBacked = new Set(Object.values(TARGET_BACKING_FIELD));
-  for (const key of Object.keys(fields).sort()) {
-    if (coreBacked.has(key) || TARGET_EXCLUDED_FIELDS.has(key)) continue;
-    const n = parseFloat(String(fields[key]?.value ?? '').replace(/,/g, ''));
-    if (isNaN(n)) continue;
-    out.push({ key, label: fieldLabel(key), placeholder: 'e.g. 100' });
-  }
-  return out;
-}
-
-/** Stored value → what the input shows (days/avg_seed are stored normalized). */
-export function targetDisplayValue(key: string, stored: string): string {
-  if (key === 'days') {
-    const d = parseAgeDays(stored);
-    return d != null ? fmtAgeDays(d) : stored;
-  }
-  if (key === 'avg_seed') {
-    const s = parseSeedTime(stored);
-    return s !== null ? fmtSeedTime(s) : stored;
-  }
-  return stored;
-}
 
 /** Every target row EXCEPT account age gets an optional goal-date control
  *  (small icon button; the date editor pops on demand so the value stays
@@ -1106,7 +1023,7 @@ export function normalizeChipInput(item: HTMLElement): boolean {
 }
 
 function targetRowHtml(key: string, value: string, deadline: string, editing = false): string {
-  const spec = targetSpecFor(key);
+  const spec = targetSpecFor(key, _targetSpecs);
   const dateLabel = goalDateLabel(deadline);
   return chipItemHtml({
     kind: 'target', key, label: spec.label, hint: spec.hint, value,
@@ -1277,20 +1194,7 @@ export function modalRemoveTargetRow(key: string): void {
 }
 
 
-
-/** Normalize a raw target input to its stored form (days/avg_seed parse to a
- *  number string; everything else is passed through). Returns null when the
- *  value is empty or unparseable, so the caller can drop the row. Shared with
- *  the dashboard targets popover. */
-export function normalizeTargetValue(key: string, raw: string): string | null {
-  const v = raw.trim();
-  if (!v) return null;
-  if (key === 'days')     { const d = parseAgeDays(v);  return d != null ? String(d) : null; }
-  if (key === 'avg_seed') { const s = parseSeedTime(v); return s !== null ? String(s) : null; }
-  return v;
-}
-
-/** Read the builder rows back into a targets map (normalizing days/avg_seed). */
+/** Read the builder rows back into a targets map (normalizing days and durations). */
 function collectTargetRows(): Record<string, string> {
   closeOpenChipEdits();
   const out: Record<string, string> = {};
@@ -2937,21 +2841,6 @@ export async function toggleAutoUpdate(): Promise<void> {
   }
 }
 
-/** Persist the reverse-proxy header opt-in immediately (like the other toggles).
- *  On failure, revert appSettings AND the checkbox — mirrors togglePrivacyQuick
- *  (main.ts) — so the UI never claims a setting persisted when it didn't. */
-/** The hostnames currently on screen, in order.
- *
- *  The stored shape has always been a list — the commas only ever existed in
- *  the old single input, so drawing one chip per host changes nothing on disk
- *  and nothing for anyone upgrading. */
-function readAllowedHostsField(): string[] {
-  const list = document.getElementById('s-host-list');
-  if (!list) return appSettings.allowed_hosts ?? [];
-  return [...list.querySelectorAll<HTMLElement>('[data-host]')]
-    .map(el => el.dataset['host'] ?? '').filter(Boolean);
-}
-
 /** Draw the chips from the saved list.
  *
  *  The remove button carries no inline handler. It used to interpolate the
@@ -2993,35 +2882,29 @@ export async function addAllowedHost(): Promise<void> {
   if (!input) return;
   const parts = parseHosts(input.value);
   if (!parts.length) { input.focus(); return; }
-  // Whether a name is new is decided at this save's turn, on the list the
-  // saves queued before it left: a removal still in flight is not on it.
-  const saved = await commitAllowedHosts(list => addHosts(list, parts));
-  if (saved === null) _sd?.toast('Already on the list', 'error');
-  if (saved !== false) input.value = '';
+  if (await commitAllowedHosts({ allowed_hosts_add: parts })) input.value = '';
   input.focus();
 }
 
 export async function removeAllowedHost(host: string): Promise<void> {
-  await commitAllowedHosts(list => removeHost(list, host));
+  await commitAllowedHosts({ allowed_hosts_remove: [host] });
 }
 
-/** Save a hostname list, redrawing from whatever actually stuck. Resolves
- *  true when saved, false when refused, null when the edit had nothing to do.
+/** Change the hostname list, redrawing from whatever actually stuck. Resolves
+ *  false when the change is refused.
  *
  *  Worth getting right: someone typing their domain here is usually doing it
  *  BEFORE they travel, and will not find out it failed until they are away
  *  from the machine. So a rejection has to be visible now, not silent. */
-async function commitAllowedHosts(edit: (current: string[]) => string[] | null): Promise<boolean | null> {
+async function commitAllowedHosts(edit: HostEdits): Promise<boolean> {
   if (!_sd) return false;
-  // The edit is applied when this save's turn comes, to the list as the saves
-  // before it left it: removing a then b from [a, b] quickly must end at [].
-  // An edit returning null changes nothing, and nothing is sent.
-  const res = await patchSettingsNow(() => {
-    const next = edit(appSettings.allowed_hosts ?? []);
-    return next ? { allowed_hosts: next } : null;
+  // In turn with this tab's other saves, so a name removed and added again
+  // quickly ends up on the list.
+  const { ok, data } = await _settings.run(async () => {
+    const res = await api.patchSettings(edit);
+    if (res.ok) appSettings.allowed_hosts = res.data.allowed_hosts ?? [];
+    return res;
   });
-  if (!res) return null;
-  const { ok, data } = res;
   const hosts = appSettings.allowed_hosts ?? [];
   if (ok) {
     renderAllowedHosts();
@@ -3035,6 +2918,9 @@ async function commitAllowedHosts(edit: (current: string[]) => string[] | null):
   return false;
 }
 
+/** Persist the reverse-proxy header opt-in immediately (like the other toggles).
+ *  On failure, revert appSettings AND the checkbox — mirrors togglePrivacyQuick
+ *  (main.ts) — so the UI never claims a setting persisted when it didn't. */
 export async function toggleTrustProxy(): Promise<void> {
   if (!_sd) return;
   const cb = document.getElementById('s-trust-proxy') as HTMLInputElement | null;
@@ -3422,7 +3308,6 @@ function readSettingsForm(): Partial<AppSettings> {
     max_scrapes_per_day:     Math.max(0, parseInt((document.getElementById('s-max-scrapes') as HTMLInputElement | null)?.value ?? '0', 10) || 0),
     refresh_interval_minutes: Math.max(15, parseInt((document.getElementById('s-refresh-interval') as HTMLInputElement | null)?.value ?? '30', 10) || 30),
     qui_refresh_seconds:      Math.max(1,  parseInt((document.getElementById('s-qui-refresh') as HTMLInputElement | null)?.value ?? '10', 10) || 10),
-    allowed_hosts:            readAllowedHostsField(),
   };
   // The instance list is drawn after a qui round trip; until it is on screen
   // there is nothing to read, and reading [] would switch every instance off.
@@ -3439,18 +3324,10 @@ export function saveSettings(deps: SettingsDeps): Promise<void> {
   return _settings.run(() => saveSettingsNow(deps));
 }
 
-/** Save a few settings straight away (a toggle, the hostname list), queued
- *  behind this tab's form saves. On success they join the baseline, so a later
- *  save of something else doesn't resend them over another tab's change.
- *  A function returning null at its turn has nothing left to change: no
- *  request is sent, and the result is null. */
-export function patchSettingsNow(changes: Partial<AppSettings>): ReturnType<typeof api.patchSettings>;
-export function patchSettingsNow(
-  changes: () => Partial<AppSettings> | null,
-): Promise<Awaited<ReturnType<typeof api.patchSettings>> | null>;
-export function patchSettingsNow(
-  changes: Partial<AppSettings> | (() => Partial<AppSettings> | null),
-): Promise<Awaited<ReturnType<typeof api.patchSettings>> | null> {
+/** Save a few settings straight away (a toggle), queued behind this tab's form
+ *  saves. On success they join the baseline, so a later save of something else
+ *  doesn't resend them over another tab's change. */
+export function patchSettingsNow(changes: Partial<AppSettings>): ReturnType<typeof api.patchSettings> {
   // Applied by the queue before the next save runs, not by the caller.
   return _settings.patch(changes, c => api.patchSettings(c), c => {
     Object.assign(appSettings, JSON.parse(JSON.stringify(c)));
@@ -3586,6 +3463,7 @@ function requirementPairs(req: GroupRequirements): [string, string][] {
   if (req.min_total_transfer) pairs.push(['Total Transfer', displaySize(req.min_total_transfer)]);
   if (req.min_ratio)        pairs.push(['Ratio', String(req.min_ratio)]);
   if (req.min_seedtime)     pairs.push(['Seedtime', req.min_seedtime]);
+  if (req.min_total_seedtime) pairs.push(['Total Seed Time', req.min_total_seedtime]);
   if (req.min_seed_size)    pairs.push(['Seed Size', displaySize(req.min_seed_size)]);
   if (req.min_uploads)      pairs.push(['Uploads', String(req.min_uploads)]);
   if (req.min_adoptions)    pairs.push(['Adoptions', String(req.min_adoptions)]);

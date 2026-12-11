@@ -87,7 +87,7 @@ const TARGET_SHAPES: Record<string, ValueShape> = {
   buffer: 'size', real_uploaded: 'size', real_downloaded: 'size',
   ratio: 'number', total_uploads: 'number', adoptions: 'number', bonus_points: 'number',
   snatched: 'number', monthly_uploads: 'number',
-  avg_seed: 'duration', days: 'age',
+  avg_seed: 'duration', total_seedtime: 'duration', days: 'age',
 };
 
 export const manualShape = (key: string): ValueShape => MANUAL_SHAPES[key] ?? 'text';

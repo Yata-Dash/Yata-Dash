@@ -9,7 +9,7 @@ import (
 // Req is one parsed requirement token from a route's free-text reqs.
 type Req struct {
 	// Kind: class | age | ratio | uploaded | seed_size | uploads | bonus |
-	// seedtime | invite_forum | none | unknown
+	// seedtime | total_seedtime | count | invite_forum | none | unknown
 	Kind string `json:"kind"`
 	// Classes holds the alternative class names for kind "class"
 	// ("Leviathan or Ship" → ["Leviathan", "Ship"]). Trailing "+" stripped.
@@ -22,6 +22,8 @@ type Req struct {
 	// Value: GiB for uploaded/seed_size, plain number for ratio/uploads/
 	// bonus, seconds for seedtime.
 	Value float64 `json:"value,omitempty"`
+	// Field is the stat a kind "count" counts.
+	Field string `json:"field,omitempty"`
 	// AnyOf holds the alternative requirement SETS of kind "any_of", parsed
 	// from "A or B and C": the token is satisfied when every atom of ANY ONE
 	// set is met ("9 months or 6 months and 10+ uploads" → [[9mo], [6mo, 10

@@ -450,6 +450,9 @@ func validateTracker(td TrackerDef, types map[string]TypeDef) error {
 	case td.Type == "":
 		return fmt.Errorf("missing required field: type")
 	}
+	if err := validateMovedFrom(td); err != nil {
+		return err
+	}
 	if _, ok := types[td.Type]; !ok {
 		return fmt.Errorf("unknown tracker type %q (no defs/types/%s.json)", td.Type, td.Type)
 	}
@@ -489,12 +492,30 @@ func validateTracker(td TrackerDef, types map[string]TypeDef) error {
 	return validateDefPaths(paths)
 }
 
+// validateMovedFrom checks a def's url where trackers are moved to it, since
+// their saved keys and cookies go too.
+func validateMovedFrom(td TrackerDef) error {
+	if len(td.MovedFrom) == 0 {
+		return nil
+	}
+	u, err := url.Parse(td.URL)
+	if err != nil || !strings.EqualFold(u.Scheme, "https") || u.Hostname() == "" || net.ParseIP(u.Hostname()) != nil {
+		return fmt.Errorf("moved_from needs url to be an https address with a hostname, got %q", td.URL)
+	}
+	for _, m := range td.MovedFrom {
+		if normURL(m) == normURL(td.URL) {
+			return fmt.Errorf("moved_from lists the tracker's own url, %q", m)
+		}
+	}
+	return nil
+}
+
 // validateDefBaseURL checks the one field in a definition that decides where
 // Yata sends a request.
 //
 // `api.base_url` overrides the URL the user typed, which makes it the only
-// place a def file — data, and increasingly data from contributors — picks a
-// destination. A tracker's API is on the public internet, so an address inside
+// place, with moved_from, a def file — data, and increasingly data from
+// contributors — picks a destination. A tracker's API is on the public internet, so an address inside
 // the user's network is never correct here and is refused rather than warned
 // about.
 //
@@ -637,19 +658,32 @@ func (r *Registry) TrackerByURL(rawURL string) (TrackerDef, bool) {
 	if needle == "" {
 		return TrackerDef{}, false
 	}
+	is := func(u string) bool { return normURL(u) == needle }
+	var moved TrackerDef
+	found := false
 	r.mu.RLock()
 	defer r.mu.RUnlock()
 	for _, td := range r.trackers {
-		if normURL(td.URL) == needle {
+		if is(td.URL) || slices.ContainsFunc(td.Aliases, is) {
 			return td, true
 		}
-		for _, a := range td.Aliases {
-			if normURL(a) == needle {
-				return td, true
-			}
+		// Only where no def has the address now.
+		if !found && slices.ContainsFunc(td.MovedFrom, is) {
+			moved, found = td, true
 		}
 	}
-	return TrackerDef{}, false
+	return moved, found
+}
+
+// CurrentURL returns the address of the site at rawURL: the def's url where
+// rawURL is one the site has moved from, and rawURL itself otherwise.
+func (r *Registry) CurrentURL(rawURL string) string {
+	needle := normURL(rawURL)
+	td, ok := r.TrackerByURL(rawURL)
+	if ok && slices.ContainsFunc(td.MovedFrom, func(u string) bool { return normURL(u) == needle }) {
+		return strings.TrimRight(td.URL, "/")
+	}
+	return rawURL
 }
 
 func normURL(u string) string {

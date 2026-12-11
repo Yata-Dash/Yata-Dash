@@ -1,11 +1,11 @@
 // views/grid.ts — tracker card grid view (reads merged stats fields)
-import type { AppSettings, Tracker, TrackerGroupMap, TrackerStatsResponse } from '../types';
+import type { AppSettings, GroupDef, Tracker, TrackerGroupMap, TrackerStatsResponse } from '../types';
 import { MANUAL_TYPE, usesAPIKey } from '../types';
 import { appSettings, COL_DEFS, fieldOf, numOf, scrapeStatus, strOf } from '../state';
 import { getSortedTrackers } from '../utils/sort';
 import type { SortDir } from '../types';
 import { eventGlobeSvg, unavailEyeSvg } from '../utils/icons';
-import { jsId, esc, errLabel, fieldLabel, fmtBonusPoints, fmtBonusPointsExact, fmtDay, fmtDueDate, fmtEtaDays, fmtGib, fmtGoalRate, fmtRatio, fmtSeedTime, fmtSeedTimeStacked, fmtTrackerName, parseRatio, rateTip, ratioColorFor, safeColor, safeIconClass, safeUrl, srcDot, unreadFlagsHtml } from '../utils/format';
+import { jsId, esc, errLabel, fieldLabel, fmtAgeDays, fmtBonusPoints, fmtBonusPointsExact, fmtDay, fmtDueDate, fmtEtaDays, fmtGib, fmtGoalRate, fmtRatio, fmtSeedTime, fmtSeedTimeStacked, fmtTrackerName, parseRatio, rateTip, ratioColorFor, safeColor, safeIconClass, safeUrl, srcDot, unreadFlagsHtml } from '../utils/format';
 import { getFaviconUrl, memberDays, memberDur, parseAgeDays, parseSize, parseSeedTime } from '../utils/parse';
 import { findGroupDef, groupRequirementsToTargets, renderGroupBadge, renderUsername } from '../utils/group';
 import { computeGoalPacing } from '../utils/pacing';
@@ -577,14 +577,13 @@ function buildMoreStatsBoxes(
     </div>`;
   }
 
-  // Duration stats (total seed time) get the stacked Y/M/W/D + wrapped h/m/s
+  // Duration stats (seed times) get the stacked Y/M/W/D + wrapped h/m/s
   // treatment here so long values don't overflow the card box; other surfaces
   // (detail page, table) keep the single-line form from buildStatRows.
-  const DURATION_FIELDS = new Set(['total_seedtime', 'total_seed_time', 'avg_seed_time']);
+  const isSeedTime = (key: string) => /seed_?time$/.test(key);
   const grid = `<div class="stats-grid" style="margin-top:0">${rows.map(r => {
-    const value = DURATION_FIELDS.has(r.key)
-      ? fmtSeedTimeStacked(parseSeedTime(strOf(stats, r.key)))
-      : esc(r.value);
+    const secs = isSeedTime(r.key) ? parseSeedTime(strOf(stats, r.key)) : null;
+    const value = secs === null ? esc(r.value) : fmtSeedTimeStacked(secs);
     return `<div class="stat-item"><div class="stat-label">${esc(r.label)}</div><div class="stat-value ${esc(r.color)}">${value}${srcDot(r.field, settings)}</div></div>`;
   }).join('')}</div>`;
 
@@ -598,7 +597,7 @@ function buildMoreStatsBoxes(
   return grid + footer;
 }
 
-type TgtRow = {
+export type TgtRow = {
   label: string; cur: string; tgt: string; pct: number; color: string;
   etaDays?: number;   // projected/exact days to reach this target (only when unmet + projectable)
   etaApprox?: boolean; // true for projections that assume continuous activity (e.g. avg seed)
@@ -619,7 +618,7 @@ type TgtRow = {
  * still-trackable-but-empty row renders with "—" and an empty bar (used for
  * any_of alternatives so they stay visible even before stats arrive).
  */
-function targetRowsFor(
+export function targetRowsFor(
   targets: Record<string, string>,
   stats: TrackerStatsResponse | undefined,
   minRatio: number | undefined,
@@ -728,6 +727,18 @@ function targetRowsFor(
     }
     else if (tgtV && tgtV > 0) miss('Avg Seed Time', fmtSeedTime(tgtV), 'pink');
   }
+  // Total seed time — every torrent seeding now adds a day a day. Whole days
+  // once there is one: the full form ("157Y 9M 3W 4D 17h 30m 25s") overruns.
+  if (targets['total_seedtime']) {
+    const curV = parseSeedTime(strOf(stats, 'total_seedtime')), tgtV = parseSeedTime(targets['total_seedtime']);
+    const show = (sec: number) => sec < 86400 ? fmtSeedTime(sec) : fmtAgeDays(Math.floor(sec / 86400));
+    if (curV !== null && tgtV && tgtV > 0) {
+      const remainDays = (tgtV - curV) / 86400, seeding = numOf(stats, 'seeding') ?? 0;
+      push('Total Seed Time', show(curV), show(tgtV), (curV / tgtV) * 100, 'pink',
+        { ...(remainDays > 0 && seeding > 0 ? { etaDays: remainDays / seeding, etaApprox: true } : {}), ...pacingFor('total_seedtime', targets['total_seedtime']) });
+    }
+    else if (tgtV && tgtV > 0) miss('Total Seed Time', show(tgtV), 'pink');
+  }
   // Bonus Points — all tracker types. Both sides go through fmtBonusPoints:
   // the row is "current / target" on one line in a ~400px card, and an
   // unabbreviated nine-digit balance beside a typed-out target overruns it.
@@ -783,7 +794,7 @@ function targetRowsFor(
 /** Target keys with dedicated rendering above — everything else is generic. */
 const KNOWN_TARGET_KEYS = new Set([
   'uploaded', 'downloaded', 'ratio', 'seed_size', 'total_uploads',
-  'days', 'avg_seed', 'bonus_points', 'adoptions', 'snatched',
+  'days', 'avg_seed', 'total_seedtime', 'bonus_points', 'adoptions', 'snatched',
 ]);
 
 /** Amber ETA chip for a target row — gated by show_target_etas. Account age is
@@ -864,7 +875,34 @@ function goalPacingLine(r: TgtRow, settings: AppSettings): string {
   return text ? `<div class="target-goal-line">${esc(text)}</div>` : '';
 }
 
-const renderTargetRow = (r: TgtRow, settings: AppSettings = appSettings, mode: 'chip' | 'full' = 'chip'): string => {
+/** A rank's min_counts requirements (e.g. HUNO's seed-time brackets), in def
+ *  order. Read live from the def, like any_of: never stored as targets. */
+export function countRowsFor(g: GroupDef | undefined, stats: TrackerStatsResponse | undefined): TgtRow[] {
+  const rows: TgtRow[] = [];
+  const hasData = !!stats && Object.keys(stats.fields ?? {}).length > 0;
+  for (const mc of g?.requirements?.min_counts ?? []) {
+    if (!mc.field || !(mc.count > 0)) continue;
+    const label = mc.label || fieldLabel(mc.field);
+    const curStr = strOf(stats, mc.field);
+    const curV = parseInt(curStr.replace(/,/g, ''), 10);
+    if (curStr && !isNaN(curV)) {
+      rows.push({ label, cur: curStr, tgt: String(mc.count), pct: Math.min(100, Math.max(0, (curV / mc.count) * 100)), color: 'teal' });
+    } else {
+      // Present-but-empty: show as untrackable when the tracker returns data
+      // yet omits this field, otherwise a plain pending "—".
+      rows.push({ label, cur: '—', tgt: String(mc.count), pct: 0, color: 'teal', unavailable: hasData });
+    }
+  }
+  return rows;
+}
+
+/** A rank's any_of alternatives: one column of rows each, "or" between. */
+export const anyOfBlock = (alts: string[]): string => `<div class="anyof-wrap">
+    <div class="anyof-label">One of</div>
+    ${alts.map(a => `<div class="anyof-alt">${a}</div>`).join('<div class="anyof-or">or</div>')}
+  </div>`;
+
+export const renderTargetRow = (r: TgtRow, settings: AppSettings = appSettings, mode: 'chip' | 'full' = 'chip'): string => {
   if (r.unavailable) return `<div class="target-row target-row--unavail" title="${esc(UNAVAIL_TIP)}">
   <div class="target-header">
     <span class="target-lbl">${esc(r.label)}</span>
@@ -904,32 +942,13 @@ export function buildTargets(
   // requirements only). Base must be met PLUS at least one alternative.
   const targetGroupDef = tracker.target_group && groupDefs ? findGroupDef(groupDefs, tKey, tracker.target_group) : undefined;
 
-  // min_counts requirements (e.g. HUNO's seed-time brackets) — also rendered
-  // live from the target group's def, in def order, never stored in the
-  // targets map. Folded into `rows` so the promotion-ETA headline and
-  // "Eligible now" state see them as base requirements.
-  const hasData = !!stats && Object.keys(stats.fields ?? {}).length > 0;
-  for (const mc of targetGroupDef?.requirements?.min_counts ?? []) {
-    if (!mc.field || !(mc.count > 0)) continue;
-    const label = mc.label || fieldLabel(mc.field);
-    const curStr = strOf(stats, mc.field);
-    const curV = parseInt(curStr.replace(/,/g, ''), 10);
-    if (curStr && !isNaN(curV)) {
-      rows.push({ label, cur: curStr, tgt: String(mc.count), pct: Math.min(100, Math.max(0, (curV / mc.count) * 100)), color: 'teal' });
-    } else {
-      // Present-but-empty: show as untrackable when the tracker returns data
-      // yet omits this field, otherwise a plain pending "—".
-      rows.push({ label, cur: '—', tgt: String(mc.count), pct: 0, color: 'teal', unavailable: hasData });
-    }
-  }
+  // Folded into `rows` so the promotion-ETA headline and "Eligible now" state
+  // see min_counts as base requirements.
+  rows.push(...countRowsFor(targetGroupDef, stats));
   const anyOf = targetGroupDef?.requirements?.any_of ?? [];
   const anyOfHtml = anyOf.length
-    ? `<div class="anyof-wrap">
-        <div class="anyof-label">One of</div>
-        ${anyOf.map(req =>
-          `<div class="anyof-alt">${targetRowsFor(groupRequirementsToTargets(req), stats, tracker.min_ratio, true).map(r => renderTargetRow(r, settings, mode)).join('')}</div>`
-        ).join('<div class="anyof-or">or</div>')}
-      </div>`
+    ? anyOfBlock(anyOf.map(req =>
+        targetRowsFor(groupRequirementsToTargets(req), stats, tracker.min_ratio, true).map(r => renderTargetRow(r, settings, mode)).join('')))
     : '';
   const requirementNoteHtml = targetGroupDef?.requirements?.note
     ? `<div class="target-group-desc">${esc(targetGroupDef.requirements.note)}</div>`

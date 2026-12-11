@@ -182,25 +182,25 @@ func recordRefreshCheck(d *Deps, id, channel, errKind string, fields int) {
 // values goes to pendingTestResults instead (see promoteOrDiscardPendingTest).
 func testTracker(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id := chi.URLParam(r, "id")
-		t, ok := d.Cfg.Tracker(id)
-		if !ok {
-			jsonError(w, "tracker not found", http.StatusNotFound)
-			return
-		}
-		orig := t // stored credentials, to tell whether overrides changed anything
-
 		body, err := io.ReadAll(r.Body)
 		if err != nil {
 			jsonError(w, "invalid JSON", http.StatusBadRequest)
 			return
 		}
+		// After the body, so a tracker removed while it arrived isn't tested.
+		t, ok := d.Cfg.Tracker(chi.URLParam(r, "id"))
+		if !ok {
+			jsonError(w, "tracker not found", http.StatusNotFound)
+			return
+		}
+		orig := t // stored credentials, to tell whether overrides changed anything
 		if len(bytes.TrimSpace(body)) > 0 {
 			var p testOverrides
 			if err := json.Unmarshal(body, &p); err != nil {
 				jsonError(w, "invalid JSON", http.StatusBadRequest)
 				return
 			}
+			moveURL(d, p.URL)
 			applyTestOverrides(&t, p) // in-memory copy only — never persisted
 		}
 
@@ -258,6 +258,7 @@ func testAdhocTracker(d *Deps) http.HandlerFunc {
 			jsonError(w, "url is required", http.StatusBadRequest)
 			return
 		}
+		moveURL(d, p.URL)
 		t := models.Tracker{
 			ID:  adhocTestID,
 			URL: strings.TrimRight(strings.TrimSpace(*p.URL), "/"),

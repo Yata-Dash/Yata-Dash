@@ -1,6 +1,6 @@
-// components/tokensTab.ts — Settings → Integrations → API Tokens.
-// Read-only integration tokens: list / create (plaintext shown ONCE) / revoke.
-// The token itself only unlocks the read-only endpoints (see docs/API.md).
+// components/tokensTab.ts — Settings → Integrations → API access.
+// Integration tokens: list / create (plaintext shown ONCE) / choose what each
+// may do / revoke. docs/API.md lists what a token can be allowed.
 import * as api from '../api';
 import type { ApiTokenInfo } from '../types';
 import { jsId, esc } from '../utils/format';
@@ -8,6 +8,32 @@ import { toast } from './toast';
 import { OneAtATime } from '../utils/inflight';
 
 function el(id: string): HTMLElement | null { return document.getElementById(id); }
+
+/** What a token can be allowed, in the server's order (internal/api/tokens.go). */
+const ACCESS = [
+  { key: 'summary', label: 'Summary', hint: "Totals and each tracker's stats." },
+  { key: 'highlights', label: 'Highlights', hint: 'The targets and pathways you are closest to.' },
+  { key: 'history', label: 'History', hint: 'The data behind the charts.' },
+  { key: 'logins', label: 'Record logins', hint: 'Tell Yata you are logged in to a tracker. Only for a script that checks you really are: a wrong one hides a login warning.' },
+];
+/** Ticked for a new token: everything that only reads. */
+const NEW_ACCESS = ['summary', 'highlights', 'history'];
+
+function accessBoxes(ticked: string[]): string {
+  return ACCESS.map(a => `<label class="token-access-opt" title="${esc(a.hint)}"><input type="checkbox" value="${a.key}"${ticked.includes(a.key) ? ' checked' : ''}/> ${esc(a.label)}</label>`).join('');
+}
+
+/** The ticked permissions inside a container; null, with a message, if none. */
+function tickedAccess(box: Element | null): string[] | null {
+  const ticked = [...(box?.querySelectorAll<HTMLInputElement>('input:checked') ?? [])].map(i => i.value);
+  if (ticked.length) return ticked;
+  toast('Tick at least one thing this token may use', 'error');
+  return null;
+}
+
+/** The token whose permissions are open for editing, and the list as last read. */
+let _editing = '';
+let _tokens: ApiTokenInfo[] = [];
 
 function fmtDate(unixSec: number): string {
   return new Date(unixSec * 1000).toLocaleDateString();
@@ -26,6 +52,8 @@ function fmtLastUsed(unixSec: number): string {
 export async function loadApiTokens(): Promise<void> {
   const list = el('s-token-list');
   if (!list) return;
+  const create = el('s-token-access');
+  if (create && !create.childElementCount) create.innerHTML = accessBoxes(NEW_ACCESS);
   const { ok, data } = await api.fetchApiTokens();
   if (!ok) {
     list.innerHTML = '<span style="font-size:12px;color:var(--text3);font-style:italic">Could not load tokens.</span>';
@@ -35,6 +63,7 @@ export async function loadApiTokens(): Promise<void> {
 }
 
 function renderList(tokens: ApiTokenInfo[]) {
+  _tokens = tokens;
   const list = el('s-token-list');
   if (!list) return;
   if (!tokens.length) {
@@ -48,8 +77,40 @@ function renderList(tokens: ApiTokenInfo[]) {
         <code class="token-row-prefix">${esc(t.prefix)}</code>
       </div>
       <span class="token-row-meta">created ${esc(fmtDate(t.created_at))} · ${esc(fmtLastUsed(t.last_used_at))}</span>
+      <button type="button" class="btn btn-ghost btn-sm" data-token-edit aria-expanded="${t.id === _editing}" onclick="editApiTokenAccess('${jsId(t.id)}')">Change access</button>
       <button type="button" class="btn btn-danger btn-sm" onclick="revokeApiToken('${jsId(t.id)}', this)">Revoke</button>
+      <div class="token-row-access">${t.id === _editing
+        ? `${accessBoxes(t.access)}<button type="button" class="btn btn-primary btn-sm" onclick="saveApiTokenAccess('${jsId(t.id)}', this)">Save</button>`
+        : `Can use: ${esc(ACCESS.filter(a => t.access.includes(a.key)).map(a => a.label).join(', '))}`}</div>
     </div>`).join('');
+}
+
+/** A token's row, found by walking: an ID is data, not a selector. */
+function rowOf(id: string): HTMLElement | undefined {
+  return [...document.querySelectorAll<HTMLElement>('#s-token-list .token-row')].find(r => r.dataset.tokenId === id);
+}
+
+/** "Change access" — open a token's permissions, or close them unsaved. */
+export function editApiTokenAccess(id: string): void {
+  _editing = _editing === id ? '' : id;
+  renderList(_tokens);
+  rowOf(id)?.querySelector<HTMLElement>(_editing ? '.token-row-access input' : '[data-token-edit]')?.focus();
+}
+
+export async function saveApiTokenAccess(id: string, btn: HTMLButtonElement): Promise<void> {
+  const access = tickedAccess(btn.parentElement);
+  if (!access) return;
+  btn.disabled = true;
+  const { ok, data } = await api.setApiTokenAccess(id, access);
+  if (!ok) {
+    btn.disabled = false;
+    toast(`Could not change access: ${(data as { error?: string }).error ?? 'unknown error'}`, 'error');
+    return;
+  }
+  toast('Access changed', 'success');
+  if (_editing === id) _editing = '';
+  await loadApiTokens();
+  rowOf(id)?.querySelector<HTMLElement>('[data-token-edit]')?.focus();
 }
 
 /** A token being created: a second click or Enter meanwhile would make a
@@ -69,7 +130,9 @@ async function createToken(): Promise<void> {
     input?.focus();
     return;
   }
-  const { ok, data } = await api.createApiToken(name);
+  const access = tickedAccess(el('s-token-access'));
+  if (!access) return;
+  const { ok, data } = await api.createApiToken(name, access);
   if (!ok || !data.token) {
     toast(`Could not create token: ${(data as { error?: string }).error ?? 'unknown error'}`, 'error');
     return;

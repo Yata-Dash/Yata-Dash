@@ -5,15 +5,29 @@
   "abbr": "HHD",
   "url": "https://homiehelpdesk.net",
   "type": "unit3d",
-  "last_updated": "2026-08-30",
+  "last_updated": "2026-12-11",
   "api_field_map": {
     "joined_at": "join_date",
     "seedtime_total": "total_seedtime",
     "uploads_count": "uploads_approved"
   },
+  "api_drop_fields": [
+    "avg_seed_time_raw",
+    "bonus_uploaded",
+    "buffer_raw",
+    "credited_downloaded",
+    "credited_uploaded",
+    "downloaded_raw",
+    "is_donor",
+    "is_lifetime",
+    "ratio_raw",
+    "seed_size_raw",
+    "uploaded_raw"
+  ],
   "capabilities": {
     "api_stats_add": [
       "avg_seed_time",
+      "downloads_count",
       "fl_tokens",
       "invites",
       "last_login",
@@ -33,9 +47,10 @@
     "max_login_gap_days": 90
   },
   "invite_requirements": {
-    "note": "Specialist or above for invite-forum access."
+    "min_class": "Archivist",
+    "note": "Uploader, Legend, Major Contributors, Internal and Trustee have invite-forum access too."
   },
-  "notes": "API-only: /api/user covers every stat the class ladder needs, so nothing is scraped. Bearer auth only — ?api_token= returns 401. Unusually for UNIT3D it reports a join date (joined_at), so no api.required_fields entry is needed. uploads_count → uploads_approved is the tracker's OWN progression counter — the number its Min. Uploads rungs are measured against, confirmed by HHD staff usage; the canonical name is a leftover from when that stat could only be scraped, and carries no 'approved-only' meaning here. last_login is reported as a full ISO timestamp and is deliberately NOT trimmed to a date the way join_date is, so a future login-recency requirement (e.g. log in every 30 days) can still see the time of day; nothing consumes it yet. The API also returns *_raw twins of the formatted values (uploaded_raw, seed_size_raw, avg_seed_time_raw, …) which are deliberately unmapped: the formatted forms already parse, and avg_seed_time's string resolves to exactly avg_seed_time_raw. credited_uploaded, credited_downloaded, bonus_uploaded, downloads_count, is_donor and is_lifetime have no canonical equivalent and are left alone. Group colours are HHD's own hex values, taken from its Groups Requirements page. Its icons are Phosphor (ph-bold ph-battery-low, …), NOT FontAwesome, so they are translated to the nearest FontAwesome free equivalent rather than copied verbatim as other defs do: Yata ships FontAwesome, and an unresolvable class falls back to a generic star, which would have rendered all ten rungs identically. The battery progression HHD uses for User→Extreme survives the translation intact. Original Phosphor names, if the icon set is ever added: Leech=ph-prohibit, User=ph-battery-empty, Homies=ph-battery-low, Super User=ph-battery-medium, Specialist=ph-battery-high, Extreme=ph-battery-full, Seeder=ph-calculator, Insane User=ph-laptop, Veteran=ph-cube, Archivist=ph-robot. Groups run Leech → Bot in the tracker's own page order and include the staff and awarded ranks, so a user who holds one still sees their colour and icon; the pre-Leech states (Pruned, Banned, Disabled, Downtime, Validating) are omitted because the API stops answering for those accounts, so Yata could never observe them. Ranks with no measurable ladder requirement carry a description instead, per darkpeers. Jr Uploader and Uploader appear on HHD's page twice — once here and once on a separate Uploader Track with its own upload counts; those counts are recorded in the description rather than as min_uploads, because the track runs alongside the seeding ladder rather than continuing it. sparkle marks the ranks HHD renders with sparkels.gif behind the name.",
+  "notes": "API-only: /api/user covers every stat the class ladder needs, so nothing is scraped. Bearer auth only — ?api_token= returns 401. Unusually for UNIT3D it reports a join date (joined_at), so no api.required_fields entry is needed. uploads_count → uploads_approved is the tracker's OWN progression counter — the number its Total Approved Uploads rungs are measured against; the canonical name is a leftover from when that stat could only be scraped, and carries no 'approved-only' meaning here. last_login is reported as a full ISO timestamp and is deliberately NOT trimmed to a date the way join_date is, so a future login-recency requirement (e.g. log in every 30 days) can still see the time of day; nothing consumes it yet. The API also returns *_raw twins of the formatted values, which are dropped (avg_seed_time's string resolves to exactly avg_seed_time_raw), as are credited_uploaded, credited_downloaded and bonus_uploaded: plain byte counts, parts of the uploaded and downloaded totals. is_donor and is_lifetime are dropped too; downloads_count has no canonical equivalent and is left alone. Group colours are HHD's own hex values, taken from its Groups Requirements page. Its icons are Phosphor (ph-bold ph-battery-low, …), NOT FontAwesome, so they are translated to the nearest FontAwesome free equivalent rather than copied verbatim as other defs do: Yata ships FontAwesome, and an unresolvable class falls back to a generic star, which would have rendered all ten rungs identically. The battery progression HHD uses for User→Extreme survives the translation intact. Original Phosphor names, if the icon set is ever added: Leech=ph-prohibit, User=ph-battery-empty, Homies=ph-battery-low, Super User=ph-battery-medium, Specialist=ph-battery-high, Extreme=ph-battery-full, Seeder=ph-calculator, Insane User=ph-laptop, Veteran=ph-cube, Archivist=ph-robot. Groups follow the tracker's own page (seeding ladder, uploader track, staff and special groups) and include the awarded ranks, so a user who holds one still sees their colour and icon; the pre-Leech states (Pruned, Banned, Disabled, Downtime, Validating) are omitted because the API stops answering for those accounts, so Yata could never observe them. Ranks with no measurable ladder requirement carry a description instead, per darkpeers. Ladder terms, checked against an account's API values on 2026-12-11: Sent To Members = real_uploaded, Seeding Days = seedtime_total, Torrents Seeding = seeding. Staff place people on the uploader track (Jr Uploader to Major Contributors), so its ranks carry that as a note. sparkle marks the ranks HHD renders with sparkels.gif behind the name.",
   "groups": [
     {
       "name": "Leech",
@@ -43,7 +58,9 @@
         "color": "#581C0F",
         "icon": "fas fa-ban"
       },
-      "requirements": {},
+      "requirements": {
+        "note": "Ratio below 0.4. Downloading is paused until it is back above 0.4."
+      },
       "perks": [
         {
           "icon": "fas fa-arrow-down-short-wide text-blue",
@@ -78,10 +95,10 @@
         "icon": "fas fa-battery-quarter"
       },
       "requirements": {
-        "min_uploaded": "1 TiB",
+        "min_total_seedtime": "500D",
+        "min_real_uploaded": "10 GiB",
         "min_ratio": 0.5,
-        "min_age": "1M",
-        "min_seedtime": "1W"
+        "min_age": "1M"
       },
       "perks": [
         {
@@ -101,11 +118,17 @@
         "icon": "fas fa-battery-half"
       },
       "requirements": {
-        "min_uploaded": "2 TiB",
+        "min_total_seedtime": "4000D",
+        "min_real_uploaded": "50 GiB",
+        "min_seed_size": "350 GiB",
         "min_ratio": 0.6,
-        "min_age": "1M",
-        "min_seedtime": "2W",
-        "min_seed_size": "1 TiB"
+        "min_age": "2M",
+        "min_counts": [
+          {
+            "field": "seeding",
+            "count": 25
+          }
+        ]
       },
       "perks": [
         {
@@ -119,10 +142,6 @@
         {
           "icon": "fas fa-tv",
           "label": "IPTV Access"
-        },
-        {
-          "icon": "fas fa-gamepad",
-          "label": "Games Access"
         }
       ]
     },
@@ -133,12 +152,17 @@
         "icon": "fas fa-battery-three-quarters"
       },
       "requirements": {
-        "min_uploaded": "4 TiB",
+        "min_total_seedtime": "8500D",
+        "min_real_uploaded": "150 GiB",
+        "min_seed_size": "700 GiB",
         "min_ratio": 0.8,
         "min_age": "6M",
-        "min_seedtime": "3W",
-        "min_seed_size": "1 TiB",
-        "min_uploads": 1
+        "min_counts": [
+          {
+            "field": "seeding",
+            "count": 50
+          }
+        ]
       },
       "perks": [
         {
@@ -160,10 +184,6 @@
         {
           "icon": "fas fa-gamepad",
           "label": "Games Access"
-        },
-        {
-          "icon": "fas fa-comments",
-          "label": "Invite Forum Access"
         }
       ]
     },
@@ -174,16 +194,22 @@
         "icon": "fas fa-battery-full"
       },
       "requirements": {
-        "min_uploaded": "6 TiB",
+        "min_total_seedtime": "14000D",
+        "min_real_uploaded": "400 GiB",
+        "min_seed_size": "1.27 TiB",
         "min_ratio": 1,
         "min_age": "8M",
-        "min_seedtime": "1M",
-        "min_seed_size": "1 TiB"
+        "min_counts": [
+          {
+            "field": "seeding",
+            "count": 80
+          }
+        ]
       },
       "perks": [
         {
           "icon": "fas fa-arrow-down-short-wide text-blue",
-          "label": "DL Slots: 50"
+          "label": "DL Slots: 60"
         },
         {
           "icon": "fas fa-upload",
@@ -194,20 +220,12 @@
           "label": "Send invite"
         },
         {
-          "icon": "fas fa-forward-fast",
-          "label": "Torrent moderation bypass"
-        },
-        {
           "icon": "fas fa-tv",
           "label": "IPTV Access"
         },
         {
           "icon": "fas fa-gamepad",
           "label": "Games Access"
-        },
-        {
-          "icon": "fas fa-comments",
-          "label": "Invite Forum Access"
         }
       ]
     },
@@ -218,11 +236,17 @@
         "icon": "fas fa-calculator"
       },
       "requirements": {
-        "min_uploaded": "8 TiB",
+        "min_total_seedtime": "25000D",
+        "min_real_uploaded": "0.98 TiB",
+        "min_seed_size": "2.93 TiB",
         "min_ratio": 1,
-        "min_age": "2M",
-        "min_seedtime": "1M",
-        "min_seed_size": "2.5 TiB"
+        "min_age": "9M",
+        "min_counts": [
+          {
+            "field": "seeding",
+            "count": 150
+          }
+        ]
       },
       "perks": [
         {
@@ -244,6 +268,134 @@
         {
           "icon": "fas fa-gamepad",
           "label": "Games Access"
+        }
+      ]
+    },
+    {
+      "name": "Insane User",
+      "style": {
+        "color": "#22D3EE",
+        "icon": "fas fa-laptop"
+      },
+      "requirements": {
+        "min_total_seedtime": "52000D",
+        "min_real_uploaded": "2.44 TiB",
+        "min_seed_size": "5.37 TiB",
+        "min_ratio": 1,
+        "min_age": "1Y",
+        "min_counts": [
+          {
+            "field": "seeding",
+            "count": 300
+          }
+        ]
+      },
+      "perks": [
+        {
+          "icon": "fas fa-arrow-down-short-wide text-blue",
+          "label": "DL Slots: 100"
+        },
+        {
+          "icon": "fas fa-upload",
+          "label": "Upload Torrents"
+        },
+        {
+          "icon": "fas fa-paper-plane",
+          "label": "Send invite"
+        },
+        {
+          "icon": "fas fa-tv",
+          "label": "IPTV Access"
+        },
+        {
+          "icon": "fas fa-gamepad",
+          "label": "Games Access"
+        }
+      ]
+    },
+    {
+      "name": "Veteran",
+      "style": {
+        "color": "#1D4ED8",
+        "icon": "fas fa-cube",
+        "sparkle": true
+      },
+      "requirements": {
+        "min_total_seedtime": "120000D",
+        "min_real_uploaded": "6 TiB",
+        "min_seed_size": "10 TiB",
+        "min_ratio": 1,
+        "min_age": "1Y 6M",
+        "min_counts": [
+          {
+            "field": "seeding",
+            "count": 600
+          }
+        ]
+      },
+      "perks": [
+        {
+          "icon": "fas fa-arrow-down-short-wide text-blue",
+          "label": "DL Slots: 5000"
+        },
+        {
+          "icon": "fas fa-upload",
+          "label": "Upload Torrents"
+        },
+        {
+          "icon": "fas fa-paper-plane",
+          "label": "Send invite"
+        },
+        {
+          "icon": "fas fa-tv",
+          "label": "IPTV Access"
+        },
+        {
+          "icon": "fas fa-gamepad",
+          "label": "Games Access"
+        }
+      ]
+    },
+    {
+      "name": "Archivist",
+      "style": {
+        "color": "#1E3A8A",
+        "icon": "fas fa-robot",
+        "sparkle": true
+      },
+      "requirements": {
+        "min_total_seedtime": "200000D",
+        "min_real_uploaded": "12 TiB",
+        "min_seed_size": "20 TiB",
+        "min_ratio": 1.5,
+        "min_age": "2Y",
+        "min_counts": [
+          {
+            "field": "seeding",
+            "count": 1000
+          }
+        ]
+      },
+      "perks": [
+        {
+          "icon": "fas fa-arrow-down-short-wide text-blue",
+          "label": "DL Slots: 10000"
+        },
+        {
+          "icon": "fas fa-upload",
+          "label": "Upload Torrents"
+        },
+        {
+          "icon": "fas fa-paper-plane",
+          "label": "Send invite"
+        },
+        {
+          "icon": "fas fa-tv",
+          "label": "IPTV Access"
+        },
+        {
+          "icon": "fas fa-gamepad",
+          "label": "Games Access"
         },
         {
           "icon": "fas fa-comments",
@@ -252,23 +404,54 @@
       ]
     },
     {
-      "name": "Insane User",
+      "name": "Jr Uploader",
+      "track": "Uploader",
       "style": {
-        "color": "#22D3EE",
-        "icon": "fas fa-laptop",
-        "sparkle": true
+        "color": "#FDE68A",
+        "icon": "fas fa-paper-plane"
       },
       "requirements": {
-        "min_uploaded": "12 TiB",
-        "min_ratio": 1,
-        "min_age": "1Y",
-        "min_seedtime": "2M",
-        "min_seed_size": "5 TiB"
+        "min_uploads": 50,
+        "note": "Staff put you on the uploader track."
       },
       "perks": [
         {
           "icon": "fas fa-arrow-down-short-wide text-blue",
           "label": "DL Slots: 100"
+        },
+        {
+          "icon": "fas fa-upload",
+          "label": "Upload Torrents"
+        },
+        {
+          "icon": "fas fa-paper-plane",
+          "label": "Send invite"
+        },
+        {
+          "icon": "fas fa-tv",
+          "label": "IPTV Access"
+        },
+        {
+          "icon": "fas fa-gamepad",
+          "label": "Games Access"
+        }
+      ]
+    },
+    {
+      "name": "Uploader",
+      "track": "Uploader",
+      "style": {
+        "color": "#D97706",
+        "icon": "fas fa-rocket"
+      },
+      "requirements": {
+        "min_uploads": 250,
+        "note": "Staff put you on the uploader track. 90 days with no approved uploads drops you one rung."
+      },
+      "perks": [
+        {
+          "icon": "fas fa-arrow-down-short-wide text-blue",
+          "label": "DL Slots: 250"
         },
         {
           "icon": "fas fa-upload",
@@ -298,18 +481,69 @@
     },
     {
       "name": "Legend",
+      "track": "Uploader",
       "style": {
         "color": "#0EA5E9",
         "icon": "fas fa-microchip",
         "sparkle": true
       },
       "requirements": {
-        "description": "Elite uploader rank, awarded by staff for 1,000+ live uploads at a 95%+ survival rate over 6+ months on the team."
+        "min_real_uploaded": "1 TiB",
+        "min_seed_size": "10 TiB",
+        "min_uploads": 5000,
+        "min_age": "1Y",
+        "note": "Staff put you on the uploader track. 90 days with no approved uploads drops you one rung."
       },
       "perks": [
         {
           "icon": "fas fa-arrow-down-short-wide text-blue",
-          "label": "DL Slots: 150"
+          "label": "DL Slots: 5000"
+        },
+        {
+          "icon": "fas fa-upload",
+          "label": "Upload Torrents"
+        },
+        {
+          "icon": "fas fa-paper-plane",
+          "label": "Send invite"
+        },
+        {
+          "icon": "fas fa-forward-fast",
+          "label": "Torrent moderation bypass"
+        },
+        {
+          "icon": "fas fa-tv",
+          "label": "IPTV Access"
+        },
+        {
+          "icon": "fas fa-gamepad",
+          "label": "Games Access"
+        },
+        {
+          "icon": "fas fa-comments",
+          "label": "Invite Forum Access"
+        }
+      ]
+    },
+    {
+      "name": "Major Contributors",
+      "track": "Uploader",
+      "style": {
+        "color": "#A855F7",
+        "icon": "fas fa-crown",
+        "sparkle": true
+      },
+      "requirements": {
+        "min_real_uploaded": "1 TiB",
+        "min_seed_size": "10 TiB",
+        "min_uploads": 10000,
+        "min_age": "1Y",
+        "note": "Staff put you on the uploader track. 90 days with no approved uploads drops you one rung."
+      },
+      "perks": [
+        {
+          "icon": "fas fa-arrow-down-short-wide text-blue",
+          "label": "DL Slots: 10000"
         },
         {
           "icon": "fas fa-upload",
@@ -382,172 +616,13 @@
       ]
     },
     {
-      "name": "Jr Uploader",
-      "style": {
-        "color": "#FDE68A",
-        "icon": "fas fa-paper-plane"
-      },
-      "requirements": {
-        "description": "Trial uploader working toward full uploader status. Uploader track: 50 total approved uploads. The track is separate from the seeding ladder — entering it also needs 5 approved uploads in the last 30 days, and 90 days with none returns you to the ladder."
-      },
-      "perks": [
-        {
-          "icon": "fas fa-arrow-down-short-wide text-blue",
-          "label": "DL Slots: 100"
-        },
-        {
-          "icon": "fas fa-upload",
-          "label": "Upload Torrents"
-        },
-        {
-          "icon": "fas fa-paper-plane",
-          "label": "Send invite"
-        },
-        {
-          "icon": "fas fa-forward-fast",
-          "label": "Torrent moderation bypass"
-        }
-      ]
-    },
-    {
-      "name": "Veteran",
-      "style": {
-        "color": "#1D4ED8",
-        "icon": "fas fa-cube",
-        "sparkle": true
-      },
-      "requirements": {
-        "min_uploaded": "16 TiB",
-        "min_ratio": 1,
-        "min_age": "1Y",
-        "min_seedtime": "6M",
-        "min_seed_size": "8 TiB"
-      },
-      "perks": [
-        {
-          "icon": "fas fa-arrow-down-short-wide text-blue",
-          "label": "DL Slots: 150"
-        },
-        {
-          "icon": "fas fa-upload",
-          "label": "Upload Torrents"
-        },
-        {
-          "icon": "fas fa-paper-plane",
-          "label": "Send invite"
-        },
-        {
-          "icon": "fas fa-forward-fast",
-          "label": "Torrent moderation bypass"
-        },
-        {
-          "icon": "fas fa-tv",
-          "label": "IPTV Access"
-        },
-        {
-          "icon": "fas fa-gamepad",
-          "label": "Games Access"
-        },
-        {
-          "icon": "fas fa-comments",
-          "label": "Invite Forum Access"
-        }
-      ]
-    },
-    {
-      "name": "Archivist",
-      "style": {
-        "color": "#1E3A8A",
-        "icon": "fas fa-robot",
-        "sparkle": true
-      },
-      "requirements": {
-        "min_uploaded": "24 TiB",
-        "min_ratio": 1.5,
-        "min_age": "1Y 5M 3W 4D",
-        "min_seedtime": "2M",
-        "min_seed_size": "12 TiB",
-        "min_uploads": 50
-      },
-      "perks": [
-        {
-          "icon": "fas fa-arrow-down-short-wide text-blue",
-          "label": "DL Slots: 200"
-        },
-        {
-          "icon": "fas fa-upload",
-          "label": "Upload Torrents"
-        },
-        {
-          "icon": "fas fa-paper-plane",
-          "label": "Send invite"
-        },
-        {
-          "icon": "fas fa-forward-fast",
-          "label": "Torrent moderation bypass"
-        },
-        {
-          "icon": "fas fa-tv",
-          "label": "IPTV Access"
-        },
-        {
-          "icon": "fas fa-gamepad",
-          "label": "Games Access"
-        },
-        {
-          "icon": "fas fa-comments",
-          "label": "Invite Forum Access"
-        }
-      ]
-    },
-    {
-      "name": "Uploader",
-      "style": {
-        "color": "#D97706",
-        "icon": "fas fa-rocket"
-      },
-      "requirements": {
-        "description": "Approved content uploader with additional privileges. Uploader track: 150 total approved uploads."
-      },
-      "perks": [
-        {
-          "icon": "fas fa-arrow-down-short-wide text-blue",
-          "label": "DL Slots: 100"
-        },
-        {
-          "icon": "fas fa-upload",
-          "label": "Upload Torrents"
-        },
-        {
-          "icon": "fas fa-paper-plane",
-          "label": "Send invite"
-        },
-        {
-          "icon": "fas fa-shield",
-          "label": "Immune to automated HnR warnings"
-        },
-        {
-          "icon": "fas fa-forward-fast",
-          "label": "Torrent moderation bypass"
-        },
-        {
-          "icon": "fas fa-tv",
-          "label": "IPTV Access"
-        },
-        {
-          "icon": "fas fa-gamepad",
-          "label": "Games Access"
-        }
-      ]
-    },
-    {
       "name": "Trustee",
       "style": {
         "color": "#FFA585",
         "icon": "fas fa-shield-halved"
       },
       "requirements": {
-        "description": "Trusted members from a respected partner in the community."
+        "description": "Trusted members vouched for by partner communities."
       },
       "perks": [
         {
@@ -565,6 +640,10 @@
         {
           "icon": "fas fa-forward-fast",
           "label": "Torrent moderation bypass"
+        },
+        {
+          "icon": "fas fa-tv",
+          "label": "IPTV Access"
         },
         {
           "icon": "fas fa-comments",
@@ -579,7 +658,7 @@
         "icon": "fas fa-pen-nib"
       },
       "requirements": {
-        "description": "Improves metadata, descriptions, tags, and formatting."
+        "description": "Fixes metadata, artwork and tags. Ask through a helpdesk ticket."
       },
       "perks": [
         {
@@ -605,10 +684,6 @@
         {
           "icon": "fas fa-gamepad",
           "label": "Games Access"
-        },
-        {
-          "icon": "fas fa-comments",
-          "label": "Invite Forum Access"
         }
       ]
     },
@@ -619,7 +694,7 @@
         "icon": "fas fa-circle-check"
       },
       "requirements": {
-        "description": "Reviews torrents for quality and rule compliance."
+        "description": "Checks new uploads against the rules. Ask through a helpdesk ticket."
       },
       "perks": [
         {
@@ -645,10 +720,6 @@
         {
           "icon": "fas fa-gamepad",
           "label": "Games Access"
-        },
-        {
-          "icon": "fas fa-comments",
-          "label": "Invite Forum Access"
         }
       ]
     },
@@ -659,7 +730,7 @@
         "icon": "fas fa-robot"
       },
       "requirements": {
-        "description": "Automated system account used for jobs and notices."
+        "description": "Automated account that posts notices and runs jobs."
       },
       "perks": [
         {

@@ -823,7 +823,7 @@ const SETTINGS_TAB_INFO: Record<string, { title: string; lede: string }> = {
   display:  { title: 'Display',      lede: 'What the dashboard shows and how it is arranged. Changes save automatically.' },
   scraping: { title: 'Data sources',  lede: 'Where Yata’s numbers come from: each tracker’s API, its profile page when the API falls short, and what you tell Yata yourself. Everything here stays within each tracker’s own limits.' },
   trackers: { title: 'Trackers',     lede: 'The accounts Yata watches, their credentials, and their per-tracker overrides.' },
-  qui:      { title: 'Integrations', lede: 'Other apps in your setup: what Yata reads from them, and read-only tokens that let them read Yata.' },
+  qui:      { title: 'Integrations', lede: 'Other apps in your setup: what Yata reads from them, and tokens that let them read Yata.' },
   alerts:   { title: 'Alerts',       lede: 'Rules that watch your trackers, and where the results go. Alerts appear in the notification centre whether or not you set up a webhook.' },
   logs:     { title: 'Logs',         lede: 'What Yata has been doing. Useful when a tracker stops reporting and it is not obvious why.' },
 };
@@ -853,6 +853,8 @@ function switchSettingsTab(tab: string) {
 (window as any).switchSettingsTab = switchSettingsTab;
 (window as any).createApiTokenFromSettings = () => { void tokensTab.createApiToken(); };
 (window as any).revokeApiToken     = (id: string, btn?: HTMLButtonElement) => { void tokensTab.revokeApiToken(id, btn); };
+(window as any).editApiTokenAccess = tokensTab.editApiTokenAccess;
+(window as any).saveApiTokenAccess = (id: string, btn: HTMLButtonElement) => { void tokensTab.saveApiTokenAccess(id, btn); };
 (window as any).copyNewApiToken    = (btn: HTMLButtonElement) => { void tokensTab.copyNewApiToken(btn); };
 (window as any).dismissNewApiToken = tokensTab.dismissNewApiToken;
 (window as any).exportAlerts     = () => alertsTab.exportAlerts();

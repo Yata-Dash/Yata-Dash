@@ -5,7 +5,7 @@
   "abbr": "MNS",
   "url": "https://midnightscene.cc/",
   "type": "unit3d",
-  "last_updated": "2026-07-20",
+  "last_updated": "2026-12-11",
   "approved_by": {
     "name": "cmd430",
     "role": "Owner",
@@ -273,6 +273,7 @@
   },
   {
     "name": "Seeder",
+    "track": "Seeder",
     "style": {
       "color": "#03adfc",
       "icon": "fas fa-hdd"
@@ -304,6 +305,7 @@
   },
   {
     "name": "Archivist",
+    "track": "Seeder",
     "style": {
       "color": "#dbfc03",
       "icon": "fas fa-server",

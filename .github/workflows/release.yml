@@ -36,11 +36,13 @@ concurrency:
 jobs:
   release:
     runs-on: ubuntu-latest
-    # For workflow_run, only when ci actually passed. A manual dispatch has no
+    # For workflow_run, only when ci actually passed, and on a push: ci also
+    # runs on pull requests, which release nothing. A manual dispatch has no
     # upstream run, so it is allowed through.
     if: >-
       github.event_name == 'workflow_dispatch' ||
-      github.event.workflow_run.conclusion == 'success'
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push')
     steps:
       - uses: actions/checkout@v4
         with:

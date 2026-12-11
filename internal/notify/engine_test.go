@@ -15,6 +15,14 @@ func merged(fields map[string]any) models.MergedStats {
 	return m
 }
 
+func TestAlertTextWritesNumbersInFull(t *testing.T) {
+	m := merged(map[string]any{"bonus_points": 5000000.0})
+	got := describeCondition(models.Condition{Field: "bonus_points", Op: "gte", Value: "1000000"}, m, rawValues(m), nil, TrendContext{})
+	if !strings.Contains(got, "5000000") {
+		t.Errorf("alert says %q", got)
+	}
+}
+
 func TestEvalCondition(t *testing.T) {
 	m := merged(map[string]any{
 		"ratio": "0.58", "buffer": "500 GiB", "warnings": "2", "active_event": "Global Freeleech",

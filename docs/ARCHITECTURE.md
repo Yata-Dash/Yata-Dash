@@ -172,7 +172,8 @@ A housekeeping loop prunes these on their retention windows every six hours.
 Settings are changed with `PATCH /api/settings`, which takes only the fields to change and applies
 them under one lock (`config.PatchSettings`); a full-object `PUT` is refused. Code that changes a few
 settings uses `PatchSettings` too, never "read `Settings()`, edit, `UpdateSettings`", which would put
-back anything changed in between. Tracker edits follow the same rule: `PUT /api/trackers/{id}`
+back anything changed in between. The hostname list is edited by name for the same reason
+(`allowed_hosts_add`, `allowed_hosts_remove`). Tracker edits follow the same rule: `PUT /api/trackers/{id}`
 leaves any field missing from the body as stored, and the Edit form sends only the fields changed
 since it opened. The one exception: a `url` on another origin clears a key or cookie that is
 omitted or masked, so a credential never follows the tracker to a new host.
@@ -219,7 +220,7 @@ views render HTML strings and re-render on state changes.
 | qui (qBittorrent) integration | `api/qui.go`, `quiseed.go`, `quiproblems.go` | `components/qui.ts` |
 | Import from Prowlarr or Jackett | `api/prowlarr.go`, `jackett.go` | Add-tracker modal |
 | Tracker test and type detection | `api/trackertest.go`, `trackerdetect.go` | `components/trackerTest.ts` |
-| Login, 2FA, API tokens | `api/auth.go`, `auth_2fa.go`, `totp.go`, `tokens.go` | `components/tokensTab.ts` |
+| Login, 2FA, API tokens | `api/auth.go`, `auth_2fa.go`, `totp.go`, `tokens.go`, `logins.go` | `components/tokensTab.ts` |
 | Config export, import and backups | `api/config.go`, `internal/config/backup.go` | Settings |
 | Update check | `api/updates.go` (reads `versions.json`) | Settings |
 
@@ -238,8 +239,9 @@ views render HTML strings and re-render on state changes.
 The detail is in [SECURITY.md](SECURITY.md). In the code:
 
 - **Inbound:** `hostGuard` (allowed hostnames), `blockCrossSite` (rejects
-  cross-site state changes), `requireAuth` / `requireAuthOrToken`. Tokens reach
-  only the read-only `/summary`, `/highlights` and `/history/series`.
+  cross-site state changes), `requireAuth` / `requireAuthOrToken`. A token reaches
+  only those of `/summary`, `/highlights`, `/history/series` (read-only) and
+  `/logins` (records a login) that it was given.
 - **Outbound:** `netguard` limits where server-side requests may go;
   `ident` sets how Yata identifies itself to trackers.
 - **At rest and in logs:** `fsperm` keeps state files owner-only; `redact`

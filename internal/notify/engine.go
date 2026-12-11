@@ -35,17 +35,18 @@ type Recorder interface {
 // numericFields are stat fields exposed to conditions as numbers, with the unit
 // used for comparison. Sizes compare in GiB, durations in days.
 var numericFields = map[string]string{
-	"ratio":         "",
-	"buffer":        "GiB",
-	"uploaded":      "GiB",
-	"downloaded":    "GiB",
-	"seed_size":     "GiB",
-	"seeding":       "",
-	"leeching":      "",
-	"warnings":      "",
-	"hit_and_runs":  "",
-	"bonus_points":  "",
-	"avg_seed_time": "days",
+	"ratio":          "",
+	"buffer":         "GiB",
+	"uploaded":       "GiB",
+	"downloaded":     "GiB",
+	"seed_size":      "GiB",
+	"seeding":        "",
+	"leeching":       "",
+	"warnings":       "",
+	"hit_and_runs":   "",
+	"bonus_points":   "",
+	"avg_seed_time":  "days",
+	"total_seedtime": "days",
 }
 
 // quiFieldLabels names the per-tracker qui problem counts (see
@@ -736,10 +737,15 @@ func numericValue(field, unit, raw string) (float64, bool) {
 	}
 }
 
-// rawValues flattens merged fields to plain strings (for changed-detection).
+// rawValues flattens merged fields to plain strings, for changed-detection and
+// alert text. A number is written out in full, never as "5e+06".
 func rawValues(merged models.MergedStats) map[string]string {
 	out := make(map[string]string, len(merged))
 	for k, f := range merged {
+		if n, ok := f.Value.(float64); ok {
+			out[k] = strconv.FormatFloat(n, 'f', -1, 64)
+			continue
+		}
 		out[k] = fmt.Sprintf("%v", f.Value)
 	}
 	return out

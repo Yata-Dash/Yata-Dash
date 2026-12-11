@@ -44,7 +44,24 @@ func (d *DB) EventsSince(trackerIDs []string, since time.Time) ([]TrackerEvent, 
 			args = append(args, id)
 		}
 	}
-	q += ` ORDER BY at ASC, tracker_id ASC`
+	return d.queryEvents(q+` ORDER BY at ASC, tracker_id ASC`, args)
+}
+
+// EventsOfKind returns every event of one kind, oldest first, optionally
+// filtered to the given trackers (empty = all).
+func (d *DB) EventsOfKind(trackerIDs []string, kind string) ([]TrackerEvent, error) {
+	q := `SELECT tracker_id, at, kind, detail FROM tracker_events WHERE kind = ?`
+	args := []any{kind}
+	if len(trackerIDs) > 0 {
+		q += ` AND tracker_id IN (` + placeholders(len(trackerIDs)) + `)`
+		for _, id := range trackerIDs {
+			args = append(args, id)
+		}
+	}
+	return d.queryEvents(q+` ORDER BY at ASC, tracker_id ASC`, args)
+}
+
+func (d *DB) queryEvents(q string, args []any) ([]TrackerEvent, error) {
 	rows, err := d.sql.Query(q, args...)
 	if err != nil {
 		return nil, err
@@ -59,6 +76,26 @@ func (d *DB) EventsSince(trackerIDs []string, since time.Time) ([]TrackerEvent, 
 		out = append(out, e)
 	}
 	return out, rows.Err()
+}
+
+// LastEventsBefore returns each tracker's newest event of each kind before
+// `before`: the state those kinds were in when a window opens. Filtered to the
+// given trackers (empty = all).
+func (d *DB) LastEventsBefore(trackerIDs, kinds []string, before time.Time) ([]TrackerEvent, error) {
+	// SQLite takes a grouped query's other columns from the row MAX() picked.
+	q := `SELECT tracker_id, MAX(at), kind, detail FROM tracker_events
+	       WHERE at < ? AND kind IN (` + placeholders(len(kinds)) + `)`
+	args := []any{before.Unix()}
+	for _, k := range kinds {
+		args = append(args, k)
+	}
+	if len(trackerIDs) > 0 {
+		q += ` AND tracker_id IN (` + placeholders(len(trackerIDs)) + `)`
+		for _, id := range trackerIDs {
+			args = append(args, id)
+		}
+	}
+	return d.queryEvents(q+` GROUP BY tracker_id, kind`, args)
 }
 
 // LatestEventDetail returns the detail of the most recent event of a kind for a

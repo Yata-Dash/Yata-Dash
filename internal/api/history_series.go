@@ -55,11 +55,11 @@ var rangeWindows = map[string]time.Duration{
 // units used by stats.RecordHistory's extractors).
 func fieldUnit(field string) string {
 	switch field {
-	case "uploaded", "downloaded", "buffer", "seed_size":
+	case "uploaded", "downloaded", "total_transfer", "buffer", "seed_size":
 		return "GiB"
 	case "ratio":
 		return "ratio"
-	case "avg_seed_time":
+	case "avg_seed_time", "total_seedtime":
 		return "seconds"
 	case uptimeField:
 		return "percent"
@@ -109,6 +109,139 @@ func uptimeSeries(d *Deps, trackerIDs []string, since time.Time) []*historySerie
 	out := make([]*historySeries, 0, len(order))
 	for _, id := range order {
 		out = append(out, byID[id])
+	}
+	return out
+}
+
+// seriesOutage is a stretch in which a tracker couldn't be reached and so
+// recorded no history: a chart's line runs straight across it.
+type seriesOutage struct {
+	TrackerID string `json:"tracker_id"`
+	From      int64  `json:"from"`   // may be before the window opens
+	To        int64  `json:"to"`     // the window's end when it is still down
+	Kind      string `json:"kind"`   // the event kind it comes from: connection_api | connection_scrape
+	Reason    string `json:"reason"` // the error kind it began with
+}
+
+// seriesOutages pairs the connection events since `since` into outages, with
+// any that was already under way then.
+// Only the channel a tracker's history comes from counts: a dead API records
+// nothing even while the profile scrape still works, and the scrape matters
+// only where there is no API.
+func seriesOutages(d *Deps, trackerIDs []string, events []store.TrackerEvent, since, now time.Time) []seriesOutage {
+	out := []seriesOutage{}
+	channels := []string{connectionKind("api"), connectionKind("scrape")}
+	before, err := d.DB.LastEventsBefore(trackerIDs, channels, since)
+	if err != nil {
+		return out
+	}
+
+	channel := map[string]string{}
+	open := map[string]seriesOutage{}
+	var order []string // of the open ones, so the result doesn't follow map order
+	for _, e := range append(before, events...) {
+		ch, ok := channel[e.TrackerID]
+		if !ok {
+			ch = channels[0]
+			if t, found := d.Cfg.Tracker(e.TrackerID); found && d.Reg.APIKind(t.URL, t.Type) == "none" {
+				ch = channels[1]
+			}
+			channel[e.TrackerID] = ch
+		}
+		if e.Kind != ch {
+			continue
+		}
+		o, down := open[e.TrackerID]
+		switch reason, failed := strings.CutPrefix(e.Detail, "down:"); {
+		case failed && !down: // a later failure of another kind is the same outage
+			open[e.TrackerID] = seriesOutage{TrackerID: e.TrackerID, From: e.At, Kind: ch, Reason: reason}
+			order = append(order, e.TrackerID)
+		case !failed && down:
+			o.To = e.At
+			if o.To > o.From {
+				out = append(out, o)
+			}
+			delete(open, e.TrackerID)
+		}
+	}
+	for _, id := range order {
+		o, down := open[id]
+		if !down {
+			continue
+		}
+		delete(open, id)
+		// Still down, or Yata stopped trying: a disabled tracker isn't down
+		// for every day since.
+		o.To = now.Unix()
+		if day, err := d.DB.LastContactDay(id); err == nil {
+			o.To = min(o.To, day+24*60*60)
+		}
+		if o.To > o.From {
+			out = append(out, o)
+		}
+	}
+	return out
+}
+
+// rankField asks for how long each rank has been held, which comes as its own
+// `ranks` list rather than a series (see rankStints). Like uptime, only when
+// it is named.
+const rankField = "rank"
+
+// rankStint is one stretch of an account's time in one rank.
+type rankStint struct {
+	TrackerID string `json:"tracker_id"`
+	Rank      string `json:"rank"`
+	From      int64  `json:"from"`
+	To        int64  `json:"to"` // now, for the rank it holds
+	// AtLeast marks a stint already under way when the tracker's history begins.
+	AtLeast bool `json:"at_least"`
+}
+
+// rankStints works out each tracker's time in its ranks from every recorded
+// change of rank, oldest first.
+func rankStints(d *Deps, trackerIDs []string, now time.Time) []rankStint {
+	out := []rankStint{}
+	changes, err := d.DB.EventsOfKind(trackerIDs, "group_change")
+	if err != nil {
+		return out
+	}
+	byID := map[string][]store.TrackerEvent{}
+	for _, e := range changes {
+		byID[e.TrackerID] = append(byID[e.TrackerID], e)
+	}
+	if len(trackerIDs) == 0 {
+		for _, t := range d.Cfg.Trackers() {
+			trackerIDs = append(trackerIDs, t.ID)
+		}
+	}
+	for _, id := range trackerIDs {
+		from, err := d.DB.FirstRecordedAt(id)
+		if err != nil || from == 0 {
+			continue
+		}
+		atLeast := true
+		// Named for the rank it ends with: a change Yata never saw leaves the
+		// start of a stint wrong, not its end.
+		held := func(rank string, to int64) {
+			if rank = strings.TrimSpace(rank); rank != "" && to > from {
+				out = append(out, rankStint{TrackerID: id, Rank: rank, From: from, To: to, AtLeast: atLeast})
+			}
+			from, atLeast = to, false
+		}
+		last := ""
+		for _, e := range byID[id] {
+			old, rank, ok := strings.Cut(e.Detail, "→")
+			if !ok {
+				continue
+			}
+			held(old, e.At)
+			last = rank
+		}
+		if rank := mergedString(d, id, "group"); rank != "" {
+			last = rank
+		}
+		held(last, now.Unix())
 	}
 	return out
 }
@@ -216,14 +349,19 @@ func getHistorySeries(d *Deps) http.HandlerFunc {
 			events = []store.TrackerEvent{}
 		}
 
-		jsonOK(w, map[string]any{
+		resp := map[string]any{
 			"range": seriesRange{
 				From:        since.Unix(),
 				To:          now.Unix(),
 				Granularity: gran,
 			},
-			"series": series,
-			"events": events,
-		})
+			"series":  series,
+			"events":  events,
+			"outages": seriesOutages(d, trackers, events, since, now),
+		}
+		if slices.Contains(fields, rankField) {
+			resp["ranks"] = rankStints(d, trackers, now)
+		}
+		jsonOK(w, resp)
 	}
 }

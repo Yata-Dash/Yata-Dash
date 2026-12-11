@@ -4,8 +4,12 @@ import (
 	"encoding/json"
 	"math"
 	"net/http/httptest"
+	"reflect"
+	"strings"
 	"testing"
 	"time"
+
+	"github.com/Yata-Dash/Yata-Dash/internal/models"
 )
 
 type seriesResp struct {
@@ -223,6 +227,168 @@ func TestHistorySeriesSkipsNonFiniteRows(t *testing.T) {
 	for _, p := range pts {
 		if math.IsInf(p[1], 0) || math.IsNaN(p[1]) {
 			t.Errorf("non-finite value leaked into response: %v", p)
+		}
+	}
+}
+
+// TestHistorySeriesOutages: the stretches a tracker couldn't be reached come
+// with the series, only from the channel that records its history.
+func TestHistorySeriesOutages(t *testing.T) {
+	d := testDeps(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	ago := func(days int) time.Time { return now.AddDate(0, 0, -days) }
+	ev := func(id string, daysAgo int, kind, detail string) {
+		t.Helper()
+		if err := d.DB.AddEvent(id, ago(daysAgo), kind, detail); err != nil {
+			t.Fatal(err)
+		}
+	}
+	tried := func(id string, daysAgo int) {
+		t.Helper()
+		if err := d.DB.RecordConnection(id, ago(daysAgo), false, "timeout", "api"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	manual := models.Tracker{ID: "manual", Name: "By hand", URL: "https://madeup.example", Type: "manual", Enabled: true}
+	if err := d.Cfg.AddTracker(manual); err != nil {
+		t.Fatal(err)
+	}
+
+	// One outage that changes its reason part-way, then one that recovers.
+	ev("twice", 20, "connection_api", "down:timeout")
+	ev("twice", 19, "connection_api", "down:http_503")
+	ev("twice", 18, "connection_api", "up")
+	ev("twice", 10, "connection_api", "down:http_500")
+	ev("twice", 9, "connection_api", "up")
+	// Down since before the window, and back within it.
+	ev("before", 45, "connection_api", "down:timeout")
+	ev("before", 25, "connection_api", "up")
+	// Still down.
+	ev("still", 3, "connection_api", "down:timeout")
+	tried("still", 0)
+	// Down when Yata stopped contacting it.
+	ev("stopped", 15, "connection_api", "down:timeout")
+	tried("stopped", 12)
+	// The scrape failing while the API answers is no gap...
+	ev("scrape", 5, "connection_scrape", "down:http_403")
+	// ...except where there is no API.
+	ev(manual.ID, 6, "connection_scrape", "down:http_403")
+	ev(manual.ID, 4, "connection_scrape", "up")
+	// Ended before the window opened.
+	ev("old", 60, "connection_api", "down:timeout")
+	ev("old", 50, "connection_api", "up")
+
+	req := httptest.NewRequest("GET", "/api/history/series?range=30d", nil)
+	rec := httptest.NewRecorder()
+	getHistorySeries(d)(rec, req)
+	var resp struct {
+		Range   seriesRange    `json:"range"`
+		Outages []seriesOutage `json:"outages"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	at := func(days int) int64 { return ago(days).Unix() }
+	stoppedDay := ago(12).Truncate(24*time.Hour).AddDate(0, 0, 1).Unix()
+	want := map[string][]seriesOutage{
+		"twice":   {{"twice", at(20), at(18), "connection_api", "timeout"}, {"twice", at(10), at(9), "connection_api", "http_500"}},
+		"before":  {{"before", at(45), at(25), "connection_api", "timeout"}},
+		"still":   {{"still", at(3), resp.Range.To, "connection_api", "timeout"}},
+		"stopped": {{"stopped", at(15), stoppedDay, "connection_api", "timeout"}},
+		manual.ID: {{manual.ID, at(6), at(4), "connection_scrape", "http_403"}},
+	}
+	got := map[string][]seriesOutage{}
+	for _, o := range resp.Outages {
+		got[o.TrackerID] = append(got[o.TrackerID], o)
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("outages:\n got %+v\nwant %+v", got, want)
+	}
+
+	// No trackers down is an empty list, not null.
+	rec = httptest.NewRecorder()
+	getHistorySeries(testDeps(t))(rec, httptest.NewRequest("GET", "/api/history/series", nil))
+	if !strings.Contains(rec.Body.String(), `"outages":[]`) {
+		t.Errorf("no outages: %s", rec.Body.String())
+	}
+}
+
+// TestHistorySeriesRanks: the time in each rank, whatever the range, and only
+// when it is asked for.
+func TestHistorySeriesRanks(t *testing.T) {
+	d := testDeps(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	at := func(days int) int64 { return now.AddDate(0, 0, -days).Unix() }
+	for id, days := range map[string]int{"climber": 400, "steady": 50, "late": 10, "unranked": 30} {
+		if err := d.DB.RecordDaily(id, now.AddDate(0, 0, -days), map[string]float64{"ratio": 1}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for id, rank := range map[string]string{"climber": "Elite", "steady": "User", "late": "Member", "unrecorded": "User"} {
+		if err := d.Stats.SaveAPI(id, map[string]any{"group": rank}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, e := range []struct {
+		id     string
+		days   int
+		detail string
+	}{
+		{"climber", 300, "User→Member"},
+		{"climber", 100, "Member→Power User"},
+		// The change from Power User to Expert was never seen.
+		{"climber", 40, "Expert→Elite"},
+		{"late", 20, "User→Member"}, // before its history begins
+	} {
+		if err := d.DB.AddEvent(e.id, time.Unix(at(e.days), 0), "group_change", e.detail); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	get := func(query string) (ranks []rankStint, present bool) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		getHistorySeries(d)(rec, httptest.NewRequest("GET", "/api/history/series"+query, nil))
+		var resp struct {
+			Ranks *[]rankStint `json:"ranks"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatal(err)
+		}
+		if resp.Ranks == nil {
+			return nil, false
+		}
+		for i := range *resp.Ranks { // "now" moves on while the test runs
+			if r := &(*resp.Ranks)[i]; r.To >= now.Unix() {
+				r.To = now.Unix()
+			}
+		}
+		return *resp.Ranks, true
+	}
+	got, _ := get("?range=7d&fields=rank,ratio&trackers=climber,steady,late,unranked,unrecorded")
+	want := []rankStint{
+		{"climber", "User", at(400), at(300), true},
+		{"climber", "Member", at(300), at(100), false},
+		{"climber", "Expert", at(100), at(40), false},
+		{"climber", "Elite", at(40), now.Unix(), false},
+		{"steady", "User", at(50), now.Unix(), true},
+		{"late", "Member", at(20), now.Unix(), false},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("ranks:\n got %+v\nwant %+v", got, want)
+	}
+	if got, present := get("?fields=rank&trackers=unranked"); !present || len(got) != 0 {
+		t.Errorf("a tracker with no rank = %+v, %v; want an empty list", got, present)
+	}
+	if _, present := get("?fields=ratio"); present {
+		t.Error("ranks sent without being asked for")
+	}
+}
+
+func TestFieldUnitOfASize(t *testing.T) {
+	for _, f := range []string{"uploaded", "downloaded", "total_transfer", "buffer", "seed_size"} {
+		if got := fieldUnit(f); got != "GiB" {
+			t.Errorf("%s: %s, want GiB", f, got)
 		}
 	}
 }

@@ -818,32 +818,17 @@ func (m *Manager) HardenFile() error {
 	return fsperm.File(m.path)
 }
 
-// saveLocked writes the config atomically (tmp file + rename).
+// saveLocked writes the config, all or nothing (see writeDurable).
 // Caller must hold the write lock (or be in Open before publishing).
 func (m *Manager) saveLocked() error {
 	data, err := json.MarshalIndent(m.cfg, "", "  ")
 	if err != nil {
 		return err
 	}
-	dir := filepath.Dir(m.path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Dir(m.path), 0o755); err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(dir, ".config-*.json")
-	if err != nil {
-		return err
-	}
-	tmpName := tmp.Name()
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		os.Remove(tmpName)
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		os.Remove(tmpName)
-		return err
-	}
-	return os.Rename(tmpName, m.path)
+	return writeDurable(m.path, data)
 }
 
 func (m *Manager) copyLocked() models.Config {

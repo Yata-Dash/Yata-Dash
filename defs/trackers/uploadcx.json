@@ -5,7 +5,7 @@
   "abbr": "ULCX",
   "url": "https://upload.cx",
   "type": "unit3d",
-  "last_updated": "2026-07-21",
+  "last_updated": "2026-12-11",
   "scrape": {
     "disable_scraping": true
   },
@@ -47,6 +47,7 @@
     },
     {
       "name": "Seeder",
+      "track": "Seeder",
       "style": { "color": "#4daf52", "icon": "fas fa-seedling" },
       "requirements": {
         "min_uploaded": "10 TiB",
@@ -64,6 +65,7 @@
     },
     {
       "name": "Collector",
+      "track": "Seeder",
       "style": { "color": "#4d96af", "icon": "fas fa-hand-holding-box" },
       "requirements": {
         "min_uploaded": "25 TiB",
@@ -84,6 +86,7 @@
     },
     {
       "name": "Archivist",
+      "track": "Seeder",
       "style": { "color": "#598bf7", "icon": "fas fa-file-zipper", "sparkle": true },
       "requirements": {
         "min_uploaded": "50 TiB",
@@ -105,6 +108,7 @@
     },
     {
       "name": "Hoarder",
+      "track": "Seeder",
       "style": { "color": "#595cf7", "icon": "fas fa-warehouse-full", "sparkle": true },
       "requirements": {
         "min_uploaded": "100 TiB",
@@ -127,6 +131,7 @@
     },
     {
       "name": "Sharer",
+      "track": "Uploader",
       "style": { "color": "#c9e127", "icon": "fas fa-person-walking-luggage" },
       "requirements": {
         "min_ratio": 0.8,
@@ -145,6 +150,7 @@
     },
     {
       "name": "Provider",
+      "track": "Uploader",
       "style": { "color": "#91e127", "icon": "fas fa-forklift" },
       "requirements": {
         "min_ratio": 1.0,
@@ -164,6 +170,7 @@
     },
     {
       "name": "Distributor",
+      "track": "Uploader",
       "style": { "color": "#59e127", "icon": "fas fa-truck-field", "sparkle": true },
       "requirements": {
         "min_ratio": 1.5,
@@ -184,6 +191,7 @@
     },
     {
       "name": "Supplier",
+      "track": "Uploader",
       "style": { "color": "#2df833", "icon": "fas fa-ship", "sparkle": true },
       "requirements": {
         "min_ratio": 1.8,

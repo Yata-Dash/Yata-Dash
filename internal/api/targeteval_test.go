@@ -53,6 +53,38 @@ func TestEvaluateTargetRowsBaseTargets(t *testing.T) {
 	}
 }
 
+// TestNumberStatsCount: a tracker that reports its stats as JSON numbers is
+// measured like one that reports them as text.
+func TestNumberStatsCount(t *testing.T) {
+	groups := []defs.GroupDef{{Name: "Elite", Requirements: defs.GroupRequirements{
+		MinRatio: 2, MinUploads: 5, MinBonusPoints: 1000, MinSeedtime: "10D",
+		MinCounts: []defs.MinCountReq{{Field: "seeding", Count: 20}},
+	}}}
+	m := models.MergedStats{
+		"ratio": statField(2.5), "uploads_approved": statField(5.0), "bonus_points": statField(5000000.0),
+		"avg_seed_time": statField(864000.0), "seeding": statField(20.0),
+	}
+	if rows, met, total := evaluateTargetRows(models.Tracker{TargetGroup: "Elite"}, m, groups); met != 5 || total != 5 {
+		t.Errorf("met %d of %d, want 5 of 5: %+v", met, total, rows)
+	}
+	m["seeding"] = statField(19.0)
+	if _, met, _ := evaluateTargetRows(models.Tracker{TargetGroup: "Elite"}, m, groups); met != 4 {
+		t.Errorf("met %d with one short, want 4", met)
+	}
+
+	p, ok := computeGoalPacing("bonus_points", "5000100", time.Now().AddDate(0, 0, 10).Format("2006-01-02"), m,
+		map[string]float64{"bonus_points": 1}, time.Now())
+	if !ok || p.State != PacingBehind {
+		t.Errorf("goal pacing = %+v (ok %v), want behind", p, ok)
+	}
+	if got := statsFromMerged(m).Counts["seeding"]; got != 19 {
+		t.Errorf("pathways seeding count = %v, want 19", got)
+	}
+	if got := statsFromMerged(m).AvgSeedSec; got != 864000 {
+		t.Errorf("pathways avg seed time = %v, want 864000", got)
+	}
+}
+
 // TestEvaluateTargetRowsBoundariesAndCustomFallback checks the >= boundary at
 // exact equality, GiB size parsing, and the unknown-key numeric fallback
 // (mirrors grid.ts's generic loop: size parse first, then plain numbers).
@@ -215,6 +247,40 @@ func TestEvaluateTargetRowsRealUploadRequirement(t *testing.T) {
 		default:
 			t.Errorf("unexpected row %+v", r)
 		}
+	}
+}
+
+// TestTotalSeedTimeRequirement: the seed time of every torrent together, apart
+// from the average, from a tracker that sends either as seconds or as text.
+func TestTotalSeedTimeRequirement(t *testing.T) {
+	req := defs.GroupRequirements{MinSeedtime: "10D", MinTotalSeedtime: "500D"}
+	groups := []defs.GroupDef{{Name: "Elite", Requirements: req}}
+	tr := models.Tracker{TargetGroup: "Elite"}
+	for _, tc := range []struct {
+		total any
+		met   bool
+	}{{499.0 * 86400, false}, {500.0 * 86400, true}, {"1Y 4M 3W", true}, {"1Y 4M", false}, {nil, false}} {
+		rows, _, _ := evaluateTargetRows(tr, models.MergedStats{"avg_seed_time": statField("5D"), "total_seedtime": statField(tc.total)}, groups)
+		if len(rows) != 2 || rows[0].Met || rows[1].Label != "Total Seed Time" || rows[1].Met != tc.met {
+			t.Errorf("total %v: rows = %+v, want total met %v and average unmet", tc.total, rows, tc.met)
+		}
+	}
+
+	in := map[string]string{"total_seedtime": "500D"}
+	got, err := sanitizeTargets(in)
+	if err != nil || got["total_seedtime"] != "43200000" {
+		t.Errorf("a typed target is stored as %q (%v), want seconds", got["total_seedtime"], err)
+	}
+	if _, err := sanitizeTargets(map[string]string{"total_seedtime": "a while"}); err == nil {
+		t.Error("a target that is not a duration was stored")
+	}
+	p, ok := computeGoalPacing("total_seedtime", "43200000", time.Now().UTC().AddDate(0, 0, 10).Format("2006-01-02"),
+		models.MergedStats{"total_seedtime": statField(400.0 * 86400)}, nil, time.Now())
+	if !ok || p.Required != 10 {
+		t.Errorf("goal pacing = %+v (ok %v), want 10 days' seeding a day", p, ok)
+	}
+	if got := statsFromMerged(models.MergedStats{"total_seedtime": statField(86400.0)}).TotalSeedSec; got != 86400 {
+		t.Errorf("pathways total seed time = %v, want 86400", got)
 	}
 }
 

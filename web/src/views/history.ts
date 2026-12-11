@@ -4,14 +4,14 @@
 // (main.ts never routes here while the flag is off).
 import * as api from '../api';
 import { exportChart, renderChart } from '../components/chart';
-import type { ChartEvent, ChartMilestone, ChartRefLine, ChartSeries } from '../components/chart';
+import type { ChartBand, ChartEvent, ChartMilestone, ChartRefLine, ChartSeries } from '../components/chart';
 import {
   deltaStats, fmtPointTime, fmtUnitValue, HISTORY_METRICS, HISTORY_RANGES,
   isSummableUnit, metricLabel, milestonesFor, portfolioSeries, recentRatePerDay,
   smoothSeries, targetRefLinesFor, toRateSeries, valueAt,
 } from '../utils/series';
 import type { HistoryRangeKey, SeriesUnit } from '../utils/series';
-import { connectionEventText, esc, fmtStamp, fmtTrackerName, isConnectionKind } from '../utils/format';
+import { connectionEventText, esc, fmtStamp, fmtTrackerName, isConnectionKind, outageBands } from '../utils/format';
 import type { HistorySeriesResponse, Tracker } from '../types';
 import { appSettings, groupDefs, statsCache } from '../state';
 import { localStore } from '../utils/storage';
@@ -112,7 +112,7 @@ export function renderHistory(trackers: Tracker[]): void {
             <label><input type="checkbox" data-ov="targets"> Targets</label>
             <label><input type="checkbox" data-ov="milestones"> Milestones</label>
             <label><input type="checkbox" data-ov="groupChanges"> Group changes</label>
-            <label title="When Yata stopped being able to reach the tracker, and when it could again"><input type="checkbox" data-ov="connections"> Connection changes</label>
+            <label title="When Yata stopped being able to reach the tracker, and when it could again; shaded while it couldn't"><input type="checkbox" data-ov="connections"> Connection changes</label>
             <div class="history-menu-label">Series</div>
             <label><input type="checkbox" data-ov="portfolio"> Σ Portfolio</label>
             <label><input type="checkbox" data-ov="projection"> Projection</label>
@@ -162,10 +162,10 @@ function isActive(): boolean {
  *  without needing a user interaction. No-op until the view has data. */
 /** External pre-filter — the Tracker Detail page's chart click-through sets
  *  the metric + tracker before switching to this view. */
-export function presetHistory(metric: string, trackerIds: string[]): void {
+export function presetHistory(metric: string, trackerIds: string[], mode: 'value' | 'rate' = 'value'): void {
   if (HISTORY_METRICS.some(m => m.key === metric)) ui.metric = metric;
   ui.trackers = trackerIds;
-  ui.mode = 'value';
+  ui.mode = mode;
   saveUIState();
 }
 
@@ -432,6 +432,13 @@ function chartEvents(win: { from: number; to: number }): ChartEvent[] {
   return out;
 }
 
+/** Shading for the times the single selected tracker couldn't be reached, with
+ *  the connection markers. Uptime already shows them as its dips. */
+function outages(): ChartBand[] {
+  if (!connectionsActive() || isBoundedMetric()) return [];
+  return outageBands(lastResp?.outages, selectedIds()[0], lastResp!.range.to);
+}
+
 /** Milestone (threshold-crossing) markers for the single selected tracker. */
 function chartMilestones(): ChartMilestone[] {
   if (!milestonesActive()) return [];
@@ -577,6 +584,7 @@ function drawChart() {
     refLines: targetRefLines(),
     events: chartEvents(win),
     milestones: chartMilestones(),
+    bands: outages(),
     integerTicks: metricUnit() === 'count' && ui.mode === 'value',
     onHover: t => { hoverT = t; renderReadout(); },
     onPin: p => { pins = p; drawChart(); },

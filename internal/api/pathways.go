@@ -1,6 +1,7 @@
 package api
 
 import (
+	"math"
 	"net/http"
 	"sort"
 	"strings"
@@ -323,15 +324,8 @@ func pathwayNameFor(d *Deps, t models.Tracker, nameIndex map[string]string) stri
 
 // statsFromMerged extracts the numbers the engine needs (-1 = unknown).
 func statsFromMerged(m models.MergedStats) pathways.Stats {
-	s := pathways.Stats{AgeDays: -1, UploadedGiB: -1, RealUploadedGiB: -1, DownloadedGiB: -1, Ratio: -1, SeedSizeGiB: -1, AvgSeedSec: -1, Uploads: -1, Adoptions: -1, BonusPoints: -1}
-	str := func(f string) string {
-		if v, ok := m[f]; ok {
-			if sv, ok := v.Value.(string); ok {
-				return sv
-			}
-		}
-		return ""
-	}
+	s := pathways.Stats{AgeDays: -1, UploadedGiB: -1, RealUploadedGiB: -1, DownloadedGiB: -1, Ratio: -1, SeedSizeGiB: -1, AvgSeedSec: -1, TotalSeedSec: -1, Uploads: -1, Adoptions: -1, BonusPoints: -1}
+	str := func(f string) string { return mergedFieldString(m, f) }
 	num := func(f string) float64 {
 		v, ok := m[f]
 		if !ok {
@@ -374,6 +368,15 @@ func statsFromMerged(m models.MergedStats) pathways.Stats {
 	}
 	if sec := parse.SeedTimeToSeconds(str("avg_seed_time")); sec != nil {
 		s.AvgSeedSec = *sec
+	}
+	if sec := parse.SeedTimeToSeconds(str("total_seedtime")); sec != nil {
+		s.TotalSeedSec = *sec
+	}
+	s.Counts = make(map[string]float64, len(m))
+	for field := range m {
+		if v, ok := parseCleanFloat(mergedFieldString(m, field)); ok && !math.IsNaN(v) {
+			s.Counts[field] = v
+		}
 	}
 	if jd := str("join_date"); jd != "" {
 		if t, err := time.Parse("2006-01-02", jd); err == nil {

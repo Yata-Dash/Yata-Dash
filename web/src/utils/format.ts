@@ -1,6 +1,6 @@
 // utils/format.ts — display formatting helpers
 // All unit formatting lives here. To change display format, edit only this file.
-import type { AppSettings, StatField } from '../types';
+import type { AppSettings, HistoryOutage, StatField } from '../types';
 import { appSettings } from '../state';
 
 /** Format a day count per the user's duration_format setting:
@@ -128,6 +128,12 @@ export function fmtGoalRate(key: string, perDay: number): string {
   return `${amount}/day`;
 }
 
+/** Format what's still missing from a goal, in its row's own unit. */
+export function fmtGoalAmount(key: string, amount: number): string {
+  if (GOAL_SIZE_KEYS.has(key)) return fmtGiBRate(amount);
+  return Math.ceil(amount - 1e-6).toLocaleString(); // a whole number, whatever dividing it did
+}
+
 /** Unit for the aggregate-card 7-day delta chips. Duplicates utils/series.ts's
  *  SeriesUnit (minus 'count', unused here) rather than importing it — series.ts
  *  already imports fmtEtaDays/fmtSeedTime from this file, so importing back
@@ -148,12 +154,15 @@ export function fmtSignedDelta(unit: DeltaUnit, dv: number): string {
   }
 }
 
-/** Format a goal deadline (YYYY-MM-DD) as "Dec 31" — parsed as a plain UTC
+/** Format a goal deadline (YYYY-MM-DD) as "Dec 31", or with its year when
+ *  that's far off — parsed as a plain UTC
  *  date so it never shifts a day depending on the viewer's time zone. */
 export function fmtDueDate(dateStr: string): string {
   const d = new Date(`${dateStr}T00:00:00Z`);
   if (isNaN(d.getTime())) return dateStr;
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  // Most of a year off, a month and day alone could be taken for this year's.
+  const far = Math.abs(d.getTime() - Date.now()) > 300 * 86400_000;
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(far ? { year: 'numeric' } : {}), timeZone: 'UTC' });
 }
 
 /**
@@ -492,6 +501,18 @@ export function connectionEventText(kind: string, detail: string): { up: boolean
     label: chan ? `${chan} down` : 'Down',
     text: chan ? `${chan} unreachable: ${reason}` : `Unreachable: ${reason}`,
   };
+}
+
+/** A chart's shading for the times a tracker couldn't be reached, when its
+ *  line runs straight on with nothing recorded under it. `now` is the end of
+ *  the charted range: an outage reaching it isn't over. */
+export function outageBands(
+  outages: HistoryOutage[] | undefined, trackerId: string, now: number,
+): { from: number; to: number; title: string }[] {
+  return (outages ?? []).filter(o => o.tracker_id === trackerId).map(o => {
+    const when = o.to >= now ? `since ${fmtStamp(o.from)}` : `${fmtStamp(o.from)} to ${fmtStamp(o.to)}`;
+    return { from: o.from, to: o.to, title: `${connectionEventText(o.kind, `down:${o.reason}`).text} · ${when}` };
+  });
 }
 
 /** Prettify a canonical field key for generic display: "fl_tokens" → "Fl Tokens" */

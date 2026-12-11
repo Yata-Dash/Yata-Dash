@@ -127,6 +127,9 @@ func maybeRefreshGroupLadder(d *Deps, t models.Tracker, currentGroup string) {
 			return
 		}
 	}
+	if removed(d, t.ID) {
+		return // since its stats were saved, just before this
+	}
 	payload, ferr := d.Fetch.FetchGroups(t)
 	if ferr != nil {
 		d.logDebugf("group ladder: %s (%s) — %s", trackerLabel(d, t), t.ID, ferr.Kind)

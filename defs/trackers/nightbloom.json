@@ -23,7 +23,7 @@
       "seed_size"
     ]
   },
-  "last_updated": "2026-12-08",
+  "last_updated": "2026-12-11",
   "approved_by": {
     "name": "nightbloom",
     "role": "Owner",
@@ -115,6 +115,7 @@
     },
     {
       "name": "Cutting",
+      "track": "Seeder",
       "style": {
         "color": "#6BAF7A"
       },
@@ -144,6 +145,7 @@
     },
     {
       "name": "Rootling",
+      "track": "Seeder",
       "style": {
         "color": "#34D399"
       },
@@ -202,6 +204,7 @@
     },
     {
       "name": "Shoot",
+      "track": "Seeder",
       "style": {
         "color": "#14B8A6"
       },
@@ -260,6 +263,7 @@
     },
     {
       "name": "Sapwood",
+      "track": "Seeder",
       "style": {
         "color": "#0D9488"
       },
@@ -318,6 +322,7 @@
     },
     {
       "name": "Rootkeeper",
+      "track": "Seeder",
       "style": {
         "color": "#8FE0C4"
       },
@@ -382,6 +387,7 @@
     },
     {
       "name": "Tender",
+      "track": "Seeder",
       "style": {
         "color": "#10B981"
       },
@@ -444,6 +450,7 @@
     },
     {
       "name": "Seedkeeper",
+      "track": "Seeder",
       "style": {
         "color": "#A8E6CF"
       },
@@ -516,6 +523,7 @@
     },
     {
       "name": "Curator",
+      "track": "Seeder",
       "style": {
         "color": "#06B6D4"
       },
@@ -586,6 +594,7 @@
     },
     {
       "name": "Grandee",
+      "track": "Seeder",
       "style": {
         "color": "#D97706"
       },

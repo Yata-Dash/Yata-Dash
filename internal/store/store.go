@@ -252,7 +252,7 @@ func (d *DB) migrate() error {
 		// makes it true.
 		`CREATE UNIQUE INDEX IF NOT EXISTS idx_alerts_unread_one
 		   ON alerts (rule_id, tracker_id) WHERE read_at = 0`,
-		// Read-only integration tokens (Settings → Integrations → API Tokens).
+		// Integration tokens (Settings → Integrations → API access).
 		// Only the SHA-256 hash is stored; the plaintext token is shown once.
 		`CREATE TABLE IF NOT EXISTS api_tokens (
 			id           TEXT PRIMARY KEY,
@@ -338,6 +338,12 @@ func (d *DB) migrate() error {
 	// deliberate link and never has to guess at what in a body is one.
 	if err := d.addColumns("alerts", map[string]string{
 		"url": "TEXT NOT NULL DEFAULT ''",
+	}); err != nil {
+		return err
+	}
+	// What each token may do. One made before this keeps what it could do then.
+	if err := d.addColumns("api_tokens", map[string]string{
+		"access": "TEXT NOT NULL DEFAULT 'summary,highlights,history'",
 	}); err != nil {
 		return err
 	}
@@ -527,6 +533,10 @@ func (d *DB) WipeData() error {
 // changed: the tracker is still there with all its history, and removing it
 // can simply be tried again. If the commit itself fails (a full disk shows
 // there), restoreConfig puts the tracker back, for the same outcome.
+//
+// A power cut can't split it either, as long as removeConfig's change is on
+// disk when it returns: the data goes only after the tracker has, and the note
+// in removed_trackers lets the next start finish what was cut off between.
 //
 // Only if that fails too is the tracker gone with its data still here. The
 // error then wraps ErrRemovalPending, and FinishRemovals deletes the data
@@ -875,6 +885,19 @@ func (d *DB) AllDailySince(since time.Time) ([]HistoryPoint, error) {
 	return out, rows.Err()
 }
 
+// FirstRecordedAt returns when a tracker's history begins (unix seconds), or 0
+// if it has none.
+func (d *DB) FirstRecordedAt(trackerID string) (int64, error) {
+	var at int64
+	err := d.sql.QueryRow(
+		`SELECT MAX(day, recorded_at) FROM history_daily WHERE tracker_id = ? ORDER BY day LIMIT 1`,
+		trackerID).Scan(&at)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	return at, err
+}
+
 // PruneDaily deletes daily rollups older than before.
 func (d *DB) PruneDaily(before time.Time) error {
 	_, err := d.sql.Exec(`DELETE FROM history_daily WHERE day < ?`, utcDay(before))
@@ -992,9 +1015,13 @@ type scrapeAttempt struct {
 
 // writeScrapesLocked writes a tracker's unwritten scrape attempts in order and
 // keeps the ones it couldn't. The caller holds scrapeMu, and life at least
-// shared, so a removal can't land between its write and its bookkeeping.
+// shared, so a removal can't land between its write and its bookkeeping. It
+// refuses a tracker that is gone, whose log is waiting to be deleted.
 func (d *DB) writeScrapesLocked(trackerID string) error {
 	q := d.unwritten[trackerID]
+	if len(q) > 0 && d.TrackerExists != nil && !d.TrackerExists(trackerID) {
+		return ErrTrackerGone
+	}
 	for len(q) > 0 {
 		a := q[0]
 		if _, err := d.sql.Exec(

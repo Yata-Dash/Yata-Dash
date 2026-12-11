@@ -23,6 +23,23 @@ import (
 // "Power User" is a promotion.
 func laddered(t *testing.T, d *Deps, baseURL string) {
 	t.Helper()
+	onlyDef(t, d, fmt.Sprintf(`{"schema_version":1,"key":"ladder","name":"Ladder","abbr":"LAD",
+		"url":%q,"type":"unit3d","groups":[{"name":"User"},{"name":"Power User"}]}`, baseURL))
+}
+
+// retiredSite points d at a one-tracker registry whose tracker, at the URL it
+// returns, has shut down.
+func retiredSite(t *testing.T, d *Deps) string {
+	t.Helper()
+	const url = "https://quietharbor.invalid"
+	onlyDef(t, d, fmt.Sprintf(`{"schema_version":1,"key":"quietharbor","name":"Quiet Harbor","abbr":"QH",
+		"url":%q,"type":"unit3d","retired":{"date":"2026-09-01","note":"Tracker shut down."}}`, url))
+	return url
+}
+
+// onlyDef points d at a registry of the unit3d type and one made-up tracker.
+func onlyDef(t *testing.T, d *Deps, trackerJSON string) {
+	t.Helper()
 	dir := t.TempDir()
 	for _, sub := range []string{"types", "trackers"} {
 		if err := os.MkdirAll(filepath.Join(dir, sub), 0o755); err != nil {
@@ -33,12 +50,10 @@ func laddered(t *testing.T, d *Deps, baseURL string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	trackerJSON := fmt.Sprintf(`{"schema_version":1,"key":"ladder","name":"Ladder","abbr":"LAD",
-		"url":%q,"type":"unit3d","groups":[{"name":"User"},{"name":"Power User"}]}`, baseURL)
 	if err := os.WriteFile(filepath.Join(dir, "types", "unit3d.json"), typeJSON, 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "trackers", "ladder.json"), []byte(trackerJSON), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(dir, "trackers", "only.json"), []byte(trackerJSON), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	reg, err := defs.Load(dir)

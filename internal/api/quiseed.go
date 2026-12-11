@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"sync"
 
@@ -403,8 +404,8 @@ func stripQUIFieldsOf(d *Deps, id string, keepSeed, keepCounts bool) {
 }
 
 // trackerSiteHosts returns every domain a tracker is known by: its
-// configured URL plus, when a def matches, the def's canonical URL and
-// aliases. Trackers announce on domains the user didn't configure —
+// configured URL plus, when a def matches, the def's canonical URL, aliases
+// and former addresses. Trackers announce on domains the user didn't configure —
 // RetroFlix's site is retroflix.net but it announces on retroflix.club,
 // which its def lists as an alias.
 func trackerSiteHosts(d *Deps, rawURL string) []string {
@@ -419,7 +420,7 @@ func trackerSiteHosts(d *Deps, rawURL string) []string {
 	add(rawURL)
 	if td, ok := d.Reg.TrackerByURL(rawURL); ok {
 		add(td.URL)
-		for _, a := range td.Aliases {
+		for _, a := range slices.Concat(td.Aliases, td.MovedFrom) {
 			add(a)
 		}
 	}

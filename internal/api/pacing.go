@@ -45,7 +45,7 @@ type Pacing struct {
 // goalRateKey maps a target key to the GrowthRates map key that projects it
 // (internal/stats's Engine.GrowthRates: uploaded, downloaded, seed_size,
 // bonus_points, uploads_approved, buffer). Keys the rates map never
-// populates (ratio, avg_seed, days, most custom counts) pass through
+// populates (ratio, the seed times, days, most custom counts) pass through
 // unchanged — simply absent from rates, degrading to "no_rate" like any
 // other unprojectable key.
 func goalRateKey(key string) string {
@@ -115,6 +115,8 @@ func goalRemaining(key, targetRaw string, merged models.MergedStats) (float64, b
 		return numRemaining(mergedFieldString(merged, "uploads_approved"), targetRaw)
 	case "avg_seed":
 		return seedTimeRemaining(mergedFieldString(merged, "avg_seed_time"), targetRaw)
+	case "total_seedtime":
+		return seedTimeRemaining(mergedFieldString(merged, "total_seedtime"), targetRaw)
 	case "bonus_points", "adoptions", "snatched":
 		return numRemaining(mergedFieldString(merged, key), targetRaw)
 	default:
@@ -147,7 +149,7 @@ func numRemaining(curRaw, tgtRaw string) (float64, bool) {
 }
 
 // seedTimeRemaining is numRemaining's seconds counterpart, converted to days
-// so avg_seed's "required" figure stays a plain per-day count like every
+// so a seed time's "required" figure stays a plain per-day count like every
 // other row (it's never rate-projected — see goalRateKey — but "no_rate"
 // rows still show a needed-per-day figure).
 func seedTimeRemaining(curRaw, tgtRaw string) (float64, bool) {

@@ -16,21 +16,23 @@ type APIToken struct {
 	Hash       string // sha256 hex of the full token
 	CreatedAt  int64  // unix seconds
 	LastUsedAt int64  // unix seconds; 0 = never used
+	// Access lists what the token may do, comma-separated (see api/tokens.go).
+	Access string
 }
 
 // CreateAPIToken stores a new token record.
 func (d *DB) CreateAPIToken(t APIToken) error {
 	_, err := d.sql.Exec(
-		`INSERT INTO api_tokens (id, name, prefix, hash, created_at, last_used_at)
-		 VALUES (?, ?, ?, ?, ?, 0)`,
-		t.ID, t.Name, t.Prefix, t.Hash, t.CreatedAt)
+		`INSERT INTO api_tokens (id, name, prefix, hash, created_at, last_used_at, access)
+		 VALUES (?, ?, ?, ?, ?, 0, ?)`,
+		t.ID, t.Name, t.Prefix, t.Hash, t.CreatedAt, t.Access)
 	return err
 }
 
 // ListAPITokens returns every token record, newest first.
 func (d *DB) ListAPITokens() ([]APIToken, error) {
 	rows, err := d.sql.Query(
-		`SELECT id, name, prefix, hash, created_at, last_used_at
+		`SELECT id, name, prefix, hash, created_at, last_used_at, access
 		 FROM api_tokens ORDER BY created_at DESC, id`)
 	if err != nil {
 		return nil, err
@@ -39,7 +41,7 @@ func (d *DB) ListAPITokens() ([]APIToken, error) {
 	var out []APIToken
 	for rows.Next() {
 		var t APIToken
-		if err := rows.Scan(&t.ID, &t.Name, &t.Prefix, &t.Hash, &t.CreatedAt, &t.LastUsedAt); err != nil {
+		if err := rows.Scan(&t.ID, &t.Name, &t.Prefix, &t.Hash, &t.CreatedAt, &t.LastUsedAt, &t.Access); err != nil {
 			return nil, err
 		}
 		out = append(out, t)
@@ -51,9 +53,9 @@ func (d *DB) ListAPITokens() ([]APIToken, error) {
 func (d *DB) APITokenByHash(hash string) (APIToken, bool, error) {
 	var t APIToken
 	err := d.sql.QueryRow(
-		`SELECT id, name, prefix, hash, created_at, last_used_at
+		`SELECT id, name, prefix, hash, created_at, last_used_at, access
 		 FROM api_tokens WHERE hash = ?`, hash).
-		Scan(&t.ID, &t.Name, &t.Prefix, &t.Hash, &t.CreatedAt, &t.LastUsedAt)
+		Scan(&t.ID, &t.Name, &t.Prefix, &t.Hash, &t.CreatedAt, &t.LastUsedAt, &t.Access)
 	if err == sql.ErrNoRows {
 		return APIToken{}, false, nil
 	}
@@ -68,6 +70,16 @@ func (d *DB) APITokenByHash(hash string) (APIToken, bool, error) {
 func (d *DB) TouchAPIToken(id string, at time.Time) error {
 	_, err := d.sql.Exec(`UPDATE api_tokens SET last_used_at = ? WHERE id = ?`, at.Unix(), id)
 	return err
+}
+
+// SetAPITokenAccess changes what a token may do. Returns whether it existed.
+func (d *DB) SetAPITokenAccess(id, access string) (bool, error) {
+	res, err := d.sql.Exec(`UPDATE api_tokens SET access = ? WHERE id = ?`, access, id)
+	if err != nil {
+		return false, err
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
 }
 
 // DeleteAPIToken revokes a token. Returns whether it existed.

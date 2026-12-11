@@ -41,6 +41,16 @@ func blockCrossSite(d *Deps) func(http.Handler) http.Handler {
 				next.ServeHTTP(w, r)
 				return
 			}
+			// A userscript's or an extension's request may be marked cross-site,
+			// so a token gets in here, the one route a token may write to.
+			// Security: nowhere else, or a leaked token would open every route
+			// of an instance with no account set up.
+			if r.URL.Path == "/api/logins" {
+				if _, ok := requestToken(d, r); ok {
+					next.ServeHTTP(w, r)
+					return
+				}
+			}
 			if refusedCrossSite(d, w, r) {
 				return
 			}

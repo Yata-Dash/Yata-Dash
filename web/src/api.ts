@@ -9,6 +9,7 @@ import type {
   ScrapeStatusMap, StatsMap, TestStatusMap, ThemeInfo, Tracker, TrackerGroupMap,
   TrackerPayload, TrackerStatsResponse, TrackerTestOverrides, TrackerTestResult, UpdateStatus,
 } from './types';
+import type { HostEdits } from './utils/hostList';
 
 const JSON_HEADERS = { 'Content-Type': 'application/json' };
 
@@ -260,15 +261,21 @@ export const fetchHistorySeries = (opts: { trackers?: string[]; fields?: string[
   return call<HistorySeriesResponse>(`/api/history/series${q ? `?${q}` : ''}`, { timeoutMs: POLL_TIMEOUT_MS });
 };
 
-// ── API tokens (read-only integration tokens) ─────────────────────────────
+// ── API tokens (for integrations) ─────────────────────────────
 
 export const fetchApiTokens = () => call<ApiTokenInfo[]>('/api/tokens');
 
 /** Create a token. The response's `token` is the plaintext — shown ONCE. */
-export const createApiToken = (name: string) =>
+export const createApiToken = (name: string, access: string[]) =>
   call<{ token: string; info: ApiTokenInfo }>('/api/tokens', {
     method: 'POST',
-    body: JSON.stringify({ name }),
+    body: JSON.stringify({ name, access }),
+  });
+
+export const setApiTokenAccess = (id: string, access: string[]) =>
+  call<{ ok: boolean; access: string[] }>(`/api/tokens/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ access }),
   });
 
 export const revokeApiToken = (id: string) =>
@@ -292,7 +299,7 @@ export const patchSettings = (changes: Partial<AppSettings> & {
   /** The service addresses the page showed (e.g. qui_url): a typed key is
    *  refused (409) if that address has since moved to another origin. */
   expected?: Partial<Record<'qui_url' | 'prowlarr_url' | 'jackett_url', string>>;
-}) =>
+} & HostEdits) =>
   call<AppSettings>('/api/settings', { method: 'PATCH', body: JSON.stringify(changes) });
 
 // ── Tracker definitions ───────────────────────────────────────────────────

@@ -36,6 +36,7 @@ export const HISTORY_METRICS: { key: string; label: string; unit: SeriesUnit }[]
   { key: 'uploads_approved', label: 'Uploads',       unit: 'count' },
   { key: 'hit_and_runs',     label: 'Hit & Runs',    unit: 'count' },
   { key: 'avg_seed_time',    label: 'Avg Seed Time', unit: 'seconds' },
+  { key: 'total_seedtime',   label: 'Total Seed Time', unit: 'seconds' },
   // Not a recorded stat: the server assembles this one from the daily
   // connection rollups (see uptimeField in internal/api/history_series.go). It
   // charts how reliably Yata could REACH the tracker, not how the account is
@@ -124,7 +125,8 @@ export function targetRefLinesFor(
 export function fmtUnitValue(unit: SeriesUnit, v: number): string {
   switch (unit) {
     case 'GiB':     return fmtGiB(v, 2);
-    case 'ratio':   return v.toFixed(2);
+    // A ratio's change per day is thousandths.
+    case 'ratio':   return v.toFixed(v !== 0 && Math.abs(v) < 0.1 ? 3 : 2);
     case 'seconds': return fmtSeedTime(v);
     case 'percent': return trim1(v) + '%';
     default:        return Math.round(v).toLocaleString();
@@ -142,7 +144,7 @@ export function fmtAxisValue(unit: SeriesUnit, v: number): string {
       if (a >= 1)           return trim1(v) + 'G';
       return trim1(v * 1024) + 'M';
     }
-    case 'ratio':   return trim1(v);
+    case 'ratio':   return String(parseFloat(v.toFixed(3)));
     case 'percent': return trim1(v) + '%';
     case 'seconds': {
       const a = Math.abs(v);
@@ -288,6 +290,21 @@ export function toRateSeries(points: [number, number][]): [number, number][] {
     const dtDays = (points[i][0] - points[i - 1][0]) / 86400;
     if (dtDays <= 0) continue;
     out.push([points[i][0], (points[i][1] - points[i - 1][1]) / dtDays]);
+  }
+  return out;
+}
+
+/** Points → the change per day over the windowDays up to each, measured end to
+ *  end as the alerts on a falling ratio or buffer do. Steadier than
+ *  toRateSeries' step from one point to the next. A point with less than half
+ *  the window behind it is left out. */
+export function rollingRate(points: [number, number][], windowDays: number): [number, number][] {
+  const out: [number, number][] = [];
+  let first = 0;
+  for (const [t, v] of points) {
+    while (points[first][0] < t - windowDays * 86400) first++;
+    const days = (t - points[first][0]) / 86400;
+    if (days >= windowDays / 2) out.push([t, (v - points[first][1]) / days]);
   }
   return out;
 }

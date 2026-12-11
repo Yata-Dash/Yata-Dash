@@ -13,8 +13,8 @@ import (
 )
 
 // driftDeps builds a Deps with a capturing logger and a defs dir declaring a
-// deliberately narrow capability set.
-func driftDeps(t *testing.T, declared string) (*Deps, *bytes.Buffer) {
+// deliberately narrow capability set. extra is more JSON for the tracker's def.
+func driftDeps(t *testing.T, declared string, extra ...string) (*Deps, *bytes.Buffer) {
 	t.Helper()
 	d := testDeps(t)
 	dir := t.TempDir()
@@ -26,7 +26,7 @@ func driftDeps(t *testing.T, declared string) (*Deps, *bytes.Buffer) {
 	typeJSON := `{"schema_version":1,"key":"fam","label":"Family","api":{"kind":"unit3d"},
 		"capabilities":{"api_stats":[` + declared + `]}}`
 	trackerJSON := `{"schema_version":1,"key":"t","name":"TestTracker",
-		"url":"https://t.example","type":"fam"}`
+		"url":"https://t.example","type":"fam"` + strings.Join(extra, "") + `}`
 	if err := os.WriteFile(filepath.Join(dir, "types", "fam.json"), []byte(typeJSON), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -97,6 +97,22 @@ func TestCapabilityDriftIsQuietWhenCorrect(t *testing.T) {
 				t.Errorf("should not have warned: %q", out)
 			}
 		})
+	}
+}
+
+// TestCapabilityDriftAllowsAFieldReadSometimes: a def that asks the user for a
+// join date can still read one off the class progress whenever it's there.
+// One the API has started sending of its own accord is news.
+func TestCapabilityDriftAllowsAFieldReadSometimes(t *testing.T) {
+	for api, warns := range map[string]bool{
+		`,"api":{"required_fields":["join_date"],"age_fields":{"class.age":"join_date"}}`: false,
+		`,"api":{"required_fields":["join_date"]}`:                                        true,
+	} {
+		d, buf := driftDeps(t, `"uploaded","join_date"`, api)
+		checkCapabilityDrift(d, driftTracker, map[string]any{"uploaded": "1 GiB", "join_date": "2026-01-02"})
+		if got := strings.Contains(buf.String(), "returned join_date"); got != warns {
+			t.Errorf("%s: warned = %v, want %v", api, got, warns)
+		}
 	}
 }
 

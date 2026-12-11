@@ -5,7 +5,7 @@
   "abbr": "BLU",
   "url": "https://blutopia.cc",
   "type": "unit3d",
-  "last_updated": "2026-09-20",
+  "last_updated": "2026-12-11",
   "scrape": {
     "disable_scraping": true
   },
@@ -117,6 +117,7 @@
     },
     {
       "name": "BluSeeder",
+      "track": "Seeder",
       "style": { "color": "#0092e0", "icon": "fas fa-usb-drive" },
       "requirements": {
         "min_seed_size": "5 TiB",
@@ -134,6 +135,7 @@
     },
     {
       "name": "BluCollector",
+      "track": "Seeder",
       "style": { "color": "#1fb0ff", "icon": "fas fa-hdd" },
       "requirements": {
         "min_seed_size": "10 TiB",
@@ -152,6 +154,7 @@
     },
     {
       "name": "BluArchivist",
+      "track": "Seeder",
       "style": { "color": "#5cc6ff", "icon": "fas fa-server", "sparkle": true },
       "requirements": {
         "min_seed_size": "20 TiB",

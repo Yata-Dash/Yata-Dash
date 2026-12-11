@@ -49,4 +49,10 @@ func TestMergedFieldString(t *testing.T) {
 	if got := mergedFieldString(m, "missing"); got != "" {
 		t.Errorf("missing = %q, want empty", got)
 	}
+	// Numbers as JSON decodes them; a flag is not a value to compare.
+	for want, v := range map[string]any{"688": 688.0, "0": 0.0, "4.25": 4.25, "4976685130": 4976685130.0, "7": 7, "": true} {
+		if got := mergedFieldString(models.MergedStats{"f": {Value: v}}, "f"); got != want {
+			t.Errorf("%#v reads as %q, want %q", v, got, want)
+		}
+	}
 }

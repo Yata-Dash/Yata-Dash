@@ -290,11 +290,15 @@ html{overflow-x:clip}
 .target-edit-remove:hover{color:var(--red)}
 .target-add-row{display:flex;align-items:center;gap:8px;margin-top:2px}
 /* ── API tokens (Settings → Integrations) ─────────────────────────────── */
-.token-row{display:flex;align-items:center;gap:10px;padding:8px 10px;background:var(--surface2);border:1px solid var(--border);border-radius:8px}
-.token-row-main{display:flex;align-items:baseline;gap:8px;min-width:0;flex:1}
+.token-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;padding:8px 10px;background:var(--surface2);border:1px solid var(--border);border-radius:8px}
+.token-row-main{display:flex;align-items:baseline;gap:8px;min-width:0;flex:1 1 220px}
 .token-row-name{font-size:12.5px;font-weight:600;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .token-row-prefix{font-family:'Geist Mono',monospace;font-size:11px;color:var(--text3)}
 .token-row-meta{font-size:11px;color:var(--text3);white-space:nowrap}
+.token-row-access{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;flex-basis:100%;font-size:11px;color:var(--text3)}
+.token-access{display:flex;flex-wrap:wrap;gap:6px 12px}
+.token-access-opt{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--text2);cursor:pointer}
+.token-access-opt input{accent-color:var(--accent)}
 .token-new-box{background:color-mix(in srgb,var(--amber) 8%,var(--surface2));border:1px solid color-mix(in srgb,var(--amber) 35%,var(--border));border-radius:8px;padding:10px 12px}
 .token-new-head{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--text2);margin-bottom:8px}
 .token-new-value{display:flex;align-items:center;gap:8px}
@@ -334,6 +338,8 @@ html{overflow-x:clip}
 .history-selbtn.active{color:var(--text);border-color:color-mix(in srgb,var(--accent) 45%,var(--border))}
 .hc-event{cursor:default}
 .hc-milestone{cursor:default}
+.hc-band{fill:var(--red)}
+.hc-band-foot{fill:var(--red);cursor:default}
 .history-tracker-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border);background:var(--surface2);color:var(--text3);font-size:11.5px;font-weight:600;padding:4px 10px;border-radius:14px;cursor:pointer;opacity:.55}
 .history-tracker-chip:hover{color:var(--text);opacity:.85}
 .history-tracker-chip.active{color:var(--text);opacity:1;border-color:color-mix(in srgb,var(--accent) 40%,var(--border))}
@@ -342,6 +348,7 @@ html{overflow-x:clip}
 .history-chart-svg{display:block;width:100%}
 .hc-grid{stroke:var(--border);stroke-width:1;opacity:.5}
 .hc-axis{stroke:var(--border);stroke-width:1}
+.hc-zero{stroke:var(--text3);stroke-width:1}
 .hc-ylabel{fill:var(--text3);font-size:10px;text-anchor:end;font-family:'Geist Mono',monospace}
 .hc-xlabel{fill:var(--text3);font-size:10px;text-anchor:middle;font-family:'Geist Mono',monospace}
 .hc-crosshair{stroke:var(--text3);stroke-width:1;stroke-dasharray:3 3;pointer-events:none}
@@ -410,10 +417,10 @@ html{overflow-x:clip}
   border-top-color:color-mix(in srgb,var(--amber) 40%,transparent);
 }
 .event-beacon-tip:hover .event-tip{opacity:1}
-.stats-grid{display:grid;grid-template-columns:1fr 1fr 1fr;gap:5px}
-.stat-item{background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:6px 9px}
+.stats-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+.stat-item{background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:6px 9px;overflow-wrap:anywhere}
 .stat-label{font-size:10px;color:var(--text3);font-weight:500;text-transform:uppercase;letter-spacing:.6px;margin-bottom:3px}
-.stat-value{font-size:13px;font-weight:600;font-family:'Geist Mono',monospace;letter-spacing:-.3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.stat-value{font-size:13px;font-weight:600;font-family:'Geist Mono',monospace;letter-spacing:-.3px}
 .stat-value.green{color:var(--green)}.stat-value.red{color:var(--red)}.stat-value.amber{color:var(--amber)}.stat-value.blue{color:var(--blue)}.stat-value.purple{color:var(--purple)}.stat-value.teal{color:var(--teal)}.stat-value.orange{color:var(--orange)}.stat-value.pink{color:var(--pink)}.stat-value.text3{color:var(--text3)}
 /* Stacked seed-time value: Y/M/W/D headline, h/m/s wrapped smaller on line 2 */
 .stat-time-major{display:block}
@@ -1366,6 +1373,8 @@ button.ms-option{font-family:inherit;line-height:inherit;width:100%;text-align:l
   margin-bottom:12px;flex-wrap:wrap;
 }
 .detail-controls-right{display:flex;align-items:center;gap:8px}
+/* Its button ends the row: opening rightwards, the menu left the window. */
+.detail-controls-right .history-menu{left:auto;right:0}
 /* Built-in chart hover tooltip (mini-charts) */
 .hc-tip{
   position:absolute;pointer-events:none;z-index:5;
@@ -1398,6 +1407,13 @@ button.ms-option{font-family:inherit;line-height:inherit;width:100%;text-align:l
 }
 .detail-chart-open:hover{color:var(--accent);background:var(--surface2)}
 .detail-chart{min-height:60px}
+.rank-time{display:grid;grid-template-columns:minmax(0,max-content) minmax(40px,1fr) max-content;gap:8px 10px;align-items:center;padding:8px 0 10px;font-size:11.5px}
+.rank-time-row{display:contents;color:var(--text2)}
+.rank-time-row.is-held{color:var(--text);font-weight:600}
+.rank-time-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rank-time-bar{height:8px;border-radius:4px;background:var(--surface2)}
+.rank-time-bar>span{display:block;height:100%;min-width:3px;border-radius:4px}
+.rank-time-len{font-family:'Geist Mono',monospace;font-size:11px;text-align:right;white-space:nowrap}
 /* Label→value lists, so capped: auto-fit would happily stretch the three
    columns to 1100px each on an ultrawide, putting every value a screen's width
    from its label. The charts above are free to use the whole row. */
@@ -1417,8 +1433,29 @@ button.ms-option{font-family:inherit;line-height:inherit;width:100%;text-align:l
   break-inside:avoid;-webkit-column-break-inside:avoid;
   margin-bottom:16px;
 }
+/* The progression coach: one quiet line until it's opened. */
+.coach{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px 16px;margin-bottom:16px;max-width:var(--reading-max)}
+.coach summary{display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;color:var(--text3)}
+.coach summary::-webkit-details-marker{display:none}
+.coach summary::before{content:'';border:4px solid transparent;border-left-color:currentColor;margin-right:-2px;transition:transform .15s ease;transform-origin:2px 50%;flex:none}
+.coach[open]>summary::before,.coach details[open]>summary::before{transform:rotate(90deg)}
+.coach summary:hover{color:var(--text2)}
+.coach>summary,.coach-every>summary,.coach-track{font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase}
+.coach-body{display:flex;flex-direction:column;gap:14px;padding:12px 0 4px}
+.coach-tips{margin:0;padding-left:18px;font-size:13px;line-height:1.6;color:var(--text2)}
+.coach-tips b{color:var(--text)}
+.coach-ranks,.coach-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:12px;align-items:start}
+.coach-list{gap:8px 12px;padding-top:12px}
+.coach-track{grid-column:1/-1;color:var(--text3);padding-top:6px}
+.coach-rank{background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px 12px;min-width:0}
+.coach-rank.is-held{border-color:color-mix(in srgb,var(--green) 45%,transparent)}
+.coach-rank-head{display:flex;align-items:center;gap:8px}
+.coach-rank .targets-eta{margin-left:auto}
+.coach-rank-name{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;min-width:0;font-size:12.5px;font-weight:600;color:var(--text)}
+.coach-rank-body{display:flex;flex-direction:column;gap:8px;margin-top:10px}
+.coach-done{font-size:11px;color:var(--text3)}
+.coach-done i,.coach-on-course{color:var(--green)}
 .detail-empty{font-size:11.5px;color:var(--text3);font-style:italic}
-.detail-menu-hint{font-size:10px;color:var(--text3);padding:6px 4px 2px;font-style:italic}
 .detail-route{margin-bottom:9px;font-size:12.5px;color:var(--text)}
 .detail-route-to{font-weight:600;margin-right:8px}
 .detail-route-fav{color:var(--amber);font-size:11px;margin-right:8px}

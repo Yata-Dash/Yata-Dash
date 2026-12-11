@@ -262,11 +262,11 @@ export interface ScrapeBlocked {
 export interface HistoryPoint {
   tracker_id: string;
   recorded_at: number; // unix seconds
-  field: string;       // uploaded | downloaded | buffer | seed_size | ratio | seeding | leeching | hit_and_runs | bonus_points | avg_seed_time
+  field: string;       // uploaded | downloaded | buffer | seed_size | ratio | seeding | leeching | hit_and_runs | bonus_points | avg_seed_time | total_seedtime
   value: number;       // sizes in GiB, durations in seconds
 }
 
-// ── API tokens (read-only integration tokens) ─────────────────────────────
+// ── API tokens (for integrations) ─────────────────────────────
 
 export interface ApiTokenInfo {
   id: string;
@@ -274,6 +274,7 @@ export interface ApiTokenInfo {
   prefix: string;       // display hint (yata_xxxxxxxx…) — never the full token
   created_at: number;   // unix seconds
   last_used_at: number; // unix seconds; 0 = never used
+  access: string[];     // what it may do: summary | highlights | history | logins
 }
 
 /** One tracker/field line from GET /api/history/series. */
@@ -324,10 +325,30 @@ export interface HistoryEvent {
   detail: string;
 }
 
+/** A stretch in which Yata couldn't reach a tracker and recorded no history. */
+export interface HistoryOutage {
+  tracker_id: string;
+  from: number;   // unix sec; may be before the range
+  to: number;     // the range's end when it is still down
+  kind: string;   // the connection event's kind
+  reason: string; // the error kind it began with
+}
+
+/** A stretch of an account's time in one rank. */
+export interface RankStint {
+  tracker_id: string;
+  rank: string;
+  from: number;      // unix sec
+  to: number;        // now, for the rank it holds
+  at_least: boolean; // it began before the tracker's history does
+}
+
 export interface HistorySeriesResponse {
   range: { from: number; to: number; granularity: 'fine' | 'daily' };
   series: HistorySeries[];
   events: HistoryEvent[];
+  outages: HistoryOutage[];
+  ranks?: RankStint[]; // asked for with the field "rank"
 }
 
 // ── Settings ──────────────────────────────────────────────────────────────
@@ -556,6 +577,8 @@ export interface GroupRequirements {
   min_total_transfer?: string;
   min_ratio?: number;
   min_seedtime?: string;
+  /** Seed time of every torrent added together (min_seedtime is the average). */
+  min_total_seedtime?: string;
   min_seed_size?: string;
   min_uploads?: number;
   /** Adopted-torrent count (ANT adoption program). */
@@ -591,6 +614,8 @@ export interface MinCountReq {
 
 export interface GroupDef {
   name: string;
+  /** The side ladder this rank is on ("Uploader"); absent = the main one. */
+  track?: string;
   style: GroupStyle;
   requirements: GroupRequirements;
   perks?: GroupPerk[];
@@ -736,7 +761,7 @@ export interface PathwayReqProgress {
   met: boolean;
   eta_days: number;   // 0 when met; -1 unknown
   note?: string;
-  kind?: string;      // uploaded|seed_size|ratio|seedtime|uploads|bonus|age
+  kind?: string;      // uploaded|seed_size|ratio|seedtime|total_seedtime|uploads|bonus|count|age
   have?: number;
   need?: number;
   have_text?: string;

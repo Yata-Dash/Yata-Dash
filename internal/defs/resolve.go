@@ -285,6 +285,9 @@ func mergeSliceMap(base, over map[string][]string) map[string][]string {
 type ResolvedCapabilities struct {
 	// APIStats are canonical fields the tracker's API returns.
 	APIStats []string
+	// APISometimes are fields the user has to enter (api.required_fields) that
+	// the def also reads from the API whenever it happens to send them.
+	APISometimes []string
 	// ScrapeStats are canonical fields its profile page yields — empty when
 	// scraping is architecturally impossible or forbidden by the operator, so
 	// callers never have to re-check the policy themselves.
@@ -356,8 +359,12 @@ func (r *Registry) ResolveCapabilities(trackerURL, typeKey string) ResolvedCapab
 		// separately and disagreeing: three UNIT3D forks already declare
 		// join_date that way, and none of them should count it as an API stat.
 		if hasDef && td.API != nil {
+			mapped := canonicalFieldsOf(td.API)
 			for _, f := range td.API.RequiredFields {
 				delete(set, f)
+				if slices.Contains(mapped, f) {
+					out.APISometimes = append(out.APISometimes, f)
+				}
 			}
 		}
 		out.APIStats = sortedKeys(set)

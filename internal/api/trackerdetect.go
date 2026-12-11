@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/Yata-Dash/Yata-Dash/internal/config"
 	"github.com/Yata-Dash/Yata-Dash/internal/models"
 )
 
@@ -127,6 +128,11 @@ func detectTrackerType(d *Deps) http.HandlerFunc {
 				attempt.Status, attempt.Detail = "not_configured", "no_username"
 				resp.Attempts = append(resp.Attempts, attempt)
 				continue
+			}
+			// Removed while the last candidate was tried: no more requests.
+			if removed(d, id) {
+				trackerWriteError(d, w, id, config.ErrTrackerNotFound)
+				return
 			}
 			fields, ferr := d.Fetch.Fetch(probe)
 			switch {
