@@ -3,7 +3,7 @@
 // history server's answer.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { HistorySeriesResponse, Tracker } from '../src/types';
+import type { HistorySeriesResponse, RankStint, Tracker } from '../src/types';
 import { openPage, until } from './page.ts';
 
 const DAY = 86400;
@@ -43,6 +43,55 @@ async function openDetail(charts: string[]): Promise<void> {
   detail.openTrackerDetail('alpha');
   await until(() => $$('.detail-chart').every(e => e.childElementCount > 0 && !/Loading/.test(e.textContent!)), 'the charts');
 }
+
+// ── Time in each rank ───────────────────────────────────────────────────────
+
+const stint = (rank: string, from: number, to: number, extra: Partial<RankStint> = {}): RankStint =>
+  ({ tracker_id: 'alpha', rank, from: ago(from), to: ago(to), at_least: false, ...extra });
+const rankRows = () => $$('.rank-time-row').map(r =>
+  [...r.querySelectorAll('.rank-time-name, .rank-time-len')].map(e => e.textContent!.trim()).join(': '));
+
+test('the time in each rank is added up, the rank held now marked', async () => {
+  state.setGroupDefs({ madeup: [{ name: 'Elite', requirements: {}, style: { color: '#e69600' } }] } as never);
+  answer({ ranks: [
+    stint('User', 105, 100, { at_least: true }),
+    stint('<b>Elite</b>', 100, 80),
+    stint('User', 80, 70),
+    stint('Elite', 70, 10),
+    stint('Elite', 10, 0, { tracker_id: 'beta' }),
+    stint('Legend', 10, 9.5),
+    stint('Elite', 9.5, 0),
+  ] });
+  await openDetail(['rank_time', 'uploaded']);
+  assert.ok(page.sent.some(r => r.path.startsWith('/api/history') && /\brank\b/.test(decodeURIComponent(r.path))), 'ranks are asked for');
+  assert.deepEqual(rankRows(), ['User: 15D+', '<b>Elite</b>: 20D', 'Elite: 2M 1W so far', 'Legend: under a day']);
+  assert.equal($$('.rank-time-row.is-held').length, 1);
+  assert.equal($$('.rank-time-bar > span')[2].getAttribute('style'), 'width:100.0%;background:#e69600');
+  assert.match($('.rank-time-row').title, /^User: \d{4}-\d\d-\d\d to \d{4}-\d\d-\d\d, where your history begins; /);
+  assert.equal($$('.detail-chart-open').length, 1, 'History has no such chart to open');
+});
+
+test('a tracker with no rank recorded says so', async () => {
+  answer({ ranks: [] });
+  await openDetail(['rank_time']);
+  assert.match($('#dchart-rank_time').textContent!, /No rank recorded yet/);
+});
+
+test('the Charts menu adds and removes a chart', async () => {
+  answer();
+  await openDetail(['uploaded']);
+  const set = (key: string, on: boolean) => {
+    const box = $(`#detail-metrics-menu [data-metric="${key}"]`) as HTMLInputElement;
+    box.checked = on;
+    box.dispatchEvent(new Event('change'));
+  };
+  const shown = () => $$('.detail-chart').map(e => e.id);
+  set('rank_time', true);
+  assert.deepEqual(shown(), ['dchart-uploaded', 'dchart-rank_time']);
+  set('rank_time', false);
+  set('uploaded', false);
+  assert.deepEqual(shown(), ['dchart-uploaded'], 'the last one stays');
+});
 
 // ── Outages ─────────────────────────────────────────────────────────────────
 

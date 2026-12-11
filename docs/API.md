@@ -203,6 +203,10 @@ ranges up to 14 days and daily rollups (kept ~2 years by default) beyond.
 
 Points are `[unixSeconds, value]` tuples, oldest first.
 
+`rank` is synthetic too: it adds `ranks`, each stretch (`rank`, `from`, `to`)
+spent in one rank, whatever the range. `at_least` marks one that began before
+the tracker's history does.
+
 The response also has `events` (rank changes, and a tracker going down or coming
 back) and `outages`: each stretch (`from`, `to`, `reason`) in which a tracker
 couldn't be reached, so nothing was recorded.

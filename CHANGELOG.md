@@ -11,6 +11,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 - **Total seed time counts**: a rank or a target can ask for it (`min_total_seedtime`), History charts it and an alert can watch it, on trackers that report it.
 - **API tokens have permissions**: choose what each one may use in Settings → Integrations. A token can also be allowed to record a login (`POST /api/logins`), so a browser script can do it for you; [how](docs/API.md#recording-logins-from-your-browser).
 - **Charts shade the times a tracker couldn't be reached**: on its Detail page, and on History with the *Connection changes* overlay.
+- **Time in each rank**: a chart for a tracker's Detail page, from its *Charts* menu.
 - **Docker images are tagged by release too**: use a release's name in place of `main` to [stay on it](docs/SETUP.md#updating).
 
 ### Changed
@@ -24,6 +25,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 - **DarkPeers shows unread mail from its API**, so it no longer needs a profile scrape for that.
 - **A long value no longer pushes a card's stats past its edge**: it wraps onto another line.
 - **A total a tracker leaves out no longer reads as 0** where Yata adds it up (MAM, BTN, Traxary).
+- **The history API gives `total_transfer` in GiB**, as documented; it called it a count.
 - **A saved change survives a power cut**: the config is on disk before Yata says it's saved, so a cut just after can't undo it or bring a removed tracker back without its history.
 - **Removing a tracker stops type detection on it**, and a Test or rank update that was about to contact it.
 - **The dashboard's Targets popover names every target in full** ("Account Age", not "days"), even one the tracker isn't reporting just now.

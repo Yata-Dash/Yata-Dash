@@ -312,3 +312,83 @@ func TestHistorySeriesOutages(t *testing.T) {
 		t.Errorf("no outages: %s", rec.Body.String())
 	}
 }
+
+// TestHistorySeriesRanks: the time in each rank, whatever the range, and only
+// when it is asked for.
+func TestHistorySeriesRanks(t *testing.T) {
+	d := testDeps(t)
+	now := time.Now().UTC().Truncate(time.Second)
+	at := func(days int) int64 { return now.AddDate(0, 0, -days).Unix() }
+	for id, days := range map[string]int{"climber": 400, "steady": 50, "late": 10, "unranked": 30} {
+		if err := d.DB.RecordDaily(id, now.AddDate(0, 0, -days), map[string]float64{"ratio": 1}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for id, rank := range map[string]string{"climber": "Elite", "steady": "User", "late": "Member", "unrecorded": "User"} {
+		if err := d.Stats.SaveAPI(id, map[string]any{"group": rank}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, e := range []struct {
+		id     string
+		days   int
+		detail string
+	}{
+		{"climber", 300, "User→Member"},
+		{"climber", 100, "Member→Power User"},
+		// The change from Power User to Expert was never seen.
+		{"climber", 40, "Expert→Elite"},
+		{"late", 20, "User→Member"}, // before its history begins
+	} {
+		if err := d.DB.AddEvent(e.id, time.Unix(at(e.days), 0), "group_change", e.detail); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	get := func(query string) (ranks []rankStint, present bool) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		getHistorySeries(d)(rec, httptest.NewRequest("GET", "/api/history/series"+query, nil))
+		var resp struct {
+			Ranks *[]rankStint `json:"ranks"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
+			t.Fatal(err)
+		}
+		if resp.Ranks == nil {
+			return nil, false
+		}
+		for i := range *resp.Ranks { // "now" moves on while the test runs
+			if r := &(*resp.Ranks)[i]; r.To >= now.Unix() {
+				r.To = now.Unix()
+			}
+		}
+		return *resp.Ranks, true
+	}
+	got, _ := get("?range=7d&fields=rank,ratio&trackers=climber,steady,late,unranked,unrecorded")
+	want := []rankStint{
+		{"climber", "User", at(400), at(300), true},
+		{"climber", "Member", at(300), at(100), false},
+		{"climber", "Expert", at(100), at(40), false},
+		{"climber", "Elite", at(40), now.Unix(), false},
+		{"steady", "User", at(50), now.Unix(), true},
+		{"late", "Member", at(20), now.Unix(), false},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("ranks:\n got %+v\nwant %+v", got, want)
+	}
+	if got, present := get("?fields=rank&trackers=unranked"); !present || len(got) != 0 {
+		t.Errorf("a tracker with no rank = %+v, %v; want an empty list", got, present)
+	}
+	if _, present := get("?fields=ratio"); present {
+		t.Error("ranks sent without being asked for")
+	}
+}
+
+func TestFieldUnitOfASize(t *testing.T) {
+	for _, f := range []string{"uploaded", "downloaded", "total_transfer", "buffer", "seed_size"} {
+		if got := fieldUnit(f); got != "GiB" {
+			t.Errorf("%s: %s, want GiB", f, got)
+		}
+	}
+}
