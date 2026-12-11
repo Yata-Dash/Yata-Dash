@@ -15,6 +15,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 ### Changed
 
+- **Unwalled is now at unwalled.me**: Yata moves one you've already added. If its cookie stops working, copy a new one from there.
 - **HHD**: its new rank ladder, invite-forum access from Archivist, and no more raw byte counts among its stats.
 - **LST**: average seed time now counts deleted torrents, as its ranks do; the average of active torrents is an extra stat.
 

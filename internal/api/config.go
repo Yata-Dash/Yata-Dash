@@ -74,6 +74,7 @@ func importConfig(d *Deps) http.HandlerFunc {
 			jsonError(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		MoveTrackers(d)
 		// Re-sync derived state from the new config (the manual stats layer:
 		// typed-in stats, join dates and recorded logins).
 		for _, t := range d.Cfg.Trackers() {

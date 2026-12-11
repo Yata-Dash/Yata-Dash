@@ -200,6 +200,7 @@ func testTracker(d *Deps) http.HandlerFunc {
 				jsonError(w, "invalid JSON", http.StatusBadRequest)
 				return
 			}
+			moveURL(d, p.URL)
 			applyTestOverrides(&t, p) // in-memory copy only — never persisted
 		}
 
@@ -257,6 +258,7 @@ func testAdhocTracker(d *Deps) http.HandlerFunc {
 			jsonError(w, "url is required", http.StatusBadRequest)
 			return
 		}
+		moveURL(d, p.URL)
 		t := models.Tracker{
 			ID:  adhocTestID,
 			URL: strings.TrimRight(strings.TrimSpace(*p.URL), "/"),

@@ -222,6 +222,7 @@ func reloadDefs(d *Deps) http.HandlerFunc {
 		// newly-broken one should warn again rather than staying quiet because
 		// the previous version already did.
 		resetCapDriftMemory()
+		MoveTrackers(d)
 		d.logInfof("defs: reloaded — %d trackers, %d types, %d issues",
 			len(d.Reg.Trackers()), len(d.Reg.Types()), len(d.Reg.Issues()))
 		jsonOK(w, map[string]any{
