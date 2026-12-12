@@ -48,6 +48,26 @@ func refreshTracker(d *Deps, t models.Tracker, force bool) models.TrackerStatsRe
 	return refreshTrackerInCycle(d, t, force, nil)
 }
 
+// storedStats fills resp from what is already stored, without contacting the
+// tracker: the merged fields, when the API layer was last written, and the
+// growth rates if withRates. A tracker that is shut down or opted out gets no
+// rates, which would give ETAs for numbers that no longer move. It reports
+// whether the fields could be read.
+func storedStats(d *Deps, trackerID string, resp *models.TrackerStatsResponse, withRates bool) bool {
+	resp.APIUpdatedAt = d.Stats.LayerUpdatedAt(trackerID, models.SourceAPI)
+	merged, err := d.Stats.Merged(trackerID)
+	if err != nil {
+		return false
+	}
+	resp.Fields = merged
+	if withRates {
+		if r := d.Stats.GrowthRates(trackerID); len(r) > 0 {
+			resp.Rates = r
+		}
+	}
+	return true
+}
+
 // refreshTrackerInCycle is refreshTracker within a multi-tracker pass; cyc
 // (nil for a lone refresh) holds what the pass shares.
 func refreshTrackerInCycle(d *Deps, t models.Tracker, force bool, cyc *refreshCycle) models.TrackerStatsResponse {
@@ -66,10 +86,7 @@ func refreshTrackerInCycle(d *Deps, t models.Tracker, force bool, cyc *refreshCy
 		logOptOutTransition(d, t, true)
 		resp.ErrorKind = "opted_out"
 		resp.Error = "opted_out"
-		if merged, err := d.Stats.Merged(t.ID); err == nil {
-			resp.Fields = merged
-		}
-		resp.APIUpdatedAt = d.Stats.LayerUpdatedAt(t.ID, models.SourceAPI)
+		storedStats(d, t.ID, &resp, false)
 		return resp
 	}
 	logOptOutTransition(d, t, false)
@@ -80,20 +97,15 @@ func refreshTrackerInCycle(d *Deps, t models.Tracker, force bool, cyc *refreshCy
 	// Connection Health permanently red over a tracker that is simply gone.
 	// The history stays exactly where it is; only new data has stopped.
 	if spec, retired := d.Reg.Retired(t.URL); retired {
-		if merged, err := d.Stats.Merged(t.ID); err == nil {
-			resp.Fields = merged
-		}
+		storedStats(d, t.ID, &resp, false)
 		resp.OK = true
 		resp.Retired = true
 		resp.RetiredDate = spec.Date
 		resp.RetiredNote = spec.Note
-		// Same rule as the manual branch below and the opt-out branch above:
-		// nothing was contacted, so there is no fetch time to report and the
-		// default "now" would date dead data to this second. APIUpdatedAt is
-		// carried through instead, which on a shut-down tracker is the more
-		// useful number of the two — it says how old the last real data is.
+		// Nothing was contacted, so there is no fetch time: the default "now"
+		// would date dead data to this second. The API layer's time says how
+		// old the last real data is.
 		resp.FetchedAt = 0
-		resp.APIUpdatedAt = d.Stats.LayerUpdatedAt(t.ID, models.SourceAPI)
 		return resp
 	}
 
@@ -122,13 +134,7 @@ func refreshTrackerInCycle(d *Deps, t models.Tracker, force bool, cyc *refreshCy
 		// and 0 is exactly how the UI already renders "never".
 		resp.FetchedAt = 0
 		clearStaleLayers(d, t.ID, manualStaleSources(d, t)...)
-		if merged, err := d.Stats.Merged(t.ID); err == nil {
-			resp.Fields = merged
-			resp.OK = true
-			if r := d.Stats.GrowthRates(t.ID); len(r) > 0 {
-				resp.Rates = r
-			}
-		}
+		resp.OK = storedStats(d, t.ID, &resp, true)
 		resp.ManualEntry = true
 		return resp
 	}
@@ -161,13 +167,7 @@ func refreshTrackerInCycle(d *Deps, t models.Tracker, force bool, cyc *refreshCy
 	conn := connFingerprint(t)
 	if !force && noAPI {
 		if v, ok := lastPassAt.Load(t.ID); ok && v.(passAttempt).conn == conn && time.Since(v.(passAttempt).at) < autoRefreshMinAge(d) {
-			if merged, err := d.Stats.Merged(t.ID); err == nil {
-				resp.Fields = merged
-				resp.OK = true
-				if r := d.Stats.GrowthRates(t.ID); len(r) > 0 {
-					resp.Rates = r
-				}
-			}
+			resp.OK = storedStats(d, t.ID, &resp, true)
 			return resp
 		}
 	}
@@ -176,15 +176,10 @@ func refreshTrackerInCycle(d *Deps, t models.Tracker, force bool, cyc *refreshCy
 			last := v.(fetchAttempt)
 			if last.conn == conn && time.Since(last.at) < autoRefreshMinAge(d) {
 				resp.ErrorKind, resp.Error = last.errKind, last.err
-				if merged, err := d.Stats.Merged(t.ID); err == nil {
-					resp.Fields = merged
+				if storedStats(d, t.ID, &resp, true) {
 					resp.OK = last.errKind == ""
-					resp.FetchedAt = last.at.Unix() // reflect the real last fetch
-					if r := d.Stats.GrowthRates(t.ID); len(r) > 0 {
-						resp.Rates = r
-					}
+					resp.FetchedAt = last.at.Unix()
 				}
-				resp.APIUpdatedAt = d.Stats.LayerUpdatedAt(t.ID, models.SourceAPI)
 				return resp
 			}
 		}
@@ -569,6 +564,16 @@ func (c *refreshCycle) pinUsers(d *Deps, t models.Tracker, merged models.MergedS
 // entirely; this floor only bounds the unattended background cadence.
 const RefreshFloorMinutes = 15
 
+// RefreshInterval is how often the server refreshes every tracker: the
+// setting, 30 minutes when it is unset, and never under the floor.
+func RefreshInterval(s models.Settings) time.Duration {
+	iv := s.RefreshIntervalMinutes
+	if iv <= 0 {
+		iv = 30
+	}
+	return time.Duration(max(iv, RefreshFloorMinutes)) * time.Minute
+}
+
 // lastFetchAt records each tracker's last API attempt that reached it, for the
 // min-age guard. In memory only; access only under the tracker's refresh lock.
 var lastFetchAt sync.Map // trackerID -> fetchAttempt
@@ -646,18 +651,10 @@ func lockRefresh(trackerID string) *sync.Mutex {
 	return mu
 }
 
-// autoRefreshMinAge is the guard window: a shade under the configured refresh
-// interval (90%), so the scheduled tick still fires while off-phase redundant
-// pollers are skipped. 0/short stored values fall back to sane defaults.
+// autoRefreshMinAge is the guard window: 90% of the refresh interval, so the
+// scheduled pass still runs while a page polling off-phase is skipped.
 func autoRefreshMinAge(d *Deps) time.Duration {
-	iv := d.Cfg.Settings().RefreshIntervalMinutes
-	if iv <= 0 {
-		iv = 30 // unset (e.g. upgraded config) → default
-	}
-	if iv < RefreshFloorMinutes {
-		iv = RefreshFloorMinutes
-	}
-	return time.Duration(iv) * time.Minute * 9 / 10
+	return RefreshInterval(d.Cfg.Settings()) * 9 / 10
 }
 
 // lastFetchState remembers each tracker's previous API-fetch outcome so the

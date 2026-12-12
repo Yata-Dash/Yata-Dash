@@ -1057,31 +1057,6 @@ type gazelleGamesUser struct {
 	} `json:"achievements"`
 }
 
-func (c *Client) getGazelleGames(url, key, identify string, out any) *Error {
-	body, ferr := c.getBody(url, map[string]string{
-		"Accept":    "application/json",
-		"X-API-Key": key,
-	}, identify)
-	if ferr != nil {
-		return ferr
-	}
-	var env gazelleJSONEnvelope
-	if err := json.Unmarshal(body, &env); err != nil {
-		return errf("parse_error", err)
-	}
-	if env.Status != "success" {
-		message := env.Error
-		if message == "" {
-			message = "api_error"
-		}
-		return errf("api_error", fmt.Errorf("%s", message))
-	}
-	if err := json.Unmarshal(env.Response, out); err != nil {
-		return errf("parse_error", err)
-	}
-	return nil
-}
-
 func (c *Client) fetchGazelleGames(t models.Tracker) (map[string]any, *Error) {
 	key := strings.TrimSpace(t.APIKey)
 	if key == "" {
@@ -1089,23 +1064,24 @@ func (c *Client) fetchGazelleGames(t models.Tracker) (map[string]any, *Error) {
 	}
 	base := strings.TrimRight(t.URL, "/") + "/api.php?request="
 	identify := c.identify(t)
+	headers := map[string]string{"Accept": "application/json", "X-API-Key": key}
 
 	var quick gazelleGamesQuickUser
-	if ferr := c.getGazelleGames(base+"quick_user", key, identify, &quick); ferr != nil {
+	if ferr := c.getGazelleJSON(base+"quick_user", headers, identify, &quick); ferr != nil {
 		return nil, ferr
 	}
 	if quick.ID <= 0 {
 		return nil, errf("api_error", fmt.Errorf("quick_user response missing user id"))
 	}
 	var ratio gazelleGamesRatio
-	if ferr := c.getGazelleGames(base+"user_stats_ratio", key, identify, &ratio); ferr != nil {
+	if ferr := c.getGazelleJSON(base+"user_stats_ratio", headers, identify, &ratio); ferr != nil {
 		return nil, ferr
 	}
 	// user is supplementary (join date, gold/share score, achievements,
 	// HNRs/invites) — the core uploaded/downloaded/ratio/buffer numbers above
 	// already succeeded, so a failure here must not discard them.
 	var user gazelleGamesUser
-	_ = c.getGazelleGames(fmt.Sprintf("%suser&id=%d", base, quick.ID), key, identify, &user)
+	_ = c.getGazelleJSON(fmt.Sprintf("%suser&id=%d", base, quick.ID), headers, identify, &user)
 
 	joinDate := user.Stats.JoinedDate
 	if len(joinDate) >= 10 {
