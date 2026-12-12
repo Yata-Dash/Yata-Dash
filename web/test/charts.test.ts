@@ -25,7 +25,8 @@ const page = openPage(r => r.path.startsWith('/api/history') ? { body: reply } :
 const state = await import('../src/state.ts');
 const detail = await import('../src/views/detail.ts');
 const history = await import('../src/views/history.ts');
-const { rollingRate } = await import('../src/utils/series.ts');
+const { fmtSignedDelta, rollingRate } = await import('../src/utils/series.ts');
+const { groupChangeDirection } = await import('../src/utils/group.ts');
 
 const doc = page.document;
 const $$ = (sel: string) => [...doc.querySelectorAll<HTMLElement>(sel)];
@@ -223,4 +224,21 @@ test('History shades them with the connection changes overlay, for one tracker',
   await until(() => $$('#hist-trackers .active').length === 2, 'both trackers');
   await new Promise(r => setTimeout(r, 30));
   assert.equal(shaded('#hist-chart').length, 0);
+});
+
+test('a change of rank reads as a promotion or demotion by the order of the def\'s ranks', () => {
+  const ranks = [{ name: 'User' }, { name: 'Power User' }, { name: 'Elite' }] as any;
+  assert.equal(groupChangeDirection(ranks, 'User → Power User'), 'promotion');
+  assert.equal(groupChangeDirection(ranks, 'elite→power user'), 'demotion');
+  assert.equal(groupChangeDirection(ranks, 'User → User'), 'neutral');
+  assert.equal(groupChangeDirection(ranks, 'User → Retired'), 'neutral', 'a rank the def does not list');
+  assert.equal(groupChangeDirection(undefined, 'User → Elite'), 'neutral', 'no def');
+  assert.equal(groupChangeDirection(ranks, 'User'), 'neutral', 'not a change');
+});
+
+test('a change is always signed, in its own unit', () => {
+  assert.equal(fmtSignedDelta('GiB', 2355.2), '+2.30 TiB');
+  assert.equal(fmtSignedDelta('GiB', -12.3), '-12.30 GiB');
+  assert.equal(fmtSignedDelta('ratio', 0.125), '+0.13');
+  assert.equal(fmtSignedDelta('count', -1234), '-1,234');
 });

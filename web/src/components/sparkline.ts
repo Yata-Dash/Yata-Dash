@@ -5,7 +5,7 @@
  * raw hex/rgb string.  Reading getComputedStyle at call-time means the value
  * always matches the active theme — no stale hex strings baked into SVGs.
  */
-function resolveColor(color: string): string {
+export function resolveColor(color: string): string {
   if (color.startsWith('--')) {
     const val = getComputedStyle(document.documentElement)
       .getPropertyValue(color)
