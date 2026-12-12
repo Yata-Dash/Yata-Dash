@@ -300,6 +300,9 @@ type Settings struct {
 	// dated target row's ETA chip on grid cards and the table's expanded
 	// targets. nil = true. Independent of ShowGoalPacing.
 	ShowGoalChips *bool `json:"show_goal_chips"`
+	// ShowFilterBar toggles the filter chips above the grid and the table.
+	// Hidden, they filter nothing. nil = true.
+	ShowFilterBar *bool `json:"show_filter_bar"`
 	// PathwayFavorites / PathwayNotInterested are pathway-target lists (by
 	// dataset tracker name). Favourites sort first in the Pathways picker;
 	// not-interested entries sort last and are excluded from the

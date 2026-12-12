@@ -2059,8 +2059,8 @@ const PREVIEW_GROUP: GroupDef = {
 const PREVIEW_EVENT_ICON = eventGlobeSvg('flex-shrink:0');
 
 /** Display toggles the preview card can show the effect of. The three
- *  Pathways toggles are the only ones left out: they change the Pathways
- *  view, and a tracker card has nothing to show for them. Hover-only
+ *  Pathways toggles and the filter bar are the only ones left out: they
+ *  change things outside a card, so a card has nothing to show for them. Hover-only
  *  behaviour (trend rate) is demonstrated by hovering the preview's stats. */
 const PREVIEW_TOGGLE_IDS = [
   's-private-track', 's-stat-src-track', 's-favicon-track', 's-target-eta-track',
@@ -2975,6 +2975,8 @@ export function openSettingsPage(settings: AppSettings, _meta: unknown[], deps: 
   if (rateHoverTrack) setSwitch(rateHoverTrack, settings.show_rate_hovers !== false);
   const trackerRulesTrack = document.getElementById('s-tracker-rules-track');
   if (trackerRulesTrack) setSwitch(trackerRulesTrack, settings.show_tracker_rules !== false);
+  const filterBarTrack = document.getElementById('s-filter-bar-track');
+  if (filterBarTrack) setSwitch(filterBarTrack, settings.show_filter_bar !== false);
   const unreadMailTrack = document.getElementById('s-unread-mail-track');
   if (unreadMailTrack) setSwitch(unreadMailTrack, settings.show_unread_mail !== false);
   const unreadNotifTrack = document.getElementById('s-unread-notif-track');
@@ -3297,6 +3299,7 @@ function readSettingsForm(): Partial<AppSettings> {
     show_unread_mail:          isOn('s-unread-mail-track', true),
     show_unread_notifications: isOn('s-unread-notif-track', true),
     show_tracker_rules:        isOn('s-tracker-rules-track', true),
+    show_filter_bar:           isOn('s-filter-bar-track', true),
     highlight_hnr:             isOn('s-hnr-highlight-track', true),
     hnr_highlight_days:        Math.min(365, Math.max(1, parseInt((document.getElementById('s-hnr-days') as HTMLInputElement | null)?.value ?? '7', 10) || 7)),
     login_reset_on_link_click: isOn('s-login-click-track', false),
