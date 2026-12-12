@@ -26,16 +26,15 @@ import * as trackersTab from './components/trackersTab';
 import * as logsTab from './components/logs';
 import * as alertsTab from './components/alertsTab';
 import * as tokensTab from './components/tokensTab';
-import { FEATURES } from './config';
+import * as modals from './components/modals';
+import * as detail from './views/detail';
+import * as historyView from './views/history';
+import * as tableView from './views/table';
 import { initPathways, refreshPinned } from './views/pathways';
 import { setCapsOpen } from './components/capabilities';
 import { localStore, sessionStore } from './utils/storage';
 import { refreshStamp } from './utils/freshness';
 import type { ColPref, HistoryPoint, ScrapeBlocked, TrackerStatsResponse, ViewMode } from './types';
-
-// modals.ts is loaded dynamically (it's large); store the promise so route
-// handlers can await the module.
-const modalsReady = import('./components/modals');
 
 // ── Column prefs (persisted) ──────────────────────────────────────────────
 let colPrefs: ColPref[] = loadColPrefs();
@@ -66,7 +65,9 @@ async function boot() {
   maybeShowAuthNudge(); // after settings so the persistent opt-out is honoured
   await loadTrackers();
   initAlertsPanel(); // after trackers: the source filter names them
-  initHistoryFeature();       // flag-gated tab; no-op while FEATURES.history is off
+  // The first applyView ran before the trackers loaded: a page opened on
+  // History draws it again now that they are here.
+  if (state.currentView === 'history' && !isSettingsRoute()) applyView('history', false);
   void initPathwaysFeature(); // independent of stats — don't block the refresh
   await refreshAllStats();
   // Stats refreshes are when rules are evaluated, so the bubble is only ever
@@ -76,7 +77,7 @@ async function boot() {
   await Promise.all([loadHistory(), loadTrackerGroups()]);
   // Tracker groups drive the History view's target reference lines; if the app
   // booted straight into that view, redraw now that the groups have arrived.
-  if (FEATURES.history) void import('./views/history').then(m => m.redrawHistory());
+  historyView.redrawHistory();
   await loadQUIInstances();
   renderQuiBars(state.appSettings, state.quiInstancesMeta);
   await refreshQui();
@@ -353,7 +354,7 @@ async function togglePrivacyQuick() {
   applyPrivateMode(next); // instant feedback
   state.appSettings.private_mode = next;
   // Through the settings form's queue: the open form shows this toggle too.
-  const { ok } = await (await modalsReady).patchSettingsNow({ private_mode: next });
+  const { ok } = await modals.patchSettingsNow({ private_mode: next });
   if (ok) {
     // Queued behind a form save, whose reload may have put the old value back.
     state.appSettings.private_mode = next;
@@ -500,7 +501,7 @@ async function refreshAllStats(force = false): Promise<boolean> {
     syncGridFilter();
     renderTable();
     // An open Tracker Detail page re-renders with the fresh stats (no-op otherwise).
-    void import('./views/detail').then(m => m.redrawDetail());
+    detail.redrawDetail();
     lastRefreshAt = Date.now();
   } else {
     // Server unreachable — keep everything currently displayed, and keep the
@@ -549,7 +550,7 @@ async function refreshSingle(id: string) {
   renderTable();
   renderAggCards(state.trackers, state.statsCache, state.historyData);
   // An open Tracker Detail page re-renders with the fresh stats (no-op otherwise).
-  void import('./views/detail').then(m => m.redrawDetail());
+  detail.redrawDetail();
 }
 (window as any).refreshSingle = refreshSingle;
 
@@ -577,7 +578,7 @@ async function recordTrackerLogin(id: string, opts: { clear?: boolean; silent?: 
   if (fresh) renderCard(fresh, state.statsCache[id], state.appSettings, state.groupDefs);
   syncGridFilter();
   renderTable();
-  void import('./views/detail').then(m => m.redrawDetail());
+  detail.redrawDetail();
   if (!opts.silent) {
     toast(opts.clear
       ? `Cleared the recorded login for ${t?.name ?? 'tracker'}`
@@ -611,10 +612,10 @@ function trackerLinkOpened(id: string): void {
 
 // ── Tracker Detail (drill-down page) ──────────────────────────────────────
 (window as any).openTrackerDetail = (id: string) => {
-  void import('./views/detail').then(m => m.openTrackerDetail(id));
+  detail.openTrackerDetail(id);
 };
 (window as any).closeTrackerDetail = () => {
-  void import('./views/detail').then(m => m.closeTrackerDetail());
+  detail.closeTrackerDetail();
 };
 
 // ── History ───────────────────────────────────────────────────────────────
@@ -667,7 +668,7 @@ async function scrapeProfile(id: string, silent = false): Promise<void> {
     renderTable();
       renderAggCards(state.trackers, state.statsCache, state.historyData);
     // An open Tracker Detail page re-renders with the fresh stats (no-op otherwise).
-    void import('./views/detail').then(m => m.redrawDetail());
+    detail.redrawDetail();
     if (!silent) toast(`${t?.name ?? 'Tracker'} profile scraped`, 'success');
   } else if (res.status === 429) {
     // Rate-limited — keep displaying what we have.
@@ -698,7 +699,7 @@ initTargetsPopover({
   groupDefs: () => state.groupDefs,
   loadTrackers,
   toast,
-  afterApply: () => { void import('./views/detail').then(m => m.redrawDetail()); },
+  afterApply: () => { detail.redrawDetail(); },
 });
 (window as any).openTargetsPopover = openTargetsPopover;
 
@@ -718,15 +719,13 @@ function scrapeWhatIsAllowed() {
 
 // ── Table view ────────────────────────────────────────────────────────────
 function renderTable() {
-  // Minimal stub — full table rendering is in table.ts but imported here
-  // to avoid circular deps; this triggers a re-render via the module.
-  import('./views/table').then(m => keepFocus(() => m.renderTable(
+  keepFocus(() => tableView.renderTable(
     state.trackers, state.statsCache,
     state.appSettings, state.expandedRows,
     state.sortCol, state.sortDir, colPrefs,
     { onSort: handleSort, onToggleRow: toggleRow },
     state.groupDefs,
-  )));
+  ));
 }
 
 function handleSort(col: string) {
@@ -743,8 +742,6 @@ function toggleRow(id: string) {
 
 // ── View switching ────────────────────────────────────────────────────────
 function applyView(v: ViewMode, rerender: boolean) {
-  // A persisted 'history' view with the flag off is unreachable — normalize.
-  if (v === 'history' && !FEATURES.history) v = 'grid';
   // Any view switch exits the tracker-detail drill-down.
   const detailDiv = document.getElementById('view-detail');
   if (detailDiv) { detailDiv.style.display = 'none'; detailDiv.innerHTML = ''; }
@@ -766,7 +763,7 @@ function applyView(v: ViewMode, rerender: boolean) {
   btnPw?.classList.toggle('active',    v === 'pathways');
   btnHist?.classList.toggle('active',  v === 'history');
   if (!onSettings && v === 'history') {
-    import('./views/history').then(m => m.renderHistory(state.trackers));
+    historyView.renderHistory(state.trackers);
   }
   // Pins are measured against live stats, which move between visits.
   if (!onSettings && v === 'pathways') void refreshPinned();
@@ -779,16 +776,6 @@ function applyView(v: ViewMode, rerender: boolean) {
   applyView(v, true);
 };
 
-/** History: flag-gated (HISTORY_VIEW_PLAN.md §7). With the flag off the tab
- *  never renders and the view is unreachable — the app behaves as before. */
-function initHistoryFeature() {
-  if (!FEATURES.history) return;
-  const btn = document.getElementById('btn-history-view');
-  if (btn) btn.style.display = '';
-  // The boot-time applyView ran before trackers loaded; a session landing
-  // straight on History would render empty. Re-enter now that they exist.
-  if (state.currentView === 'history' && !isSettingsRoute()) applyView('history', false);
-}
 
 /** Pathways: show the view button only when the backend has route data. */
 async function initPathwaysFeature() {
@@ -816,8 +803,7 @@ window.addEventListener('hashchange', applyRoute);
 /** Populate the settings page form + trackers tab from fresh settings. */
 async function initSettingsPage() {
   await loadSettings();
-  const m = await modalsReady;
-  m.openSettingsPage(state.appSettings, settingsDeps());
+  modals.openSettingsPage(state.appSettings, settingsDeps());
   renderTrackersTab();
 }
 
@@ -1029,7 +1015,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Main settings tabs save automatically on modify (qui-style) — only
   // editor-style tabs (Trackers, Alerts) keep explicit actions.
-  void modalsReady.then(m => { m.wireSettingsControls(); m.wireSettingsAutoSave(); });
+  modals.wireSettingsControls();
+  modals.wireSettingsAutoSave();
 
   // Trackers tab buttons
   document.getElementById('trk-add-btn')?.addEventListener('click', () => (window as any).openAddModal?.());
@@ -1156,87 +1143,85 @@ const settingsDeps = () => ({
 });
 
 // ── Tracker panel / settings wiring (modals.ts, exposed on window) ────────
-modalsReady.then(m => {
-  const editDeps = () => ({
-    loadTrackers, refreshSingle, loadScrapeStatus, loadTestStatus: trackersTab.loadTestStatus, toast,
-    scrapeProfile: (id: string) => scrapeProfile(id),
-    loadSettings, renderTable,
-    renderGrid: () => renderGridFull(),
-    renderAggCards: () => renderAggCards(state.trackers, state.statsCache, state.historyData),
-  });
-
-  // Edit/Add open the inline panel on the Settings → Trackers tab; navigate
-  // there first when invoked from the dashboard.
-  (window as any).openEditModal   = (id: string) => { gotoSettingsTrackers(); m.openEditModal(id, state.trackers, state.statsCache, state.appSettings, editDeps()); };
-  (window as any).openAddModal    = () => { gotoSettingsTrackers(); void m.openAddModal({ loadTrackers, refreshSingle, loadScrapeStatus, loadTestStatus: trackersTab.loadTestStatus, toast }); };
-  (window as any).closeModal      = m.closeModal;
-  // Config export: a confirmation panel plus a password re-check, because the
-  // exported file unlocks every tracker the user has added.
-  (window as any).openExportConfirm   = () => { void m.openExportConfirm(); };
-  (window as any).cancelExportConfirm = m.cancelExportConfirm;
-  (window as any).confirmExportConfig = () => { void m.confirmExportConfig(); };
-  (window as any).onQuiInstanceToggle     = m.onQuiInstanceToggle;
-  (window as any).saveSettings            = () => m.saveSettings(settingsDeps());
-  // Reload Definitions is a FULL refresh: fresh def_approval (settings table),
-  // a fresh import-picker opt-out cache and list of definition problems, and
-  // fresh group defs — all derive from the def files that were just reloaded,
-  // so a partial refresh would leave stale approval badges / opt-out state /
-  // group data on screen. The reset comes first: loadTrackers' render is what
-  // re-reads the definitions.
-  (window as any).reloadDefs              = async () => {
-    const reloaded = await m.reloadDefs(toast);
-    if (!reloaded) return;
-    trackersTab.resetDefsMeta();
-    await loadTrackers();
-    await loadTrackerGroups();
-  };
-  (window as any).openColCustomizer  = () => { openColCustomizer(colPrefs); };
-  (window as any).closeColModal   = () => { closeColModal(); };
-  (window as any).toggleColVisible = (key: string, el: Element) => { toggleColVisible(key, el, colPrefs); };
-  (window as any).resetColPrefs   = () => { colPrefs = resetColPrefs(); openColCustomizer(colPrefs); };
-  (window as any).saveTracker     = () => m.saveTracker({ loadTrackers, refreshSingle, loadScrapeStatus, loadTestStatus: trackersTab.loadTestStatus, toast });
-  (window as any).modalTestTracker = () => { void m.modalTestTracker(); };
-  (window as any).modalAddTargetRow    = m.modalAddTargetRow;
-  (window as any).modalRemoveTargetRow = m.modalRemoveTargetRow;
-  (window as any).modalAddManualRow    = m.modalAddManualRow;
-  (window as any).modalRemoveManualRow = m.modalRemoveManualRow;
-  (window as any).showDeleteConfirm    = m.showDeleteConfirm;
-  (window as any).closeDeletePopup     = m.closeDeletePopup;
-  (window as any).confirmDeletePopup   = () => m.confirmDeletePopup(state.trackers, state.statsCache, state.expandedRows, { loadTrackers, loadScrapeStatus, toast });
-  (window as any).toggleEnabled        = m.toggleEnabled;
-  (window as any).onAddTrackerSelect   = m.onAddTrackerSelect;
-  (window as any).onAddTrackerFilter   = m.onAddTrackerFilter;
-  (window as any).onAddTypeSelect      = m.onAddTypeSelect;
-  (window as any).modalToggleApiOnly       = m.modalToggleApiOnly;
-  (window as any).allowUnapprovedScrape    = m.allowUnapprovedScrape;
-  (window as any).modalValidateInterval    = m.modalValidateInterval;
-  (window as any).modalOnAutoIntervalChange = m.modalOnAutoIntervalChange;
-  (window as any).modalOnMaxScrapesChange  = m.modalOnMaxScrapesChange;
-  (window as any).selectTheme          = m.selectTheme;
-  (window as any).checkTrackerOptOut   = m.checkTrackerOptOut;
-  (window as any).checkUrlCredentialHint = m.checkUrlCredentialHint;
-  (window as any).accountSetup          = () => m.accountSetup();
-  (window as any).accountChangePassword = () => m.accountChangePassword();
-  (window as any).accountDisable        = () => m.accountDisable();
-  (window as any).acctPwMeter           = m.acctPwMeter;
-  (window as any).twoFactorStart        = () => { void m.twoFactorStart(); };
-  (window as any).twoFactorEnable       = () => { void m.twoFactorEnable(); };
-  (window as any).twoFactorDisable      = () => { void m.twoFactorDisable(); };
-  (window as any).twoFactorRegenerate   = () => { void m.twoFactorRegenerate(); };
-  (window as any).copyTOTPSecret        = () => { void m.copyTOTPSecret(); };
-  (window as any).copyRecoveryCodes     = () => { void m.copyRecoveryCodes(); };
-  (window as any).downloadRecoveryCodes = m.downloadRecoveryCodes;
-  (window as any).dismissRecoveryCodes  = m.dismissRecoveryCodes;
-  (window as any).detectTrackerType     = () => { void m.detectTrackerType(); };
-  // <details> fires ontoggle after the user opens/closes it; remember which.
-  (window as any).capsToggled = (el: HTMLDetailsElement) => setCapsOpen(el.open);
-  (window as any).backupNow             = () => m.backupNow();
-  (window as any).checkForUpdates       = () => { void m.checkForUpdates(); };
-  (window as any).toggleAutoUpdate      = () => { void m.toggleAutoUpdate(); };
-  (window as any).toggleTrustProxy      = () => { void m.toggleTrustProxy(); };
-  (window as any).addAllowedHost        = () => { void m.addAllowedHost(); };
-  (window as any).toggleAcctPanel       = (id: string) => m.toggleAcctPanel(id);
+const editDeps = () => ({
+  loadTrackers, refreshSingle, loadScrapeStatus, loadTestStatus: trackersTab.loadTestStatus, toast,
+  scrapeProfile: (id: string) => scrapeProfile(id),
+  loadSettings, renderTable,
+  renderGrid: () => renderGridFull(),
+  renderAggCards: () => renderAggCards(state.trackers, state.statsCache, state.historyData),
 });
+
+// Edit/Add open the inline panel on the Settings → Trackers tab; navigate
+// there first when invoked from the dashboard.
+(window as any).openEditModal   = (id: string) => { gotoSettingsTrackers(); modals.openEditModal(id, state.trackers, state.statsCache, state.appSettings, editDeps()); };
+(window as any).openAddModal    = () => { gotoSettingsTrackers(); void modals.openAddModal({ loadTrackers, refreshSingle, loadScrapeStatus, loadTestStatus: trackersTab.loadTestStatus, toast }); };
+(window as any).closeModal      = modals.closeModal;
+// Config export: a confirmation panel plus a password re-check, because the
+// exported file unlocks every tracker the user has added.
+(window as any).openExportConfirm   = () => { void modals.openExportConfirm(); };
+(window as any).cancelExportConfirm = modals.cancelExportConfirm;
+(window as any).confirmExportConfig = () => { void modals.confirmExportConfig(); };
+(window as any).onQuiInstanceToggle     = modals.onQuiInstanceToggle;
+(window as any).saveSettings            = () => modals.saveSettings(settingsDeps());
+// Reload Definitions is a FULL refresh: fresh def_approval (settings table),
+// a fresh import-picker opt-out cache and list of definition problems, and
+// fresh group defs — all derive from the def files that were just reloaded,
+// so a partial refresh would leave stale approval badges / opt-out state /
+// group data on screen. The reset comes first: loadTrackers' render is what
+// re-reads the definitions.
+(window as any).reloadDefs              = async () => {
+  const reloaded = await modals.reloadDefs(toast);
+  if (!reloaded) return;
+  trackersTab.resetDefsMeta();
+  await loadTrackers();
+  await loadTrackerGroups();
+};
+(window as any).openColCustomizer  = () => { openColCustomizer(colPrefs); };
+(window as any).closeColModal   = () => { closeColModal(); };
+(window as any).toggleColVisible = (key: string, el: Element) => { toggleColVisible(key, el, colPrefs); };
+(window as any).resetColPrefs   = () => { colPrefs = resetColPrefs(); openColCustomizer(colPrefs); };
+(window as any).saveTracker     = () => modals.saveTracker({ loadTrackers, refreshSingle, loadScrapeStatus, loadTestStatus: trackersTab.loadTestStatus, toast });
+(window as any).modalTestTracker = () => { void modals.modalTestTracker(); };
+(window as any).modalAddTargetRow    = modals.modalAddTargetRow;
+(window as any).modalRemoveTargetRow = modals.modalRemoveTargetRow;
+(window as any).modalAddManualRow    = modals.modalAddManualRow;
+(window as any).modalRemoveManualRow = modals.modalRemoveManualRow;
+(window as any).showDeleteConfirm    = modals.showDeleteConfirm;
+(window as any).closeDeletePopup     = modals.closeDeletePopup;
+(window as any).confirmDeletePopup   = () => modals.confirmDeletePopup(state.trackers, state.statsCache, state.expandedRows, { loadTrackers, loadScrapeStatus, toast });
+(window as any).toggleEnabled        = modals.toggleEnabled;
+(window as any).onAddTrackerSelect   = modals.onAddTrackerSelect;
+(window as any).onAddTrackerFilter   = modals.onAddTrackerFilter;
+(window as any).onAddTypeSelect      = modals.onAddTypeSelect;
+(window as any).modalToggleApiOnly       = modals.modalToggleApiOnly;
+(window as any).allowUnapprovedScrape    = modals.allowUnapprovedScrape;
+(window as any).modalValidateInterval    = modals.modalValidateInterval;
+(window as any).modalOnAutoIntervalChange = modals.modalOnAutoIntervalChange;
+(window as any).modalOnMaxScrapesChange  = modals.modalOnMaxScrapesChange;
+(window as any).selectTheme          = modals.selectTheme;
+(window as any).checkTrackerOptOut   = modals.checkTrackerOptOut;
+(window as any).checkUrlCredentialHint = modals.checkUrlCredentialHint;
+(window as any).accountSetup          = () => modals.accountSetup();
+(window as any).accountChangePassword = () => modals.accountChangePassword();
+(window as any).accountDisable        = () => modals.accountDisable();
+(window as any).acctPwMeter           = modals.acctPwMeter;
+(window as any).twoFactorStart        = () => { void modals.twoFactorStart(); };
+(window as any).twoFactorEnable       = () => { void modals.twoFactorEnable(); };
+(window as any).twoFactorDisable      = () => { void modals.twoFactorDisable(); };
+(window as any).twoFactorRegenerate   = () => { void modals.twoFactorRegenerate(); };
+(window as any).copyTOTPSecret        = () => { void modals.copyTOTPSecret(); };
+(window as any).copyRecoveryCodes     = () => { void modals.copyRecoveryCodes(); };
+(window as any).downloadRecoveryCodes = modals.downloadRecoveryCodes;
+(window as any).dismissRecoveryCodes  = modals.dismissRecoveryCodes;
+(window as any).detectTrackerType     = () => { void modals.detectTrackerType(); };
+// <details> fires ontoggle after the user opens/closes it; remember which.
+(window as any).capsToggled = (el: HTMLDetailsElement) => setCapsOpen(el.open);
+(window as any).backupNow             = () => modals.backupNow();
+(window as any).checkForUpdates       = () => { void modals.checkForUpdates(); };
+(window as any).toggleAutoUpdate      = () => { void modals.toggleAutoUpdate(); };
+(window as any).toggleTrustProxy      = () => { void modals.toggleTrustProxy(); };
+(window as any).addAllowedHost        = () => { void modals.addAllowedHost(); };
+(window as any).toggleAcctPanel       = (id: string) => modals.toggleAcctPanel(id);
 
 // ── Trackers tab wiring (trackersTab.ts, exposed on window) ───────────────
 (window as any).trkToggleEnabled = (id: string) => { void trackersTab.trkToggleEnabled(id); };

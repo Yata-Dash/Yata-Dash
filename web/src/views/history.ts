@@ -1,7 +1,6 @@
 // views/history.ts — the History / Growth view (HISTORY_VIEW_PLAN.md §4.3).
 // One metric, N trackers overlaid, range toggle, crosshair readout, and a
-// two-point pin for delta analysis. Read-only; flag-gated via FEATURES.history
-// (main.ts never routes here while the flag is off).
+// two-point pin for delta analysis. Read-only.
 import * as api from '../api';
 import { exportChart, renderChart } from '../components/chart';
 import type { ChartBand, ChartEvent, ChartMilestone, ChartRefLine, ChartSeries } from '../components/chart';

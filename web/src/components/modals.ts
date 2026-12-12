@@ -25,6 +25,7 @@ import { SettingsSaves } from '../utils/saveQueue';
 import { Generation } from '../utils/inflight';
 import { flipSwitch, setSwitch } from '../utils/controls';
 import { applyBackupLock, applyScrapeLockouts, wireScrapeFields, wireSettingsSwitches } from './settingsSwitches';
+import { detailTrackerDeleted } from '../views/detail';
 import { defaultGoalDeadline } from '../utils/pacing';
 import { commonDeadline, fanDeadline, goalDateControlHtml, wireGoalDateUI } from './goalDate';
 import { renderTestDetail } from './trackerTest';
@@ -1958,7 +1959,7 @@ export async function confirmDeletePopup(
     await deps.loadScrapeStatus();
     // Redraw an open detail page for this tracker — closing it rather than
     // rendering a "not found" ghost, since it no longer exists in state.
-    void import('../views/detail').then(m => m.detailTrackerDeleted(deletedId));
+    detailTrackerDeleted(deletedId);
   } else {
     deps.toast('Failed to remove tracker', 'error');
     closeDeletePopup();
