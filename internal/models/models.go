@@ -271,10 +271,13 @@ type Settings struct {
 	// true. The Detail view's Rules section always shows.
 	ShowTrackerRules *bool `json:"show_tracker_rules"`
 	// HighlightHnR toggles red colouring for a nonzero hit-and-run count
-	// (cards, table, expanded stat rows). nil = true. Some trackers' H&Rs
-	// never clear (permanent record) — off shows a neutral colour instead so
-	// it doesn't read as an ongoing alarm.
+	// (cards, table, expanded stat rows) and the highlight on trackers whose
+	// hit and runs need attention. nil = true.
 	HighlightHnR *bool `json:"highlight_hnr"`
+	// HnRHighlightDays is how long a rise in a lifetime hit and run count
+	// stays highlighted. Trackers that report open ones stay highlighted
+	// while any are open instead. 0/unset → 7.
+	HnRHighlightDays int `json:"hnr_highlight_days"`
 	// LoginResetOnLinkClick makes opening a tracker's link from Yata record a
 	// login for it, feeding the inactivity countdown. Default FALSE, and
 	// deliberately so: a click quietly meaning something is exactly what
@@ -433,6 +436,7 @@ func DefaultSettings() Settings {
 		// ~2 years of daily history — enough for the History view's long
 		// ranges while keeping the database tiny.
 		HistoryDailyRetentionDays: 730,
+		HnRHighlightDays:          7,
 		QUIURL:                    "http://localhost:7476",
 		QUIEnabledInstances:       []int{},
 	}

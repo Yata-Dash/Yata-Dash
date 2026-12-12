@@ -11,9 +11,12 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 - **Skip the Commercials** (STC): API only.
 - **Average seed time from qui**, for trackers that don't report it: an estimate that likely reads high, so it's off until you turn it on in Settings → Integrations.
 - **Torrents that still need seeding**: the qui bar counts those you haven't seeded for as long as the tracker asks, and an alert can watch for any you've stopped. Turn it on in Settings → Integrations.
+- **New hit and run alert**, on by default: it fires each time a tracker's hit and run count goes up.
+- **Active hit and runs** show beside the total where a tracker reports them, as Aither does.
 
 ### Changed
 
+- **Hit and runs are highlighted only while they need attention**: while any are active, or for 7 days after a new one where a tracker keeps only a lifetime count (Settings → Display). The count stays red.
 - **The progression coach lists staff-allocated ranks apart** from the ones you can work toward.
 - **Blutopia**: its ranks show their perks, with the missing ranks and minimum ratios added.
 

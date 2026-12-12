@@ -38,6 +38,9 @@ type Engine struct {
 	// restart. Nil means no policy is known for any tracker, which is a
 	// perfectly good state — the derived deadline is then simply omitted.
 	AccountPolicy func(trackerID string) AccountPolicy
+	// HnRHighlightDays returns Settings.HnRHighlightDays: how long a rise in a
+	// lifetime hit and run count stays highlighted. Nil or 0 is the default.
+	HnRHighlightDays func() int
 }
 
 // New creates an Engine.
@@ -160,6 +163,7 @@ func (e *Engine) Merged(trackerID string) (models.MergedStats, error) {
 	// drives them identically, and last_login needs no special case in the
 	// merge above.
 	e.deriveAccountFields(trackerID, out, time.Now().UTC())
+	e.deriveHnRFields(trackerID, out, time.Now().UTC())
 	// Time-bound fields expire on read, whichever layer supplied them — a
 	// layer whose source has stopped running is otherwise frozen (events.go).
 	expireStaleEvents(out, time.Now())

@@ -163,6 +163,7 @@ func main() {
 	// layer in the merge without a restart.
 	statsEngine.QUISeedMode = func() string { return cfg.Settings().QUISeedsizeMode }
 	statsEngine.QUISeedTime = func() bool { return cfg.Settings().QUISeedTimeEstimate }
+	statsEngine.HnRHighlightDays = func() int { return cfg.Settings().HnRHighlightDays }
 	// Resolve each tracker's inactivity policy from its def at read time, so a
 	// def edit followed by a reload takes effect without a restart — and so a
 	// tracker with no def (or no declared policy) simply reports none.
@@ -172,8 +173,9 @@ func main() {
 			return stats.AccountPolicy{}
 		}
 		return stats.AccountPolicy{
-			MaxLoginGapDays: reg.MaxLoginGapDays(t.URL),
-			LoginImmune:     func(group string) bool { return reg.LoginImmune(t.URL, group) },
+			MaxLoginGapDays:      reg.MaxLoginGapDays(t.URL),
+			LoginImmune:          func(group string) bool { return reg.LoginImmune(t.URL, group) },
+			HitAndRunsAreCurrent: reg.HitAndRunsAreCurrent(t.URL),
 		}
 	}
 	deps := &api.Deps{

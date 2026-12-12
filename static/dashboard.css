@@ -903,6 +903,9 @@ button.ms-option{font-family:inherit;line-height:inherit;width:100%;text-align:l
   box-shadow:inset 3px 0 0 var(--red);
 }
 
+/* The card's H&R box, while its hit & runs need attention (as the row above). */
+.stat-item.hnr-alert{border-color:color-mix(in srgb,var(--red) 55%,var(--border));background:color-mix(in srgb,var(--red) 8%,var(--surface2))}
+
 /* ── Expanded row event banner ───────────────────────────────────────────── */
 .exp-event-banner{
   display:flex;align-items:center;gap:8px;

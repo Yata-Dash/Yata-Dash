@@ -115,7 +115,11 @@ refinements:
   populate, so a real number from a lower layer still fills it.
 
 After the merge, derived fields are added (account age, login countdown,
-login immunity from rank) and time-bound fields like events expire on read.
+login immunity from rank, and whether hit and runs need attention) and
+time-bound fields like events expire on read. Hit and runs need attention
+while any are open, where the tracker reports open ones; where it keeps only
+a lifetime count, for a set number of days after the count rises in the daily
+history (`internal/stats/hnr.go`).
 
 ## Definitions: all tracker knowledge is data
 

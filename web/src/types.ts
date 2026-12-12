@@ -379,6 +379,7 @@ export interface AppSettings {
   show_unread_notifications?: boolean | null; // null = true — unread bell icons
   show_tracker_rules?: boolean | null;        // null = true — compact rules line on grid cards
   highlight_hnr?: boolean | null;             // null = true — red colouring for a nonzero H&R count
+  hnr_highlight_days?: number;                // days a rise in a lifetime H&R count stays highlighted (default 7)
   /** Opening a tracker's link records a login for it. Default FALSE — a click
    *  quietly meaning something is the part people object to. */
   login_reset_on_link_click?: boolean;

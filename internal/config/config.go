@@ -126,7 +126,7 @@ func migrateTrackerTypes(trackers []models.Tracker) bool {
 //	    these", so a rule naming a webhook would otherwise stop recording)
 //	4 — daily scrape limit reached, session cookie expired (both were header
 //	    banners dismissed to sessionStorage, so they never stayed dismissed)
-const seedVersion = 5
+const seedVersion = 6
 
 // seedDefaultAlertRules brings an install's seeded rules up to seedVersion,
 // running only the batches it has not had. Idempotent: called on every load, a
@@ -314,6 +314,17 @@ func seedDefaultAlertRules(n *models.NotificationConfig) {
 			Conditions: []models.Condition{{Field: "pathway_ready", Op: "is_true"}},
 		})
 		n.SeedVersion = 5
+	}
+	if n.SeedVersion < 6 {
+		// Once for each rise in a tracker's hit and run count.
+		n.Rules = append(n.Rules, models.AlertRule{
+			ID:         newRuleID(),
+			Name:       "New hit and run",
+			Enabled:    true,
+			Match:      "all",
+			Conditions: []models.Condition{{Field: "hit_and_runs_rose", Op: "is_true"}},
+		})
+		n.SeedVersion = 6
 	}
 	// Kept in step so an older Yata reading this config still sees batch 1 as
 	// done and does not re-inject it.

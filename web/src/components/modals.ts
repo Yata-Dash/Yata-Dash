@@ -2981,6 +2981,8 @@ export function openSettingsPage(settings: AppSettings, _meta: unknown[], deps: 
   if (unreadNotifTrack) setSwitch(unreadNotifTrack, settings.show_unread_notifications !== false);
   const hnrHighlightTrack = document.getElementById('s-hnr-highlight-track');
   if (hnrHighlightTrack) setSwitch(hnrHighlightTrack, settings.highlight_hnr !== false);
+  const hnrDays = document.getElementById('s-hnr-days') as HTMLInputElement | null;
+  if (hnrDays) hnrDays.value = String(settings.hnr_highlight_days || 7);
   const loginClickTrack = document.getElementById('s-login-click-track');
   // Off by default, so this reads truthiness rather than "!== false".
   if (loginClickTrack) setSwitch(loginClickTrack, settings.login_reset_on_link_click);
@@ -3296,6 +3298,7 @@ function readSettingsForm(): Partial<AppSettings> {
     show_unread_notifications: isOn('s-unread-notif-track', true),
     show_tracker_rules:        isOn('s-tracker-rules-track', true),
     highlight_hnr:             isOn('s-hnr-highlight-track', true),
+    hnr_highlight_days:        Math.min(365, Math.max(1, parseInt((document.getElementById('s-hnr-days') as HTMLInputElement | null)?.value ?? '7', 10) || 7)),
     login_reset_on_link_click: isOn('s-login-click-track', false),
     show_goal_pacing:          isOn('s-goal-pacing-track', true),
     show_goal_chips:           isOn('s-goal-chips-track', true),
