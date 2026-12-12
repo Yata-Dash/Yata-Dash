@@ -4,7 +4,7 @@
 import { fmtEtaDays, fmtSeedTime } from './format';
 import { findGroupDef, groupRequirementsToTargets } from './group';
 import { parseSize, parseSeedTime } from './parse';
-import type { HistorySeries, Tracker, TrackerGroupMap } from '../types';
+import type { Tracker, TrackerGroupMap } from '../types';
 
 // ── Ranges ──────────────────────────────────────────────────────────────────
 
@@ -412,16 +412,4 @@ export function milestonesFor(points: [number, number][], unit: SeriesUnit): { a
     runningMax = v;
   }
   return out;
-}
-
-/** Overall [min,max] across series (for the shared y domain). */
-export function seriesExtent(series: HistorySeries[]): [number, number] {
-  let min = Infinity, max = -Infinity;
-  for (const s of series) {
-    for (const [, v] of s.points) {
-      if (v < min) min = v;
-      if (v > max) max = v;
-    }
-  }
-  return [min, max];
 }

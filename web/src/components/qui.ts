@@ -198,10 +198,8 @@ export function sameOrigin(a: string, b: string): boolean {
  */
 export async function renderQUIInstanceChecklist(
   settings: AppSettings,
-  meta: QUIInstanceMeta[],
   override?: { url?: string; key?: string },
 ): Promise<{ ok: boolean; error?: string }> {
-  void meta;
   const listEl = document.getElementById('s-qui-instance-list');
   if (!listEl) return { ok: false, error: 'no list element' };
 

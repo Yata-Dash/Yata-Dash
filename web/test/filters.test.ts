@@ -104,7 +104,7 @@ test('the saved filter is read back, and anything unreadable in it dropped', () 
 const settings = state.appSettings;
 const draw = () => {
   keepFocus(() => grid.renderGrid(trackers, cache, () => {}, settings, {}));
-  keepFocus(() => renderTable(trackers, cache, [], settings, new Set(), '', 'asc',
+  keepFocus(() => renderTable(trackers, cache, settings, new Set(), '', 'asc',
     state.COL_DEFS.map(c => ({ key: c.key, visible: true })) as never, { onSort() {} } as never));
 };
 bar.setFilterRerender(draw);
@@ -168,7 +168,7 @@ test('Disabled shows a disabled tracker dimmed, with what Yata last had and noth
   assert.equal(card.querySelector('.scrape-limit-badge'), null, 'nothing is scraped, so no scrape badge');
   assert.ok(doc.getElementById('trow-gamma')!.classList.contains('row-disabled'));
   // Opened in the table, it says so too, with nothing to retry.
-  keepFocus(() => renderTable(trackers, cache, [], settings, new Set(['gamma']), '', 'asc',
+  keepFocus(() => renderTable(trackers, cache, settings, new Set(['gamma']), '', 'asc',
     state.COL_DEFS.map(c => ({ key: c.key, visible: true })) as never, { onSort() {} } as never));
   const open = doc.getElementById('trow-exp-gamma')!;
   assert.match(open.textContent ?? '', /Disabled: what Yata last had/);

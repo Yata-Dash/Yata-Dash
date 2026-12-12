@@ -285,7 +285,6 @@ export const revokeApiToken = (id: string) =>
 
 export const fetchSettings = () => call<AppSettings>('/api/settings');
 
-export const fetchVersion = () => call<{ version: string }>('/api/version');
 
 // ── Update check (versions.json on the repo; contacts GitHub only on demand) ──
 export const fetchUpdateStatus = () => call<UpdateStatus>('/api/updates');

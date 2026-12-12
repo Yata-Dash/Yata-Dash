@@ -1,5 +1,5 @@
 // views/aggCards.ts — aggregate stat cards at the top of both views
-import type { AppSettings, HistoryPoint, ScrapeStatusMap, StatsMap, Tracker } from '../types';
+import type { HistoryPoint, ScrapeStatusMap, StatsMap, Tracker } from '../types';
 import { numOf, strOf, scrapeStatus } from '../state';
 import { fmtGib, fmtRatio, fmtSeedTime, fmtSignedDelta } from '../utils/format';
 import type { DeltaUnit } from '../utils/format';
@@ -11,10 +11,9 @@ export function renderAggCards(
   trackers: Tracker[],
   statsCache: StatsMap,
   historyData: HistoryPoint[],
-  settings: AppSettings,
 ): void {
-  // Disabled trackers are hidden from the dashboard — their (stale, no longer
-  // refreshed) stats shouldn't inflate totals or count as health issues.
+  // Disabled trackers aren't refreshed, so their stored stats would inflate
+  // the totals and count as health issues.
   trackers = trackers.filter(t => t.enabled !== false);
 
   let totalUpGiB = 0, totalDownGiB = 0;
@@ -36,7 +35,7 @@ export function renderAggCards(
     }
   });
 
-  const conn = connectionHealth(trackers, statsCache, scrapeStatus);
+  const conn = connectionHealth(trackers, scrapeStatus);
 
   const bufGiB     = totalUpGiB - totalDownGiB;
   const totalRatio = totalDownGiB > 0 ? totalUpGiB / totalDownGiB : 0;
@@ -123,7 +122,6 @@ interface ConnectionHealth {
 
 function connectionHealth(
   trackers: Tracker[],
-  statsCache: StatsMap,
   status: ScrapeStatusMap,
 ): ConnectionHealth {
   let reachable = 0, tracked = 0, down = 0, stale = 0, apiDown = 0;
