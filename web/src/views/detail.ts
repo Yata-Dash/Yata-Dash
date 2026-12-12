@@ -56,6 +56,12 @@ const RANK_TIME = 'rank_time';
 
 /** Charts of how fast a metric is changing → the metric. */
 const RATE_OF: Record<string, string> = { buffer_rate: 'buffer', ratio_rate: 'ratio' };
+/** The days each rate point looks back over: a week, as the alerts on a falling
+ *  buffer or ratio measure it, except on the 7d range. History's Rate/day goes
+ *  day by day, so the two differ on longer ranges; the chart says which it is. */
+const rateWindow = () => range === '7d' ? 1 : 7;
+const RATE_TIP = 'Each point is the change per day over the 7 days before it, as the alerts on a falling buffer or ratio measure it. '
+  + 'On the 7d range, and in History, it goes day by day.';
 
 /** Everything the Charts menu offers: the metrics, then what only this page draws. */
 const CHARTS: { key: string; label: string }[] = [
@@ -289,9 +295,10 @@ function render(): void {
   const chartCards = chartMetrics(t).map(m => `
     <div class="detail-chart-card">
       <div class="detail-chart-head">
-        <span>${esc(CHARTS.find(c => c.key === m)?.label ?? m)}</span>
+        <span>${esc(CHARTS.find(c => c.key === m)?.label ?? m)}${RATE_OF[m]
+          ? `<span class="detail-chart-sub" title="${esc(RATE_TIP)}">${rateWindow() === 1 ? 'day by day' : 'over 7 days'}</span>` : ''}</span>
         ${m !== RANK_TIME ? `<button type="button" class="detail-chart-open" data-metric="${RATE_OF[m] ?? m}" data-mode="${RATE_OF[m] ? 'rate' : 'value'}"
-          title="Open in History"><i class="fas fa-chart-line"></i></button>` : ''}
+          title="${RATE_OF[m] ? 'Open in History, which goes day by day' : 'Open in History'}"><i class="fas fa-chart-line"></i></button>` : ''}
       </div>
       <div class="detail-chart" id="dchart-${m}"></div>
     </div>`).join('');
@@ -793,7 +800,7 @@ function drawCharts(): void {
     const isRate = m in RATE_OF;
     const field = RATE_OF[m] ?? m;
     const s = lastResp?.series.find(x => x.tracker_id === t.id && x.field === field);
-    const points = !s || !isRate ? s?.points ?? [] : rollingRate(s.points, range === '7d' ? 1 : 7);
+    const points = !s || !isRate ? s?.points ?? [] : rollingRate(s.points, rateWindow());
     if (!lastResp || !s || points.length < 2) {
       el.innerHTML = `<div class="detail-empty" style="padding:24px 10px;text-align:center">${lastResp ? (isRate && s ? 'Not enough history yet' : 'No history yet') : seriesState.failed ? 'Couldn’t load the history' : 'Loading…'}</div>`;
       continue;
