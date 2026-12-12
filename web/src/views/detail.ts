@@ -801,7 +801,8 @@ function drawCharts(): void {
     const field = RATE_OF[m] ?? m;
     const s = lastResp?.series.find(x => x.tracker_id === t.id && x.field === field);
     const points = !s || !isRate ? s?.points ?? [] : rollingRate(s.points, rateWindow());
-    if (!lastResp || !s || points.length < 2) {
+    // One point draws as a dot.
+    if (!lastResp || !s || !points.length) {
       el.innerHTML = `<div class="detail-empty" style="padding:24px 10px;text-align:center">${lastResp ? (isRate && s ? 'Not enough history yet' : 'No history yet') : seriesState.failed ? 'Couldn’t load the history' : 'Loading…'}</div>`;
       continue;
     }
@@ -843,12 +844,14 @@ function drawCharts(): void {
 }
 
 /** A rank's time: at least it where history begins during it (+), at most it
- *  where a change Yata missed falls inside it (up to), neither where it is both. */
+ *  where a change Yata missed falls inside it (up to), neither where it is both.
+ *  At least part of a day is said in hours, as "under a day+" would say nothing. */
 function rankLen(sec: number, atLeast: boolean, atMost: boolean): string {
+  if (atLeast && !atMost && sec < 86400) return sec < 3600 ? `${Math.max(1, Math.floor(sec / 60))}m+` : `${Math.floor(sec / 3600)}h+`;
   const len = sec < 86400 ? 'under a day' : fmtEtaDays(sec / 86400);
   if (atLeast && atMost) return `about ${len}`;
   if (atMost) return sec < 86400 ? len : `up to ${len}`;
-  return atLeast && sec >= 86400 ? `${len}+` : len;
+  return atLeast ? `${len}+` : len;
 }
 
 /** How long the account has held each rank, all its time in one added up. Every

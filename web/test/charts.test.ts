@@ -84,6 +84,14 @@ test('a change of rank Yata missed makes the time around it a bound', async () =
   assert.match($$('.rank-time-row')[1].title, /, with a change of rank Yata didn’t see$/);
 });
 
+test('a first day of history is drawn, and a rank held under a day since it began keeps its +', async () => {
+  answer({ series: [lineOf('uploaded', 'GiB', () => 500, 0)] as never, ranks: [stint('Leech', 0.5, 0, { at_least: true })] });
+  await openDetail(['uploaded', 'rank_time']);
+  assert.doesNotMatch($('#dchart-uploaded').textContent!, /No history yet/);
+  assert.equal($$('#dchart-uploaded svg').length, 1);
+  assert.deepEqual(rankRows(), ['Leech: 12h+ so far']);
+});
+
 test('a tracker with no rank recorded says so', async () => {
   answer({ ranks: [] });
   await openDetail(['rank_time']);
