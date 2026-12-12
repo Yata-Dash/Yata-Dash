@@ -700,3 +700,13 @@ func TestRetiredTrackerStatus(t *testing.T) {
 		t.Errorf("status = %q, want retired", status)
 	}
 }
+
+// The refresh interval is the setting, 30 minutes when unset, and never under
+// the floor.
+func TestRefreshInterval(t *testing.T) {
+	for _, c := range []struct{ set, want int }{{0, 30}, {-5, 30}, {5, RefreshFloorMinutes}, {15, 15}, {60, 60}} {
+		if got := RefreshInterval(models.Settings{RefreshIntervalMinutes: c.set}); got != time.Duration(c.want)*time.Minute {
+			t.Errorf("RefreshInterval(%d) = %v, want %d minutes", c.set, got, c.want)
+		}
+	}
+}

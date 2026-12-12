@@ -265,16 +265,8 @@ func main() {
 		time.Sleep(20 * time.Second) // let startup settle before the first fetch
 		for {
 			api.RunRefreshCycle(deps)
-			// Cadence follows the user's setting (default 30 min, floor 15) and
-			// is re-read each cycle so changes apply without a restart.
-			iv := cfg.Settings().RefreshIntervalMinutes
-			if iv <= 0 {
-				iv = 30
-			}
-			if iv < api.RefreshFloorMinutes {
-				iv = api.RefreshFloorMinutes
-			}
-			time.Sleep(time.Duration(iv) * time.Minute)
+			// Read each cycle, so a changed setting applies without a restart.
+			time.Sleep(api.RefreshInterval(cfg.Settings()))
 		}
 	}()
 
