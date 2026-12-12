@@ -205,7 +205,8 @@ Points are `[unixSeconds, value]` tuples, oldest first.
 
 `rank` is synthetic too: it adds `ranks`, each stretch (`rank`, `from`, `to`)
 spent in one rank, whatever the range. `at_least` marks one that began before
-the tracker's history does.
+the tracker's history does; `at_most`, one a change of rank Yata didn't see falls
+inside, so the rank began somewhere in it.
 
 The response also has `events` (rank changes, and a tracker going down or coming
 back) and `outages`: each stretch (`from`, `to`, `reason`) in which a tracker

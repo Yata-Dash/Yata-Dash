@@ -196,6 +196,9 @@ type rankStint struct {
 	To        int64  `json:"to"` // now, for the rank it holds
 	// AtLeast marks a stint already under way when the tracker's history begins.
 	AtLeast bool `json:"at_least"`
+	// AtMost marks a stint a change of rank Yata never saw cuts into: the rank
+	// began somewhere inside it.
+	AtMost bool `json:"at_most"`
 }
 
 // rankStints works out each tracker's time in its ranks from every recorded
@@ -220,14 +223,18 @@ func rankStints(d *Deps, trackerIDs []string, now time.Time) []rankStint {
 		if err != nil || from == 0 {
 			continue
 		}
-		atLeast := true
+		atLeast, atMost := true, false
 		// Named for the rank it ends with: a change Yata never saw leaves the
-		// start of a stint wrong, not its end.
+		// start of a stint wrong, not its end, so that stint is only an upper bound.
 		held := func(rank string, to int64) {
 			if rank = strings.TrimSpace(rank); rank != "" && to > from {
-				out = append(out, rankStint{TrackerID: id, Rank: rank, From: from, To: to, AtLeast: atLeast})
+				out = append(out, rankStint{TrackerID: id, Rank: rank, From: from, To: to, AtLeast: atLeast, AtMost: atMost})
 			}
-			from, atLeast = to, false
+			from, atLeast, atMost = to, false, false
+		}
+		// missed: the rank left isn't the one last seen arrived at.
+		missed := func(last, rank string) bool {
+			return last != "" && !strings.EqualFold(strings.TrimSpace(last), strings.TrimSpace(rank))
 		}
 		last := ""
 		for _, e := range byID[id] {
@@ -235,10 +242,12 @@ func rankStints(d *Deps, trackerIDs []string, now time.Time) []rankStint {
 			if !ok {
 				continue
 			}
+			atMost = missed(last, old)
 			held(old, e.At)
 			last = rank
 		}
 		if rank := mergedString(d, id, "group"); rank != "" {
+			atMost = missed(last, rank)
 			last = rank
 		}
 		held(last, now.Unix())
