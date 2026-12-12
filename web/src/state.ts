@@ -82,12 +82,9 @@ export let expandedRows = new Set<string>();
 // Detail-table sort persists across reloads (same treatment as the view mode).
 export let sortCol = localStore.get('u3d-sort-col') ?? '';
 export let sortDir: SortDir = (localStore.get('u3d-sort-dir') as SortDir) || 'asc';
-export let pendingDelete: string | null = null;
-export let modalEnabled = true;
 
 // Setters (keeps mutation explicit and searchable)
 export function setTrackers(v: Tracker[]) { trackers = v; }
-export function setStatsCache(v: StatsMap) { statsCache = v; }
 export function setStatsCacheEntry(id: string, v: TrackerStatsResponse) { statsCache[id] = v; }
 export function setHistoryData(v: HistoryPoint[]) { historyData = v; }
 export function setAppSettings(v: AppSettings) { appSettings = v; }
@@ -100,8 +97,6 @@ export function toggleExpanded(id: string) {
 }
 export function setSortCol(col: string) { sortCol = col; localStore.set('u3d-sort-col', col); }
 export function setSortDir(d: SortDir) { sortDir = d; localStore.set('u3d-sort-dir', d); }
-export function setPendingDelete(id: string | null) { pendingDelete = id; }
-export function setModalEnabled(v: boolean) { modalEnabled = v; }
 
 // ── Merged-field accessors ────────────────────────────────────────────────
 // STALE DATA RULE: these read fields regardless of resp.ok — when a tracker

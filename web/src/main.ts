@@ -377,7 +377,7 @@ async function loadScrapeStatus() {
     // views have to redraw here as well.
     renderGridFull();
     renderTable();
-    renderAggCards(state.trackers, state.statsCache, state.historyData, state.appSettings);
+    renderAggCards(state.trackers, state.statsCache, state.historyData);
   }
 }
 
@@ -409,7 +409,6 @@ async function loadTrackers() {
   renderGridFull();
   renderTable();
   renderTrackersTab();
-  updateSummary();
 }
 
 /** Render the Settings → Trackers tab table from current state. */
@@ -513,8 +512,7 @@ async function refreshAllStats(force = false): Promise<boolean> {
   icon?.classList.remove('spinning');
   if (btn) btn.disabled = false;
   renderLastRefresh();
-  updateSummary();
-  renderAggCards(state.trackers, state.statsCache, state.historyData, state.appSettings);
+  renderAggCards(state.trackers, state.statsCache, state.historyData);
   return true;
 }
 
@@ -549,8 +547,7 @@ async function refreshSingle(id: string) {
   setCardLoading(id, false);
   syncGridFilter();
   renderTable();
-  updateSummary();
-  renderAggCards(state.trackers, state.statsCache, state.historyData, state.appSettings);
+  renderAggCards(state.trackers, state.statsCache, state.historyData);
   // An open Tracker Detail page re-renders with the fresh stats (no-op otherwise).
   void import('./views/detail').then(m => m.redrawDetail());
 }
@@ -644,8 +641,7 @@ async function loadHistory() {
       }
     }
     state.setHistoryData(flat);
-    renderAggCards(state.trackers, state.statsCache, state.historyData, state.appSettings);
-    renderTable(); // expanded-row sparklines
+    renderAggCards(state.trackers, state.statsCache, state.historyData);
   }
 }
 
@@ -669,8 +665,7 @@ async function scrapeProfile(id: string, silent = false): Promise<void> {
     if (t) renderCard(t, state.statsCache[id], state.appSettings, state.groupDefs);
     syncGridFilter();
     renderTable();
-    updateSummary();
-    renderAggCards(state.trackers, state.statsCache, state.historyData, state.appSettings);
+      renderAggCards(state.trackers, state.statsCache, state.historyData);
     // An open Tracker Detail page re-renders with the fresh stats (no-op otherwise).
     void import('./views/detail').then(m => m.redrawDetail());
     if (!silent) toast(`${t?.name ?? 'Tracker'} profile scraped`, 'success');
@@ -727,7 +722,7 @@ function renderTable() {
   // to avoid circular deps; this triggers a re-render via the module.
   import('./views/table').then(m => keepFocus(() => m.renderTable(
     state.trackers, state.statsCache,
-    state.historyData, state.appSettings, state.expandedRows,
+    state.appSettings, state.expandedRows,
     state.sortCol, state.sortDir, colPrefs,
     { onSort: handleSort, onToggleRow: toggleRow },
     state.groupDefs,
@@ -775,7 +770,7 @@ function applyView(v: ViewMode, rerender: boolean) {
   }
   // Pins are measured against live stats, which move between visits.
   if (!onSettings && v === 'pathways') void refreshPinned();
-  if (rerender) { renderGridFull(); renderTable(); renderAggCards(state.trackers, state.statsCache, state.historyData, state.appSettings); }
+  if (rerender) { renderGridFull(); renderTable(); renderAggCards(state.trackers, state.statsCache, state.historyData); }
 }
 (window as any).setView = (v: ViewMode) => {
   state.setCurrentView(v);
@@ -822,7 +817,7 @@ window.addEventListener('hashchange', applyRoute);
 async function initSettingsPage() {
   await loadSettings();
   const m = await modalsReady;
-  m.openSettingsPage(state.appSettings, state.quiInstancesMeta, settingsDeps());
+  m.openSettingsPage(state.appSettings, settingsDeps());
   renderTrackersTab();
 }
 
@@ -926,7 +921,7 @@ function quiFormOverride(): { url?: string; key?: string } {
 async function loadQuiInstancesForSettings() {
   const btn = document.getElementById('s-qui-refresh-btn') as HTMLButtonElement | null;
   if (btn) btn.disabled = true;
-  const res = await renderQUIInstanceChecklist(state.appSettings, state.quiInstancesMeta, quiFormOverride());
+  const res = await renderQUIInstanceChecklist(state.appSettings, quiFormOverride());
   if (btn) btn.disabled = false;
   if (!res.ok) toast(`Could not reach QUI — ${errLabel(res.error ?? 'connection_error')}`, 'error');
 }
@@ -937,17 +932,10 @@ let quiInstLoadTimer: ReturnType<typeof setTimeout> | null = null;
 function scheduleQuiInstanceLoad() {
   if (quiInstLoadTimer) clearTimeout(quiInstLoadTimer);
   quiInstLoadTimer = setTimeout(() => {
-    void renderQUIInstanceChecklist(state.appSettings, state.quiInstancesMeta, quiFormOverride());
+    void renderQUIInstanceChecklist(state.appSettings, quiFormOverride());
   }, 700);
 }
 (window as any).scheduleQuiInstanceLoad = scheduleQuiInstanceLoad;
-
-// ── Summary pills ─────────────────────────────────────────────────────────
-// The grid-view summary pills (Trackers/Active/Seeding/Leeching) were removed
-// in the v2.4 UI tweaks — the big agg cards cover these. This function is kept
-// as a safe no-op so all existing call sites keep working; the per-pill DOM
-// writes are gone (their target elements no longer exist).
-function updateSummary() { /* summary pills removed — agg cards cover totals */ }
 
 // ── Refresh scheduling ────────────────────────────────────────────────────
 /** Full refresh cycles running; the poller skips a tick while any are. */
@@ -1060,7 +1048,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Re-render sparklines whenever a theme is applied so they pick up the new CSS variable values
   document.addEventListener('themechange', () => {
-    renderAggCards(state.trackers, state.statsCache, state.historyData, state.appSettings);
+    renderAggCards(state.trackers, state.statsCache, state.historyData);
   });
 
   // Same on resize. A sparkline's viewBox is measured from its box at draw
@@ -1072,7 +1060,7 @@ document.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('resize', () => {
     clearTimeout(resizeTimer);
     resizeTimer = window.setTimeout(() => {
-      renderAggCards(state.trackers, state.statsCache, state.historyData, state.appSettings);
+      renderAggCards(state.trackers, state.statsCache, state.historyData);
     }, 150);
   });
 
@@ -1155,7 +1143,7 @@ const settingsDeps = () => ({
   loadSettings, loadQUIInstances,
   renderQuiBarsWrapper: () => { renderQuiBars(state.appSettings, state.quiInstancesMeta); },
   refreshQuiStatsWrapper: () => refreshQui(),
-  renderQUIInstanceChecklist: async () => { await renderQUIInstanceChecklist(state.appSettings, state.quiInstancesMeta, quiFormOverride()); },
+  renderQUIInstanceChecklist: async () => { await renderQUIInstanceChecklist(state.appSettings, quiFormOverride()); },
   renderTable,
   renderGrid: () => renderGridFull(),
   applyQuiInstances: (ids: number[]) => { state.appSettings.qui_enabled_instances = ids; renderQuiBars(state.appSettings, state.quiInstancesMeta); void refreshQui(); },
@@ -1174,8 +1162,7 @@ modalsReady.then(m => {
     scrapeProfile: (id: string) => scrapeProfile(id),
     loadSettings, renderTable,
     renderGrid: () => renderGridFull(),
-    renderAggCards: () => renderAggCards(state.trackers, state.statsCache, state.historyData, state.appSettings),
-    updateSummary,
+    renderAggCards: () => renderAggCards(state.trackers, state.statsCache, state.historyData),
   });
 
   // Edit/Add open the inline panel on the Settings → Trackers tab; navigate

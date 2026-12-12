@@ -52,7 +52,6 @@ interface EditDeps extends ModalDeps {
   renderTable: () => void;
   renderGrid: () => void;
   renderAggCards: () => void;
-  updateSummary: () => void;
 }
 
 interface SettingsDeps {
@@ -1984,12 +1983,6 @@ export function closeModal() {
   closeDeletePopup();
 }
 
-/** True while the inline add/edit tracker panel is open. */
-export function isTrackerPanelOpen(): boolean {
-  const el = document.getElementById('tracker-panel');
-  return !!el && el.style.display !== 'none';
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 // Settings page
 // ─────────────────────────────────────────────────────────────────────────────
@@ -2941,7 +2934,7 @@ export async function toggleTrustProxy(): Promise<void> {
 /** Populate the settings page form from current settings (no modal — full page). */
 const onPreviewToggle = (): void => renderThemePreview();
 
-export function openSettingsPage(settings: AppSettings, _meta: unknown[], deps: SettingsDeps) {
+export function openSettingsPage(settings: AppSettings, deps: SettingsDeps) {
   _sd = deps;
   (document.getElementById('s-qui-url') as HTMLInputElement).value = settings.qui_url ?? 'http://localhost:7476';
   // Mask round-trip: show the mask sentinel (NOT a blank field) when a key is

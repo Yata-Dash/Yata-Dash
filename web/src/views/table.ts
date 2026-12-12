@@ -1,5 +1,5 @@
 // views/table.ts — sortable tracker table view (reads merged stats fields)
-import type { AppSettings, ColDef, ColPref, HistoryPoint, Tracker, TrackerGroupMap, TrackerStatsResponse } from '../types';
+import type { AppSettings, ColDef, ColPref, Tracker, TrackerGroupMap, TrackerStatsResponse } from '../types';
 import { MANUAL_TYPE, usesAPIKey } from '../types';
 import { jsId, esc, errLabel, estMark, fieldFreshness, fmtBonusPoints, fmtBonusPointsExact, fmtRatio, fmtSeedTime, fmtStamp, fmtTrackerName, parseRatio, rateTip, ratioColor, ratioColorFor, safeColor, safeIconClass, safeUrl, srcDot, unreadFlagsHtml } from '../utils/format';
 import { getFaviconUrl, memberDur, parseSeedTime } from '../utils/parse';
@@ -23,7 +23,6 @@ interface TableCallbacks {
 export function renderTable(
   trackers: Tracker[],
   statsCache: Record<string, TrackerStatsResponse>,
-  historyData: HistoryPoint[],
   settings: AppSettings,
   expandedRows: Set<string>,
   sortCol: string,
@@ -74,7 +73,7 @@ export function renderTable(
   let active = 0;
   tbody.innerHTML = sorted.map(t => {
     if (statsCache[t.id]?.ok) active++;
-    return buildTableRow(t, statsCache, historyData, settings, expandedRows, cols, groupDefs);
+    return buildTableRow(t, statsCache, settings, expandedRows, cols, groupDefs);
   }).join('');
 
   const statusEl = document.getElementById('t-sum-status');
@@ -152,7 +151,6 @@ function buildTableHeader(cols: ColDef[], sortCol: string, sortDir: string): str
 function buildTableRow(
   t: Tracker,
   statsCache: Record<string, TrackerStatsResponse>,
-  historyData: HistoryPoint[],
   settings: AppSettings,
   expandedRows: Set<string>,
   cols: ColDef[],
@@ -195,7 +193,7 @@ function buildTableRow(
   </tr>`;
 
   const expTr = `<tr class="tr-expanded ${isExp ? 'visible' : ''}" id="trow-exp-${esc(t.id)}">
-    <td colspan="${colspan}"><div class="tr-expanded-inner">${isExp ? buildExpanded(t, s, historyData, settings, groupDefs, userGroupDef, tKey) : ''}</div></td>
+    <td colspan="${colspan}"><div class="tr-expanded-inner">${isExp ? buildExpanded(t, s, settings, groupDefs, userGroupDef, tKey) : ''}</div></td>
   </tr>`;
 
   return mainTr + expTr;
@@ -444,7 +442,6 @@ function buildCell(
 function buildExpanded(
   tracker: Tracker,
   stats: TrackerStatsResponse | undefined,
-  historyData: HistoryPoint[],
   settings: AppSettings,
   groupDefs: TrackerGroupMap = {},
   userGroupDef?: ReturnType<typeof findGroupDef>,

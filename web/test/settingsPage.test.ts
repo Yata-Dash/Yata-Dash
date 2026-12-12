@@ -44,7 +44,7 @@ const save = () => modals.saveSettings(deps);
 function open(stored: Partial<AppSettings> = {}): void {
   server.settings = { ...structuredClone(defaults), ...stored };
   state.setAppSettings(structuredClone(server.settings));
-  modals.openSettingsPage(state.appSettings, [], deps);
+  modals.openSettingsPage(state.appSettings, deps);
   page.sent.length = 0;
 }
 beforeEach(() => { server.refuse = ''; toasts.length = 0; });

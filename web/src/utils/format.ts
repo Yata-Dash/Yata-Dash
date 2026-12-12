@@ -391,14 +391,6 @@ export function safeIconClass(raw: unknown): string {
   return s.split(/\s+/).filter(t => /^(fa|fa[srbldt]|fas[srlt]|fa(-[a-z0-9]+)+)$/.test(t)).join(' ');
 }
 
-/** Minimal numeric format — returns null for non-numeric values */
-export function safeNum(val: unknown, decimals = 2): string | null {
-  if (val == null || val === '') return null;
-  const n = parseFloat(String(val).replace(/,/g, ''));
-  if (isNaN(n)) return null;
-  return decimals === 0 ? String(Math.round(n)) : n.toFixed(decimals);
-}
-
 /** Map error codes / error_kind values to user-friendly labels */
 export function errLabel(err: string): string {
   const map: Record<string, string> = {
