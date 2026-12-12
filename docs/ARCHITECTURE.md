@@ -207,7 +207,8 @@ views render HTML strings and re-render on state changes.
   the 5-minute UI refresh. **Stale-data rule:** cached stats are merged, never
   blanked, so a failed refresh keeps showing the last good values.
 - `api.ts`, `types.ts`, `state.ts`: API calls, response types, shared state.
-- `views/`: grid, table, tracker detail, history charts, pathways, summary cards.
+- `views/`: grid, table, the filter bar they share, tracker detail, history
+  charts, pathways, summary cards.
 - `components/`: modals (add or edit tracker, settings), alerts, targets, qui,
   the Test modal, logs, tokens, charts.
 - `utils/`: formatting and parsing (keep `units.ts` in step with
@@ -221,6 +222,7 @@ views render HTML strings and re-render on state changes.
 | Rank ladder and capabilities | `defs/capabilities.go`, `api/groupladder.go` | `views/detail.ts`, `components/capabilities.ts` |
 | Alerts and weekly digest | `internal/notify`, `api/alerts.go`, `digest.go` | `components/alertsPanel.ts`, `alertsTab.ts` |
 | Pathways (invite routes) | `internal/pathways`, `api/pathways.go` | `views/pathways.ts`, `utils/pins.ts` |
+| Dashboard filters | `api/stats.go` (a disabled tracker's stored stats) | `utils/filters.ts`, `views/filterBar.ts` |
 | qui (qBittorrent) integration | `api/qui.go`, `quiseed.go`, `quiproblems.go`, `quineeds.go` | `components/qui.ts` |
 | Import from Prowlarr or Jackett | `api/prowlarr.go`, `jackett.go` | Add-tracker modal |
 | Tracker test and type detection | `api/trackertest.go`, `trackerdetect.go` | `components/trackerTest.ts` |

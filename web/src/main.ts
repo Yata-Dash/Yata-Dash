@@ -12,7 +12,8 @@ import * as state from './state';
 import { startIconFallback } from './utils/icons';
 import { keepFocus, setSwitch } from './utils/controls';
 import { modalFocusFor } from './utils/dialog';
-import { renderGrid, renderCard, setGridRerender } from './views/grid';
+import { gridFilterStale, renderGrid, renderCard, setGridRerender } from './views/grid';
+import { renderFilterBar, setFilterRerender } from './views/filterBar';
 import { renderAggCards } from './views/aggCards';
 import { renderQuiBars, refreshQuiStats, renderQUIInstanceChecklist } from './components/qui';
 import { initAlertsPanel, refreshAlertCount } from './components/alertsPanel';
@@ -444,9 +445,17 @@ function handleReorder(srcId: string, dstId: string) {
 function renderGridFull() {
   keepFocus(() => renderGrid(state.trackers, state.statsCache, handleReorder, state.appSettings, state.groupDefs));
 }
+/** After cards are refilled with new stats: draw the grid again if the filters
+ *  now pick other trackers, and recount the filter bar either way. */
+function syncGridFilter() {
+  if (gridFilterStale(state.trackers, state.statsCache)) renderGridFull();
+  else keepFocus(() => renderFilterBar('grid-filters', state.trackers, state.statsCache, scrapeStatus));
+}
 // The grid's own controls (order / show / even heights) re-render through this
 // rather than reaching into app state themselves.
 setGridRerender(renderGridFull);
+// A change of filter redraws both views, which share it.
+setFilterRerender(() => { renderGridFull(); renderTable(); });
 
 // ── Stats refresh ─────────────────────────────────────────────────────────
 
@@ -489,6 +498,7 @@ async function refreshAllStats(force = false): Promise<boolean> {
     state.trackers.forEach(t => {
       renderCard(t, state.statsCache[t.id], state.appSettings, state.groupDefs);
     });
+    syncGridFilter();
     renderTable();
     // An open Tracker Detail page re-renders with the fresh stats (no-op otherwise).
     void import('./views/detail').then(m => m.redrawDetail());
@@ -537,6 +547,7 @@ async function refreshSingle(id: string) {
   const t = state.trackers.find(x => x.id === id);
   if (t) renderCard(t, state.statsCache[id], state.appSettings, state.groupDefs);
   setCardLoading(id, false);
+  syncGridFilter();
   renderTable();
   updateSummary();
   renderAggCards(state.trackers, state.statsCache, state.historyData, state.appSettings);
@@ -567,6 +578,7 @@ async function recordTrackerLogin(id: string, opts: { clear?: boolean; silent?: 
   if (stats.ok && stats.data) mergeStatsEntry(id, stats.data);
   const fresh = state.trackers.find(x => x.id === id);
   if (fresh) renderCard(fresh, state.statsCache[id], state.appSettings, state.groupDefs);
+  syncGridFilter();
   renderTable();
   void import('./views/detail').then(m => m.redrawDetail());
   if (!opts.silent) {
@@ -655,6 +667,7 @@ async function scrapeProfile(id: string, silent = false): Promise<void> {
     const old = state.statsCache[id];
     mergeStatsEntry(id, old ? { ...old, fields: res.data.fields } : { ...res.data, fetched_at: 0 });
     if (t) renderCard(t, state.statsCache[id], state.appSettings, state.groupDefs);
+    syncGridFilter();
     renderTable();
     updateSummary();
     renderAggCards(state.trackers, state.statsCache, state.historyData, state.appSettings);

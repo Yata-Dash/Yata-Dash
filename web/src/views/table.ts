@@ -12,6 +12,8 @@ import { buildTargets, fmtDateTime, makeSdot } from './grid';
 import { eventGlobeSvg } from '../utils/icons';
 import { accountWarningBadges, fmtKeyExpiry, fmtLastLogin, loginRuleText } from '../utils/account';
 import { hnrText, hnrView } from '../utils/hnr';
+import { filterActive, filterTrackers } from '../utils/filters';
+import { dashFilter, renderFilterBar } from './filterBar';
 
 interface TableCallbacks {
   onSort: (col: string) => void;
@@ -43,13 +45,16 @@ export function renderTable(
 
   const tbody = document.getElementById('tracker-tbody');
   if (!tbody) return;
+  renderFilterBar('table-filters', trackers, statsCache, scrapeStatus);
 
-  // Disabled trackers are hidden from the dashboard (they stay listed in
-  // Settings → Trackers); the "N / M active" line follows the visible set.
-  const visible = trackers.filter(t => t.enabled !== false);
+  // The filters choose the rows, as on the grid: a disabled tracker only when
+  // "Disabled" is chosen. The "N / M active" line follows the visible set.
+  const filter = dashFilter();
+  const visible = filterTrackers(trackers, statsCache, filter, scrapeStatus);
   if (trackers.length && !visible.length) {
     tbody.innerHTML = `<tr class="table-empty-row"><td colspan="${2 + cols.length + 1}"
-      style="color:var(--text3)">All trackers are disabled — re-enable them in Settings → Trackers.</td></tr>`;
+      style="color:var(--text3)">${filterActive(filter) ? 'No tracker matches these filters.'
+        : 'All trackers are disabled — re-enable them in Settings → Trackers, or choose Disabled above to see them.'}</td></tr>`;
     const statusEl = document.getElementById('t-sum-status');
     if (statusEl) statusEl.textContent = `0 / 0 active`;
     return;
@@ -177,7 +182,7 @@ function buildTableRow(
   // A click anywhere on the row expands it; the chevron is the same action as
   // a button, so the keyboard and a screen reader have it too. Its click
   // bubbles to the row's handler.
-  const mainTr = `<tr class="tr-main${hnr.attention ? ' hnr-row' : ''}" id="trow-${esc(t.id)}" onclick="toggleRow('${jsId(t.id)}')">
+  const mainTr = `<tr class="tr-main${hnr.attention ? ' hnr-row' : ''}${t.enabled === false ? ' row-disabled' : ''}" id="trow-${esc(t.id)}" onclick="toggleRow('${jsId(t.id)}')">
     <td style="text-align:center;padding-left:10px">
       <button type="button" class="row-expand" aria-expanded="${isExp}" data-focus-key="expand:${esc(t.id)}"
         aria-label="${isExp ? 'Hide' : 'Show'} details for ${esc(t.name)}">

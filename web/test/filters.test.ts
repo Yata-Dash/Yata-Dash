@@ -1,0 +1,155 @@
+// Run with `npm test` in web/.
+// The dashboard's filters: which trackers the grid and the table show.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import type { ScrapeStatusMap, Tracker, TrackerStatsResponse } from '../src/types';
+import { openPage } from './page.ts';
+
+const page = openPage();
+
+const state = await import('../src/state.ts');
+const { keepFocus } = await import('../src/utils/controls.ts');
+const f = await import('../src/utils/filters.ts');
+const bar = await import('../src/views/filterBar.ts');
+const grid = await import('../src/views/grid.ts');
+const { renderTable } = await import('../src/views/table.ts');
+
+const doc = page.document;
+const tracker = (id: string, extra: Partial<Tracker> = {}) =>
+  ({ id, name: id, abbr: '', def_key: '', url: '', type: 'unit3d', type_label: 'UNIT3D', enabled: true, targets: {}, target_group: '', ...extra }) as Tracker;
+const stats = (fields: Record<string, unknown>, extra: Partial<TrackerStatsResponse> = {}) =>
+  ({ ok: true, fields: Object.fromEntries(Object.entries(fields).map(([k, value]) => [k, { value, source: 'api' }])), ...extra }) as unknown as TrackerStatsResponse;
+const filter = (over: Partial<ReturnType<typeof f.emptyFilter>>) => ({ ...f.emptyFilter(), ...over });
+
+// alpha is fine, beta can't be reached, gamma is disabled with what Yata last
+// had, delta is entered by hand, eps has mail and an event on.
+const trackers = [
+  tracker('alpha'),
+  tracker('beta'),
+  tracker('gamma', { enabled: false }),
+  tracker('delta', { type: 'manual', type_label: 'Manual entry' }),
+  tracker('eps', { type: 'gazelle_json', type_label: 'Gazelle (ajax.php)' }),
+];
+const cache: Record<string, TrackerStatsResponse> = {
+  alpha: stats({ ratio: 2 }),
+  beta: stats({ ratio: 1 }, { ok: false, error_kind: 'timeout' }),
+  gamma: stats({ ratio: 3, username: 'alice' }, { ok: false, error_kind: 'disabled' }),
+  delta: stats({ ratio: 5 }),
+  eps: stats({ ratio: 1, unread_mail: true, active_event: 'Freeleech weekend' }),
+};
+const ids = (list: Tracker[]) => list.map(t => t.id);
+const pick = (fl: ReturnType<typeof f.emptyFilter>, scrape: ScrapeStatusMap = {}) => ids(f.filterTrackers(trackers, cache, fl, scrape));
+
+test('each tracker has one status', () => {
+  assert.deepEqual(trackers.map(t => f.trackerStatus(t, cache[t.id])), ['live', 'unreachable', 'disabled', 'nostats', 'live']);
+  assert.equal(f.trackerStatus(tracker('new'), undefined), 'nostats');
+});
+
+test('with no filter the dashboard shows every enabled tracker, as before', () => {
+  assert.deepEqual(pick(f.emptyFilter()), ['alpha', 'beta', 'delta', 'eps']);
+});
+
+test('a disabled tracker shows only when Disabled is chosen', () => {
+  assert.deepEqual(pick(filter({ status: ['disabled'] })), ['gamma']);
+  assert.deepEqual(pick(filter({ status: ['live', 'disabled'] })), ['alpha', 'gamma', 'eps']);
+  assert.deepEqual(pick(filter({ type: ['UNIT3D'] })), ['alpha', 'beta']);
+});
+
+test('choices in a group widen, groups narrow', () => {
+  assert.deepEqual(pick(filter({ status: ['live', 'unreachable'] })), ['alpha', 'beta', 'eps']);
+  assert.deepEqual(pick(filter({ status: ['live'], type: ['UNIT3D'] })), ['alpha']);
+  assert.deepEqual(pick(filter({ event: true })), ['eps']);
+  assert.deepEqual(pick(filter({ event: true, type: ['UNIT3D'] })), []);
+});
+
+test('needs action: unread mail, and a login due or an expired cookie', () => {
+  assert.deepEqual(pick(filter({ action: ['mail'] })), ['eps']);
+  assert.deepEqual(pick(filter({ action: ['login'] })), []);
+  assert.deepEqual(pick(filter({ action: ['login'] }), { beta: { cookie_expired: true } as never }), ['beta']);
+  const due = { ...cache, alpha: stats({ ratio: 2, login_days_remaining: 5 }) };
+  assert.deepEqual(ids(f.filterTrackers(trackers, due, filter({ action: ['login'] }))), ['alpha']);
+});
+
+test('the saved filter is read back, and anything unreadable in it dropped', () => {
+  f.saveFilter(filter({ status: ['live'], type: ['UNIT3D'], event: true }));
+  assert.deepEqual(f.loadFilter(), filter({ status: ['live'], type: ['UNIT3D'], event: true }));
+  localStorage.setItem('yata.dashboard.filter', JSON.stringify({ status: ['live', 'bogus', 7], action: 'mail', event: 'yes' }));
+  assert.deepEqual(f.loadFilter(), filter({ status: ['live'] }));
+  localStorage.setItem('yata.dashboard.filter', '{not json');
+  assert.deepEqual(f.loadFilter(), f.emptyFilter());
+  localStorage.removeItem('yata.dashboard.filter');
+});
+
+// ── On the page ─────────────────────────────────────────────────────────────
+
+const settings = state.appSettings;
+const draw = () => {
+  keepFocus(() => grid.renderGrid(trackers, cache, () => {}, settings, {}));
+  keepFocus(() => renderTable(trackers, cache, [], settings, new Set(), '', 'asc',
+    state.COL_DEFS.map(c => ({ key: c.key, visible: true })) as never, { onSort() {} } as never));
+};
+bar.setFilterRerender(draw);
+const cards = () => [...doc.querySelectorAll<HTMLElement>('#tracker-grid .tracker-card')].map(c => c.id.replace('card-', ''));
+const rows = () => [...doc.querySelectorAll<HTMLElement>('#tracker-tbody tr.tr-main')].map(r => r.id.replace('trow-', ''));
+const chip = (where: string, group: string, value: string) => {
+  const el = doc.querySelector<HTMLElement>(`#${where} .df-chip[data-filter="${group}"][data-value="${value}"]`);
+  assert.ok(el, `no ${group}:${value} chip in #${where}`);
+  return el;
+};
+const summary = (where: string) => doc.querySelector(`#${where} .df-summary`)?.textContent?.replace(/\s+/g, ' ').trim() ?? '';
+
+test('the grid and the table share one filter, and a chip in either sets it', () => {
+  draw();
+  assert.deepEqual(cards(), ['alpha', 'beta', 'delta', 'eps']);
+  assert.equal(summary('grid-filters'), '');
+  assert.equal(chip('grid-filters', 'status', 'live').textContent, 'Live2');
+
+  chip('grid-filters', 'status', 'live').click();
+  assert.deepEqual(cards(), ['alpha', 'eps']);
+  assert.deepEqual(rows(), ['alpha', 'eps']);
+  assert.match(summary('table-filters'), /^Showing 2 of 4 · Clear$/);
+  assert.equal(chip('table-filters', 'status', 'live').getAttribute('aria-pressed'), 'true');
+  assert.deepEqual(JSON.parse(localStorage.getItem('yata.dashboard.filter')!).status, ['live']);
+
+  chip('table-filters', 'type', 'UNIT3D').click();
+  assert.deepEqual(cards(), ['alpha']);
+  assert.deepEqual(rows(), ['alpha']);
+
+  doc.querySelector<HTMLElement>('#grid-filters .df-clear')!.click();
+  assert.deepEqual(cards(), ['alpha', 'beta', 'delta', 'eps']);
+  assert.equal(summary('grid-filters'), '');
+});
+
+test('Disabled shows a disabled tracker dimmed, with what Yata last had and nothing to retry', () => {
+  state.setScrapeStatus({ gamma: { allowed: false, reason: 'api_only' } as never });
+  draw();
+  chip('grid-filters', 'status', 'disabled').click();
+  assert.deepEqual(cards(), ['gamma']);
+  assert.deepEqual(rows(), ['gamma']);
+  const card = doc.getElementById('card-gamma')!;
+  assert.ok(card.classList.contains('tracker-card--disabled'));
+  assert.ok(!card.classList.contains('error-state'), 'a disabled tracker is not offline');
+  assert.match(card.querySelector('.card-disabled-msg')?.textContent ?? '', /Disabled/);
+  assert.match(card.querySelector('.card-username')?.textContent ?? '', /alice/);
+  assert.equal(card.querySelector('[data-focus-key^="card-retry"]'), null);
+  assert.equal(card.querySelector('.scrape-limit-badge'), null, 'nothing is scraped, so no scrape badge');
+  assert.ok(doc.getElementById('trow-gamma')!.classList.contains('row-disabled'));
+  doc.querySelector<HTMLElement>('#grid-filters .df-clear')!.click();
+  state.setScrapeStatus({});
+});
+
+test('the grid knows when new stats move a tracker out of its filter', () => {
+  draw();
+  chip('grid-filters', 'status', 'live').click();
+  assert.equal(grid.gridFilterStale(trackers, cache), false);
+  const down = { ...cache, alpha: stats({ ratio: 2 }, { ok: false, error_kind: 'timeout' }) };
+  assert.equal(grid.gridFilterStale(trackers, down), true);
+  doc.querySelector<HTMLElement>('#grid-filters .df-clear')!.click();
+});
+
+test('with every tracker of one type the Type group is left out', () => {
+  const same = [tracker('alpha'), tracker('beta')];
+  keepFocus(() => grid.renderGrid(same, cache, () => {}, settings, {}));
+  assert.equal(doc.querySelector('#grid-filters .df-chip[data-filter="type"]'), null);
+  assert.ok(doc.querySelector('#grid-filters .df-chip[data-filter="status"]'));
+});

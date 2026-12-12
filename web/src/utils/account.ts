@@ -112,6 +112,11 @@ function accountWarnings(resp: TrackerStatsResponse | undefined): AccountWarning
   return out.sort((a, b) => a.days - b.days);
 }
 
+/** A login deadline near enough for the card's badge: the dashboard's "Login due" filter. */
+export function loginDue(resp: TrackerStatsResponse | undefined): boolean {
+  return accountWarnings(resp).some(w => w.kind === 'login');
+}
+
 /** Badge markup for a card/row header. '' when nothing is near. */
 export function accountWarningBadges(resp: TrackerStatsResponse | undefined): string {
   return accountWarnings(resp)

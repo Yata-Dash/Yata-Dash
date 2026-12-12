@@ -16,6 +16,8 @@ import { buildStatRows, buildScrapeRefreshBtn } from '../components/profile';
 import { localStore } from '../utils/storage';
 import { keepFocus } from '../utils/controls';
 import { hnrText, hnrView } from '../utils/hnr';
+import { filterActive, filterTrackers } from '../utils/filters';
+import { dashFilter, renderFilterBar } from './filterBar';
 
 type ReorderFn = (srcId: string, dstId: string) => void;
 
@@ -75,6 +77,18 @@ let rerender: () => void = () => {};
 
 export function setGridRerender(fn: () => void): void { rerender = fn; }
 
+/** The trackers the filters picked when the grid was last drawn. */
+let gridSet = '';
+const filteredKey = (trackers: Tracker[], statsCache: Record<string, TrackerStatsResponse>) =>
+  filterTrackers(trackers, statsCache, dashFilter(), scrapeStatus).map(t => t.id).join('\n');
+
+/** New stats can move a tracker into or out of the filters (it goes
+ *  unreachable, mail arrives): true when the grid drawn is no longer the set
+ *  they pick, and has to be drawn again rather than refilled card by card. */
+export function gridFilterStale(trackers: Tracker[], statsCache: Record<string, TrackerStatsResponse>): boolean {
+  return filteredKey(trackers, statsCache) !== gridSet;
+}
+
 /** Format a date/time: today → HH:MM am/pm, other → yyyy-mm-dd.
  *  Accepts ISO8601 string or unix timestamp (seconds).
  *
@@ -104,6 +118,8 @@ export function renderGrid(
 ): void {
   const grid = document.getElementById('tracker-grid')!;
   grid.innerHTML = '';
+  renderFilterBar('grid-filters', trackers, statsCache, scrapeStatus);
+  gridSet = filteredKey(trackers, statsCache);
 
   if (!trackers.length) {
     grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:70px 20px;color:var(--text3)">
@@ -119,19 +135,21 @@ export function renderGrid(
     return;
   }
 
-  // Disabled trackers are hidden from the dashboard — they live in
-  // Settings → Trackers until re-enabled. Distinct empty state so a fully
-  // disabled set doesn't show the first-run welcome.
-  const enabled = trackers.filter(t => t.enabled !== false);
+  // The filters choose the trackers (a disabled one only when "Disabled" is
+  // chosen); the Show menu hides any of those by hand. Distinct empty states,
+  // so a fully disabled set doesn't show the first-run welcome.
+  const filter = dashFilter();
+  const enabled = filterTrackers(trackers, statsCache, filter, scrapeStatus);
   if (!enabled.length) {
     renderGridControls([], statsCache);
     grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:50px 20px;color:var(--text3);font-size:13px">
-      All trackers are disabled — re-enable them in Settings → Trackers.</div>`;
+      ${filterActive(filter) ? 'No tracker matches these filters.'
+        : 'All trackers are disabled — re-enable them in Settings → Trackers, or choose Disabled above to see them.'}</div>`;
     return;
   }
 
-  // Controls see every enabled tracker (the filter menu has to list the ones
-  // it's hiding); the grid itself sees what survives the filter and the sort.
+  // Controls see every tracker the filters let through (the Show menu has to
+  // list the ones it's hiding); the grid sees what survives it and the sort.
   renderGridControls(enabled, statsCache);
   const hidden = new Set(gridUI.hidden);
   const shown = enabled.filter(t => !hidden.has(t.id));
@@ -265,6 +283,9 @@ export function renderCard(
   const el = document.getElementById(`card-${tracker.id}`);
   if (!el) return;
   el.classList.remove('loading', 'error-state');
+  // A disabled tracker is a record: dimmed, never refreshed, never "offline".
+  const disabled = tracker.enabled === false;
+  el.classList.toggle('tracker-card--disabled', disabled);
 
   // def_key comes from the server-side defs registry (URL + alias match) —
   // the only source of tracker identity. "" = manual tracker, no group data.
@@ -351,6 +372,8 @@ export function renderCard(
     </div></div>`;
   } else if (!stats) {
     body = `<div class="card-body">${skelStats()}</div>`;
+  } else if (!hasFields && disabled) {
+    body = `<div class="card-body"><div class="card-disabled-msg">Disabled, with nothing recorded. Enable it in Settings → Trackers.</div></div>`;
   } else if (!hasFields && !stats.ok) {
     // Error and nothing stored yet — only here may we show an error-only body.
     el.classList.add('error-state');
@@ -391,13 +414,15 @@ export function renderCard(
     const targetsHtml = buildTargets(tracker, stats, settings, groupDefs, tKey);
     const moreHtml    = buildMoreStatsBoxes(tracker, stats, settings);
 
-    const offlineBanner = !stats.ok
+    const offlineBanner = disabled
+      ? '<div class="card-disabled-msg">Disabled: what Yata last had. Enable it in Settings → Trackers.</div>'
+      : !stats.ok
       ? `<div class="card-error-msg" style="padding:6px 10px;font-size:11px">
           ${esc(errLabel(stats.error_kind || stats.error || 'error'))} — showing last known stats
           <button class="btn btn-ghost btn-sm" style="margin-left:auto" data-focus-key="card-retry:${esc(tracker.id)}" data-focus-then="card-name:${esc(tracker.id)}" onclick="event.stopPropagation();refreshSingle('${jsId(tracker.id)}')">Retry</button>
         </div>`
       : '';
-    if (!stats.ok) el.classList.add('error-state');
+    if (!stats.ok && !disabled) el.classList.add('error-state');
 
     const stat = (label: string, key: string, color: string, value: string, tip = '') =>
       `<div class="stat-item"${tip ? ` title="${esc(tip)}"` : ''}><div class="stat-label">${label}</div><div class="stat-value ${color}">${value}${srcDot(fieldOf(stats, key), settings)}</div></div>`;
@@ -449,6 +474,7 @@ export function renderCard(
         if (stats?.manual_entry) {
           return `<span class="scrape-limit-badge setup" title="Yata never contacts this tracker — its stats are the ones you typed in">Manual</span>`;
         }
+        if (disabled) return ''; // nothing is scraped, so no scrape policy to show
         const ss = scrapeStatus[tracker.id];
         if (!ss) return '';
         // A dead cookie outranks the policy text — it can coexist with
@@ -1063,7 +1089,7 @@ export function buildTargets(
  *  STALE DATA RULE: an ok=false response with stored fields gets a dimmed
  *  offline dot (with error tooltip) — the stats themselves stay rendered. */
 export function makeSdot(tracker: Tracker, stats: TrackerStatsResponse | undefined): string {
-  if (!tracker.enabled) return `<div class="sdot amber"></div>`;
+  if (!tracker.enabled) return `<div class="sdot amber" title="Disabled"></div>`;
   // A manual tracker is healthy once it has numbers and waiting before that.
   // It can never be "missing a key", and the amber no-key dot below would
   // otherwise mark a perfectly complete tracker as needing attention forever.

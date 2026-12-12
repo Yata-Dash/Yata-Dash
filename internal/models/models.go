@@ -133,6 +133,7 @@ type TrackerView struct {
 	DefKey          string            `json:"def_key"` // matched def key; "" for manual
 	URL             string            `json:"url"`
 	Type            string            `json:"type"`
+	TypeLabel       string            `json:"type_label,omitempty"` // the type's name ("UNIT3D"), for the Type filter
 	Enabled         bool              `json:"enabled"`
 	HasKey          bool              `json:"has_key"`
 	APIKeyMasked    string            `json:"api_key_masked"`
