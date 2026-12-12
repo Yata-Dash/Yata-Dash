@@ -22,6 +22,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 ### Fixed
 
+- **Blutopia**: invites open at BluLegend, as its group perks list, not BluMaster.
 - **Invite pathways read a seed time's hours, minutes and seconds**, as the dashboard does, instead of only its days.
 - **The progression coach calls a wait on seed time approximate**, and says when the seed time is qui's estimate, instead of saying the rank only needs time.
 - **Invite pathways check a rank's monthly uploads**, where the tracker reports them, instead of skipping the requirement.
