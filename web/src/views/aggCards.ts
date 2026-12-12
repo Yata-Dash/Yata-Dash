@@ -1,8 +1,9 @@
 // views/aggCards.ts — aggregate stat cards at the top of both views
 import type { HistoryPoint, ScrapeStatusMap, StatsMap, Tracker } from '../types';
 import { numOf, strOf, scrapeStatus } from '../state';
-import { fmtGib, fmtRatio, fmtSeedTime, fmtSignedDelta } from '../utils/format';
-import type { DeltaUnit } from '../utils/format';
+import { fmtGib, fmtRatio, fmtSeedTime } from '../utils/format';
+import { fmtSignedDelta } from '../utils/series';
+import type { SeriesUnit } from '../utils/series';
 import { parseSize, parseSeedTime } from '../utils/parse';
 import { renderSparkline } from '../components/sparkline';
 import { aggDeltas, buildAggSeries } from '../utils/history';
@@ -214,7 +215,7 @@ function edgeDelta(series: number[]): number | null {
  *  chip then takes no layout space) when there's nothing worth showing:
  *  no delta, or a delta that rounds away to nothing at display precision —
  *  a brand-new install should show clean cards, not a wall of "+0". */
-function setDelta(id: string, dv: number | null, unit: DeltaUnit, tone: 'signed' | 'muted'): void {
+function setDelta(id: string, dv: number | null, unit: SeriesUnit, tone: 'signed' | 'muted'): void {
   const el = document.getElementById(id);
   if (!el) return;
   if (dv === null) { el.textContent = ''; return; }

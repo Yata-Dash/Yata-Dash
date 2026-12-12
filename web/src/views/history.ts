@@ -14,6 +14,7 @@ import { connectionEventText, esc, fmtStamp, fmtTrackerName, isConnectionKind, o
 import type { HistorySeriesResponse, Tracker } from '../types';
 import { appSettings, groupDefs, statsCache } from '../state';
 import { localStore } from '../utils/storage';
+import { groupChangeDirection } from '../utils/group';
 import { LastGood } from '../utils/freshness';
 
 // Tracker line colors, assigned by position in the enabled-tracker list so a
@@ -389,17 +390,6 @@ function milestonesActive(): boolean { return ui.milestones && overlayApplicable
 function groupChangesActive(): boolean { return ui.groupChanges && overlayApplicable('groupChanges'); }
 function connectionsActive(): boolean { return ui.connections && overlayApplicable('connections'); }
 
-/** Promotion/demotion direction from the ordered group defs (rank ascending). */
-function groupDirection(defKey: string | undefined, oldName: string, newName: string): ChartEvent['kind'] {
-  if (!defKey) return 'neutral';
-  const groups = groupDefs[defKey];
-  if (!groups) return 'neutral';
-  const idx = (name: string) => groups.findIndex(g => g.name.toLowerCase() === name.trim().toLowerCase());
-  const a = idx(oldName), b = idx(newName);
-  if (a < 0 || b < 0) return 'neutral';
-  return b > a ? 'promotion' : b < a ? 'demotion' : 'neutral';
-}
-
 /** Timeline markers for the single selected tracker within the window: group
  *  promotions/demotions, and the moments the tracker stopped being reachable or
  *  came back. Both are recorded as tracker_events and arrive in the same feed,
@@ -419,8 +409,8 @@ function chartEvents(win: { from: number; to: number }): ChartEvent[] {
   for (const e of lastResp?.events ?? []) {
     if (e.tracker_id !== id || e.at < win.from || e.at > win.to) continue;
     if (e.kind === 'group_change' && wantGroups) {
-      const [oldG = '', newG = ''] = e.detail.split('→');
-      out.push({ at: e.at, label: newG.trim(), detail: e.detail, kind: groupDirection(defKey, oldG, newG) });
+      const newG = e.detail.split('→')[1] ?? '';
+      out.push({ at: e.at, label: newG.trim(), detail: e.detail, kind: groupChangeDirection(defKey ? groupDefs[defKey] : undefined, e.detail) });
     } else if (isConnectionKind(e.kind) && wantConns) {
       // Each channel keeps its own up/down state, so an API that fails while
       // the scrape still works marks the chart once, not twice per refresh.

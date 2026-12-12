@@ -172,6 +172,19 @@ export function fmtGiB(gib: number, dp = 2): string {
   return `${sign}${(a * 1024).toFixed(1)} MiB`;
 }
 
+/** A change, always signed: the Detail page's stat chips and the top cards'
+ *  7-day change. Durations follow the duration format setting. */
+export function fmtSignedDelta(unit: SeriesUnit, dv: number): string {
+  const sign = dv > 0 ? '+' : '-';
+  const abs = Math.abs(dv);
+  switch (unit) {
+    case 'GiB':     return sign + fmtGiB(abs, 2);
+    case 'ratio':   return sign + abs.toFixed(2);
+    case 'seconds': return sign + fmtEtaDays(abs / 86400);
+    default:        return sign + Math.round(abs).toLocaleString();
+  }
+}
+
 function trim1(v: number): string {
   const s = v.toFixed(1);
   return s.endsWith('.0') ? s.slice(0, -2) : s;

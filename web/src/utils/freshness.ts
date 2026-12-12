@@ -2,7 +2,7 @@
 // last attempt to fetch it, kept free of the page so it can be tested.
 
 /** "just now", "45s ago", "5m ago", "2h 3m ago" for a span in milliseconds. */
-export function fmtAgo(ms: number): string {
+function fmtSpanAgo(ms: number): string {
   const s = Math.max(0, Math.floor(ms / 1000));
   return s < 10 ? 'just now'
     : s < 60 ? `${s}s ago`
@@ -17,7 +17,7 @@ export function fmtAgo(ms: number): string {
 export function refreshStamp(okAt: number, failedAt: number, now: number): { text: string; failed: boolean } | null {
   const failed = failedAt > okAt;
   if (!okAt) return failed ? { text: 'Refresh failed', failed } : null;
-  return { text: `Updated ${fmtAgo(now - okAt)}${failed ? ' — last refresh failed' : ''}`, failed };
+  return { text: `Updated ${fmtSpanAgo(now - okAt)}${failed ? ' — last refresh failed' : ''}`, failed };
 }
 
 interface StampStats {

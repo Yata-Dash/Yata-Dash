@@ -17,14 +17,14 @@ import { jsId, connectionEventText, esc, fieldLabel, fmtDay, fmtEtaDays, fmtStam
 import { coachHtml, resetCoach, wireCoach } from './coach';
 import { presetHistory } from './history';
 import { buildTargets, fmtDateTime } from './grid';
-import { findGroupDef, renderGroupBadge, renderUsername } from '../utils/group';
+import { findGroupDef, groupChangeDirection, renderGroupBadge, renderUsername } from '../utils/group';
 import { eventGlobeSvg } from '../utils/icons';
 import { getFaviconUrl, memberDur } from '../utils/parse';
 import {
-  fmtGiB, HISTORY_METRICS, metricLabel, metricUnit, recentRatePerDay, rollingRate, targetRefLinesFor,
+  fmtSignedDelta, HISTORY_METRICS, metricLabel, metricUnit, recentRatePerDay, rollingRate, targetRefLinesFor,
 } from '../utils/series';
-import type { HistoryRangeKey, SeriesUnit } from '../utils/series';
-import type { ActiveEvent, HistoryEvent, HistorySeriesResponse, PathwayStep, RankStint, Tracker, TrackerStatsResponse } from '../types';
+import type { HistoryRangeKey } from '../utils/series';
+import type { ActiveEvent, HistorySeriesResponse, PathwayStep, RankStint, Tracker, TrackerStatsResponse } from '../types';
 import { isPinned, pinTitle, togglePin } from '../utils/pins';
 import { localStore } from '../utils/storage';
 import { dataStamp, LastGood } from '../utils/freshness';
@@ -457,23 +457,6 @@ function renderStats(t: Tracker): void {
     </div>`).join('') || '<div class="detail-empty">No stats recorded yet.</div>'}</div>`;
 }
 
-/** Sign-preserving delta formatting per unit — mirrors targetRefLinesFor's
- *  unit switch in utils/series.ts, but always shows a sign (target labels
- *  never do) and works from a raw delta rather than an absolute value.
- *  Seconds go through fmtEtaDays (which respects the duration_format
- *  setting) rather than fmtSeedTime, matching how series.ts already formats
- *  seconds-unit reference-line labels. */
-function fmtSignedDelta(unit: SeriesUnit, dv: number): string {
-  const sign = dv > 0 ? '+' : '-';
-  const abs = Math.abs(dv);
-  switch (unit) {
-    case 'GiB':     return sign + fmtGiB(abs, 2);
-    case 'ratio':   return sign + abs.toFixed(2);
-    case 'seconds': return sign + fmtEtaDays(abs / 86400);
-    default:        return sign + Math.round(abs).toLocaleString();
-  }
-}
-
 /** Small muted "(+2.30 TiB /30d)" chip before a Stats-section value — the
  *  change over the currently selected range chip, read off the same series
  *  data loadData() already fetched for the mini-charts (see the comment
@@ -695,7 +678,7 @@ function renderTimelinesCol(t: Tracker): void {
   const [gShow, cShow] = fairShare([groups.length, conns.length], TIMELINE_ROWS);
 
   const groupRows = groups.slice(0, gShow).map(e => {
-    const dir = groupDirection(t, e);
+    const dir = groupChangeDirection(t.def_key ? groupDefs[t.def_key] : undefined, e.detail);
     const icon = dir === 'promotion' ? '<span style="color:var(--green)">▲</span>'
       : dir === 'demotion' ? '<span style="color:var(--red)">▼</span>' : '•';
     return eventRow(icon, esc(e.detail.replace('→', ' → ')), e.at);
@@ -773,17 +756,6 @@ function fairShare(wants: number[], budget: number): number[] {
     left--;
   }
   return out;
-}
-
-/** Promotion or demotion, by the two groups' positions in the def order. */
-function groupDirection(t: Tracker, e: HistoryEvent): 'promotion' | 'demotion' | 'neutral' {
-  const parts = e.detail.split('→').map(s => s.trim());
-  if (parts.length !== 2 || !t.def_key) return 'neutral';
-  const groups = groupDefs[t.def_key] ?? [];
-  const oldIdx = groups.findIndex(g => g.name.toLowerCase() === parts[0].toLowerCase());
-  const newIdx = groups.findIndex(g => g.name.toLowerCase() === parts[1].toLowerCase());
-  if (oldIdx < 0 || newIdx < 0 || oldIdx === newIdx) return 'neutral';
-  return newIdx > oldIdx ? 'promotion' : 'demotion';
 }
 
 // ── Charts ──────────────────────────────────────────────────────────────────

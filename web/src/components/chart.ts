@@ -11,6 +11,7 @@
 import { fmtAxisValue, fmtTimeTick, fmtUnitValue, nearestIndex, niceTicks, timeTicks } from '../utils/series';
 import type { SeriesUnit } from '../utils/series';
 import { esc, fmtDay, fmtEtaDays } from '../utils/format';
+import { resolveColor } from './sparkline';
 
 // ── Duration axis ticks ─────────────────────────────────────────────────────
 // Seconds domains get whole, human durations (days → months → years) rather
@@ -114,14 +115,6 @@ export interface ChartOptions {
 }
 
 const M = { top: 12, right: 14, bottom: 24, left: 52 }; // plot margins
-
-function resolveColor(color: string): string {
-  if (color.startsWith('--')) {
-    const v = getComputedStyle(document.documentElement).getPropertyValue(color).trim();
-    return v || color;
-  }
-  return color;
-}
 
 const svgNS = 'http://www.w3.org/2000/svg';
 

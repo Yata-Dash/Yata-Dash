@@ -42,6 +42,17 @@ export function groupRequirementsToTargets(req: GroupRequirements): Record<strin
  * Finds a group definition by tracker key and group name.
  * Tracker key is derived from the tracker URL if not directly available.
  */
+/** Whether a group change ("Old → New") moved up or down the def's ladder,
+ *  which lists the groups from lowest to highest. */
+export function groupChangeDirection(groups: GroupDef[] | undefined, detail: string): 'promotion' | 'demotion' | 'neutral' {
+  const parts = detail.split('→');
+  if (parts.length !== 2 || !groups) return 'neutral';
+  const idx = (name: string) => groups.findIndex(g => g.name.toLowerCase() === name.trim().toLowerCase());
+  const a = idx(parts[0]), b = idx(parts[1]);
+  if (a < 0 || b < 0 || a === b) return 'neutral';
+  return b > a ? 'promotion' : 'demotion';
+}
+
 export function findGroupDef(
   groupMap: TrackerGroupMap,
   trackerKey: string,
