@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"sort"
 	"strings"
 	"sync"
@@ -400,16 +401,44 @@ type FieldValue struct {
 // A fetch/scrape always produces a full snapshot of what that source knows,
 // so stale fields from previous runs must not linger.
 func (d *DB) ReplaceLayer(trackerID, source string, fields map[string]any, at time.Time) error {
+	return d.replaceLayer(trackerID, source, fields, at, false)
+}
+
+// ReplaceLayerIfChanged is ReplaceLayer for a layer whose time should say when
+// its values last changed: one already holding exactly these fields is left as
+// it is.
+func (d *DB) ReplaceLayerIfChanged(trackerID, source string, fields map[string]any, at time.Time) error {
+	return d.replaceLayer(trackerID, source, fields, at, true)
+}
+
+func (d *DB) replaceLayer(trackerID, source string, fields map[string]any, at time.Time, onlyIfChanged bool) error {
 	done, err := d.writing(trackerID)
 	if err != nil {
 		return err
 	}
 	defer done()
+	enc := make(map[string]string, len(fields))
+	for field, val := range fields {
+		b, err := json.Marshal(val)
+		if err != nil {
+			continue // unserialisable value — skip rather than fail the layer
+		}
+		enc[field] = string(b)
+	}
 	tx, err := d.sql.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	if onlyIfChanged {
+		stored, err := layerValues(tx, trackerID, source)
+		if err != nil {
+			return err
+		}
+		if maps.Equal(stored, enc) {
+			return nil
+		}
+	}
 	if _, err := tx.Exec(`DELETE FROM stat_layers WHERE tracker_id = ? AND source = ?`, trackerID, source); err != nil {
 		return err
 	}
@@ -419,16 +448,30 @@ func (d *DB) ReplaceLayer(trackerID, source string, fields map[string]any, at ti
 	}
 	defer ins.Close()
 	ts := at.Unix()
-	for field, val := range fields {
-		enc, err := json.Marshal(val)
-		if err != nil {
-			continue // unserialisable value — skip rather than fail the layer
-		}
-		if _, err := ins.Exec(trackerID, source, field, string(enc), ts); err != nil {
+	for field, val := range enc {
+		if _, err := ins.Exec(trackerID, source, field, val, ts); err != nil {
 			return err
 		}
 	}
 	return tx.Commit()
+}
+
+// layerValues reads a layer's fields as stored, still JSON-encoded.
+func layerValues(tx *sql.Tx, trackerID, source string) (map[string]string, error) {
+	rows, err := tx.Query(`SELECT field, value FROM stat_layers WHERE tracker_id = ? AND source = ?`, trackerID, source)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var field, val string
+		if err := rows.Scan(&field, &val); err != nil {
+			return nil, err
+		}
+		out[field] = val
+	}
+	return out, rows.Err()
 }
 
 // Layer returns one source layer for a tracker.

@@ -206,8 +206,7 @@ func main() {
 
 	// Seed the manual stats layer from config (typed-in stats and join dates)
 	// so a manual-entry tracker has its numbers, and account-age works, on
-	// first load — before any fetch, and without one for trackers that have no
-	// API to fetch from.
+	// first load, before any fetch. A layer already up to date is left alone.
 	for _, t := range cfg.Trackers() {
 		_ = statsEngine.SaveManual(t.ID, t.ManualLayer())
 	}
