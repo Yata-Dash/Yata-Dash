@@ -881,6 +881,10 @@ func evalGroupReqs(req defs.GroupRequirements, u UserTracker) ([]ReqProgress, fl
 	if req.MinUploads > 0 {
 		add(statProgress(Req{Kind: "uploads", Value: float64(req.MinUploads), Raw: "Uploads: " + strconv.Itoa(req.MinUploads)}, u))
 	}
+	// Measured where the tracker reports monthly_uploads, unknown elsewhere.
+	if req.MinMonthlyUploads > 0 {
+		add(statProgress(Req{Kind: "count", Field: "monthly_uploads", Value: float64(req.MinMonthlyUploads), Raw: "Uploads this month: " + strconv.Itoa(req.MinMonthlyUploads)}, u))
+	}
 	if req.MinAdoptions > 0 {
 		add(statProgress(Req{Kind: "adoptions", Value: float64(req.MinAdoptions), Raw: "Adoptions: " + strconv.Itoa(req.MinAdoptions)}, u))
 	}
