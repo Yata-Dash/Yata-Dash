@@ -496,6 +496,23 @@ func TestMinMonthlyUploadsInGroupEval(t *testing.T) {
 	}
 }
 
+// TestSeedtimeRequirementReadsEveryUnit: "2D 7h 33m 20s" is 200,000 seconds,
+// not two days, for a rank and for an invite alike.
+func TestSeedtimeRequirementReadsEveryUnit(t *testing.T) {
+	const need = "2D 7h 33m 20s"
+	u := UserTracker{Stats: Stats{
+		AgeDays: -1, UploadedGiB: -1, DownloadedGiB: -1, Ratio: -1,
+		SeedSizeGiB: -1, AvgSeedSec: 2*86400 + 3600, Uploads: -1, Adoptions: -1, BonusPoints: -1,
+	}}
+	rows, _, unknown := evalGroupReqs(defs.GroupRequirements{MinSeedtime: need}, u)
+	if len(rows) != 1 || rows[0].Need != 200000 || rows[0].Met || !unknown {
+		t.Errorf("two days and an hour against %s: rows = %+v, unknown = %v", need, rows, unknown)
+	}
+	if toks := inviteReqTokens(&defs.InviteReqs{GroupRequirements: defs.GroupRequirements{MinSeedtime: need}}); len(toks) != 1 || toks[0].Value != 200000 {
+		t.Errorf("invite tokens = %+v, want one seed time of 200000 seconds", toks)
+	}
+}
+
 func TestCombinedTransferGroupRequirement(t *testing.T) {
 	req := defs.GroupRequirements{MinTotalTransfer: "500 GiB"}
 	u := UserTracker{Stats: Stats{

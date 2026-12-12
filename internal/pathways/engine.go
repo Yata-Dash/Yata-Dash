@@ -870,10 +870,9 @@ func evalGroupReqs(req defs.GroupRequirements, u UserTracker) ([]ReqProgress, fl
 	if req.MinRatio > 0 {
 		add(statProgress(Req{Kind: "ratio", Value: req.MinRatio, Raw: "Ratio ≥ " + strconv.FormatFloat(req.MinRatio, 'f', -1, 64)}, u))
 	}
-	if req.MinSeedtime != "" {
-		if days, k := ParseDurationDays(req.MinSeedtime); k {
-			add(statProgress(Req{Kind: "seedtime", Value: days * 86400, Raw: "Avg seedtime " + req.MinSeedtime}, u))
-		}
+	// Seed times read every unit ("2D 7h 33m 20s"), as the dashboard's targets do.
+	if sec := parse.SeedTimeToSeconds(req.MinSeedtime); sec != nil {
+		add(statProgress(Req{Kind: "seedtime", Value: *sec, Raw: "Avg seedtime " + req.MinSeedtime}, u))
 	}
 	if sec := parse.SeedTimeToSeconds(req.MinTotalSeedtime); sec != nil {
 		add(statProgress(Req{Kind: "total_seedtime", Value: *sec, Raw: "Total seed time " + req.MinTotalSeedtime}, u))
@@ -946,10 +945,8 @@ func inviteReqTokens(ir *defs.InviteReqs) []Req {
 	if ir.MinSeedSize != "" {
 		out = append(out, Req{Kind: "seed_size", Value: parseSizeGiB(ir.MinSeedSize), Raw: "Seed size " + ir.MinSeedSize})
 	}
-	if ir.MinSeedtime != "" {
-		if days, ok := ParseDurationDays(ir.MinSeedtime); ok {
-			out = append(out, Req{Kind: "seedtime", Value: days * 86400, Raw: "Avg seedtime " + ir.MinSeedtime})
-		}
+	if sec := parse.SeedTimeToSeconds(ir.MinSeedtime); sec != nil {
+		out = append(out, Req{Kind: "seedtime", Value: *sec, Raw: "Avg seedtime " + ir.MinSeedtime})
 	}
 	if ir.MinUploads > 0 {
 		out = append(out, Req{Kind: "uploads", Value: float64(ir.MinUploads), Raw: "Uploads: " + strconv.Itoa(ir.MinUploads)})

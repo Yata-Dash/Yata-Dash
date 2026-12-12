@@ -22,6 +22,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 ### Fixed
 
+- **Invite pathways read a seed time's hours, minutes and seconds**, as the dashboard does, instead of only its days.
 - **Invite pathways check a rank's monthly uploads**, where the tracker reports them, instead of skipping the requirement.
 - **AnimeBytes, BTN, GazelleGames, Orpheus and Redacted**: their ranks show their perks.
 - **Orpheus and Redacted**: qui's torrents on their announce domains count as theirs, so unregistered-torrent alerts work.
