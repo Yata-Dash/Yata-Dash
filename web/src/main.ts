@@ -1,4 +1,4 @@
-// main.ts — application bootstrap and refresh orchestration (v2 API)
+// main.ts — application bootstrap and refresh orchestration
 //
 // Boot flow: loadSettings → loadTrackers → bulk stats → scrape-status →
 // render. A 5-minute timer refreshes stats/history; profile scrapes fire via
@@ -429,7 +429,7 @@ async function loadTrackerGroups() {
   }
 }
 
-/** Drag-reorder — persisted locally (the v2 backend has no reorder endpoint).
+/** Drag-reorder, kept in this browser: the server stores no order.
  *  The move itself lives in state.reorderTrackers; see there for why the
  *  destination is resolved after the removal and why direction matters. */
 function handleReorder(srcId: string, dstId: string) {

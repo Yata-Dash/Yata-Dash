@@ -32,13 +32,12 @@ func registerStats(r chi.Router, d *Deps) {
 }
 
 // refreshTracker fetches fresh API data for one tracker, persists it to the
-// API layer, and returns the merged view. On API failure it attempts a
-// profile-scrape fallback for the main stats — but only when the scrape
-// policy allows it (v2 fix: the fallback respects rate limits and disable
-// flags, and is logged in scrape_log like any other scrape).
+// API layer, and returns the merged view. On API failure it falls back to a
+// profile scrape for the main stats, only where the scrape policy allows one;
+// that scrape is rate-limited and logged like any other.
 //
-// IMPORTANT (v1 lesson): this runs inside goroutines for bulk refresh.
-// The config manager is mutex-safe; never add file reloads here.
+// It runs in goroutines for bulk refresh: read config through the manager,
+// never by reloading the file.
 //
 // force=true (manual refresh button / Tracker Test / per-tracker refresh)
 // always hits the API. force=false (background loop, open-dashboard polls,
@@ -109,29 +108,13 @@ func refreshTrackerInCycle(d *Deps, t models.Tracker, force bool, cyc *refreshCy
 		return resp
 	}
 
-	// Manual-entry trackers are never contacted, so there is nothing to
-	// refresh: the stats ARE the manual layer, written when the user saved
-	// them. Returning early rather than falling through the normal path
-	// matters for honesty, not just speed — that path would record a
-	// successful "connection" to a site no request was sent to, and stamp an
-	// API-updated time on a tracker with no API, so the card would claim
-	// contact that never happened.
-	//
-	// History is not recorded here but when the numbers are saved (see
-	// syncManualLayer): a refresh learns nothing new, and stamping the typed
-	// values with the refresh time invents a flat run the rates then average.
+	// A manual tracker is never contacted: its stats are the manual layer,
+	// written when the user saves them. It skips the normal path, which would
+	// record a connection and an API time for a request never sent. Its
+	// history is recorded on save (syncManualLayer), not here, so the rates
+	// see only real changes.
 	if d.Reg.APIKind(t.URL, t.Type) == "none" && t.Type == models.TypeManual {
-		// FetchedAt defaults to "now" because for every other tracker it means
-		// "when this refresh ran". Nothing ran here, so leaving it stamped a
-		// fresh time on a tracker Yata never contacted — the Last API Update
-		// column read 09:52 for numbers typed in weeks ago, and the Detail
-		// header claimed it had just updated.
-		//
-		// Zero, not the manual layer's write time: that layer is rewritten on
-		// every startup (see cmd/yata/main.go), so it means "last restart or
-		// save" rather than "when you typed these in" — a subtler version of
-		// the same lie. A tracker that is never contacted has no fetch time,
-		// and 0 is exactly how the UI already renders "never".
+		// Nothing was fetched; 0 is how the page shows "never".
 		resp.FetchedAt = 0
 		clearStaleLayers(d, t.ID, manualStaleSources(d, t)...)
 		resp.OK = storedStats(d, t.ID, &resp, true)
@@ -768,8 +751,8 @@ func lockScrape(trackerID string) *sync.Mutex {
 }
 
 // tryScrapeFallback scrapes the profile page when the API is down, writing
-// to the scrape layer. Unlike v1, it goes through the full policy check so a
-// dead API can never cause scrape-hammering of a tracker.
+// to the scrape layer. It goes through the full scrape policy, so a dead API
+// never makes Yata scrape a tracker more often.
 func tryScrapeFallback(d *Deps, t models.Tracker) {
 	if strings.TrimSpace(t.Username) == "" {
 		return

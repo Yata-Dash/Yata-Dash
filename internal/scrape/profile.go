@@ -6,8 +6,6 @@
 // via the Spec, which is resolved from the external JSON defs. The base
 // label vocabulary below is generic English label variants shared by many
 // tracker layouts — it contains no tracker-specific strings.
-//
-// All strategies were battle-tested in v1 — keep semantics when refactoring.
 package scrape
 
 import (

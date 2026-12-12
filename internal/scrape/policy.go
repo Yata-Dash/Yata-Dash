@@ -38,7 +38,7 @@ type Policy struct {
 //	max(hard floor 60, global setting, type/tracker def request, per-tracker user setting)
 //
 // When auto_interval is on and a daily cap exists, the global layer becomes
-// 1440/cap (floored to 60) — matching v1 behaviour.
+// 1440/cap (floored to 60).
 func EffectiveInterval(set models.Settings, t models.Tracker, rs defs.ResolvedScrape) int {
 	global := set.ScrapeIntervalMinutes
 	if set.AutoInterval && set.MaxScrapesPerDay > 0 {

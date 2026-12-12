@@ -1,4 +1,4 @@
-// types.ts — all shared TypeScript interfaces (v2 unified-stats API)
+// types.ts — all shared TypeScript interfaces
 // To add a new field to a tracker or stat: update the interface here first.
 
 // ── Trackers ──────────────────────────────────────────────────────────────

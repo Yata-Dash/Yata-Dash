@@ -1,6 +1,6 @@
 // Package config owns config.json: loading, atomic saving, and concurrency.
 //
-// Concurrency contract (lesson from v1): the Manager holds the only in-memory
+// Concurrency contract: the Manager holds the only in-memory
 // copy of the config behind a mutex. Callers get deep-ish snapshots and apply
 // mutations through Manager methods. Nothing ever re-reads the file from disk
 // during normal operation, so concurrent goroutines can never race a reload.
