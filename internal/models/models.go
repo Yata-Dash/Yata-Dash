@@ -469,21 +469,12 @@ type Config struct {
 type NotificationConfig struct {
 	Destinations []NotifyDestination `json:"destinations"`
 	Rules        []AlertRule         `json:"rules"`
-	// SeededDefaultRules marks that the one-time default-rules seeding (see
-	// config.seedDefaultAlertRules) has already run for this install, so a
-	// user who deletes the starter rules never gets them re-injected.
+	// SeededDefaultRules is the old form of SeedVersion, read only to migrate
+	// it (config.migrateOldNotificationShapes) and never written.
 	SeededDefaultRules bool `json:"seeded_default_rules,omitempty"`
-	// SeedVersion is how many seeding batches have run for this install.
-	//
-	// SeededDefaultRules alone could only ever say "the first batch ran", so a
-	// rule added to the seeding later reached NEW installs and nobody else —
-	// which is backwards: the people who most need a rule for a newly added
-	// field are the ones who have been running Yata long enough to have an
-	// account at risk. The counter lets each later batch run exactly once for
-	// everyone, while deleting a seeded rule still sticks.
-	//
-	// Migrated from the bool on load: an install with SeededDefaultRules set
-	// and no version has had batch 1 and nothing else.
+	// SeedVersion is how many seeding batches have run for this install, so
+	// each batch runs once for everyone and a deleted seeded rule stays
+	// deleted (config.seedDefaultAlertRules).
 	SeedVersion int `json:"seed_version,omitempty"`
 	// Digest schedules the weekly summary notification (internal/api/digest.go).
 	Digest DigestConfig `json:"digest"`
@@ -501,7 +492,7 @@ type DigestConfig struct {
 
 	// Server-maintained state — the client never sends these; PUT
 	// /api/notifications must carry the stored values forward (same rule as
-	// SeededDefaultRules).
+	// SeedVersion).
 	LastSentAt       int64    `json:"last_sent_at,omitempty"`       // unix seconds
 	LastReadyTargets []string `json:"last_ready_targets,omitempty"` // pathway targets ready at last digest
 }
@@ -539,7 +530,7 @@ type AlertRule struct {
 	Enabled      bool        `json:"enabled"`
 	TrackerIDs   []string    `json:"tracker_ids"`          // trackers this rule includes/excludes
 	TrackerMode  string      `json:"tracker_mode"`         // "include" (default) | "exclude"
-	TrackerID    string      `json:"tracker_id,omitempty"` // legacy single-tracker field (migrated by Scope)
+	TrackerID    string      `json:"tracker_id,omitempty"` // old form of TrackerIDs, read only to migrate it
 	Match        string      `json:"match"`                // "all" (AND) | "any" (OR)
 	Conditions   []Condition `json:"conditions"`
 	Destinations []string    `json:"destinations"` // destination IDs; empty = all enabled
@@ -548,12 +539,8 @@ type AlertRule struct {
 
 // Matches reports whether the rule applies to the given tracker. Include mode
 // with no trackers selected = all trackers; exclude mode = all but the listed.
-// The legacy single TrackerID is honoured when TrackerIDs is empty.
 func (r AlertRule) Matches(trackerID string) bool {
 	ids := r.TrackerIDs
-	if len(ids) == 0 && r.TrackerID != "" {
-		ids = []string{r.TrackerID}
-	}
 	in := false
 	for _, id := range ids {
 		if id == trackerID {

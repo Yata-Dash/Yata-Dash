@@ -73,6 +73,9 @@ func (m *Manager) normalizeLoaded() bool {
 	if dropped := pruneAllowedHosts(&m.cfg.Settings); dropped {
 		migrated = true
 	}
+	if migrateOldNotificationShapes(&m.cfg.Notifications) {
+		migrated = true
+	}
 	// Runs once per install per BATCH: seedDefaultAlertRules is a no-op
 	// once the version counter has caught up, so this costs an extra write
 	// only on the first load after a batch is added. Uses the loaded config's
@@ -186,10 +189,6 @@ func ensureInAppDestination(n *models.NotificationConfig) bool {
 // never fires.
 func seedDefaultAlertRules(n *models.NotificationConfig) {
 	ensureInAppDestination(n)
-	// Migrate the pre-counter flag: batch 1 has run, nothing after it.
-	if n.SeedVersion == 0 && n.SeededDefaultRules {
-		n.SeedVersion = 1
-	}
 	if n.SeedVersion < 1 {
 		// Webhooks, not destinations: the notification centre is always present
 		// now, so counting every destination would make an untouched install
@@ -316,9 +315,38 @@ func seedDefaultAlertRules(n *models.NotificationConfig) {
 		})
 		n.SeedVersion = 6
 	}
-	// Kept in step so an older Yata reading this config still sees batch 1 as
-	// done and does not re-inject it.
-	n.SeededDefaultRules = true
+}
+
+// migrateOldNotificationShapes moves two replaced fields into their
+// replacements, reporting whether it changed anything. It runs on load,
+// import and every save, so the rest of the code reads only the current
+// shape. Each part goes six months after the release that replaced the field:
+//
+//   - an alert rule's single tracker_id, replaced by tracker_ids before
+//     2026-07-08: remove after 2027-01-08
+//   - seeded_default_rules, replaced by seed_version on 2026-09-03 (set means
+//     batch 1 has run, and nothing after it): remove after 2027-03-03
+func migrateOldNotificationShapes(n *models.NotificationConfig) bool {
+	changed := false
+	for i := range n.Rules {
+		r := &n.Rules[i]
+		if r.TrackerID == "" {
+			continue
+		}
+		if len(r.TrackerIDs) == 0 {
+			r.TrackerIDs = []string{r.TrackerID}
+		}
+		r.TrackerID = ""
+		changed = true
+	}
+	if n.SeededDefaultRules {
+		if n.SeedVersion == 0 {
+			n.SeedVersion = 1
+		}
+		n.SeededDefaultRules = false
+		changed = true
+	}
+	return changed
 }
 
 // newRuleID mints a random ID for a seeded rule — same shape as the IDs the
@@ -540,6 +568,7 @@ func fillNotificationDefaults(n *models.NotificationConfig) {
 	if n.Digest.Destinations == nil {
 		n.Digest.Destinations = []string{}
 	}
+	migrateOldNotificationShapes(n)
 	ensureInAppDestination(n)
 }
 
@@ -611,11 +640,10 @@ func (m *Manager) UpdateDigestState(lastSentAt int64, lastReadyTargets []string)
 func copyNotifications(n models.NotificationConfig) models.NotificationConfig {
 	// make (not append-to-nil) so empty marshals as [] rather than null.
 	out := models.NotificationConfig{
-		Destinations:       make([]models.NotifyDestination, len(n.Destinations)),
-		Rules:              make([]models.AlertRule, len(n.Rules)),
-		SeededDefaultRules: n.SeededDefaultRules,
-		SeedVersion:        n.SeedVersion,
-		Digest:             n.Digest,
+		Destinations: make([]models.NotifyDestination, len(n.Destinations)),
+		Rules:        make([]models.AlertRule, len(n.Rules)),
+		SeedVersion:  n.SeedVersion,
+		Digest:       n.Digest,
 	}
 	copy(out.Destinations, n.Destinations)
 	for i, r := range n.Rules {
