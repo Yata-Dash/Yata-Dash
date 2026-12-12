@@ -12,6 +12,7 @@ package stats
 import (
 	"fmt"
 	"math"
+	"regexp"
 	"strings"
 	"time"
 
@@ -250,6 +251,9 @@ func reported(src models.Source, v any) bool {
 	return present(v)
 }
 
+// zeroBytesRe matches a size of nothing, spaced or not: "0 B", "0B", "0.00B".
+var zeroBytesRe = regexp.MustCompile(`(?i)^0+(\.0+)?\s*B$`)
+
 // meaningful is the conservative reading, used for scraped values: a zero is
 // indistinguishable from a stat the page didn't render, so it counts as no
 // answer at all.
@@ -259,7 +263,7 @@ func meaningful(v any) bool {
 		return false
 	case string:
 		s := strings.TrimSpace(val)
-		return s != "" && s != "0" && s != "0 B" && s != "0.00 B" && s != "—"
+		return s != "" && s != "0" && !zeroBytesRe.MatchString(s) && s != "—"
 	default:
 		return true
 	}

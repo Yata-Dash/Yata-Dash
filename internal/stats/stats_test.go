@@ -574,3 +574,31 @@ func TestScrapedZeroStillYields(t *testing.T) {
 			got.Value, got.Source)
 	}
 }
+
+// A scraped size of nothing is no answer, however it is written, so it never
+// hides a number another source still has.
+func TestScrapedZeroBytesIsNoAnswer(t *testing.T) {
+	for v, want := range map[string]bool{
+		"0 B": false, "0B": false, "0.00B": false, "0.00 b": false, "0": false,
+		"12B": true, "0.01 B": true, "0 GiB": true, "10B": true,
+	} {
+		if got := meaningful(v); got != want {
+			t.Errorf("meaningful(%q) = %v, want %v", v, got, want)
+		}
+	}
+	db, err := store.Open(filepath.Join(t.TempDir(), "zero.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	now := time.Now()
+	writeLayerAt(t, db, "z", models.SourceAPI, now.AddDate(0, 0, -7), map[string]any{"downloaded": "5 GiB"})
+	writeLayerAt(t, db, "z", models.SourceScrape, now.Add(-time.Minute), map[string]any{"downloaded": "0B"})
+	m, err := New(db).Merged("z")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := m["downloaded"]; got.Value != "5 GiB" || got.Source != models.SourceAPI {
+		t.Errorf("downloaded = %v from %s, want 5 GiB from the API", got.Value, got.Source)
+	}
+}
