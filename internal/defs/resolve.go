@@ -457,8 +457,8 @@ func sortedKeys(set map[string]bool) []string {
 
 // NormalizeAPIFields renames tracker-specific API field names to canonical
 // names in-place. When both the alias and the canonical name exist in the
-// response, the alias source wins — it is authoritative (v1: Unit3D returns
-// both "seedbonus": "593626.75" and a bogus "bonus_points": 1).
+// response, the alias wins: a UNIT3D reply can carry both "seedbonus" with the
+// real value and a "bonus_points" of 1.
 func NormalizeAPIFields(fieldMap map[string]string, data map[string]any) map[string]any {
 	for apiName, canonical := range fieldMap {
 		if v, ok := data[apiName]; ok {

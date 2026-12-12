@@ -3,10 +3,9 @@
 //
 //	API always wins. Scrape only fills fields the API left absent or zero.
 //
-// This replaces v1's two-cache split (statsCache vs profileCache) that caused
-// the same stat (e.g. bonus points) to show different values in different
-// parts of the UI. The merge happens server-side; the frontend receives one
-// combined map with per-field provenance.
+// The merge happens here, on the server, so every part of the page shows a
+// stat the same: the frontend receives one combined map, with each field's
+// source.
 package stats
 
 import (

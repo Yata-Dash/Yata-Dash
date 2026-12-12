@@ -1,4 +1,4 @@
-// api.ts — all HTTP calls to the Go backend (v2 unified-stats API)
+// api.ts — all HTTP calls to the Go backend
 // To add a new endpoint: add a typed function here. Nothing else needs changing.
 import type {
   AlertRule, AlertsResponse, ApiTokenInfo, AppSettings, AuthStatus, BackupsResponse, DefsPayload, DefsReloadResult,

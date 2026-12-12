@@ -1,6 +1,6 @@
 // Package defs loads tracker and tracker-type definitions from external JSON
-// files. Definitions are pure data — the application contains no
-// tracker-specific strings anywhere else (v1 lesson 10).
+// files. Definitions are pure data, and the application holds no
+// tracker-specific strings anywhere else.
 //
 // Override chain (later layers win / are merged on top):
 //

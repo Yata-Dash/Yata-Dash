@@ -155,9 +155,8 @@ func (c *Client) Fetch(t models.Tracker) (map[string]any, *Error) {
 	case "unit3d":
 		data, ferr = c.fetchUnit3D(t)
 	default:
-		// A kind no fetcher handles is a definition-authoring mistake. This
-		// used to fall through to UNIT3D, which hid the mistake behind
-		// plausible-looking HTTP failures against the wrong endpoints.
+		// A kind no fetcher handles is a mistake in the definition: say so,
+		// rather than try another kind's endpoints and fail less clearly.
 		return nil, errf("unknown_api_kind_"+kind, nil)
 	}
 	if ferr != nil {
@@ -308,7 +307,7 @@ func applyBoolFields(data map[string]any, boolFields map[string]string) {
 // mergeEventEndpoint turns a site-events response into the structured
 // active_events entry normalizeActiveEvents already knows how to read, so an
 // event fetched from its own endpoint renders exactly like one reported inline
-// by /api/user — and like the banner the profile scrape used to supply.
+// by /api/user.
 //
 // Nothing is written when the event isn't running: an absent field means "no
 // promotion", which is what the UI shows when it has never seen one. A stock
@@ -449,13 +448,9 @@ func extractAPIKeyExpiry(data map[string]any) {
 // coreByteFields are the /api/user values that carry byte counts. Everything
 // else UNIT3D returns is already a count, a ratio or a display string.
 //
-// The last three arrived with the expanded UNIT3D user stats (Zenith 2026-07,
-// now proposed upstream): they used to exist only behind a supplementary
-// endpoint, where ExtendedStatsSpec.ByteFields converted them, so a tracker
-// serving them from /api/user instead sent bytes straight through — a seed size
-// rendering as "3005578784855" rather than "2.73 TiB". Listing them here is
-// safe for every other tracker: only NUMBERS are converted, so an install that
-// doesn't send the field, or sends it pre-formatted, is untouched.
+// The last three come with UNIT3D's expanded user stats, which serve them from
+// /api/user rather than a supplementary endpoint. Only numbers are converted,
+// so a tracker that doesn't send one, or sends it formatted, is untouched.
 var coreByteFields = []string{
 	"uploaded", "downloaded", "buffer",
 	"seed_size", "real_uploaded", "real_downloaded",
@@ -1271,8 +1266,7 @@ func (c *Client) fetchCustom(t models.Tracker) (map[string]any, *Error) {
 
 	// Structured event list → the canonical active_events, and from there the
 	// flat banner + countdown fields, through the same normaliser the UNIT3D
-	// path uses. A custom def could not surface events at all before this: the
-	// field map handles scalars, so an array of events reached it and vanished.
+	// path uses. The field map handles only scalars, so a list needs this step.
 	if api.EventList != "" {
 		if list, ok := nested(raw, api.EventList).([]any); ok && len(list) > 0 {
 			out[activeEventsField] = list

@@ -1,4 +1,4 @@
-// components/modals.ts — Add/Edit/Delete tracker panel + Settings page logic (v2 API)
+// components/modals.ts — Add/Edit/Delete tracker panel + Settings page logic
 // The tracker form and settings UI live on the full-page Settings view
 // (#settings-page); the historical "modal" naming is kept for the element IDs
 // and exported function names so existing wiring keeps working.
