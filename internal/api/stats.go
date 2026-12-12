@@ -930,7 +930,7 @@ func bulkStats(d *Deps) http.HandlerFunc {
 		for _, t := range trackers {
 			if !t.Enabled {
 				mu.Lock()
-				results[t.ID] = models.TrackerStatsResponse{TrackerID: t.ID, ErrorKind: "disabled", Error: "disabled"}
+				results[t.ID] = disabledStats(d, t)
 				mu.Unlock()
 				continue
 			}
@@ -950,6 +950,20 @@ func bulkStats(d *Deps) http.HandlerFunc {
 	}
 }
 
+// disabledStats is a disabled tracker's entry: nothing is contacted, but its
+// stored stats come back, as for an opted-out tracker, so the dashboard's
+// Disabled filter can show what Yata last had.
+func disabledStats(d *Deps, t models.Tracker) models.TrackerStatsResponse {
+	resp := models.TrackerStatsResponse{TrackerID: t.ID, ErrorKind: "disabled", Error: "disabled"}
+	if merged, err := d.Stats.Merged(t.ID); err == nil {
+		resp.Fields = merged
+	}
+	resp.APIUpdatedAt = d.Stats.LayerUpdatedAt(t.ID, models.SourceAPI)
+	// Typed-in numbers still say so, as they do while the tracker is enabled.
+	resp.ManualEntry = t.Type == models.TypeManual && d.Reg.APIKind(t.URL, t.Type) == "none"
+	return resp
+}
+
 // GET /api/stats/{id} — refresh one tracker. This is only ever hit by explicit
 // user actions (per-tracker refresh / Retry / post-edit), so it always forces.
 func singleStats(d *Deps) http.HandlerFunc {
@@ -961,7 +975,7 @@ func singleStats(d *Deps) http.HandlerFunc {
 			return
 		}
 		if !t.Enabled {
-			jsonOK(w, models.TrackerStatsResponse{TrackerID: t.ID, ErrorKind: "disabled", Error: "disabled"})
+			jsonOK(w, disabledStats(d, t))
 			return
 		}
 		// chi's Recoverer would give a bare 500; this keeps the stored stats.

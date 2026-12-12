@@ -162,7 +162,7 @@ export function renderStatRowsList(rows: StatRow[], settings: AppSettings): stri
 
 /** Scrape-status-aware refresh button (triggers a profile scrape). */
 export function buildScrapeRefreshBtn(tracker: Tracker): string {
-  if (!tracker.supports_html_scrape) return '';
+  if (!tracker.supports_html_scrape || tracker.enabled === false) return '';
   const ss = scrapeStatus[tracker.id];
   if (ss?.reason === 'no_scrape_support') return '';
   if (ss && !ss.allowed) {

@@ -11,6 +11,7 @@ export interface Tracker {
   def_key: string;     // trackerdef registry key e.g. "fearnopeer"; "" for manual
   url: string;
   type: string;        // "unit3d" | "gazelle_antneb" | "custom" | "test" | ...
+  type_label?: string; // its type's name ("UNIT3D"), for the dashboard's filters
   enabled: boolean;
   has_key: boolean;
   api_key_masked: string;  // "••••••••" or ""
