@@ -56,12 +56,13 @@ func (e *Engine) SaveScrape(trackerID string, data map[string]any) error {
 	return e.DB.ReplaceLayer(trackerID, string(models.SourceScrape), stripMeta(data), time.Now().UTC())
 }
 
-// SaveManual replaces the manual (user-entered) layer. Pass an empty map to
-// clear it. These values have the lowest merge priority — they only fill
+// SaveManual replaces the manual (user-entered) layer when its values differ,
+// so its time says when they were typed in. Pass an empty map to clear it.
+// These values have the lowest merge priority — they only fill
 // fields that neither the API nor a scrape provides (e.g. a join date the
 // tracker's API never returns).
 func (e *Engine) SaveManual(trackerID string, data map[string]any) error {
-	return e.DB.ReplaceLayer(trackerID, string(models.SourceManual), stripMeta(data), time.Now().UTC())
+	return e.DB.ReplaceLayerIfChanged(trackerID, string(models.SourceManual), stripMeta(data), time.Now().UTC())
 }
 
 // SaveQUI replaces the qui layer (what a linked qui instance worked out). Pass an empty map to clear it — done for every tracker qui no
