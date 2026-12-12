@@ -161,6 +161,14 @@ test('buffer and ratio per day are charted from zero, and open as a rate in Hist
   assert.deepEqual(buttons, [['buffer', 'value'], ['buffer', 'rate'], ['ratio', 'rate']]);
 });
 
+test('a rate chart says what it measures, as History does not', async () => {
+  answer({ series: [lineOf('buffer', 'GiB', d => 900 - 10 * d, 30)] as never });
+  await openDetail(['buffer', 'buffer_rate']);
+  assert.deepEqual($$('.detail-chart-sub').map(e => e.textContent), ['over 7 days']);
+  assert.match($('.detail-chart-sub').title, /7 days before it/);
+  assert.deepEqual($$('.detail-chart-open').map(b => b.title), ['Open in History', 'Open in History, which goes day by day']);
+});
+
 test('a tracker too new for a rate says so', async () => {
   answer({ series: [lineOf('buffer', 'GiB', d => 900 + d, 2)] as never });
   await openDetail(['buffer_rate', 'ratio_rate']);
