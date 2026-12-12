@@ -22,6 +22,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 - **AnimeBytes, BTN, GazelleGames, Orpheus and Redacted**: their ranks show their perks.
 - **Orpheus and Redacted**: qui's torrents on their announce domains count as theirs, so unregistered-torrent alerts work.
 - **qui seed sizes count only what you're seeding**, leaving out paused, unfinished and unregistered torrents as trackers do.
+- **Profile scrapes read a size written without a space**, such as "0B", instead of taking the next row's text.
 
 
 ## [Beta-20261211]
