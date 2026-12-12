@@ -64,9 +64,13 @@ const PREFLIGHT = new Set(['no_key', 'no_username', 'no_cookie', 'no_def']);
  *  or nothing yet); "Can't reach" one whose last contact failed. A disabled
  *  tracker is never contacted: it has the stats Yata last had, or none. */
 export function trackerStatus(t: Tracker, stats: TrackerStatsResponse | undefined): TrackerStatus {
-  if (t.type === MANUAL_TYPE || t.retired || t.opted_out) return 'nostats';
-  if (t.enabled !== false && stats && !stats.ok) return PREFLIGHT.has(stats.error_kind ?? '') ? 'nostats' : 'unreachable';
-  return Object.keys(stats?.fields ?? {}).length > 0 ? 'live' : 'nostats';
+  const hasFields = Object.keys(stats?.fields ?? {}).length > 0;
+  if (t.type === MANUAL_TYPE) return 'nostats';
+  // Shut down or opted out since makes no difference: its card shows those stats.
+  if (t.enabled === false) return hasFields ? 'live' : 'nostats';
+  if (t.retired || t.opted_out) return 'nostats';
+  if (stats && !stats.ok) return PREFLIGHT.has(stats.error_kind ?? '') ? 'nostats' : 'unreachable';
+  return hasFields ? 'live' : 'nostats';
 }
 
 /** What a tracker is waiting for the user to do. */
