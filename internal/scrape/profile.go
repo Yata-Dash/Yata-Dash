@@ -160,7 +160,8 @@ var floatFields = map[string]bool{
 	"ratio": true, "real_ratio": true,
 }
 
-var sizeUnitRe = regexp.MustCompile(`(?i)\d\s*(TiB|GiB|MiB|KiB|TB|GB|MB|KB|\bB\b)`)
+// sizeUnitRe: a number and a unit, with or without a space ("0B", "1.50 GiB").
+var sizeUnitRe = regexp.MustCompile(`(?i)\d\s*(?:TiB|GiB|MiB|KiB|TB|GB|MB|KB|B(?:[^a-z]|$))`)
 
 var (
 	isoDateRe   = regexp.MustCompile(`\d{4}-\d{2}-\d{2}`)
@@ -729,7 +730,7 @@ func extractStats(rawHTML string, labels map[string]string, eventTitleClass stri
 				if sib := nextSibling(ancestor); sib != nil {
 					v := acceptVal(nodeText(sib))
 					if v != "" && labels[normText(v)] == "" {
-						if !validForField(key, v) {
+						if !validForField(key, v) || sizeFields[key] && startsWithOtherLabel(v, key, labels) {
 							ancestor = ancestor.Parent
 							continue
 						}
@@ -745,6 +746,18 @@ func extractStats(rawHTML string, labels map[string]string, eventTitleClass stri
 
 	extractEventBanner(rawHTML, doc, result, eventTitleClass)
 	return result
+}
+
+// startsWithOtherLabel reports whether v begins with the label of a field
+// other than key: "Uploaded 2.00 GiB" is the next row, not a download size.
+func startsWithOtherLabel(v, key string, labels map[string]string) bool {
+	text := normText(v)
+	for label, field := range labels {
+		if field != key && (strings.HasPrefix(text, label+" ") || strings.HasPrefix(text, label+":")) {
+			return true
+		}
+	}
+	return false
 }
 
 // extractEventBanner finds active_event and active_event_ends_at.
