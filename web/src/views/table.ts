@@ -466,7 +466,9 @@ function buildExpanded(
 
   // STALE DATA RULE: on error show an inline banner but render everything else
   // from the last stored fields — never hide previously displayed stats.
-  const errorBanner = !stats.ok
+  const errorBanner = tracker.enabled === false
+    ? `<div class="card-disabled-msg" style="margin-bottom:10px">Disabled: what Yata last had. Enable it in Settings → Trackers.</div>`
+    : !stats.ok
     ? `<div style="padding:6px 0 10px;display:flex;align-items:center;gap:10px">`
     + `<span style="color:var(--red);font-size:13px">${esc(errLabel(stats.error_kind || stats.error || 'error'))}${hasFields ? ' — showing last known stats' : ''}</span>`
     + `<button class="btn btn-ghost btn-sm" data-focus-key="retry:${esc(tracker.id)}" data-focus-then="expand:${esc(tracker.id)}" onclick="refreshSingle('${jsId(tracker.id)}')">Retry</button></div>`

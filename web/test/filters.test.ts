@@ -43,6 +43,10 @@ const pick = (fl: ReturnType<typeof f.emptyFilter>, scrape: ScrapeStatusMap = {}
 test('each tracker has one status', () => {
   assert.deepEqual(trackers.map(t => f.trackerStatus(t, cache[t.id])), ['live', 'unreachable', 'disabled', 'nostats', 'live']);
   assert.equal(f.trackerStatus(tracker('new'), undefined), 'nostats');
+  // A key, username or cookie missing: nothing was sent, so not unreachable.
+  for (const kind of ['no_key', 'no_username', 'no_cookie', 'no_def']) {
+    assert.equal(f.trackerStatus(tracker('unset'), stats({}, { ok: false, error_kind: kind })), 'nostats', kind);
+  }
 });
 
 test('with no filter the dashboard shows every enabled tracker, as before', () => {
@@ -134,6 +138,12 @@ test('Disabled shows a disabled tracker dimmed, with what Yata last had and noth
   assert.equal(card.querySelector('[data-focus-key^="card-retry"]'), null);
   assert.equal(card.querySelector('.scrape-limit-badge'), null, 'nothing is scraped, so no scrape badge');
   assert.ok(doc.getElementById('trow-gamma')!.classList.contains('row-disabled'));
+  // Opened in the table, it says so too, with nothing to retry.
+  keepFocus(() => renderTable(trackers, cache, [], settings, new Set(['gamma']), '', 'asc',
+    state.COL_DEFS.map(c => ({ key: c.key, visible: true })) as never, { onSort() {} } as never));
+  const open = doc.getElementById('trow-exp-gamma')!;
+  assert.match(open.textContent ?? '', /Disabled: what Yata last had/);
+  assert.equal(open.querySelector('[data-focus-key^="retry:"]'), null);
   doc.querySelector<HTMLElement>('#grid-filters .df-clear')!.click();
   state.setScrapeStatus({});
 });

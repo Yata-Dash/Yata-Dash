@@ -19,7 +19,7 @@ export function dashFilter(): DashFilter { return filter; }
 
 const STATUS_CHIPS: { value: TrackerStatus; label: string; tip: string }[] = [
   { value: 'live', label: 'Live', tip: 'Yata gets its stats from the tracker' },
-  { value: 'nostats', label: 'No stats', tip: 'Yata gets nothing from the tracker: entered by hand, or nothing yet' },
+  { value: 'nostats', label: 'No stats', tip: 'Yata gets nothing from the tracker: entered by hand, not set up, or nothing yet' },
   { value: 'unreachable', label: "Can't reach", tip: 'The last contact with the tracker failed' },
   { value: 'disabled', label: 'Disabled', tip: 'Kept as a record: never contacted, and shown only when this is chosen' },
 ];

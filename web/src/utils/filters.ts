@@ -51,13 +51,17 @@ export function saveFilter(f: DashFilter): void {
 export const filterActive = (f: DashFilter): boolean =>
   f.status.length > 0 || f.type.length > 0 || f.event || f.action.length > 0;
 
+/** Failures before anything is sent: a key, username, cookie or def missing
+ *  (isPreflightKind in internal/api/stats.go). Not set up is not unreachable. */
+const PREFLIGHT = new Set(['no_key', 'no_username', 'no_cookie', 'no_def']);
+
 /** One status per tracker. "Live" is a tracker Yata gets stats from; "No stats"
- *  one it gets nothing from (entered by hand, shut down, opted out, or nothing
- *  yet); "Can't reach" one whose last contact failed. */
+ *  one it gets nothing from (entered by hand, shut down, opted out, not set up,
+ *  or nothing yet); "Can't reach" one whose last contact failed. */
 export function trackerStatus(t: Tracker, stats: TrackerStatsResponse | undefined): TrackerStatus {
   if (t.enabled === false) return 'disabled';
   if (t.type === MANUAL_TYPE || t.retired || t.opted_out) return 'nostats';
-  if (stats && !stats.ok) return 'unreachable';
+  if (stats && !stats.ok) return PREFLIGHT.has(stats.error_kind ?? '') ? 'nostats' : 'unreachable';
   return Object.keys(stats?.fields ?? {}).length > 0 ? 'live' : 'nostats';
 }
 
