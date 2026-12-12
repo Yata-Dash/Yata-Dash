@@ -564,6 +564,13 @@
                 <div class="set-grid" style="margin-top:26px">
                 <div class="set-section">
                   <div class="set-section-head">
+                    <h2 class="set-section-title">Dashboard</h2>
+                  <p class="set-section-note">What sits above the grid and the table.</p>
+                  </div>
+                  <label class="set-toggle"><button type="button" class="toggle-track" id="s-filter-bar-track" onclick="toggleSettingsFilterBar()" role="switch" aria-checked="false"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Filter bar</span><i class="set-info" role="img" title="The row of filters by status, type, an event on and what needs doing. Hidden, it filters nothing; your choices come back when you show it again." aria-label="The row of filters by status, type, an event on and what needs doing. Hidden, it filters nothing; your choices come back when you show it again."></i></label>
+                </div>
+                <div class="set-section">
+                  <div class="set-section-head">
                     <h2 class="set-section-title">On cards &amp; table</h2>
                   <p class="set-section-note">Extra detail shown against each tracker.</p>
                   </div>
@@ -1441,6 +1448,7 @@ function toggleSettingsTrendEstimates() { _settingsToggle('s-trend-est-track'); 
 function toggleSettingsTargetEtas() { _settingsToggle('s-target-eta-track'); }
 function toggleSettingsRateHovers() { _settingsToggle('s-rate-hover-track'); }
 function toggleSettingsTrackerRules() { _settingsToggle('s-tracker-rules-track'); }
+function toggleSettingsFilterBar() { _settingsToggle('s-filter-bar-track'); }
 function toggleSettingsUnreadMail() { _settingsToggle('s-unread-mail-track'); }
 function toggleSettingsUnreadNotif() { _settingsToggle('s-unread-notif-track'); }
 function toggleSettingsHnrHighlight() { _settingsToggle('s-hnr-highlight-track'); }

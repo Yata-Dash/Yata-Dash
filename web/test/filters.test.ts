@@ -22,13 +22,15 @@ const stats = (fields: Record<string, unknown>, extra: Partial<TrackerStatsRespo
 const filter = (over: Partial<ReturnType<typeof f.emptyFilter>>) => ({ ...f.emptyFilter(), ...over });
 
 // alpha is fine, beta can't be reached, gamma is disabled with what Yata last
-// had, delta is entered by hand, eps has mail and an event on.
+// had, delta is entered by hand, eps has mail and an event on, zeta is disabled
+// with nothing recorded.
 const trackers = [
   tracker('alpha'),
   tracker('beta'),
   tracker('gamma', { enabled: false }),
   tracker('delta', { type: 'manual', type_label: 'Manual entry' }),
   tracker('eps', { type: 'gazelle_json', type_label: 'Gazelle (ajax.php)' }),
+  tracker('zeta', { enabled: false }),
 ];
 const cache: Record<string, TrackerStatsResponse> = {
   alpha: stats({ ratio: 2 }),
@@ -36,12 +38,14 @@ const cache: Record<string, TrackerStatsResponse> = {
   gamma: stats({ ratio: 3, username: 'alice' }, { ok: false, error_kind: 'disabled' }),
   delta: stats({ ratio: 5 }),
   eps: stats({ ratio: 1, unread_mail: true, active_event: 'Freeleech weekend' }),
+  zeta: stats({}, { ok: false, error_kind: 'disabled' }),
 };
 const ids = (list: Tracker[]) => list.map(t => t.id);
 const pick = (fl: ReturnType<typeof f.emptyFilter>, scrape: ScrapeStatusMap = {}) => ids(f.filterTrackers(trackers, cache, fl, scrape));
 
 test('each tracker has one status', () => {
-  assert.deepEqual(trackers.map(t => f.trackerStatus(t, cache[t.id])), ['live', 'unreachable', 'disabled', 'nostats', 'live']);
+  // A disabled tracker has what Yata last had, or nothing.
+  assert.deepEqual(trackers.map(t => f.trackerStatus(t, cache[t.id])), ['live', 'unreachable', 'live', 'nostats', 'live', 'nostats']);
   assert.equal(f.trackerStatus(tracker('new'), undefined), 'nostats');
   // A key, username or cookie missing: nothing was sent, so not unreachable.
   for (const kind of ['no_key', 'no_username', 'no_cookie', 'no_def']) {
@@ -53,9 +57,11 @@ test('with no filter the dashboard shows every enabled tracker, as before', () =
   assert.deepEqual(pick(f.emptyFilter()), ['alpha', 'beta', 'delta', 'eps']);
 });
 
-test('a disabled tracker shows only when Disabled is chosen', () => {
-  assert.deepEqual(pick(filter({ status: ['disabled'] })), ['gamma']);
-  assert.deepEqual(pick(filter({ status: ['live', 'disabled'] })), ['alpha', 'gamma', 'eps']);
+test('a disabled tracker shows only when Disabled is chosen, and the rest narrow those', () => {
+  assert.deepEqual(pick(filter({ disabled: true })), ['gamma', 'zeta']);
+  assert.deepEqual(pick(filter({ disabled: true, status: ['nostats'] })), ['zeta']);
+  assert.deepEqual(pick(filter({ disabled: true, status: ['live'] })), ['gamma']);
+  assert.deepEqual(pick(filter({ status: ['nostats'] })), ['delta']);
   assert.deepEqual(pick(filter({ type: ['UNIT3D'] })), ['alpha', 'beta']);
 });
 
@@ -79,6 +85,9 @@ test('the saved filter is read back, and anything unreadable in it dropped', () 
   assert.deepEqual(f.loadFilter(), filter({ status: ['live'], type: ['UNIT3D'], event: true }));
   localStorage.setItem('yata.dashboard.filter', JSON.stringify({ status: ['live', 'bogus', 7], action: 'mail', event: 'yes' }));
   assert.deepEqual(f.loadFilter(), filter({ status: ['live'] }));
+  // Saved when Disabled was a status.
+  localStorage.setItem('yata.dashboard.filter', JSON.stringify({ status: ['live', 'disabled'] }));
+  assert.deepEqual(f.loadFilter(), filter({ status: ['live'], disabled: true }));
   localStorage.setItem('yata.dashboard.filter', '{not json');
   assert.deepEqual(f.loadFilter(), f.emptyFilter());
   localStorage.removeItem('yata.dashboard.filter');
@@ -127,9 +136,18 @@ test('the grid and the table share one filter, and a chip in either sets it', ()
 test('Disabled shows a disabled tracker dimmed, with what Yata last had and nothing to retry', () => {
   state.setScrapeStatus({ gamma: { allowed: false, reason: 'api_only' } as never });
   draw();
-  chip('grid-filters', 'status', 'disabled').click();
-  assert.deepEqual(cards(), ['gamma']);
-  assert.deepEqual(rows(), ['gamma']);
+  chip('grid-filters', 'disabled', 'on').click();
+  assert.deepEqual(cards(), ['gamma', 'zeta']);
+  assert.deepEqual(rows(), ['gamma', 'zeta']);
+  // The status chips count the disabled trackers now; none can be unreachable.
+  assert.equal(chip('grid-filters', 'status', 'live').textContent, 'Has stats1');
+  assert.equal(chip('grid-filters', 'status', 'nostats').textContent, 'No stats1');
+  assert.ok(!doc.querySelector('#grid-filters .df-chip[data-value="unreachable"]'), 'no unreachable chip');
+  assert.match(summary('grid-filters'), /^Showing 2 of 2 · Clear$/);
+  chip('grid-filters', 'status', 'nostats').click();
+  assert.deepEqual(cards(), ['zeta']);
+  assert.match(doc.getElementById('card-zeta')?.textContent ?? '', /nothing recorded/);
+  chip('grid-filters', 'status', 'nostats').click();
   const card = doc.getElementById('card-gamma')!;
   assert.ok(card.classList.contains('tracker-card--disabled'));
   assert.ok(!card.classList.contains('error-state'), 'a disabled tracker is not offline');
@@ -175,4 +193,40 @@ test('a chosen type whose trackers are gone stays listed, so it can be turned of
   gone.click();
   assert.deepEqual(cards(), ['alpha', 'beta']);
   bar.setFilterRerender(draw);
+});
+
+test('a chip that would match nothing is left out, unless it is chosen', () => {
+  draw();
+  assert.ok(chip('grid-filters', 'status', 'unreachable'));
+  for (const value of ['login', 'notifications']) {
+    assert.ok(!doc.querySelector(`#grid-filters .df-chip[data-filter="action"][data-value="${value}"]`), value);
+  }
+  chip('grid-filters', 'action', 'mail').click();
+  // The mail is read: the chosen chip stays, at 0, so it can be turned off.
+  const read = { ...cache, eps: stats({ ratio: 1 }) };
+  keepFocus(() => grid.renderGrid(trackers, read, () => {}, settings, {}));
+  assert.equal(chip('grid-filters', 'action', 'mail').textContent, 'Mail0');
+  doc.querySelector<HTMLElement>('#grid-filters .df-clear')!.click();
+  // With nothing to choose in it, a group goes too.
+  keepFocus(() => grid.renderGrid(trackers, read, () => {}, settings, {}));
+  assert.doesNotMatch(doc.getElementById('grid-filters')!.textContent ?? '', /Needs action|Event on/);
+});
+
+test('hidden in Settings, the bar filters nothing; shown again, the filter is back', () => {
+  draw();
+  chip('grid-filters', 'status', 'live').click();
+  state.setAppSettings({ ...state.appSettings, show_filter_bar: false });
+  draw();
+  assert.equal(doc.getElementById('grid-filters')!.innerHTML, '');
+  assert.equal(doc.getElementById('table-filters')!.innerHTML, '');
+  assert.deepEqual(cards(), ['alpha', 'beta', 'delta', 'eps']);
+  assert.deepEqual(rows(), ['alpha', 'beta', 'delta', 'eps']);
+  // All disabled: there is no Disabled chip to point to.
+  const off = [tracker('gamma', { enabled: false })];
+  keepFocus(() => grid.renderGrid(off, cache, () => {}, settings, {}));
+  assert.match(doc.getElementById('tracker-grid')!.textContent ?? '', /Settings → Trackers\.$/);
+  state.setAppSettings({ ...state.appSettings, show_filter_bar: true });
+  draw();
+  assert.deepEqual(cards(), ['alpha', 'eps']);
+  doc.querySelector<HTMLElement>('#grid-filters .df-clear')!.click();
 });

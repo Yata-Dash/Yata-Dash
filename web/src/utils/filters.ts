@@ -2,29 +2,31 @@
 // grid and the table show. One filter for both views, kept in this browser.
 // Within a group the choices widen ("Live or No stats"); across groups they
 // narrow ("UNIT3D and has an event"). Nothing chosen shows what the dashboard
-// always showed: every enabled tracker. A disabled tracker appears only when
-// "Disabled" is chosen.
+// always showed: every enabled tracker. "Disabled" swaps those for the
+// disabled ones, which the other groups then narrow like any others.
 import type { ScrapeStatusMap, Tracker, TrackerStatsResponse } from '../types';
 import { MANUAL_TYPE } from '../types';
 import { loginDue } from './account';
 import { localStore } from './storage';
 
-export type TrackerStatus = 'live' | 'nostats' | 'unreachable' | 'disabled';
+export type TrackerStatus = 'live' | 'nostats' | 'unreachable';
 export type TrackerAction = 'mail' | 'notifications' | 'login';
 
 export interface DashFilter {
   status: TrackerStatus[];
+  /** Show the disabled trackers instead of the enabled ones. */
+  disabled: boolean;
   /** Type labels, as the trackers API names them. */
   type: string[];
   event: boolean;
   action: TrackerAction[];
 }
 
-const STATUSES: TrackerStatus[] = ['live', 'nostats', 'unreachable', 'disabled'];
+const STATUSES: TrackerStatus[] = ['live', 'nostats', 'unreachable'];
 const ACTIONS: TrackerAction[] = ['mail', 'notifications', 'login'];
 const FILTER_KEY = 'yata.dashboard.filter';
 
-export const emptyFilter = (): DashFilter => ({ status: [], type: [], event: false, action: [] });
+export const emptyFilter = (): DashFilter => ({ status: [], disabled: false, type: [], event: false, action: [] });
 
 /** The saved filter; anything unreadable in it is dropped, not guessed at. */
 export function loadFilter(): DashFilter {
@@ -35,6 +37,8 @@ export function loadFilter(): DashFilter {
       : [];
     return {
       status: list(raw.status, STATUSES),
+      // Disabled was a status until it became its own choice.
+      disabled: raw.disabled === true || (Array.isArray(raw.status) && raw.status.includes('disabled')),
       type: list(raw.type),
       event: raw.event === true,
       action: list(raw.action, ACTIONS),
@@ -49,7 +53,7 @@ export function saveFilter(f: DashFilter): void {
 }
 
 export const filterActive = (f: DashFilter): boolean =>
-  f.status.length > 0 || f.type.length > 0 || f.event || f.action.length > 0;
+  f.status.length > 0 || f.disabled || f.type.length > 0 || f.event || f.action.length > 0;
 
 /** Failures before anything is sent: a key, username, cookie or def missing
  *  (isPreflightKind in internal/api/stats.go). Not set up is not unreachable. */
@@ -57,11 +61,11 @@ const PREFLIGHT = new Set(['no_key', 'no_username', 'no_cookie', 'no_def']);
 
 /** One status per tracker. "Live" is a tracker Yata gets stats from; "No stats"
  *  one it gets nothing from (entered by hand, shut down, opted out, not set up,
- *  or nothing yet); "Can't reach" one whose last contact failed. */
+ *  or nothing yet); "Can't reach" one whose last contact failed. A disabled
+ *  tracker is never contacted: it has the stats Yata last had, or none. */
 export function trackerStatus(t: Tracker, stats: TrackerStatsResponse | undefined): TrackerStatus {
-  if (t.enabled === false) return 'disabled';
   if (t.type === MANUAL_TYPE || t.retired || t.opted_out) return 'nostats';
-  if (stats && !stats.ok) return PREFLIGHT.has(stats.error_kind ?? '') ? 'nostats' : 'unreachable';
+  if (t.enabled !== false && stats && !stats.ok) return PREFLIGHT.has(stats.error_kind ?? '') ? 'nostats' : 'unreachable';
   return Object.keys(stats?.fields ?? {}).length > 0 ? 'live' : 'nostats';
 }
 
@@ -79,8 +83,8 @@ export const typeOf = (t: Tracker): string => t.type_label || t.type;
 const hasEvent = (stats: TrackerStatsResponse | undefined) => String(stats?.fields?.['active_event']?.value ?? '').trim() !== '';
 
 export function matchesFilter(t: Tracker, stats: TrackerStatsResponse | undefined, f: DashFilter, scrape: ScrapeStatusMap = {}): boolean {
-  const status = trackerStatus(t, stats);
-  if (f.status.length ? !f.status.includes(status) : status === 'disabled') return false;
+  if ((t.enabled === false) !== f.disabled) return false;
+  if (f.status.length && !f.status.includes(trackerStatus(t, stats))) return false;
   if (f.type.length && !f.type.includes(typeOf(t))) return false;
   if (f.event && !hasEvent(stats)) return false;
   if (f.action.length && !trackerActions(t, stats, scrape).some(a => f.action.includes(a))) return false;

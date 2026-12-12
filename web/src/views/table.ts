@@ -12,8 +12,8 @@ import { buildTargets, fmtDateTime, makeSdot } from './grid';
 import { eventGlobeSvg } from '../utils/icons';
 import { accountWarningBadges, fmtKeyExpiry, fmtLastLogin, loginRuleText } from '../utils/account';
 import { hnrText, hnrView } from '../utils/hnr';
-import { filterActive, filterTrackers } from '../utils/filters';
-import { dashFilter, renderFilterBar } from './filterBar';
+import { filterTrackers } from '../utils/filters';
+import { dashFilter, emptyMessage, renderFilterBar } from './filterBar';
 
 interface TableCallbacks {
   onSort: (col: string) => void;
@@ -49,12 +49,10 @@ export function renderTable(
 
   // The filters choose the rows, as on the grid: a disabled tracker only when
   // "Disabled" is chosen. The "N / M active" line follows the visible set.
-  const filter = dashFilter();
-  const visible = filterTrackers(trackers, statsCache, filter, scrapeStatus);
+  const visible = filterTrackers(trackers, statsCache, dashFilter(), scrapeStatus);
   if (trackers.length && !visible.length) {
     tbody.innerHTML = `<tr class="table-empty-row"><td colspan="${2 + cols.length + 1}"
-      style="color:var(--text3)">${filterActive(filter) ? 'No tracker matches these filters.'
-        : 'All trackers are disabled — re-enable them in Settings → Trackers, or choose Disabled above to see them.'}</td></tr>`;
+      style="color:var(--text3)">${emptyMessage()}</td></tr>`;
     const statusEl = document.getElementById('t-sum-status');
     if (statusEl) statusEl.textContent = `0 / 0 active`;
     return;

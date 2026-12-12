@@ -16,8 +16,8 @@ import { buildStatRows, buildScrapeRefreshBtn } from '../components/profile';
 import { localStore } from '../utils/storage';
 import { keepFocus } from '../utils/controls';
 import { hnrText, hnrView } from '../utils/hnr';
-import { filterActive, filterTrackers } from '../utils/filters';
-import { dashFilter, renderFilterBar } from './filterBar';
+import { filterTrackers } from '../utils/filters';
+import { dashFilter, emptyMessage, renderFilterBar } from './filterBar';
 
 type ReorderFn = (srcId: string, dstId: string) => void;
 
@@ -138,13 +138,11 @@ export function renderGrid(
   // The filters choose the trackers (a disabled one only when "Disabled" is
   // chosen); the Show menu hides any of those by hand. Distinct empty states,
   // so a fully disabled set doesn't show the first-run welcome.
-  const filter = dashFilter();
-  const enabled = filterTrackers(trackers, statsCache, filter, scrapeStatus);
+  const enabled = filterTrackers(trackers, statsCache, dashFilter(), scrapeStatus);
   if (!enabled.length) {
     renderGridControls([], statsCache);
     grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:50px 20px;color:var(--text3);font-size:13px">
-      ${filterActive(filter) ? 'No tracker matches these filters.'
-        : 'All trackers are disabled — re-enable them in Settings → Trackers, or choose Disabled above to see them.'}</div>`;
+      ${emptyMessage()}</div>`;
     return;
   }
 

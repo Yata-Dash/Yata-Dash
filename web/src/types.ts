@@ -387,6 +387,7 @@ export interface AppSettings {
   login_reset_on_link_click?: boolean;
   show_goal_pacing?: boolean | null;          // null = true — full pacing line on Detail's Targets section
   show_goal_chips?: boolean | null;           // null = true — compact on-track/behind chip on cards/table
+  show_filter_bar?: boolean | null;           // null = true — filter chips above the grid and the table
   hide_login_warning?: boolean;                // opt-out of the "login protection is off" banner (default false = warn)
   update_check_auto?: boolean;                 // opt-in daily update check (default false)
   trust_proxy_headers?: boolean;               // honor X-Forwarded-* behind a reverse proxy (default false)
