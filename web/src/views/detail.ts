@@ -835,25 +835,36 @@ function drawCharts(): void {
   }
 }
 
+/** A rank's time: at least it where history begins during it (+), at most it
+ *  where a change Yata missed falls inside it (up to), neither where it is both. */
+function rankLen(sec: number, atLeast: boolean, atMost: boolean): string {
+  const len = sec < 86400 ? 'under a day' : fmtEtaDays(sec / 86400);
+  if (atLeast && atMost) return `about ${len}`;
+  if (atMost) return sec < 86400 ? len : `up to ${len}`;
+  return atLeast && sec >= 86400 ? `${len}+` : len;
+}
+
 /** How long the account has held each rank, all its time in one added up. Every
  *  recorded change counts, whatever range the other charts show. */
 function rankTimeHtml(t: Tracker, stints: RankStint[]): string {
   if (!stints.length) return '<div class="detail-empty" style="padding:24px 10px;text-align:center">No rank recorded yet</div>';
-  const ranks = new Map<string, { sec: number; atLeast: boolean; when: string[] }>();
+  const ranks = new Map<string, { sec: number; atLeast: boolean; atMost: boolean; when: string[] }>();
   const held = stints[stints.length - 1];
   for (const s of stints) {
-    const r = ranks.get(s.rank) ?? { sec: 0, atLeast: false, when: [] };
+    const r = ranks.get(s.rank) ?? { sec: 0, atLeast: false, atMost: false, when: [] };
     const from = fmtDay(new Date(s.from * 1000));
     r.sec += s.to - s.from;
     r.atLeast ||= s.at_least;
+    r.atMost ||= !!s.at_most;
     r.when.push((s === held ? `since ${from}` : `${from} to ${fmtDay(new Date(s.to * 1000))}`)
-      + (s.at_least ? ', where your history begins' : ''));
+      + (s.at_least ? ', where your history begins' : '')
+      + (s.at_most ? ', with a change of rank Yata didn’t see' : ''));
     ranks.set(s.rank, r);
   }
   const longest = Math.max(...[...ranks.values()].map(r => r.sec));
   return `<div class="rank-time">${[...ranks].map(([name, r]) => {
     const color = safeColor(findGroupDef(groupDefs, t.def_key ?? '', name)?.style.color) || 'var(--accent)';
-    const len = r.sec < 86400 ? 'under a day' : fmtEtaDays(r.sec / 86400) + (r.atLeast ? '+' : '');
+    const len = rankLen(r.sec, r.atLeast, r.atMost);
     return `<div class="rank-time-row${name === held.rank ? ' is-held' : ''}" title="${esc(`${name}: ${r.when.join('; ')}`)}">
       <span class="rank-time-name">${esc(name)}</span>
       <span class="rank-time-bar"><span style="width:${(r.sec / longest * 100).toFixed(1)}%;background:${esc(color)}"></span></span>

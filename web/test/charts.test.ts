@@ -72,6 +72,18 @@ test('the time in each rank is added up, the rank held now marked', async () => 
   assert.equal($$('.detail-chart-open').length, 1, 'History has no such chart to open');
 });
 
+test('a change of rank Yata missed makes the time around it a bound', async () => {
+  answer({ ranks: [
+    stint('User', 120, 100, { at_least: true }),
+    stint('Member', 100, 80, { at_most: true }),
+    stint('User', 80, 70, { at_most: true }),
+    stint('Elite', 70, 10),
+  ] });
+  await openDetail(['rank_time']);
+  assert.deepEqual(rankRows(), ['User: about 1M', 'Member: up to 20D', 'Elite: 2M so far']);
+  assert.match($$('.rank-time-row')[1].title, /, with a change of rank Yata didn’t see$/);
+});
+
 test('a tracker with no rank recorded says so', async () => {
   answer({ ranks: [] });
   await openDetail(['rank_time']);

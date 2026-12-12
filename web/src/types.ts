@@ -341,6 +341,7 @@ export interface RankStint {
   from: number;      // unix sec
   to: number;        // now, for the rank it holds
   at_least: boolean; // it began before the tracker's history does
+  at_most?: boolean; // a change of rank Yata didn't see falls inside it
 }
 
 export interface HistorySeriesResponse {
