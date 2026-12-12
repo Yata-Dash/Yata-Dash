@@ -364,6 +364,10 @@
     "max_seed_days": 21,
     // The ratio at which a torrent needn't meet the minimum seed time.
     "seed_exempt_ratio": 1,
+    // hit_and_runs counts only open hit and runs, which clear once served.
+    // Leave out for a lifetime count. A tracker that reports both maps the
+    // open ones to active_hit_and_runs instead.
+    "hit_and_runs_are_current": true,
     // Concise fine print for rules that do not fit fixed thresholds, such as
     // size-based seed times, caps, partial-download thresholds, or H&R grace.
     "note": "Seed time increases with torrent size; see the tracker rules."

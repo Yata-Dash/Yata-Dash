@@ -457,6 +457,10 @@ type TrackerRules struct {
 	// match a group in the def's own list; anything else is ignored, which
 	// fails toward warning rather than toward silence.
 	LoginImmuneFromGroup string `json:"login_immune_from_group,omitempty"`
+	// HitAndRunsAreCurrent says the tracker's hit_and_runs counts only open
+	// hit and runs, which clear once served. Such a count is highlighted while
+	// above zero; a lifetime count only for a few days after it rises.
+	HitAndRunsAreCurrent bool `json:"hit_and_runs_are_current,omitempty"`
 	// Note carries concise fine print that cannot be represented by the fixed
 	// thresholds above, such as size-based seed-time formulas and H&R grace.
 	Note string `json:"note,omitempty"`

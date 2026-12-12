@@ -15,6 +15,7 @@ import type { Pacing } from '../utils/pacing';
 import { buildStatRows, buildScrapeRefreshBtn } from '../components/profile';
 import { localStore } from '../utils/storage';
 import { keepFocus } from '../utils/controls';
+import { hnrText, hnrView } from '../utils/hnr';
 
 type ReorderFn = (srcId: string, dstId: string) => void;
 
@@ -250,7 +251,7 @@ document.addEventListener('keydown', e => {
 /** Core fields shown in the card's compact stats grid (excluded from More Stats). */
 const CARD_CORE_FIELDS = new Set([
   'uploaded', 'downloaded', 'ratio', 'buffer', 'seed_size',
-  'avg_seed_time', 'seeding', 'leeching', 'bonus_points', 'hit_and_runs',
+  'avg_seed_time', 'seeding', 'leeching', 'bonus_points', 'hit_and_runs', 'active_hit_and_runs',
   'warnings', 'uploads_approved',
 ]);
 
@@ -364,7 +365,7 @@ export function renderCard(
     const requiredRatio = parseRatio(strOf(stats, 'required_ratio'));
     const effectiveMinRatio = !isNaN(requiredRatio) && requiredRatio > 0 ? requiredRatio : tracker.min_ratio;
     const rc       = ratioColorFor(ratio, effectiveMinRatio);
-    const hnr      = parseInt(strOf(stats, 'hit_and_runs')) || 0;
+    const hnr      = hnrView(stats, settings);
     // "API <time>" is when the API last RETURNED DATA, the same number as the
     // table's Last API Update column. fetched_at is only the attempt: on an API
     // failing for a week it read "API 09:52" over week-old numbers. The
@@ -406,7 +407,6 @@ export function renderCard(
       ? `Your required ratio: ${requiredRatio}`
       : tracker.min_ratio && tracker.min_ratio > 0 ? `Tracker minimum: ${tracker.min_ratio}` : '';
     const totalUploads = strOf(stats, 'uploads_approved');
-    const hnrColor = hnr < 1 ? 'green' : (settings.highlight_hnr !== false ? 'red' : 'text3');
     // Per-day trend rollover ("≈ 245.3 GiB per day") from the growth rates.
     const rTip = (f: string) => rateTip(stats?.rates, f, settings);
     // Bonus is floored and abbreviated in the box, so the exact figure joins
@@ -432,7 +432,7 @@ export function renderCard(
         ${stat('Bonus',         'bonus_points',    'orange', esc(fmtBonusPoints(bonusRaw) || '—'), bonusTip)}
         ${stat('Total Uploads', 'uploads_approved','green',  esc(totalUploads || '—'), rTip('uploads_approved'))}
         ${stat('Warnings',      'warnings',        warnings !== null && warnings > 0 ? 'red' : 'text3', warnings !== null ? String(warnings) : '—')}
-        ${stat('H&Rs',          'hit_and_runs',    hnrColor, String(hnr))}
+        <div class="stat-item${hnr.attention ? ' hnr-alert' : ''}"${hnr.tip ? ` title="${esc(hnr.tip)}"` : ''}><div class="stat-label">H&amp;Rs</div><div class="stat-value ${hnr.color}">${esc(hnrText(hnr))}${srcDot(fieldOf(stats, 'hit_and_runs'), settings)}</div></div>
       </div>
       ${cardExtras(targetsHtml, moreHtml)}
       ${buildRulesLine(tracker, stats, settings)}

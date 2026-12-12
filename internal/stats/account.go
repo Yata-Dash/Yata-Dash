@@ -58,6 +58,9 @@ type AccountPolicy struct {
 	// LoginImmune reports whether a user in the given group is exempt from
 	// that deadline (a rank perk). nil = no exemption is declared.
 	LoginImmune func(group string) bool
+	// HitAndRunsAreCurrent: the tracker's hit_and_runs counts only open hit
+	// and runs, which clear once served, rather than a lifetime record.
+	HitAndRunsAreCurrent bool
 }
 
 // deriveAccountFields adds the days-remaining fields to a merged view.

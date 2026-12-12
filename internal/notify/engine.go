@@ -35,18 +35,19 @@ type Recorder interface {
 // numericFields are stat fields exposed to conditions as numbers, with the unit
 // used for comparison. Sizes compare in GiB, durations in days.
 var numericFields = map[string]string{
-	"ratio":          "",
-	"buffer":         "GiB",
-	"uploaded":       "GiB",
-	"downloaded":     "GiB",
-	"seed_size":      "GiB",
-	"seeding":        "",
-	"leeching":       "",
-	"warnings":       "",
-	"hit_and_runs":   "",
-	"bonus_points":   "",
-	"avg_seed_time":  "days",
-	"total_seedtime": "days",
+	"ratio":               "",
+	"buffer":              "GiB",
+	"uploaded":            "GiB",
+	"downloaded":          "GiB",
+	"seed_size":           "GiB",
+	"seeding":             "",
+	"leeching":            "",
+	"warnings":            "",
+	"hit_and_runs":        "",
+	"active_hit_and_runs": "",
+	"bonus_points":        "",
+	"avg_seed_time":       "days",
+	"total_seedtime":      "days",
 }
 
 // quiFieldLabels names the per-tracker qui problem counts (see
@@ -615,6 +616,10 @@ func evalCondition(c models.Condition, merged models.MergedStats, cur, prev map[
 	case "unread_mail", "unread_notifications":
 		// Scraped presence flags ("true"/"false"; unset = unknown → not true).
 		return boolMatch(c.Op, cur[c.Field] == "true")
+	case "hit_and_runs_rose":
+		// Polled, but true only in the pass that sees the count go up, so it
+		// fires once for each new hit and run.
+		return boolMatch(c.Op, hnrRose(cur, prev))
 	case "promoted", "demoted", "target_met", "pathway_ready":
 		// One-shot event fields only ever match inside EvaluateEvent's
 		// point-in-time firing — a level-triggered poll (Evaluate/Announce)
@@ -654,6 +659,18 @@ func evalCondition(c models.Condition, merged models.MergedStats, cur, prev map[
 		return false
 	}
 	return compareNum(c.Op, have, want)
+}
+
+// hnrRose reports whether the hit and run count went up since the last pass.
+// No previous value is no rise: a tracker's first count is not news.
+func hnrRose(cur, prev map[string]string) bool {
+	was, ok := prev["hit_and_runs"]
+	if !ok {
+		return false
+	}
+	a, okA := numericValue("hit_and_runs", "", was)
+	b, okB := numericValue("hit_and_runs", "", cur["hit_and_runs"])
+	return okA && okB && b > a
 }
 
 // thresholdValue parses a condition's threshold. It differs from
@@ -832,6 +849,11 @@ func describeCondition(c models.Condition, merged models.MergedStats, cur, prev 
 		return "demoted (fires when a demotion happens)"
 	case "target_met":
 		return "target met (fires when a target is reached)"
+	case "hit_and_runs_rose":
+		if !hnrRose(cur, prev) {
+			return "no new hit and run"
+		}
+		return fmt.Sprintf("new hit and run: %s → %s", prev["hit_and_runs"], cur["hit_and_runs"])
 	case "pathway_ready":
 		return "pinned path ready (fires when every requirement for the next hop is met)"
 	case "ratio_min_eta_days":

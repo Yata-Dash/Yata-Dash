@@ -11,6 +11,7 @@ import { buildStatsPanel } from '../components/profile';
 import { buildTargets, fmtDateTime, makeSdot } from './grid';
 import { eventGlobeSvg } from '../utils/icons';
 import { accountWarningBadges, fmtKeyExpiry, fmtLastLogin, loginRuleText } from '../utils/account';
+import { hnrText, hnrView } from '../utils/hnr';
 
 interface TableCallbacks {
   onSort: (col: string) => void;
@@ -155,7 +156,7 @@ function buildTableRow(
   groupDefs: TrackerGroupMap = {},
 ): string {
   const s = statsCache[t.id];
-  const hnr = numOf(s, 'hit_and_runs') ?? 0;
+  const hnr = hnrView(s, settings);
   const isExp = expandedRows.has(t.id);
   const colspan = 2 + cols.length + 1;
 
@@ -169,7 +170,6 @@ function buildTableRow(
     cells += buildCell(col.key, t, s, settings, userGroupDef);
   });
 
-  const hnrHighlight = settings.highlight_hnr !== false;
   // esc() on the id attribute and jsId() in the handler: the same value, two
   // contexts, two different rules. The handler's jsId() does nothing for the
   // attribute — a quote there closes it and opens an onmouseover of the
@@ -177,7 +177,7 @@ function buildTableRow(
   // A click anywhere on the row expands it; the chevron is the same action as
   // a button, so the keyboard and a screen reader have it too. Its click
   // bubbles to the row's handler.
-  const mainTr = `<tr class="tr-main${hnr >= 1 && hnrHighlight ? ' hnr-row' : ''}" id="trow-${esc(t.id)}" onclick="toggleRow('${jsId(t.id)}')">
+  const mainTr = `<tr class="tr-main${hnr.attention ? ' hnr-row' : ''}" id="trow-${esc(t.id)}" onclick="toggleRow('${jsId(t.id)}')">
     <td style="text-align:center;padding-left:10px">
       <button type="button" class="row-expand" aria-expanded="${isExp}" data-focus-key="expand:${esc(t.id)}"
         aria-label="${isExp ? 'Hide' : 'Show'} details for ${esc(t.name)}">
@@ -303,11 +303,9 @@ function buildCell(
       return `<td class="td-mono td-center" style="color:var(--amber)">${v !== null ? String(v) + dot('leeching') : dash}</td>`;
     }
     case 'hit_and_runs': {
-      const v = numOf(s, 'hit_and_runs');
-      const hnr = v ?? 0;
-      const color = hnr < 1 ? 'var(--green)' : (settings.highlight_hnr !== false ? 'var(--red)' : 'var(--text3)');
-      return `<td class="td-center td-mono" style="color:${color}">
-      ${v !== null ? String(hnr) + dot('hit_and_runs') : dash}</td>`;
+      const v = hnrView(s, settings);
+      return `<td class="td-center td-mono" style="color:var(--${v.color})"${v.tip ? ` title="${esc(v.tip)}"` : ''}>
+      ${v.total !== null ? esc(hnrText(v)) + dot('hit_and_runs') : dash}</td>`;
     }
     case 'account_age': {
       const jd = strOf(s, 'join_date');

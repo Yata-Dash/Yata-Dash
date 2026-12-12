@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -778,6 +779,46 @@ func (d *DB) FieldEndpointsSince(trackerID string, fields []string, since time.T
 		out[p.Field] = append(out[p.Field], p)
 	}
 	return out, rows.Err()
+}
+
+// DailyRiseSince adds up how far one field rose from day to day since
+// `since`, counting from the last daily value before it. Falls are ignored, so
+// a count that went 2 → 1 → 2 rose by one. A first value with none before it
+// is not a rise: a tracker added today has not just gained its whole count.
+func (d *DB) DailyRiseSince(trackerID, field string, since time.Time) (float64, error) {
+	day := utcDay(since)
+	rows, err := d.sql.Query(`SELECT day, value FROM (SELECT day, value FROM history_daily
+			WHERE tracker_id = ? AND field = ? AND day < ? ORDER BY day DESC LIMIT 1)
+		UNION ALL
+		SELECT day, value FROM history_daily WHERE tracker_id = ? AND field = ? AND day >= ?`,
+		trackerID, field, day, trackerID, field, day)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	type point struct {
+		day   int64
+		value float64
+	}
+	var pts []point
+	for rows.Next() {
+		var p point
+		if err := rows.Scan(&p.day, &p.value); err != nil {
+			return 0, err
+		}
+		pts = append(pts, p)
+	}
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	sort.Slice(pts, func(i, j int) bool { return pts[i].day < pts[j].day })
+	rise := 0.0
+	for i := 1; i < len(pts); i++ {
+		if step := pts[i].value - pts[i-1].value; step > 0 {
+			rise += step
+		}
+	}
+	return rise, nil
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

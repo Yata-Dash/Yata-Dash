@@ -22,7 +22,7 @@ func TestImportAppliesLoadMigrations(t *testing.T) {
 		"notifications": {
 			"destinations": [{"id":"hook1","name":"Discord","type":"discord","enabled":true}],
 			"rules": [],
-			"seed_version": 5,
+			"seed_version": 6,
 			"seeded_default_rules": true
 		}
 	}`
@@ -68,8 +68,8 @@ func TestImportOfOlderExportGetsOnlyMissingBatches(t *testing.T) {
 	if n.SeedVersion != seedVersion {
 		t.Errorf("SeedVersion = %d, want %d", n.SeedVersion, seedVersion)
 	}
-	if len(n.Rules) != 1 || n.Rules[0].Name != "Pinned path requirements met" {
-		t.Errorf("want only the batch-5 rule, got %+v", n.Rules)
+	if len(n.Rules) != 2 || n.Rules[0].Name != "Pinned path requirements met" || n.Rules[1].Name != "New hit and run" {
+		t.Errorf("want only the batch-5 and batch-6 rules, got %+v", n.Rules)
 	}
 }
 
@@ -79,7 +79,7 @@ func TestOpenRestoresCentreOnFullySeededConfig(t *testing.T) {
 	raw := `{
 		"settings": {},
 		"trackers": [],
-		"notifications": {"destinations": [], "rules": [], "seed_version": 5, "seeded_default_rules": true}
+		"notifications": {"destinations": [], "rules": [], "seed_version": 6, "seeded_default_rules": true}
 	}`
 	if err := os.WriteFile(path, []byte(raw), 0o644); err != nil {
 		t.Fatal(err)

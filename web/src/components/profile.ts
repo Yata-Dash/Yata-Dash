@@ -41,6 +41,7 @@ export const STAT_ROW_DEFS: StatRowDef[] = [
   { key: 'seeding',         label: 'Seeding',         color: 'blue'   },
   { key: 'leeching',        label: 'Leeching',        color: 'amber'  },
   { key: 'hit_and_runs',    label: 'Hit & Runs',      color: v => (parseInt(v) || 0) >= 1 ? 'red' : 'green' },
+  { key: 'active_hit_and_runs', label: 'Active Hit & Runs', color: v => (parseInt(v) || 0) >= 1 ? 'red' : 'green' },
   { key: 'seed_size',       label: 'Seed Size',       color: 'teal',   fmt: displaySize },
   { key: 'avg_seed_time',   label: 'Avg Seed Time',   color: 'pink',  fmt: fmtDuration },
   { key: 'total_seedtime',  label: 'Total Seed Time', color: 'pink',  fmt: fmtDuration },
@@ -79,6 +80,9 @@ const NON_ROW_FIELDS = new Set([
   // can compare one number across trackers with different policies; as rows
   // they would just restate the two dated rows above as bare integers.
   'days_since_login', 'login_days_remaining', 'api_key_expiry_days', 'login_immune',
+  // Derived hit and run state (internal/stats/hnr.go), shown as the highlight
+  // and in the count's tooltip rather than as rows.
+  'new_hit_and_runs', 'hnr_attention',
   // Account information, rendered in the Info column instead (see above).
   'last_login', 'api_key_expires_at',
   // The current group's own styling, reported alongside the rank by platforms
@@ -135,7 +139,7 @@ export function buildStatRows(
     const colorDef = def.key === 'ratio' && effectiveMinRatio && effectiveMinRatio > 0
       ? (v: string) => ratioColorFor(parseRatio(v), effectiveMinRatio)
       // Highlight toggle for hit & runs — neutral instead of red when off.
-      : def.key === 'hit_and_runs' && settings?.highlight_hnr === false
+      : (def.key === 'hit_and_runs' || def.key === 'active_hit_and_runs') && settings?.highlight_hnr === false
       ? (v: string) => (parseInt(v) || 0) >= 1 ? 'text3' : 'green'
       : def.color;
     push(def.key, def.label, colorDef, def.fmt);
