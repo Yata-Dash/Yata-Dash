@@ -44,14 +44,15 @@ export function renderFilterBar(containerId: string, trackers: Tracker[], statsC
   // What the other groups count: the trackers the dashboard can show at all.
   const pool = trackers.filter(t => status.get(t.id) !== 'disabled' || filter.status.includes('disabled'));
   const count = (pred: (t: Tracker) => boolean, from = pool) => from.filter(pred).length;
-  const types = [...new Set(trackers.map(typeOf))].sort((a, b) => a.localeCompare(b));
+  // A chosen type stays listed after its last tracker goes, so it can be turned off.
+  const types = [...new Set([...trackers.map(typeOf), ...filter.type])].sort((a, b) => a.localeCompare(b));
   const shown = filterTrackers(trackers, statsCache, filter, scrape).length;
 
   el.innerHTML = `
     <span class="df-group"><span class="df-label">Status</span>
       ${STATUS_CHIPS.map(c => chip('status', c.value, c.label, c.tip, filter.status.includes(c.value),
         count(t => status.get(t.id) === c.value, trackers))).join('')}</span>
-    ${types.length > 1 ? `<span class="df-group"><span class="df-label">Type</span>
+    ${types.length > 1 || filter.type.length ? `<span class="df-group"><span class="df-label">Type</span>
       ${types.map(ty => chip('type', ty, ty, `Trackers of type ${ty}`, filter.type.includes(ty), count(t => typeOf(t) === ty))).join('')}</span>` : ''}
     <span class="df-group">${chip('event', 'on', 'Event on', 'The tracker has an event on now', filter.event,
       count(t => String(statsCache[t.id]?.fields?.['active_event']?.value ?? '').trim() !== ''))}</span>

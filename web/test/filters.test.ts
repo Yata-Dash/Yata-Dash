@@ -163,3 +163,16 @@ test('with every tracker of one type the Type group is left out', () => {
   assert.equal(doc.querySelector('#grid-filters .df-chip[data-filter="type"]'), null);
   assert.ok(doc.querySelector('#grid-filters .df-chip[data-filter="status"]'));
 });
+
+test('a chosen type whose trackers are gone stays listed, so it can be turned off', () => {
+  draw();
+  chip('grid-filters', 'type', 'Manual entry').click();
+  const left = [tracker('alpha'), tracker('beta')];
+  bar.setFilterRerender(() => keepFocus(() => grid.renderGrid(left, cache, () => {}, settings, {})));
+  keepFocus(() => grid.renderGrid(left, cache, () => {}, settings, {}));
+  const gone = chip('grid-filters', 'type', 'Manual entry');
+  assert.equal(gone.getAttribute('aria-pressed'), 'true');
+  gone.click();
+  assert.deepEqual(cards(), ['alpha', 'beta']);
+  bar.setFilterRerender(draw);
+});
