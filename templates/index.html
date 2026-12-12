@@ -453,7 +453,7 @@
                   </div>
 
                   <label class="set-toggle">
-                    <button type="button" class="toggle-track" id="s-backup-track" onclick="toggleSettingsBackup()" role="switch" aria-checked="false"><span class="toggle-thumb"></span></button>
+                    <button type="button" class="toggle-track" id="s-backup-track" data-switch role="switch" aria-checked="false"><span class="toggle-thumb"></span></button>
                     <span class="set-toggle-label">Automatic config backups</span>
                     <i class="set-info" role="img" title="Periodically saves a copy of your config to the backups folder. Off by default." aria-label="Periodically saves a copy of your config to the backups folder. Off by default."></i>
                   </label>
@@ -567,13 +567,13 @@
                     <h2 class="set-section-title">On cards &amp; table</h2>
                   <p class="set-section-note">What the grid and the table show.</p>
                   </div>
-                  <label class="set-toggle"><button type="button" class="toggle-track" id="s-filter-bar-track" onclick="toggleSettingsFilterBar()" role="switch" aria-checked="false"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Filter bar</span><i class="set-info" role="img" title="The row of filters above the grid and the table: status, type and alerts. Hidden, it filters nothing; your choices come back when you show it again." aria-label="The row of filters above the grid and the table: status, type and alerts. Hidden, it filters nothing; your choices come back when you show it again."></i></label>
-                  <label class="set-toggle"><button type="button" class="toggle-track" id="s-favicon-track" onclick="toggleSettingsFavicon()" role="switch" aria-checked="false"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Tracker favicons</span><i class="set-info" role="img" title="Display each tracker's favicon next to its name in cards and the detail table" aria-label="Display each tracker's favicon next to its name in cards and the detail table"></i></label>
-                  <label class="set-toggle"><button type="button" class="toggle-track" id="s-stat-src-track" onclick="toggleSettingsStatSources()" role="switch" aria-checked="false"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Stat source dots</span><i class="set-info" role="img" title="Adds a small dot next to each stat showing whether it came from the tracker API or a profile scrape" aria-label="Adds a small dot next to each stat showing whether it came from the tracker API or a profile scrape"></i></label>
-                  <label class="set-toggle"><button type="button" class="toggle-track" id="s-tracker-rules-track" onclick="toggleSettingsTrackerRules()" role="switch" aria-checked="false"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Tracker rules on cards</span><i class="set-info" role="img" title="A compact reference line at the bottom of each card with the tracker's account rules from its definition — min ratio and min seed time (e.g. &quot;Ratio ≥ 1 · Seed ≥ 10 days&quot;). Display only; the Detail view's Rules section always shows." aria-label="A compact reference line at the bottom of each card with the tracker's account rules from its definition — min ratio and min seed time (e.g. &quot;Ratio ≥ 1 · Seed ≥ 10 days&quot;). Display only; the Detail view's Rules section always shows."></i></label>
-                  <label class="set-toggle"><button type="button" class="toggle-track" id="s-unread-mail-track" onclick="toggleSettingsUnreadMail()" role="switch" aria-checked="false"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Unread mail icon</span><i class="set-info" role="img" title="Shows an envelope on a tracker's card (and in the detail table's expanded info) when the tracker reports unread mail — from its API where it says so, otherwise from the profile page on each scrape. The icon’s tooltip says which, and when." aria-label="Shows an envelope on a tracker's card (and in the detail table's expanded info) when the tracker reports unread mail — from its API where it says so, otherwise from the profile page on each scrape. The icon’s tooltip says which, and when."></i></label>
-                  <label class="set-toggle"><button type="button" class="toggle-track" id="s-unread-notif-track" onclick="toggleSettingsUnreadNotif()" role="switch" aria-checked="false"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Unread notifications icon</span><i class="set-info" role="img" title="Same, but a bell for the tracker's notification feed (likes, comments, system messages) — often noisier than mail, so it gets its own toggle." aria-label="Same, but a bell for the tracker's notification feed (likes, comments, system messages) — often noisier than mail, so it gets its own toggle."></i></label>
-                  <label class="set-toggle"><button type="button" class="toggle-track" id="s-hnr-highlight-track" onclick="toggleSettingsHnrHighlight()" role="switch" aria-checked="false"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Highlight hit &amp; runs</span><i class="set-info" role="img" title="Shows hit &amp; runs in red, and highlights a tracker while its hit &amp; runs need attention: while any are active, or for a few days after a new one where the tracker only gives a lifetime count." aria-label="Shows hit &amp; runs in red, and highlights a tracker while its hit &amp; runs need attention: while any are active, or for a few days after a new one where the tracker only gives a lifetime count."></i></label>
+                  <label class="set-toggle"><button type="button" class="toggle-track" id="s-filter-bar-track" data-switch role="switch" aria-checked="false"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Filter bar</span><i class="set-info" role="img" title="The row of filters above the grid and the table: status, type and alerts. Hidden, it filters nothing; your choices come back when you show it again." aria-label="The row of filters above the grid and the table: status, type and alerts. Hidden, it filters nothing; your choices come back when you show it again."></i></label>
+                  <label class="set-toggle"><button type="button" class="toggle-track" id="s-favicon-track" data-switch role="switch" aria-checked="false"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Tracker favicons</span><i class="set-info" role="img" title="Display each tracker's favicon next to its name in cards and the detail table" aria-label="Display each tracker's favicon next to its name in cards and the detail table"></i></label>
+                  <label class="set-toggle"><button type="button" class="toggle-track" id="s-stat-src-track" data-switch role="switch" aria-checked="false"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Stat source dots</span><i class="set-info" role="img" title="Adds a small dot next to each stat showing whether it came from the tracker API or a profile scrape" aria-label="Adds a small dot next to each stat showing whether it came from the tracker API or a profile scrape"></i></label>
+                  <label class="set-toggle"><button type="button" class="toggle-track" id="s-tracker-rules-track" data-switch role="switch" aria-checked="false"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Tracker rules on cards</span><i class="set-info" role="img" title="A compact reference line at the bottom of each card with the tracker's account rules from its definition — min ratio and min seed time (e.g. &quot;Ratio ≥ 1 · Seed ≥ 10 days&quot;). Display only; the Detail view's Rules section always shows." aria-label="A compact reference line at the bottom of each card with the tracker's account rules from its definition — min ratio and min seed time (e.g. &quot;Ratio ≥ 1 · Seed ≥ 10 days&quot;). Display only; the Detail view's Rules section always shows."></i></label>
+                  <label class="set-toggle"><button type="button" class="toggle-track" id="s-unread-mail-track" data-switch role="switch" aria-checked="false"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Unread mail icon</span><i class="set-info" role="img" title="Shows an envelope on a tracker's card (and in the detail table's expanded info) when the tracker reports unread mail — from its API where it says so, otherwise from the profile page on each scrape. The icon’s tooltip says which, and when." aria-label="Shows an envelope on a tracker's card (and in the detail table's expanded info) when the tracker reports unread mail — from its API where it says so, otherwise from the profile page on each scrape. The icon’s tooltip says which, and when."></i></label>
+                  <label class="set-toggle"><button type="button" class="toggle-track" id="s-unread-notif-track" data-switch role="switch" aria-checked="false"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Unread notifications icon</span><i class="set-info" role="img" title="Same, but a bell for the tracker's notification feed (likes, comments, system messages) — often noisier than mail, so it gets its own toggle." aria-label="Same, but a bell for the tracker's notification feed (likes, comments, system messages) — often noisier than mail, so it gets its own toggle."></i></label>
+                  <label class="set-toggle"><button type="button" class="toggle-track" id="s-hnr-highlight-track" data-switch role="switch" aria-checked="false"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Highlight hit &amp; runs</span><i class="set-info" role="img" title="Shows hit &amp; runs in red, and highlights a tracker while its hit &amp; runs need attention: while any are active, or for a few days after a new one where the tracker only gives a lifetime count." aria-label="Shows hit &amp; runs in red, and highlights a tracker while its hit &amp; runs need attention: while any are active, or for a few days after a new one where the tracker only gives a lifetime count."></i></label>
                   <div class="form-group" style="margin:4px 0 0">
                     <label class="form-label" for="s-hnr-days">Highlight a new hit &amp; run for</label>
                     <div style="display:flex;align-items:center;gap:8px">
@@ -589,10 +589,10 @@
                     <h2 class="set-section-title">Targets &amp; goals</h2>
                   <p class="set-section-note">Projections and pacing on target rows.</p>
                   </div>
-                  <label class="set-toggle"><button type="button" class="toggle-track" id="s-target-eta-track" onclick="toggleSettingsTargetEtas()" role="switch" aria-checked="false"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Time estimates on targets</span><i class="set-info" role="img" title="Shows estimated time to reach each target and your next group, from your recent growth rate (uploads, seed size, bonus, account age). Independent of the Pathways estimates." aria-label="Shows estimated time to reach each target and your next group, from your recent growth rate (uploads, seed size, bonus, account age). Independent of the Pathways estimates."></i></label>
-                  <label class="set-toggle"><button type="button" class="toggle-track" id="s-goal-chips-track" onclick="toggleSettingsGoalChips()" role="switch" aria-checked="false"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Goal chips</span><i class="set-info" role="img" title="A compact &quot;on track&quot; / &quot;behind&quot; / &quot;overdue&quot; chip after a target's time estimate, on grid cards and the table's expanded targets — independent of the Detail pacing line above." aria-label="A compact &quot;on track&quot; / &quot;behind&quot; / &quot;overdue&quot; chip after a target's time estimate, on grid cards and the table's expanded targets — independent of the Detail pacing line above."></i></label>
-                  <label class="set-toggle"><button type="button" class="toggle-track" id="s-goal-pacing-track" onclick="toggleSettingsGoalPacing()" role="switch" aria-checked="false"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Goal pacing on Detail</span><i class="set-info" role="img" title="On the Tracker Detail page, shows a line under each target with a deadline: the rate you need vs. your recent rate, and an on-track/behind verdict (or the extra upload needed for a ratio goal)." aria-label="On the Tracker Detail page, shows a line under each target with a deadline: the rate you need vs. your recent rate, and an on-track/behind verdict (or the extra upload needed for a ratio goal)."></i></label>
-                  <label class="set-toggle"><button type="button" class="toggle-track" id="s-rate-hover-track" onclick="toggleSettingsRateHovers()" role="switch" aria-checked="false"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Trend rate on hover</span><i class="set-info" role="img" title="Hovering a stat shows its recent per-day trend — e.g. bonus points &quot;≈ 3,423 per day&quot; or download &quot;≈ 245.3 GiB per day&quot; (upload, download, buffer, bonus, uploads)." aria-label="Hovering a stat shows its recent per-day trend — e.g. bonus points &quot;≈ 3,423 per day&quot; or download &quot;≈ 245.3 GiB per day&quot; (upload, download, buffer, bonus, uploads)."></i></label>
+                  <label class="set-toggle"><button type="button" class="toggle-track" id="s-target-eta-track" data-switch role="switch" aria-checked="false"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Time estimates on targets</span><i class="set-info" role="img" title="Shows estimated time to reach each target and your next group, from your recent growth rate (uploads, seed size, bonus, account age). Independent of the Pathways estimates." aria-label="Shows estimated time to reach each target and your next group, from your recent growth rate (uploads, seed size, bonus, account age). Independent of the Pathways estimates."></i></label>
+                  <label class="set-toggle"><button type="button" class="toggle-track" id="s-goal-chips-track" data-switch role="switch" aria-checked="false"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Goal chips</span><i class="set-info" role="img" title="A compact &quot;on track&quot; / &quot;behind&quot; / &quot;overdue&quot; chip after a target's time estimate, on grid cards and the table's expanded targets — independent of the Detail pacing line above." aria-label="A compact &quot;on track&quot; / &quot;behind&quot; / &quot;overdue&quot; chip after a target's time estimate, on grid cards and the table's expanded targets — independent of the Detail pacing line above."></i></label>
+                  <label class="set-toggle"><button type="button" class="toggle-track" id="s-goal-pacing-track" data-switch role="switch" aria-checked="false"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Goal pacing on Detail</span><i class="set-info" role="img" title="On the Tracker Detail page, shows a line under each target with a deadline: the rate you need vs. your recent rate, and an on-track/behind verdict (or the extra upload needed for a ratio goal)." aria-label="On the Tracker Detail page, shows a line under each target with a deadline: the rate you need vs. your recent rate, and an on-track/behind verdict (or the extra upload needed for a ratio goal)."></i></label>
+                  <label class="set-toggle"><button type="button" class="toggle-track" id="s-rate-hover-track" data-switch role="switch" aria-checked="false"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Trend rate on hover</span><i class="set-info" role="img" title="Hovering a stat shows its recent per-day trend — e.g. bonus points &quot;≈ 3,423 per day&quot; or download &quot;≈ 245.3 GiB per day&quot; (upload, download, buffer, bonus, uploads)." aria-label="Hovering a stat shows its recent per-day trend — e.g. bonus points &quot;≈ 3,423 per day&quot; or download &quot;≈ 245.3 GiB per day&quot; (upload, download, buffer, bonus, uploads)."></i></label>
 <div class="form-group" style="margin-bottom:10px">
               <div style="font-size:13px;font-weight:600;color:var(--text);margin-bottom:6px">Duration format</div>
               <div style="font-size:11px;color:var(--text3);margin-bottom:10px">Format for trend estimates on dashboard and in pathways.
@@ -629,16 +629,16 @@
                     <h2 class="set-section-title">Privacy</h2>
                   <p class="set-section-note">What Yata puts on screen that you might not want in a screenshot.</p>
                   </div>
-                  <label class="set-toggle"><button type="button" class="toggle-track" id="s-private-track" onclick="toggleSettingsPrivate()" role="switch" aria-checked="false"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Blur usernames</span><i class="set-info" role="img" title="Blurs usernames so you can share screenshots without exposing account details" aria-label="Blurs usernames so you can share screenshots without exposing account details"></i></label>
+                  <label class="set-toggle"><button type="button" class="toggle-track" id="s-private-track" data-switch role="switch" aria-checked="false"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Blur usernames</span><i class="set-info" role="img" title="Blurs usernames so you can share screenshots without exposing account details" aria-label="Blurs usernames so you can share screenshots without exposing account details"></i></label>
                 </div>
                 <div class="set-section">
                   <div class="set-section-head">
                     <h2 class="set-section-title">Pathways</h2>
                   <p class="set-section-note">Options for the invite-route view.</p>
                   </div>
-                  <label class="set-toggle"><button type="button" class="toggle-track" id="s-pw-eta-track" onclick="toggleSettingsPathwayEtas()" role="switch" aria-checked="false"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Estimated time to reach</span><i class="set-info" role="img" title="Shows overall arrival estimates on paths and classes, including exact account-age countdowns. Progress bars always show." aria-label="Shows overall arrival estimates on paths and classes, including exact account-age countdowns. Progress bars always show."></i></label>
-                  <label class="set-toggle"><button type="button" class="toggle-track" id="s-pw-disabled-track" onclick="toggleSettingsPathwayDisabled()" role="switch" aria-checked="false"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Include disabled trackers</span><i class="set-info" role="img" title="Lets trackers you've disabled still show the paths leading out of them — useful for imported trackers Yata has no definition for yet. They're marked as disabled, and because no stats are available they never show a time estimate." aria-label="Lets trackers you've disabled still show the paths leading out of them — useful for imported trackers Yata has no definition for yet. They're marked as disabled, and because no stats are available they never show a time estimate."></i></label>
-                  <label class="set-toggle"><button type="button" class="toggle-track" id="s-trend-est-track" onclick="toggleSettingsTrendEstimates()" role="switch" aria-checked="false"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Stat trend estimates</span><i class="set-info" role="img" title="Projects upload / seed size / bonus requirements from your last 7 days of growth (≈ chips on individual stats)" aria-label="Projects upload / seed size / bonus requirements from your last 7 days of growth (≈ chips on individual stats)"></i></label>
+                  <label class="set-toggle"><button type="button" class="toggle-track" id="s-pw-eta-track" data-switch role="switch" aria-checked="false"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Estimated time to reach</span><i class="set-info" role="img" title="Shows overall arrival estimates on paths and classes, including exact account-age countdowns. Progress bars always show." aria-label="Shows overall arrival estimates on paths and classes, including exact account-age countdowns. Progress bars always show."></i></label>
+                  <label class="set-toggle"><button type="button" class="toggle-track" id="s-pw-disabled-track" data-switch role="switch" aria-checked="false"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Include disabled trackers</span><i class="set-info" role="img" title="Lets trackers you've disabled still show the paths leading out of them — useful for imported trackers Yata has no definition for yet. They're marked as disabled, and because no stats are available they never show a time estimate." aria-label="Lets trackers you've disabled still show the paths leading out of them — useful for imported trackers Yata has no definition for yet. They're marked as disabled, and because no stats are available they never show a time estimate."></i></label>
+                  <label class="set-toggle"><button type="button" class="toggle-track" id="s-trend-est-track" data-switch role="switch" aria-checked="false"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Stat trend estimates</span><i class="set-info" role="img" title="Projects upload / seed size / bonus requirements from your last 7 days of growth (≈ chips on individual stats)" aria-label="Projects upload / seed size / bonus requirements from your last 7 days of growth (≈ chips on individual stats)"></i></label>
                 </div>
                 </div>
               </div>
@@ -691,7 +691,7 @@
                   <h2 class="set-section-title">Login records</h2>
                   <p class="set-section-note">Where login dates come from when a tracker&rsquo;s API doesn&rsquo;t report them.</p>
                 </div>
-                <label class="set-toggle"><button type="button" class="toggle-track" id="s-login-click-track" onclick="toggleSettingsLoginClick()" role="switch" aria-checked="false"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Opening a tracker counts as a login</span><i class="set-info" role="img" title="Clicking a tracker's link from Yata records a login for it, feeding the inactivity countdown. Off by default — with it off you can still record one explicitly from the tracker's Detail page. Yata never sees you log in; this only ever stores what you tell it." aria-label="Clicking a tracker's link from Yata records a login for it, feeding the inactivity countdown. Off by default — with it off you can still record one explicitly from the tracker's Detail page. Yata never sees you log in; this only ever stores what you tell it."></i></label>
+                <label class="set-toggle"><button type="button" class="toggle-track" id="s-login-click-track" data-switch role="switch" aria-checked="false"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Opening a tracker counts as a login</span><i class="set-info" role="img" title="Clicking a tracker's link from Yata records a login for it, feeding the inactivity countdown. Off by default — with it off you can still record one explicitly from the tracker's Detail page. Yata never sees you log in; this only ever stores what you tell it." aria-label="Clicking a tracker's link from Yata records a login for it, feeding the inactivity countdown. Off by default — with it off you can still record one explicitly from the tracker's Detail page. Yata never sees you log in; this only ever stores what you tell it."></i></label>
               </div>
               </div>
               <div class="set-section">
@@ -701,7 +701,7 @@
                 </div>
             <div class="form-group" style="margin-bottom:10px">
               <label style="display:flex;align-items:center;gap:10px;cursor:pointer">
-                <button type="button" class="toggle-track" id="s-api-only-track" onclick="_settingsToggle('s-api-only-track')" role="switch" aria-checked="false"><span class="toggle-thumb"></span></button>
+                <button type="button" class="toggle-track" id="s-api-only-track" data-switch role="switch" aria-checked="false"><span class="toggle-thumb"></span></button>
                 <div>
                   <div style="font-size:13px;font-weight:600;color:var(--text)">API only mode</div>
                   <div style="font-size:11px;color:var(--text3);margin-top:2px">Disables all HTML profile scraping. Only stats available via the tracker API will be shown.</div>
@@ -712,7 +712,7 @@
               <label style="font-size:13px;font-weight:600;color:var(--text);margin-bottom:6px;display:flex;align-items:center;gap:5px">Scrape interval <i class="set-info" role="img" title="Each tracker scrapes at this interval or its own limit, whichever is longer." aria-label="Each tracker scrapes at this interval or its own limit, whichever is longer."></i></label>
               <div style="display:flex;align-items:center;gap:8px">
                 <input type="number" id="s-scrape-interval" class="form-input" min="60" style="width:100px"
-                  placeholder="120" oninput="_softValidateScrapeInterval()" onchange="_commitScrapeInterval()">
+                  placeholder="120">
                 <span class="input-unit">min</span>
                 <span id="s-scrape-interval-lock" style="font-size:11px;color:var(--amber);display:none">🔒 locked — derived from max scrapes</span>
               </div>
@@ -723,14 +723,14 @@
               <label style="font-size:13px;font-weight:600;color:var(--text);margin-bottom:6px;display:flex;align-items:center;gap:5px">Max scrapes per day <i class="set-info" role="img" title="Each tracker still honours its own cap, or its operator's, whichever is lower. Resets at UTC midnight." aria-label="Each tracker still honours its own cap, or its operator's, whichever is lower. Resets at UTC midnight."></i></label>
               <div style="display:flex;align-items:center;gap:8px">
                 <input type="number" id="s-max-scrapes" class="form-input" min="0" style="width:100px"
-                  placeholder="0" oninput="_onMaxScrapesChange()">
+                  placeholder="0">
                 <span class="input-unit">per tracker, per UTC day</span>
               </div>
               <span style="display:block;font-size:11px;color:var(--text3);margin-top:4px">0 = no global cap.</span>
             </div>
             <div class="form-group" style="margin-bottom:10px" id="s-auto-interval-group">
               <label style="display:flex;align-items:center;gap:8px;cursor:pointer">
-                <input type="checkbox" id="s-auto-interval" style="accent-color:var(--accent);width:14px;height:14px" onchange="_onAutoIntervalChange()">
+                <input type="checkbox" id="s-auto-interval" style="accent-color:var(--accent);width:14px;height:14px">
                 <div>
                   <span style="font-size:13px;color:var(--text);display:inline-flex;align-items:center;gap:5px">Auto-calculate interval from max scrapes <i class="set-info" role="img" title="Locks the interval field and sets it to 1440 divided by the daily maximum — 24 scrapes becomes 60 minutes." aria-label="Locks the interval field and sets it to 1440 divided by the daily maximum — 24 scrapes becomes 60 minutes."></i></span>
                 </div>
@@ -1211,7 +1211,7 @@
 
               <div class="set-card">
                 <div class="set-card-head">
-                  <button type="button" class="toggle-track" id="s-qui-bars-track" onclick="toggleSettingsQuiBars()" role="switch" title="Show the qui bar on the dashboard" aria-label="Show the qui bar on the dashboard" aria-checked="false"><span class="toggle-thumb"></span></button>
+                  <button type="button" class="toggle-track" id="s-qui-bars-track" data-switch role="switch" title="Show the qui bar on the dashboard" aria-label="Show the qui bar on the dashboard" aria-checked="false"><span class="toggle-thumb"></span></button>
                   <span class="set-card-name">qui</span>
                   <span class="set-card-meta">qBittorrent stats along the top of the dashboard</span>
                   <div class="set-card-actions">
@@ -1219,7 +1219,7 @@
                   </div>
                 </div>
 
-                <!-- Greyed out by toggleSettingsQuiBars() while qui is off. -->
+                <!-- Greyed out while the qui switch is off. -->
                 <div class="set-card-body" id="s-qui-options">
                   <!-- Connection and instances sit side by side because they
                        are cause and effect: the list fills in as the address
@@ -1278,12 +1278,12 @@
                   </div>
                   <div class="set-card-row">
                     <div class="form-group" style="margin-bottom:0">
-                      <label class="set-toggle" style="margin-bottom:0"><button type="button" class="toggle-track" id="s-qui-seed-time-track" onclick="toggleSettingsQuiSeedTime()" role="switch" aria-checked="false" aria-describedby="s-qui-seed-time-hint"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Estimate average seed time</span></label>
+                      <label class="set-toggle" style="margin-bottom:0"><button type="button" class="toggle-track" id="s-qui-seed-time-track" data-switch role="switch" aria-checked="false" aria-describedby="s-qui-seed-time-hint"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Estimate average seed time</span></label>
                       <span class="form-hint" id="s-qui-seed-time-hint" style="color:var(--amber)">Only an estimate, and likely higher than the tracker&rsquo;s own figure: qui can&rsquo;t count torrents you&rsquo;ve removed. Used only where a tracker doesn&rsquo;t report one, and never to say you&rsquo;ve reached a rank.</span>
                     </div>
                   </div>
                   <div class="set-card-row">
-                    <label class="set-toggle" style="margin-bottom:0"><button type="button" class="toggle-track" id="s-qui-alerts-track" onclick="toggleSettingsQuiAlerts()" role="switch" aria-checked="false"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Count problem torrents, and those that still need seeding</span><i class="set-info" role="img" title="Counts each tracker's unregistered, tracker-down, tracker-error and errored torrents on each refresh, and those you haven't seeded for as long as it asks, for alert rules such as &ldquo;unregistered torrents &gt; 0&rdquo;. Those that still need seeding show in the qui bar; nothing is shown on cards." aria-label="Counts each tracker's unregistered, tracker-down, tracker-error and errored torrents on each refresh, and those you haven't seeded for as long as it asks, for alert rules. Those that still need seeding show in the qui bar."></i></label>
+                    <label class="set-toggle" style="margin-bottom:0"><button type="button" class="toggle-track" id="s-qui-alerts-track" data-switch role="switch" aria-checked="false"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Count problem torrents, and those that still need seeding</span><i class="set-info" role="img" title="Counts each tracker's unregistered, tracker-down, tracker-error and errored torrents on each refresh, and those you haven't seeded for as long as it asks, for alert rules such as &ldquo;unregistered torrents &gt; 0&rdquo;. Those that still need seeding show in the qui bar; nothing is shown on cards." aria-label="Counts each tracker's unregistered, tracker-down, tracker-error and errored torrents on each refresh, and those you haven't seeded for as long as it asks, for alert rules. Those that still need seeding show in the qui bar."></i></label>
                   </div>
                 </div><!-- /s-qui-options -->
               </div>
@@ -1380,129 +1380,6 @@
     </div>
   </div>
 </div>
-
-<!-- Settings modal helpers — these must be globally accessible via onclick attributes.
-     They are also registered by dashboard.js, but defined here as reliable fallbacks
-     so they work even if the JS bundle hasn't loaded or the build is stale. -->
-<script>
-function _settingsToggle(id) {
-  var t = document.getElementById(id);
-  if (!t) return;
-  var on = !t.classList.contains('on');
-  t.classList.toggle('on', on);
-  t.setAttribute('aria-checked', String(on));
-  if (id === 's-private-track') document.body.classList.toggle('private-mode', on);
-  if (id === 's-api-only-track') _applyScrapeLockouts();
-}
-
-/** Grey out + disable scrape inputs when API-only mode is on; show the lock
- *  hint on the interval input when auto-calculate is checked. Never clears
- *  saved values — only disabled/opacity. */
-function _applyScrapeLockouts() {
-  var apiOnlyTrack = document.getElementById('s-api-only-track');
-  var apiOnly = !!(apiOnlyTrack && apiOnlyTrack.classList.contains('on'));
-  var autoCb = document.getElementById('s-auto-interval');
-  var autoOn = !!(autoCb && autoCb.checked);
-
-  var intInput = document.getElementById('s-scrape-interval');
-  var maxInput = document.getElementById('s-max-scrapes');
-  var intGroup = document.getElementById('s-scrape-interval-group');
-  var maxGroup = document.getElementById('s-max-scrapes-group');
-  var autoGroup = document.getElementById('s-auto-interval-group');
-  var lockHint = document.getElementById('s-scrape-interval-lock');
-  var normalHint = document.getElementById('s-scrape-interval-hint');
-
-  // API-only: grey out + disable the whole interval/max/auto block.
-  [intGroup, maxGroup, autoGroup].forEach(function(g) {
-    if (g) g.style.opacity = apiOnly ? '0.5' : '';
-  });
-  if (apiOnly) {
-    if (intInput) { intInput.disabled = true; intInput.style.cursor = 'not-allowed'; }
-    if (maxInput) { maxInput.disabled = true; maxInput.style.cursor = 'not-allowed'; }
-    if (autoCb)   { autoCb.disabled = true;   autoCb.style.cursor = 'not-allowed'; }
-  } else {
-    if (maxInput) { maxInput.disabled = false; maxInput.style.cursor = ''; }
-    if (autoCb)   { autoCb.disabled = false;   autoCb.style.cursor = ''; }
-    // Interval input is disabled only when auto-calc is on.
-    if (intInput) { intInput.disabled = autoOn; intInput.style.cursor = autoOn ? 'not-allowed' : ''; }
-  }
-
-  // Visible "locked" state on the interval input when auto-calc drives it.
-  var locked = autoOn && !apiOnly;
-  if (intInput) intInput.style.opacity = locked ? '0.6' : '';
-  if (lockHint)   lockHint.style.display = locked ? '' : 'none';
-  if (normalHint) normalHint.style.display = locked ? 'none' : 'block';
-}
-function toggleSettingsFavicon()  { _settingsToggle('s-favicon-track'); }
-function toggleSettingsPrivate()  { _settingsToggle('s-private-track'); }
-function toggleSettingsStatSources() { _settingsToggle('s-stat-src-track'); }
-function toggleSettingsPathwayEtas() { _settingsToggle('s-pw-eta-track'); }
-function toggleSettingsPathwayDisabled() { _settingsToggle('s-pw-disabled-track'); }
-function toggleSettingsTrendEstimates() { _settingsToggle('s-trend-est-track'); }
-function toggleSettingsTargetEtas() { _settingsToggle('s-target-eta-track'); }
-function toggleSettingsRateHovers() { _settingsToggle('s-rate-hover-track'); }
-function toggleSettingsTrackerRules() { _settingsToggle('s-tracker-rules-track'); }
-function toggleSettingsFilterBar() { _settingsToggle('s-filter-bar-track'); }
-function toggleSettingsUnreadMail() { _settingsToggle('s-unread-mail-track'); }
-function toggleSettingsUnreadNotif() { _settingsToggle('s-unread-notif-track'); }
-function toggleSettingsHnrHighlight() { _settingsToggle('s-hnr-highlight-track'); }
-function toggleSettingsLoginClick() { _settingsToggle('s-login-click-track'); }
-function toggleSettingsGoalPacing() { _settingsToggle('s-goal-pacing-track'); }
-function toggleSettingsGoalChips() { _settingsToggle('s-goal-chips-track'); }
-function toggleSettingsBackup() { _settingsToggle('s-backup-track'); _applyBackupLock(); }
-function _applyBackupLock() {
-  var on = !!(document.getElementById('s-backup-track') && document.getElementById('s-backup-track').classList.contains('on'));
-  var opts = document.getElementById('s-backup-opts');
-  if (opts) opts.style.opacity = on ? '' : '0.5';
-  var f = document.getElementById('s-backup-frequency');
-  var k = document.getElementById('s-backup-keep');
-  if (f) f.disabled = !on;
-  if (k) k.disabled = !on;
-}
-
-function _onMaxScrapesChange() {
-  var cb = document.getElementById('s-auto-interval');
-  if (cb && cb.checked) _updateAutoInterval();
-}
-/* Interval field: NEVER clamp mid-keystroke (the old oninput clamp made
-   typing "120" impossible — the leading "1" snapped to 60 before the "20").
-   While typing, show a soft red state; the value only clamps on change
-   (blur/Enter), and Save Settings clamps again server-side regardless. */
-function _softValidateScrapeInterval() {
-  var el  = document.getElementById('s-scrape-interval');
-  var err = document.getElementById('s-scrape-interval-error');
-  if (!el) return;
-  var bad = (parseInt(el.value, 10) || 0) < 60;
-  el.classList.toggle('input-error', bad);
-  if (err) err.style.display = bad ? 'block' : 'none';
-}
-function _commitScrapeInterval() {
-  var el = document.getElementById('s-scrape-interval');
-  if (!el) return;
-  el.value = Math.max(60, parseInt(el.value, 10) || 60);
-  _softValidateScrapeInterval();
-}
-function _updateAutoInterval() {
-  var maxEl = document.getElementById('s-max-scrapes');
-  var intEl = document.getElementById('s-scrape-interval');
-  if (!maxEl || !intEl) return;
-  var max = parseInt(maxEl.value) || 0;
-  if (max > 0) { intEl.value = String(Math.max(60, Math.floor(1440 / max))); intEl.disabled = true; }
-  else { intEl.disabled = false; }
-}
-function _onAutoIntervalChange() {
-  var cb = document.getElementById('s-auto-interval');
-  var intEl = document.getElementById('s-scrape-interval');
-  if (!intEl) return;
-  if (cb && cb.checked) { _updateAutoInterval(); } else { intEl.disabled = false; }
-  _applyScrapeLockouts();
-}
-
-// NOTE: saveSettings is intentionally NOT defined inline. PUT /api/settings
-// is a full replace in v2 — a partial fallback payload would wipe settings.
-// The real implementation is registered on window by dashboard.js.
-</script>
-
 <script src="/static/dashboard.js"></script>
 </body>
 </html>

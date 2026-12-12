@@ -24,6 +24,7 @@ import type { HostEdits } from '../utils/hostList';
 import { SettingsSaves } from '../utils/saveQueue';
 import { Generation } from '../utils/inflight';
 import { flipSwitch, setSwitch } from '../utils/controls';
+import { applyBackupLock, applyScrapeLockouts, wireScrapeFields, wireSettingsSwitches } from './settingsSwitches';
 import { defaultGoalDeadline } from '../utils/pacing';
 import { commonDeadline, fanDeadline, goalDateControlHtml, wireGoalDateUI } from './goalDate';
 import { renderTestDetail } from './trackerTest';
@@ -2932,7 +2933,6 @@ export async function toggleTrustProxy(): Promise<void> {
 }
 
 /** Populate the settings page form from current settings (no modal — full page). */
-const onPreviewToggle = (): void => renderThemePreview();
 
 export function openSettingsPage(settings: AppSettings, deps: SettingsDeps) {
   _sd = deps;
@@ -3051,19 +3051,6 @@ export function openSettingsPage(settings: AppSettings, deps: SettingsDeps) {
     r.onchange = renderThemePreview;
   });
 
-  // Every toggle the preview can demonstrate re-renders it on click.
-  //
-  // Only the radios did this before, so a toggle changed the saved setting and
-  // the card sat there unchanged — including the two the preview already read.
-  // The card is the page's explanation of what these do; it has to move when
-  // they do. The inline onclick flips the class first (it is an attribute
-  // handler, so it runs before listeners added here), and previewSettings()
-  // then reads the new state.
-  // One shared handler: adding the same function again on the next visit is
-  // a no-op, where a new arrow each time stacked one more per visit.
-  for (const id of PREVIEW_TOGGLE_IDS) {
-    document.getElementById(id)?.addEventListener('click', onPreviewToggle);
-  }
 
   // Versions + update check (General tab). Loads cached status (no network).
   void loadUpdateStatus();
@@ -3083,15 +3070,14 @@ export function openSettingsPage(settings: AppSettings, deps: SettingsDeps) {
   if (freqSel) freqSel.value = settings.backup_frequency || 'weekly';
   const keepInput = document.getElementById('s-backup-keep') as HTMLInputElement | null;
   if (keepInput) keepInput.value = String(settings.backup_keep || 5);
-  (window as unknown as { _applyBackupLock?: () => void })._applyBackupLock?.();
+  applyBackupLock();
   void renderBackupList();
 
   // Initial preview render reflecting the saved settings.
   renderThemePreview();
 
-  // Reflect API-only / auto-calc lock state on the scrape inputs (defined as
-  // an inline fallback in index.html and registered on window by the bundle).
-  (window as unknown as { _applyScrapeLockouts?: () => void })._applyScrapeLockouts?.();
+  // The scrape fields' locks follow API-only mode and Auto.
+  applyScrapeLockouts();
 
   // What the form showed when it opened: saves send only what differs.
   _settings.opened({ ...readSettingsForm(), qui_enabled_instances: [...(settings.qui_enabled_instances ?? [])].sort((a, b) => a - b) });
@@ -3136,56 +3122,10 @@ function applyCustomCredentialLabels(def: DefInfo, fallbackHint?: string) {
     : `Session token or API key required by ${def.name} — check tracker preferences/security settings`;
 }
 
-export function toggleSettingsFavicon() {
-  const t = document.getElementById('s-favicon-track');
-  if (!t) return;
-  const on = !t.classList.contains('on');
-  setSwitch(t, on);
-  _sd?.applyFavicon(on);
-}
-
-export function toggleSettingsPrivate() {
-  const t = document.getElementById('s-private-track');
-  if (!t) return;
-  const on = !t.classList.contains('on');
-  setSwitch(t, on);
-  document.body.classList.toggle('private-mode', on);
-  renderThemePreview();
-}
-
-export function toggleSettingsQuiSeedTime() {
-  const t = document.getElementById('s-qui-seed-time-track');
-  if (t) flipSwitch(t);
-}
-
-export function toggleSettingsQuiAlerts() {
-  const t = document.getElementById('s-qui-alerts-track');
-  if (!t) return;
-  flipSwitch(t);
-}
-
-export function toggleSettingsQuiBars() {
-  const t = document.getElementById('s-qui-bars-track');
-  if (!_sd) return;
-  const on = !t?.classList.contains('on');
-  if (t) setSwitch(t, on);
-  applyQuiOptionsEnabled(on);
-  _sd.applyQuiBarsVisible(on);
-}
-
 /** Grey out + deactivate the qui connection/instance options while the
  *  integration is toggled off (they'd have no visible effect anyway). */
 function applyQuiOptionsEnabled(on: boolean) {
   document.getElementById('s-qui-options')?.classList.toggle('qui-options-disabled', !on);
-}
-
-export function toggleSettingsStatSources() {
-  const t = document.getElementById('s-stat-src-track');
-  if (!t) return;
-  const on = !t.classList.contains('on');
-  setSwitch(t, on);
-  _sd?.applyStatSources(on);
-  renderThemePreview();
 }
 
 export function onQuiInstanceToggle() {
@@ -3234,6 +3174,28 @@ export function scheduleSettingsAutoSave(): void {
     _autoSaveTimer = null;
     if (_sd) void saveSettings(_sd);
   }, 700);
+}
+
+/** What a Settings switch does on the page besides being saved. */
+const SWITCH_EFFECTS: Record<string, (on: boolean) => void> = {
+  's-favicon-track':  on => _sd?.applyFavicon(on),
+  's-private-track':  on => document.body.classList.toggle('private-mode', on),
+  's-stat-src-track': on => _sd?.applyStatSources(on),
+  's-qui-bars-track': on => { applyQuiOptionsEnabled(on); _sd?.applyQuiBarsVisible(on); },
+  's-backup-track':   () => applyBackupLock(),
+  's-api-only-track': () => applyScrapeLockouts(),
+};
+
+/** Wire the Settings page's switches and scrape fields, once (the page is
+ *  static DOM). A switch the preview card can show redraws it. */
+export function wireSettingsControls(): void {
+  const root = document.getElementById('settings-page');
+  if (!root) return;
+  wireSettingsSwitches(root, (id, on) => {
+    SWITCH_EFFECTS[id]?.(on);
+    if (PREVIEW_TOGGLE_IDS.includes(id)) renderThemePreview();
+  });
+  wireScrapeFields();
 }
 
 /** Attach the auto-save listeners once (the panels are static DOM). */

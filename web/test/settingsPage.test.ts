@@ -127,6 +127,71 @@ test('a typed qui key is sent with the address the page showed', async () => {
   assert.deepEqual(patches(), [{ qui_api_key: 'typed', expected: { qui_url: 'http://qui.example.com' } }]);
 });
 
+// ── Switches and scrape fields ──────────────────────────────────────────────
+
+modals.wireSettingsControls();
+const click = (id: string) => page.document.getElementById(id)!.click();
+const on = (id: string) => page.document.getElementById(id)!.classList.contains('on');
+
+test('no Settings switch has an inline handler: each one is wired from the code', () => {
+  // The tracker panel, which also opens on this page, is wired apart from Settings.
+  const switches = [...page.document.querySelectorAll<HTMLElement>('#settings-page .toggle-track')]
+    .filter(el => !el.closest('#tracker-panel'));
+  assert.ok(switches.length >= 20, `only ${switches.length} switches found`);
+  for (const el of switches) {
+    assert.ok(!el.getAttribute('onclick'), `${el.id} has an onclick`);
+    assert.ok(el.hasAttribute('data-switch'), `${el.id} has no data-switch`);
+  }
+});
+
+test('a switch flips, says so, and does what it does on the page', () => {
+  open({ private_mode: false });
+  click('s-private-track');
+  assert.ok(on('s-private-track'));
+  assert.equal(page.document.getElementById('s-private-track')!.getAttribute('aria-checked'), 'true');
+  assert.ok(page.document.body.classList.contains('private-mode'));
+  click('s-private-track');
+  assert.ok(!on('s-private-track'));
+  assert.ok(!page.document.body.classList.contains('private-mode'));
+});
+
+test('backups off locks their options; API only locks the scrape fields', () => {
+  open({ backup_enabled: true, api_only_mode: false });
+  assert.equal(field('s-backup-frequency').disabled, false);
+  click('s-backup-track');
+  assert.equal(field('s-backup-frequency').disabled, true);
+  assert.equal(field('s-backup-keep').disabled, true);
+  assert.equal(field('s-max-scrapes').disabled, false);
+  click('s-api-only-track');
+  assert.equal(field('s-max-scrapes').disabled, true);
+  assert.equal(field('s-scrape-interval').disabled, true);
+  click('s-api-only-track');
+  assert.equal(field('s-max-scrapes').disabled, false);
+});
+
+test('the scrape interval shows red under 60 while typed, and is raised to 60 when left', () => {
+  open({ api_only_mode: false, auto_interval: false });
+  const el = field('s-scrape-interval');
+  el.value = '30';
+  el.dispatchEvent(new Event('input'));
+  assert.ok(el.classList.contains('input-error'));
+  el.dispatchEvent(new Event('change'));
+  assert.equal(el.value, '60');
+  assert.ok(!el.classList.contains('input-error'));
+});
+
+test('Auto spreads the daily cap over the day and locks the interval', () => {
+  open({ api_only_mode: false, auto_interval: false, max_scrapes_per_day: 0 });
+  field('s-max-scrapes').value = '6';
+  field('s-auto-interval').checked = true;
+  field('s-auto-interval').dispatchEvent(new Event('change'));
+  assert.equal(field('s-scrape-interval').value, '240');
+  assert.equal(field('s-scrape-interval').disabled, true);
+  field('s-max-scrapes').value = '48';
+  field('s-max-scrapes').dispatchEvent(new Event('input'));
+  assert.equal(field('s-scrape-interval').value, '60');
+});
+
 // ── Hostnames ───────────────────────────────────────────────────────────────
 
 const names = () => [...page.document.querySelectorAll<HTMLElement>('#s-host-list [data-host]')].map(e => e.dataset.host);

@@ -1029,7 +1029,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Main settings tabs save automatically on modify (qui-style) — only
   // editor-style tabs (Trackers, Alerts) keep explicit actions.
-  void modalsReady.then(m => m.wireSettingsAutoSave());
+  void modalsReady.then(m => { m.wireSettingsControls(); m.wireSettingsAutoSave(); });
 
   // Trackers tab buttons
   document.getElementById('trk-add-btn')?.addEventListener('click', () => (window as any).openAddModal?.());
@@ -1175,10 +1175,6 @@ modalsReady.then(m => {
   (window as any).openExportConfirm   = () => { void m.openExportConfirm(); };
   (window as any).cancelExportConfirm = m.cancelExportConfirm;
   (window as any).confirmExportConfig = () => { void m.confirmExportConfig(); };
-  (window as any).toggleSettingsFavicon   = m.toggleSettingsFavicon;
-  (window as any).toggleSettingsPrivate   = m.toggleSettingsPrivate;
-  (window as any).toggleSettingsQuiBars   = m.toggleSettingsQuiBars;
-  (window as any).toggleSettingsStatSources = m.toggleSettingsStatSources;
   (window as any).onQuiInstanceToggle     = m.onQuiInstanceToggle;
   (window as any).saveSettings            = () => m.saveSettings(settingsDeps());
   // Reload Definitions is a FULL refresh: fresh def_approval (settings table),
@@ -1213,8 +1209,6 @@ modalsReady.then(m => {
   (window as any).onAddTypeSelect      = m.onAddTypeSelect;
   (window as any).modalToggleApiOnly       = m.modalToggleApiOnly;
   (window as any).allowUnapprovedScrape    = m.allowUnapprovedScrape;
-  (window as any).toggleSettingsQuiSeedTime = m.toggleSettingsQuiSeedTime;
-  (window as any).toggleSettingsQuiAlerts  = m.toggleSettingsQuiAlerts;
   (window as any).modalValidateInterval    = m.modalValidateInterval;
   (window as any).modalOnAutoIntervalChange = m.modalOnAutoIntervalChange;
   (window as any).modalOnMaxScrapesChange  = m.modalOnMaxScrapesChange;

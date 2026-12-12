@@ -126,35 +126,10 @@ func migrateTrackerTypes(trackers []models.Tracker) bool {
 //	    these", so a rule naming a webhook would otherwise stop recording)
 //	4 — daily scrape limit reached, session cookie expired (both were header
 //	    banners dismissed to sessionStorage, so they never stayed dismissed)
+//	5 — pinned path requirements met
+//	6 — new hit and run
 const seedVersion = 6
 
-// seedDefaultAlertRules brings an install's seeded rules up to seedVersion,
-// running only the batches it has not had. Idempotent: called on every load, a
-// no-op once the counter has caught up. Deleting a seeded rule sticks, because
-// the counter advances whether or not the batch actually added anything.
-//
-// The two batches deliberately have DIFFERENT guards, for reasons worth
-// keeping:
-//
-// Batch 1 is the welcome mat — it only fires on an install with no
-// destinations and no rules, because a user who has already built a setup made
-// it deliberately and does not need starter rules injected into it.
-//
-// Batch 2 fires regardless. It guards two irreversible outcomes (an account
-// pruned for inactivity, an API key silently expiring) whose underlying fields
-// did not exist when batch 1 ran, so nobody — however carefully they configured
-// Alerts — could have written these rules earlier. Withholding them from
-// exactly the long-standing users most likely to have an at-risk account would
-// invert the point. Both are silent on every tracker that supplies neither
-// field, since an absent field never matches a condition.
-// ensureInAppDestination keeps the notification centre present in the
-// destination list. It is a real stored destination so the rule editor, the
-// scope chips and ResolveDestinations all treat it like any other — no parallel
-// concept, and "turn the centre off" is just disabling it.
-//
-// Re-created if deleted rather than protected from deletion: a config edited by
-// hand should not be able to leave the app with alerts that resolve nowhere.
-// Its Enabled state IS preserved, so disabling it sticks.
 // countWebhooks counts the destinations that actually send somewhere, i.e.
 // everything except the built-in notification centre.
 func countWebhooks(n *models.NotificationConfig) int {
@@ -167,7 +142,12 @@ func countWebhooks(n *models.NotificationConfig) int {
 	return count
 }
 
-// ensureInAppDestination reports whether it changed anything.
+// ensureInAppDestination keeps the notification centre in the destination
+// list, reporting whether it changed anything. It is a stored destination like
+// any other, so the rule editor and ResolveDestinations need no special case,
+// and turning the centre off is disabling it. Deleted, it comes back (a config
+// edited by hand must not leave alerts with nowhere to go); disabled, it stays
+// disabled.
 func ensureInAppDestination(n *models.NotificationConfig) bool {
 	for i, d := range n.Destinations {
 		if d.ID == models.InAppDestinationID {
@@ -194,6 +174,16 @@ func ensureInAppDestination(n *models.NotificationConfig) bool {
 	return true
 }
 
+// seedDefaultAlertRules brings an install's seeded rules up to seedVersion,
+// running only the batches it has not had. It runs on every load and does
+// nothing once the counter has caught up. Deleting a seeded rule sticks: the
+// counter advances whether or not a batch added anything.
+//
+// Batch 1 seeds only an install with no webhooks and no rules: a user who has
+// built their own setup doesn't need starter rules in it. Later batches apply
+// to every install: their fields didn't exist before, so nobody could have
+// written those rules themselves. A rule on a field a tracker doesn't report
+// never fires.
 func seedDefaultAlertRules(n *models.NotificationConfig) {
 	ensureInAppDestination(n)
 	// Migrate the pre-counter flag: batch 1 has run, nothing after it.
