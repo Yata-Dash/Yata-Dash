@@ -110,6 +110,9 @@ test('an estimated seed time is shown as one, and reaches nothing', () => {
   assert.match(renderTargetRow(guess.rows[0]), /title="Estimated from qui[^>]*>≈ 1M 1W 3D/);
   assert.doesNotMatch(renderTargetRow(outlook(40, 'api').rows[0]), /≈|Estimated/);
   assert.equal(outlook(20, 'qui').days, 10, 'short of it, it is still a time to wait');
+  assert.equal(coachTips([outlook(20, 'api')])[0], '<b>Long Haul</b> is about 10D away if you keep seeding.');
+  assert.equal(coachTips([outlook(20, 'qui')])[0], '<b>Long Haul</b> is about 10D away if you keep seeding.'
+    + " That's by qui's estimate of your seed time, which reads high: check the tracker.");
 });
 
 test('the top of the ladder', () => {
