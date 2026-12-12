@@ -27,6 +27,10 @@ export interface RankOutlook {
   anyOf: TgtRow[][];
   /** The days that nothing but waiting shortens: account age, seed times. */
   wait: number;
+  /** The wait rests on a seed time, which only grows while you seed. */
+  waitApprox: boolean;
+  /** A seed time it waits on is qui's estimate, which reads high. */
+  waitEstimated: boolean;
   /** Days until it is met at the present pace; undefined when some of it is
    *  getting no closer, or can't be measured. */
   days: number | undefined;
@@ -55,7 +59,10 @@ export function rankOutlook(def: GroupDef, t: Tracker, stats: TrackerStatsRespon
   };
 
   let { rows, anyOf } = measure();
-  const wait = Math.ceil(Math.max(0, ...rows.filter(r => unmet(r) && takesTime(r)).map(r => r.etaDays!)));
+  const waiting = rows.filter(r => unmet(r) && takesTime(r));
+  const wait = Math.ceil(Math.max(0, ...waiting.map(r => r.etaDays!)));
+  const waitApprox = waiting.some(r => !r.etaExact && Math.ceil(r.etaDays!) >= wait);
+  const waitEstimated = waiting.some(r => r.estimated);
   // The wait is the time there is for everything else: measure it against that.
   if (wait > 0) ({ rows, anyOf } = measure(new Date(Date.now() + wait * 86400_000).toISOString().slice(0, 10)));
 
@@ -74,7 +81,7 @@ export function rankOutlook(def: GroupDef, t: Tracker, stats: TrackerStatsRespon
   const days = base === undefined || (anyOf.length > 0 && !altDays.length) ? undefined
     : Math.max(base, altDays.length ? Math.min(...altDays) : 0);
 
-  return { def, rows, anyOf, wait, days, met: !rows.some(unmet) && !anyOf.length };
+  return { def, rows, anyOf, wait, waitApprox, waitEstimated, days, met: !rows.some(unmet) && !anyOf.length };
 }
 
 const trackOf = (g: GroupDef | undefined) => g?.track ?? '';
@@ -114,9 +121,14 @@ function describe(o: RankOutlook): string {
   const work = workLeft(o);
   if (!o.wait) return work.length ? `${name(o)} still needs ${join(work, 'and')}.` : `${name(o)} only needs time.`;
   const wait = esc(fmtEtaDays(o.wait));
-  if (work.length) return `${name(o)} is at least ${wait} away. Until then, work on ${join(work, 'and')}.`;
-  return `${name(o)} is ${wait} away, and ${o.rows.some(r => unmet(r) && !takesTime(r)) || o.anyOf.length
-    ? "you're on course for the rest" : 'only needs time'}.`;
+  const rest = o.rows.some(r => unmet(r) && !takesTime(r)) || o.anyOf.length > 0;
+  const guess = o.waitEstimated ? " That's by qui's estimate of your seed time, which reads high: check the tracker." : '';
+  if (o.waitApprox) {
+    const then = work.length ? `. Until then, work on ${join(work, 'and')}` : rest ? ", and you're on course for the rest" : '';
+    return `${name(o)} is about ${wait} away if you keep seeding${then}.${guess}`;
+  }
+  if (work.length) return `${name(o)} is at least ${wait} away. Until then, work on ${join(work, 'and')}.${guess}`;
+  return `${name(o)} is ${wait} away, and ${rest ? "you're on course for the rest" : 'only needs time'}.${guess}`;
 }
 
 /** What to do, from the ranks ahead in order: the next one, the one after

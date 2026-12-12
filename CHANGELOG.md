@@ -23,6 +23,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 ### Fixed
 
 - **Invite pathways read a seed time's hours, minutes and seconds**, as the dashboard does, instead of only its days.
+- **The progression coach calls a wait on seed time approximate**, and says when the seed time is qui's estimate, instead of saying the rank only needs time.
 - **Invite pathways check a rank's monthly uploads**, where the tracker reports them, instead of skipping the requirement.
 - **Time in each rank says "up to"** where a change of rank Yata didn't see happened, instead of counting all that time for one rank.
 - **AnimeBytes, BTN, GazelleGames, Orpheus and Redacted**: their ranks show their perks.
