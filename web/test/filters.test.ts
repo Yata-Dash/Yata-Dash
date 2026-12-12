@@ -73,26 +73,27 @@ test('a disabled tracker shows only when Disabled is chosen, and the rest narrow
 test('choices in a group widen, groups narrow', () => {
   assert.deepEqual(pick(filter({ status: ['live', 'unreachable'] })), ['alpha', 'beta', 'eps']);
   assert.deepEqual(pick(filter({ status: ['live'], type: ['UNIT3D'] })), ['alpha']);
-  assert.deepEqual(pick(filter({ event: true })), ['eps']);
-  assert.deepEqual(pick(filter({ event: true, type: ['UNIT3D'] })), []);
+  assert.deepEqual(pick(filter({ alerts: ['event'] })), ['eps']);
+  assert.deepEqual(pick(filter({ alerts: ['event'], type: ['UNIT3D'] })), []);
 });
 
-test('needs action: unread mail, and a login due or an expired cookie', () => {
-  assert.deepEqual(pick(filter({ action: ['mail'] })), ['eps']);
-  assert.deepEqual(pick(filter({ action: ['login'] })), []);
-  assert.deepEqual(pick(filter({ action: ['login'] }), { beta: { cookie_expired: true } as never }), ['beta']);
+test('alerts: an event, unread mail, and a login due or an expired cookie', () => {
+  assert.deepEqual(pick(filter({ alerts: ['mail'] })), ['eps']);
+  assert.deepEqual(pick(filter({ alerts: ['login'] })), []);
+  assert.deepEqual(pick(filter({ alerts: ['login'] }), { beta: { cookie_expired: true } as never }), ['beta']);
+  assert.deepEqual(pick(filter({ alerts: ['event', 'login'] }), { beta: { cookie_expired: true } as never }), ['beta', 'eps']);
   const due = { ...cache, alpha: stats({ ratio: 2, login_days_remaining: 5 }) };
-  assert.deepEqual(ids(f.filterTrackers(trackers, due, filter({ action: ['login'] }))), ['alpha']);
+  assert.deepEqual(ids(f.filterTrackers(trackers, due, filter({ alerts: ['login'] }))), ['alpha']);
 });
 
 test('the saved filter is read back, and anything unreadable in it dropped', () => {
-  f.saveFilter(filter({ status: ['live'], type: ['UNIT3D'], event: true }));
-  assert.deepEqual(f.loadFilter(), filter({ status: ['live'], type: ['UNIT3D'], event: true }));
+  f.saveFilter(filter({ status: ['live'], type: ['UNIT3D'], alerts: ['event'] }));
+  assert.deepEqual(f.loadFilter(), filter({ status: ['live'], type: ['UNIT3D'], alerts: ['event'] }));
   localStorage.setItem('yata.dashboard.filter', JSON.stringify({ status: ['live', 'bogus', 7], action: 'mail', event: 'yes' }));
   assert.deepEqual(f.loadFilter(), filter({ status: ['live'] }));
-  // Saved when Disabled was a status.
-  localStorage.setItem('yata.dashboard.filter', JSON.stringify({ status: ['live', 'disabled'] }));
-  assert.deepEqual(f.loadFilter(), filter({ status: ['live'], disabled: true }));
+  // Saved when Disabled was a status, and an event and "needs action" apart.
+  localStorage.setItem('yata.dashboard.filter', JSON.stringify({ status: ['live', 'disabled'], event: true, action: ['mail', 'bogus'] }));
+  assert.deepEqual(f.loadFilter(), filter({ status: ['live'], disabled: true, alerts: ['event', 'mail'] }));
   localStorage.setItem('yata.dashboard.filter', '{not json');
   assert.deepEqual(f.loadFilter(), f.emptyFilter());
   localStorage.removeItem('yata.dashboard.filter');
@@ -121,11 +122,16 @@ test('the grid and the table share one filter, and a chip in either sets it', ()
   assert.deepEqual(cards(), ['alpha', 'beta', 'delta', 'eps']);
   assert.equal(summary('grid-filters'), '');
   assert.equal(chip('grid-filters', 'status', 'live').textContent, 'Live2');
+  // Every button sits in a titled group; Disabled with the statuses.
+  assert.deepEqual([...doc.querySelectorAll('#grid-filters .df-group')].map(g => g.querySelector('.df-label')?.textContent), ['Status', 'Type', 'Alerts']);
+  assert.equal(doc.querySelectorAll('#grid-filters > .df-chip, #grid-filters > .df-group > .df-chip').length, 0);
+  assert.ok(doc.querySelector('#grid-filters .df-group[aria-label="Status"] .df-chip[data-value="disabled"]'), 'Disabled is a Status choice');
+  assert.equal(chip('grid-filters', 'alerts', 'event').textContent, 'Event1');
 
   chip('grid-filters', 'status', 'live').click();
   assert.deepEqual(cards(), ['alpha', 'eps']);
   assert.deepEqual(rows(), ['alpha', 'eps']);
-  assert.match(summary('table-filters'), /^Showing 2 of 4 · Clear$/);
+  assert.match(summary('table-filters'), /^Showing 2 of 4 Clear$/);
   assert.equal(chip('table-filters', 'status', 'live').getAttribute('aria-pressed'), 'true');
   assert.deepEqual(JSON.parse(localStorage.getItem('yata.dashboard.filter')!).status, ['live']);
 
@@ -141,14 +147,14 @@ test('the grid and the table share one filter, and a chip in either sets it', ()
 test('Disabled shows a disabled tracker dimmed, with what Yata last had and nothing to retry', () => {
   state.setScrapeStatus({ gamma: { allowed: false, reason: 'api_only' } as never });
   draw();
-  chip('grid-filters', 'disabled', 'on').click();
+  chip('grid-filters', 'status', 'disabled').click();
   assert.deepEqual(cards(), ['gamma', 'zeta']);
   assert.deepEqual(rows(), ['gamma', 'zeta']);
   // The status chips count the disabled trackers now; none can be unreachable.
   assert.equal(chip('grid-filters', 'status', 'live').textContent, 'Has stats1');
   assert.equal(chip('grid-filters', 'status', 'nostats').textContent, 'No stats1');
   assert.ok(!doc.querySelector('#grid-filters .df-chip[data-value="unreachable"]'), 'no unreachable chip');
-  assert.match(summary('grid-filters'), /^Showing 2 of 2 · Clear$/);
+  assert.match(summary('grid-filters'), /^Showing 2 of 2 Clear$/);
   chip('grid-filters', 'status', 'nostats').click();
   assert.deepEqual(cards(), ['zeta']);
   assert.match(doc.getElementById('card-zeta')?.textContent ?? '', /nothing recorded/);
@@ -204,17 +210,17 @@ test('a chip that would match nothing is left out, unless it is chosen', () => {
   draw();
   assert.ok(chip('grid-filters', 'status', 'unreachable'));
   for (const value of ['login', 'notifications']) {
-    assert.ok(!doc.querySelector(`#grid-filters .df-chip[data-filter="action"][data-value="${value}"]`), value);
+    assert.ok(!doc.querySelector(`#grid-filters .df-chip[data-filter="alerts"][data-value="${value}"]`), value);
   }
-  chip('grid-filters', 'action', 'mail').click();
+  chip('grid-filters', 'alerts', 'mail').click();
   // The mail is read: the chosen chip stays, at 0, so it can be turned off.
   const read = { ...cache, eps: stats({ ratio: 1 }) };
   keepFocus(() => grid.renderGrid(trackers, read, () => {}, settings, {}));
-  assert.equal(chip('grid-filters', 'action', 'mail').textContent, 'Mail0');
+  assert.equal(chip('grid-filters', 'alerts', 'mail').textContent, 'Mail0');
   doc.querySelector<HTMLElement>('#grid-filters .df-clear')!.click();
   // With nothing to choose in it, a group goes too.
   keepFocus(() => grid.renderGrid(trackers, read, () => {}, settings, {}));
-  assert.doesNotMatch(doc.getElementById('grid-filters')!.textContent ?? '', /Needs action|Event on/);
+  assert.doesNotMatch(doc.getElementById('grid-filters')!.textContent ?? '', /Alerts/);
 });
 
 test('hidden in Settings, the bar filters nothing; shown again, the filter is back', () => {
