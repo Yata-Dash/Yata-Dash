@@ -15,6 +15,7 @@ import { capabilityCard } from '../components/capabilities';
 import { appSettings, fieldOf, groupDefs, numOf, statsCache, strOf, trackers } from '../state';
 import { jsId, connectionEventText, esc, fieldLabel, fmtDay, fmtEtaDays, fmtStamp, safeIconClass, safeUrl, fmtTrackerName, isConnectionKind, outageBands, safeColor, unreadFlagsHtml } from '../utils/format';
 import { coachHtml, resetCoach, wireCoach } from './coach';
+import { presetHistory } from './history';
 import { buildTargets, fmtDateTime } from './grid';
 import { findGroupDef, renderGroupBadge, renderUsername } from '../utils/group';
 import { eventGlobeSvg } from '../utils/icons';
@@ -960,13 +961,11 @@ function wireControls(t: Tracker): void {
   // writing localStorage directly would be ignored once it's loaded).
   document.querySelectorAll<HTMLElement>('#view-detail .detail-chart-open').forEach(btn => {
     btn.onclick = () => {
-      void import('./history').then(h => {
-        h.presetHistory(btn.dataset['metric']!, [t.id], btn.dataset['mode'] as 'value' | 'rate');
-        trackerId = null;
-        const root = document.getElementById('view-detail');
-        if (root) { root.style.display = 'none'; root.innerHTML = ''; }
-        (window as unknown as { setView: (v: string) => void }).setView('history');
-      });
+      presetHistory(btn.dataset['metric']!, [t.id], btn.dataset['mode'] as 'value' | 'rate');
+      trackerId = null;
+      const root = document.getElementById('view-detail');
+      if (root) { root.style.display = 'none'; root.innerHTML = ''; }
+      (window as unknown as { setView: (v: string) => void }).setView('history');
     };
   });
 }

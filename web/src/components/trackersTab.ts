@@ -6,6 +6,7 @@ import type {
 } from '../types';
 import { MASKED_KEY, UNKNOWN_TYPE } from '../types';
 import * as api from '../api';
+import { detailTrackerDeleted, redrawDetail } from '../views/detail';
 import { appSettings } from '../state';
 import { approvalIcon, approvalTitle, approvalWarns, scrapeSanctioned } from '../utils/approval';
 import { jsId, esc, safeUrl } from '../utils/format';
@@ -301,7 +302,7 @@ export async function trkToggleEnabled(id: string): Promise<void> {
     _deps.toast(`${t.name} ${newEnabled ? 'enabled' : 'disabled'}`, 'success');
     await _deps.loadTrackers();
     await _deps.loadScrapeStatus(); // disabling stops scraping — badges must reflect that now
-    void import('../views/detail').then(m => m.redrawDetail()); // no-op unless this tracker's detail page is open
+    redrawDetail(); // no-op unless this tracker's detail page is open
   } else {
     _deps.toast(`Failed to ${newEnabled ? 'enable' : 'disable'} ${t.name}`, 'error');
   }
@@ -329,7 +330,7 @@ export async function trkConfirmDelete(id: string): Promise<void> {
     await _deps.loadScrapeStatus();
     // Redraw an open detail page for this tracker — closing it rather than
     // rendering a "not found" ghost, since it no longer exists in state.
-    void import('../views/detail').then(m => m.detailTrackerDeleted(id));
+    detailTrackerDeleted(id);
   } else {
     _deps.toast('Failed to remove tracker', 'error');
     renderTrackersTable(_trackers, _deps);
