@@ -13,7 +13,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 - **Torrents that still need seeding**: the qui bar counts those you haven't seeded for as long as the tracker asks, and an alert can watch for any you've stopped. Turn it on in Settings → Integrations.
 - **New hit and run alert**, on by default: it fires each time a tracker's hit and run count goes up.
 - **Active hit and runs** show beside the total where a tracker reports them, as Aither does.
-- **Dashboard filters**: narrow the grid and table by status, type, an event on, or what needs doing (mail, notifications, a login due); Disabled shows the disabled trackers instead, dimmed, with what Yata last had. Settings → Display can hide the bar.
+- **Dashboard filters**: narrow the grid and table by status, type or alerts (an event on, mail, notifications, a login due); Disabled shows the disabled trackers instead, dimmed, with what Yata last had. Settings → Display can hide the bar.
 
 ### Changed
 

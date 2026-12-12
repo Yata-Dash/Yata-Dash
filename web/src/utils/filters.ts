@@ -1,7 +1,7 @@
 // utils/filters.ts — the dashboard's filters (issue #195): which trackers the
 // grid and the table show. One filter for both views, kept in this browser.
 // Within a group the choices widen ("Live or No stats"); across groups they
-// narrow ("UNIT3D and has an event"). Nothing chosen shows what the dashboard
+// narrow ("UNIT3D and has unread mail"). Nothing chosen shows what the dashboard
 // always showed: every enabled tracker. "Disabled" swaps those for the
 // disabled ones, which the other groups then narrow like any others.
 import type { ScrapeStatusMap, Tracker, TrackerStatsResponse } from '../types';
@@ -10,7 +10,7 @@ import { loginDue } from './account';
 import { localStore } from './storage';
 
 export type TrackerStatus = 'live' | 'nostats' | 'unreachable';
-export type TrackerAction = 'mail' | 'notifications' | 'login';
+export type TrackerAlert = 'event' | 'mail' | 'notifications' | 'login';
 
 export interface DashFilter {
   status: TrackerStatus[];
@@ -18,15 +18,14 @@ export interface DashFilter {
   disabled: boolean;
   /** Type labels, as the trackers API names them. */
   type: string[];
-  event: boolean;
-  action: TrackerAction[];
+  alerts: TrackerAlert[];
 }
 
 const STATUSES: TrackerStatus[] = ['live', 'nostats', 'unreachable'];
-const ACTIONS: TrackerAction[] = ['mail', 'notifications', 'login'];
+const ALERTS: TrackerAlert[] = ['event', 'mail', 'notifications', 'login'];
 const FILTER_KEY = 'yata.dashboard.filter';
 
-export const emptyFilter = (): DashFilter => ({ status: [], disabled: false, type: [], event: false, action: [] });
+export const emptyFilter = (): DashFilter => ({ status: [], disabled: false, type: [], alerts: [] });
 
 /** The saved filter; anything unreadable in it is dropped, not guessed at. */
 export function loadFilter(): DashFilter {
@@ -40,8 +39,8 @@ export function loadFilter(): DashFilter {
       // Disabled was a status until it became its own choice.
       disabled: raw.disabled === true || (Array.isArray(raw.status) && raw.status.includes('disabled')),
       type: list(raw.type),
-      event: raw.event === true,
-      action: list(raw.action, ACTIONS),
+      // Saved before an event and "needs action" became Alerts: event, action.
+      alerts: list([...(raw.event === true ? ['event'] : []), ...list(raw.alerts ?? raw.action)], ALERTS),
     };
   } catch {
     return emptyFilter();
@@ -53,7 +52,7 @@ export function saveFilter(f: DashFilter): void {
 }
 
 export const filterActive = (f: DashFilter): boolean =>
-  f.status.length > 0 || f.disabled || f.type.length > 0 || f.event || f.action.length > 0;
+  f.status.length > 0 || f.disabled || f.type.length > 0 || f.alerts.length > 0;
 
 /** Failures before anything is sent: a key, username, cookie or def missing
  *  (isPreflightKind in internal/api/stats.go). Not set up is not unreachable. */
@@ -73,10 +72,12 @@ export function trackerStatus(t: Tracker, stats: TrackerStatsResponse | undefine
   return hasFields ? 'live' : 'nostats';
 }
 
-/** What a tracker is waiting for the user to do. */
-export function trackerActions(t: Tracker, stats: TrackerStatsResponse | undefined, scrape: ScrapeStatusMap = {}): TrackerAction[] {
+/** What a tracker has on that wants the user's eye: an event, or something
+ *  waiting for them to do. */
+export function trackerAlerts(t: Tracker, stats: TrackerStatsResponse | undefined, scrape: ScrapeStatusMap = {}): TrackerAlert[] {
   const flag = (key: string) => String(stats?.fields?.[key]?.value ?? '') === 'true';
-  const out: TrackerAction[] = [];
+  const out: TrackerAlert[] = [];
+  if (String(stats?.fields?.['active_event']?.value ?? '').trim() !== '') out.push('event');
   if (flag('unread_mail')) out.push('mail');
   if (flag('unread_notifications')) out.push('notifications');
   if (loginDue(stats) || scrape[t.id]?.cookie_expired === true) out.push('login');
@@ -84,14 +85,12 @@ export function trackerActions(t: Tracker, stats: TrackerStatsResponse | undefin
 }
 
 export const typeOf = (t: Tracker): string => t.type_label || t.type;
-const hasEvent = (stats: TrackerStatsResponse | undefined) => String(stats?.fields?.['active_event']?.value ?? '').trim() !== '';
 
 export function matchesFilter(t: Tracker, stats: TrackerStatsResponse | undefined, f: DashFilter, scrape: ScrapeStatusMap = {}): boolean {
   if ((t.enabled === false) !== f.disabled) return false;
   if (f.status.length && !f.status.includes(trackerStatus(t, stats))) return false;
   if (f.type.length && !f.type.includes(typeOf(t))) return false;
-  if (f.event && !hasEvent(stats)) return false;
-  if (f.action.length && !trackerActions(t, stats, scrape).some(a => f.action.includes(a))) return false;
+  if (f.alerts.length && !trackerAlerts(t, stats, scrape).some(a => f.alerts.includes(a))) return false;
   return true;
 }
 
