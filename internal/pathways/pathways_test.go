@@ -457,28 +457,42 @@ func TestKnownFloorPropagates(t *testing.T) {
 	}
 }
 
-// TestMinMonthlyUploadsIgnoredInGroupEval proves min_monthly_uploads (no live
-// stat exists for it yet — RocketHD/Aither-style uploader-class groundwork)
-// is silently ignored by group requirement evaluation: it contributes no row,
-// no ETA, and never blocks a group that is otherwise fully met.
-func TestMinMonthlyUploadsIgnoredInGroupEval(t *testing.T) {
+// TestMinMonthlyUploadsInGroupEval: a monthly upload requirement is measured
+// where the tracker reports monthly_uploads, and keeps the group from reading
+// as met where it doesn't.
+func TestMinMonthlyUploadsInGroupEval(t *testing.T) {
 	req := defs.GroupRequirements{
 		MinRatio:          1.5,
 		MinMonthlyUploads: 10,
 	}
-	u := UserTracker{Stats: Stats{
-		AgeDays: -1, UploadedGiB: -1, DownloadedGiB: -1, Ratio: 2.0,
-		SeedSizeGiB: -1, AvgSeedSec: -1, Uploads: -1, Adoptions: -1, BonusPoints: -1,
-	}}
-	rows, eta, unknown := evalGroupReqs(req, u)
-	if len(rows) != 1 {
-		t.Fatalf("rows = %d, want 1 (only the ratio requirement — min_monthly_uploads must add nothing)", len(rows))
+	user := func(counts map[string]float64) UserTracker {
+		return UserTracker{Stats: Stats{
+			AgeDays: -1, UploadedGiB: -1, DownloadedGiB: -1, Ratio: 2.0,
+			SeedSizeGiB: -1, AvgSeedSec: -1, Uploads: -1, Adoptions: -1, BonusPoints: -1,
+			Counts: counts,
+		}}
 	}
-	if !rows[0].Met {
-		t.Errorf("ratio requirement should be met: %+v", rows[0])
-	}
-	if eta != 0 || unknown {
-		t.Errorf("eta=%v unknown=%v — min_monthly_uploads must not block an otherwise fully-met group", eta, unknown)
+	for _, tc := range []struct {
+		name        string
+		counts      map[string]float64
+		wantMet     bool
+		wantUnavail string
+	}{
+		{"not reported", nil, false, "stat"},
+		{"short of it", map[string]float64{"monthly_uploads": 4}, false, ""},
+		{"met", map[string]float64{"monthly_uploads": 12}, true, ""},
+	} {
+		rows, eta, unknown := evalGroupReqs(req, user(tc.counts))
+		if len(rows) != 2 {
+			t.Fatalf("%s: rows = %+v, want ratio and monthly uploads", tc.name, rows)
+		}
+		m := rows[1]
+		if m.Label != "Uploads this month: 10" || m.Met != tc.wantMet || m.Unavail != tc.wantUnavail {
+			t.Errorf("%s: monthly uploads row = %+v", tc.name, m)
+		}
+		if eta != 0 || unknown == tc.wantMet {
+			t.Errorf("%s: eta=%v unknown=%v, want the group met only when the uploads are", tc.name, eta, unknown)
+		}
 	}
 }
 
