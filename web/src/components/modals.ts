@@ -14,9 +14,9 @@ import { STAT_ROW_DEFS } from './profile';
 import { eventGlobeSvg } from '../utils/icons';
 import { jsId, esc, fieldLabel, fmtBytes, fmtEtaDays, fmtTrackerName, safeColor, safeIconClass } from '../utils/format';
 import { parseSize } from '../utils/parse';
-import { buildAvailableTargetSpecs, normalizeTargetValue, targetDisplayValue, targetSpecFor } from '../utils/targets';
+import { buildAvailableTargetSpecs, targetDisplayValue, targetSpecFor } from '../utils/targets';
 import type { TargetSpec } from '../utils/targets';
-import { displaySize, manualShape, normalizeInput, targetShape } from '../utils/units';
+import { displaySize, manualShape, targetShape } from '../utils/units';
 import { findGroupDef, groupRequirementsToTargets, renderGroupBadge, renderUsername } from '../utils/group';
 import { findOptOut, optOutMessage } from '../utils/optout';
 import { parseHosts } from '../utils/hostList';
@@ -25,6 +25,9 @@ import { SettingsSaves } from '../utils/saveQueue';
 import { Generation } from '../utils/inflight';
 import { flipSwitch, setSwitch } from '../utils/controls';
 import { applyBackupLock, applyScrapeLockouts, wireScrapeFields, wireSettingsSwitches } from './settingsSwitches';
+import {
+  checkValue, fillStatPicker, joinDateOf, readDeadlines, readTargets, targetKeys, wireGoalDatePrefill,
+} from './targetRows';
 import { detailTrackerDeleted } from '../views/detail';
 import { defaultGoalDeadline } from '../utils/pacing';
 import { commonDeadline, fanDeadline, goalDateControlHtml, wireGoalDateUI } from './goalDate';
@@ -838,9 +841,7 @@ function refreshManualAddSelect() {
   const added = new Set(
     [...document.querySelectorAll<HTMLElement>('#modal-manual-rows [data-manual-key]')]
       .map(el => el.dataset['manualKey'] ?? ''));
-  sel.innerHTML = `<option value="">&#8212; choose a stat &#8212;</option>` +
-    MANUAL_STAT_SPECS.filter(s => !added.has(s.key))
-      .map(s => `<option value="${esc(s.key)}">${esc(s.label)}</option>`).join('');
+  fillStatPicker(sel, MANUAL_STAT_SPECS, added);
 }
 
 export function modalAddManualRow(): void {
@@ -1007,20 +1008,11 @@ function chipItemHtml(o: {
  *  "remove", and setChipEditing handles that. */
 export function normalizeChipInput(item: HTMLElement): boolean {
   const input = item.querySelector<HTMLInputElement>('[data-chip-input]');
-  const err = item.querySelector<HTMLElement>('[data-chip-err]');
   if (!input) return true;
-  const raw = input.value.trim();
   const shape = 'targetKey' in item.dataset
     ? targetShape(item.dataset['targetKey'] ?? '')
     : manualShape(item.dataset['manualKey'] ?? '');
-  const res = raw ? normalizeInput(shape, raw) : { ok: true as const, value: '' };
-  input.classList.toggle('input-error', !res.ok);
-  if (err) {
-    err.hidden = res.ok;
-    err.textContent = res.ok ? '' : res.error;
-  }
-  if (res.ok && res.value !== input.value) input.value = res.value;
-  return res.ok;
+  return checkValue(input, item.querySelector<HTMLElement>('[data-chip-err]'), shape);
 }
 
 function targetRowHtml(key: string, value: string, deadline: string, editing = false): string {
@@ -1137,46 +1129,16 @@ function renderTargetRows(targets: Record<string, string>) {
     .map(([k, v]) => targetRowHtml(k, targetDisplayValue(k, v), _editDeadlines[k] ?? ''))
     .join('');
   refreshTargetAddSelect();
-  wireTargetDeadlinePrefill();
+  wireGoalDatePrefill(wrap, () => _editJoinDate || undefined);
   wireChipItems(wrap);
   wireGoalDateUI(wrap);
-}
-
-/** The live "days" (account age) row's raw target value, if one is in the
- *  builder right now — feeds the default-deadline rule below. Reads the
- *  CURRENT edit, not the saved tracker, so adding/typing an age target before
- *  dating another row picks it up immediately. */
-function currentAgeTargetRaw(): string | undefined {
-  const input = document.querySelector<HTMLInputElement>('#modal-target-rows [data-target-key="days"] [data-target-input]');
-  return input?.value || undefined;
-}
-
-let _targetDeadlineListenerWired = false;
-
-/** Prefill a deadline input the first time it's focused (still empty) with
- *  today + max(remaining days on an unmet account-age target, 30). Wired
- *  once (delegated on the rows container, which survives innerHTML rebuilds)
- *  since renderTargetRows recreates the actual <input> elements each time. */
-function wireTargetDeadlinePrefill(): void {
-  if (_targetDeadlineListenerWired) return;
-  _targetDeadlineListenerWired = true;
-  document.getElementById('modal-target-rows')?.addEventListener('focusin', e => {
-    const input = (e.target as HTMLElement).closest<HTMLInputElement>('[data-target-deadline]');
-    if (!input || input.value) return;
-    input.value = defaultGoalDeadline(currentAgeTargetRaw(), _editJoinDate || undefined);
-  });
 }
 
 /** Rebuild the "+ Add target" picker: available specs minus rows already added. */
 function refreshTargetAddSelect() {
   const sel = document.getElementById('modal-target-add-select') as HTMLSelectElement | null;
-  if (!sel) return;
-  const added = new Set(
-    [...document.querySelectorAll<HTMLElement>('#modal-target-rows [data-target-key]')]
-      .map(el => el.dataset['targetKey'] ?? ''));
-  sel.innerHTML = `<option value="">&#8212; choose a stat &#8212;</option>` +
-    _targetSpecs.filter(s => !added.has(s.key))
-      .map(s => `<option value="${esc(s.key)}">${esc(s.label)}</option>`).join('');
+  const rows = document.getElementById('modal-target-rows');
+  if (sel && rows) fillStatPicker(sel, _targetSpecs, targetKeys(rows));
 }
 
 export function modalAddTargetRow(): void {
@@ -1195,32 +1157,6 @@ export function modalRemoveTargetRow(key: string): void {
 }
 
 
-/** Read the builder rows back into a targets map (normalizing days and durations). */
-function collectTargetRows(): Record<string, string> {
-  closeOpenChipEdits();
-  const out: Record<string, string> = {};
-  for (const row of document.querySelectorAll<HTMLElement>('#modal-target-rows [data-target-key]')) {
-    const key = row.dataset['targetKey'] ?? '';
-    const raw = row.querySelector<HTMLInputElement>('[data-target-input]')?.value ?? '';
-    const norm = key ? normalizeTargetValue(key, raw) : null;
-    if (norm != null) out[key] = norm;
-  }
-  return out;
-}
-
-/** Read the builder rows' deadline inputs back into a target_deadlines map.
- *  An empty date input (including "days", which never has one) is simply
- *  omitted — that's how clearing a deadline removes it. */
-function collectTargetDeadlines(): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const row of document.querySelectorAll<HTMLElement>('#modal-target-rows [data-target-key]')) {
-    const key = row.dataset['targetKey'] ?? '';
-    if (!key || key === 'days') continue;
-    const val = row.querySelector<HTMLInputElement>('[data-target-deadline]')?.value ?? '';
-    if (val) out[key] = val;
-  }
-  return out;
-}
 
 /** Switch the targets section between group-summary and manual-builder mode. */
 function setTargetsMode(groupName: string, trackerKey: string) {
@@ -1314,7 +1250,7 @@ export function openEditModal(
   _editDeadlines = { ...(t.target_deadlines ?? {}) };
   // join_date feeds the default-deadline rule: merged (API/scrape) first,
   // falling back to the tracker's own manually-entered fallback.
-  _editJoinDate = strOf(statsMap[t.id], 'join_date') || t.join_date || '';
+  _editJoinDate = joinDateOf(t, statsMap[t.id]) ?? '';
   _targetSpecs = buildAvailableTargetSpecs(t, statsMap[t.id]);
   const rowsWrap = document.getElementById('modal-target-rows');
   if (rowsWrap) rowsWrap.innerHTML = ''; // fresh per tracker — setTargetsMode reseeds
@@ -1724,8 +1660,10 @@ function readTrackerForm(isNew: boolean, isDemo: boolean, name: string, url: str
       targetDeadlines = date ? fanDeadline(targets, date) : {};
     }
   } else if (targetsVisible) {
-    targets = collectTargetRows();
-    targetDeadlines = collectTargetDeadlines();
+    const rows = document.getElementById('modal-target-rows')!;
+    closeOpenChipEdits();
+    targets = readTargets(rows);
+    targetDeadlines = readDeadlines(rows);
   }
 
   const cookieVal   = getVal('modal-session-cookie');

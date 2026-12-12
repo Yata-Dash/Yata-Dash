@@ -14,17 +14,18 @@ import type { Tracker, TrackerGroupMap } from '../types';
 import * as api from '../api';
 import { esc } from '../utils/format';
 import { groupRequirementsToTargets } from '../utils/group';
-import { normalizeInput, targetShape } from '../utils/units';
+import { targetShape } from '../utils/units';
 import { defaultGoalDeadline } from '../utils/pacing';
 import { commonDeadline, fanDeadline, goalDateControlHtml, wireGoalDateUI } from './goalDate';
 import { statsCache, strOf } from '../state';
 import type { ToastType } from './toast';
-import {
-  buildAvailableTargetSpecs, normalizeTargetValue, targetDisplayValue, targetSpecFor,
-} from '../utils/targets';
+import { buildAvailableTargetSpecs, targetDisplayValue, targetSpecFor } from '../utils/targets';
 import type { TargetSpec } from '../utils/targets';
 import { localStore } from '../utils/storage';
 import { PopoverFocus } from '../utils/dialog';
+import {
+  checkValue, fillStatPicker, joinDateOf, readDeadlines, readTargets, targetKeys, wireGoalDatePrefill,
+} from './targetRows';
 
 interface PopoverDeps {
   trackers: () => Tracker[];
@@ -75,16 +76,6 @@ function ensureEl(): HTMLDivElement {
   el.style.display = 'none';
   el.addEventListener('mousedown', e => e.stopPropagation());
   el.addEventListener('click', e => e.stopPropagation());
-  // Prefill a deadline input the first time it's focused (still empty) with
-  // today + max(remaining days on an unmet account-age target, 30). Wired
-  // once here (el itself survives across opens — only its innerHTML is
-  // rebuilt) rather than per-render.
-  el.addEventListener('focusin', e => {
-    const input = (e.target as HTMLElement).closest<HTMLInputElement>('[data-target-deadline]');
-    if (!input || input.value) return;
-    const joinDate = strOf(statsCache[_trackerId], 'join_date') || undefined;
-    input.value = defaultGoalDeadline(currentAgeTargetRaw(), joinDate);
-  });
   // Leaving a value field rewrites it in canonical form or flags it — the
   // same treatment as the edit panel's chips.
   el.addEventListener('focusout', e => {
@@ -155,10 +146,12 @@ export function openTargetsPopover(trackerId: string, anchor: HTMLElement): void
   el.querySelector('#targets-popover-cancel')?.addEventListener('click', closeTargetsPopover);
   el.querySelector('#targets-popover-apply')?.addEventListener('click', () => { void applyTargetsPopover(); });
   el.querySelector('#targets-popover-add-btn')?.addEventListener('click', () => addRow());
-  el.querySelector('#targets-popover-rows')?.addEventListener('click', e => {
+  const rows = el.querySelector<HTMLElement>('#targets-popover-rows')!;
+  rows.addEventListener('click', e => {
     const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-remove]');
     if (btn) { btn.closest('.target-edit-row')?.remove(); refreshAddSelect(); }
   });
+  wireGoalDatePrefill(rows, () => joinDateOf(t, statsCache[t.id]));
 
   // Seed the manual builder when opening already-manual (current targets).
   if (startManual) renderRows(seedManual(t), seedManualDeadlines(t));
@@ -201,13 +194,6 @@ function seedManualDeadlines(t: Tracker): Record<string, string> {
   return t.target_group ? {} : { ...(t.target_deadlines ?? {}) };
 }
 
-/** The live "days" (account age) row's raw target value, if one is in the
- *  builder right now — feeds the default-deadline rule. */
-function currentAgeTargetRaw(): string | undefined {
-  const input = document.querySelector<HTMLInputElement>('#targets-popover-rows [data-target-key="days"] [data-target-input]');
-  return input?.value || undefined;
-}
-
 /** Point the group-goal control's empty-input default at the SELECTED
  *  group's remaining min_age (the "beat my age requirement" rule) — the
  *  manual rows' focusin prefill can't see a group's age requirement. */
@@ -216,8 +202,7 @@ function updateGroupGoalDefault(t: Tracker, groupName: string): void {
   if (!input) return;
   const g = (_deps?.groupDefs()[t.def_key] ?? []).find(x => x.name === groupName);
   const ageRaw = g ? groupRequirementsToTargets(g.requirements)['days'] : undefined;
-  const joinDate = strOf(statsCache[_trackerId], 'join_date') || undefined;
-  input.dataset['goalDefault'] = defaultGoalDeadline(ageRaw, joinDate);
+  input.dataset['goalDefault'] = defaultGoalDeadline(ageRaw, joinDateOf(t, statsCache[t.id]));
 }
 
 function onGroupSelectChange(t: Tracker): void {
@@ -253,19 +238,11 @@ function rowHtml(key: string, value: string, deadline: string): string {
   </div>`;
 }
 
-/** Read one row's value against its shape, rewriting a readable one in its
- *  canonical form and flagging an unreadable one under the row. Same rules
- *  as the edit panel's chips (normalizeChipInput). */
+/** Check one row's value, as the edit panel's chips do. */
 function normalizeRow(row: HTMLElement): boolean {
   const input = row.querySelector<HTMLInputElement>('[data-target-input]');
-  const err = row.querySelector<HTMLElement>('[data-target-err]');
   if (!input) return true;
-  const raw = input.value.trim();
-  const res = raw ? normalizeInput(targetShape(row.dataset['targetKey'] ?? ''), raw) : { ok: true as const, value: '' };
-  input.classList.toggle('input-error', !res.ok);
-  if (err) { err.hidden = res.ok; err.textContent = res.ok ? '' : res.error; }
-  if (res.ok && res.value !== input.value) input.value = res.value;
-  return res.ok;
+  return checkValue(input, row.querySelector<HTMLElement>('[data-target-err]'), targetShape(row.dataset['targetKey'] ?? ''));
 }
 
 /** Every row readable — flags the ones that are not. */
@@ -289,13 +266,8 @@ function renderRows(targets: Record<string, string>, deadlines: Record<string, s
 
 function refreshAddSelect(): void {
   const sel = document.getElementById('targets-popover-add-select') as HTMLSelectElement | null;
-  if (!sel) return;
-  const added = new Set(
-    [...document.querySelectorAll<HTMLElement>('#targets-popover-rows [data-target-key]')]
-      .map(el => el.dataset['targetKey'] ?? ''));
-  sel.innerHTML = `<option value="">&#8212; add a stat &#8212;</option>` +
-    _specs.filter(s => !added.has(s.key))
-      .map(s => `<option value="${esc(s.key)}">${esc(s.label)}</option>`).join('');
+  const rows = document.getElementById('targets-popover-rows');
+  if (sel && rows) fillStatPicker(sel, _specs, targetKeys(rows));
 }
 
 function addRow(): void {
@@ -305,31 +277,6 @@ function addRow(): void {
   wrap.insertAdjacentHTML('beforeend', rowHtml(sel.value, '', ''));
   refreshAddSelect();
   wrap.querySelector<HTMLInputElement>(`[data-target-key="${CSS.escape(sel.value)}"] input`)?.focus();
-}
-
-function collectRows(): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const row of document.querySelectorAll<HTMLElement>('#targets-popover-rows [data-target-key]')) {
-    const key = row.dataset['targetKey'] ?? '';
-    const raw = row.querySelector<HTMLInputElement>('[data-target-input]')?.value ?? '';
-    const norm = key ? normalizeTargetValue(key, raw) : null;
-    if (norm != null) out[key] = norm;
-  }
-  return out;
-}
-
-/** Read the builder rows' deadline inputs back into a target_deadlines map.
- *  An empty date input (including "days", which never has one) is simply
- *  omitted — that's how clearing a deadline removes it. */
-function collectDeadlines(): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const row of document.querySelectorAll<HTMLElement>('#targets-popover-rows [data-target-key]')) {
-    const key = row.dataset['targetKey'] ?? '';
-    if (!key || key === 'days') continue;
-    const val = row.querySelector<HTMLInputElement>('[data-target-deadline]')?.value ?? '';
-    if (val) out[key] = val;
-  }
-  return out;
 }
 
 export function closeTargetsPopover(): void {
@@ -352,8 +299,9 @@ async function applyTargetsPopover(): Promise<void> {
       return;
     }
     // "— manual —": replace targets with the builder rows and clear the group.
-    const targets = collectRows();
-    const target_deadlines = collectDeadlines();
+    const rows = document.getElementById('targets-popover-rows')!;
+    const targets = readTargets(rows);
+    const target_deadlines = readDeadlines(rows);
     cacheManual(t.id, targets); // remember for next time
     payload = { target_group: '', targets, target_deadlines };
   } else {
