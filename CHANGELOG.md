@@ -4,18 +4,18 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 `Beta-YYYYMMDD[letter]`.
 
 
-## [Unreleased]
+## [Beta-20261214]
 
 ### Added
 
+- **Dashboard filters**: narrow the grid and table by status, type or alerts (an event on, mail, notifications, a login due); Disabled shows the disabled trackers instead, dimmed, with what Yata last had. Settings → Display can hide the bar.
+- **New hit and run alert**, on by default: it fires each time a tracker's hit and run count goes up.
+- **Active hit and runs** show beside the total where a tracker reports them, as Aither does.
+- **Torrents that still need seeding**: the qui bar counts those you haven't seeded for as long as the tracker asks, and an alert can watch for any you've stopped. Turn it on in Settings → Integrations.
+- **Average seed time from qui**, for trackers that don't report it: an estimate that likely reads high, so it's off until you turn it on in Settings → Integrations.
 - **Skip the Commercials** (STC): API only.
 - **Retro Movies Club** (RMC): API only.
 - **C411 and V3X**: API only; V3X not yet tried on a real account.
-- **Average seed time from qui**, for trackers that don't report it: an estimate that likely reads high, so it's off until you turn it on in Settings → Integrations.
-- **Torrents that still need seeding**: the qui bar counts those you haven't seeded for as long as the tracker asks, and an alert can watch for any you've stopped. Turn it on in Settings → Integrations.
-- **New hit and run alert**, on by default: it fires each time a tracker's hit and run count goes up.
-- **Active hit and runs** show beside the total where a tracker reports them, as Aither does.
-- **Dashboard filters**: narrow the grid and table by status, type or alerts (an event on, mail, notifications, a login due); Disabled shows the disabled trackers instead, dimmed, with what Yata last had. Settings → Display can hide the bar.
 
 ### Changed
 
@@ -30,21 +30,21 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 ### Fixed
 
+- **qui seed sizes count only what you're seeding**, leaving out paused, unfinished and unregistered torrents as trackers do.
+- **Orpheus and Redacted**: qui's torrents on their announce domains count as theirs, so unregistered-torrent alerts work.
 - **The qui key hint names the permissions a key needs**, and a key qui refuses is called that instead of "could not reach qui".
-- **Keyboard focus stays on a card's Targets and More Stats button** when a refresh redraws the card.
-- **A typed-in stat's source dot says when you entered it**, not when Yata last started.
-- **The card's targets editor suggests goal dates from a join date you typed in**, as the tracker panel does, when the tracker doesn't report one.
 - **Blutopia**: invites open at BluLegend, as its group perks list, not BluMaster.
+- **AnimeBytes, BTN, GazelleGames, Orpheus and Redacted**: their ranks show their perks.
+- **Invite pathways check a rank's monthly uploads**, where the tracker reports them, instead of skipping the requirement.
 - **Invite pathways read a seed time's hours, minutes and seconds**, as the dashboard does, instead of only its days.
 - **The progression coach calls a wait on seed time approximate**, and says when the seed time is qui's estimate, instead of saying the rank only needs time.
-- **Invite pathways check a rank's monthly uploads**, where the tracker reports them, instead of skipping the requirement.
 - **Time in each rank says "up to"** where a change of rank Yata didn't see happened, instead of counting all that time for one rank.
-- **Detail's buffer and ratio per day say they look over 7 days**, so the day-by-day figures History opens with aren't a surprise.
-- **AnimeBytes, BTN, GazelleGames, Orpheus and Redacted**: their ranks show their perks.
 - **Detail charts draw a first day of history**, and a rank held under a day where history begins keeps its "+".
-- **Orpheus and Redacted**: qui's torrents on their announce domains count as theirs, so unregistered-torrent alerts work.
-- **qui seed sizes count only what you're seeding**, leaving out paused, unfinished and unregistered torrents as trackers do.
+- **Detail's buffer and ratio per day say they look over 7 days**, so the day-by-day figures History opens with aren't a surprise.
 - **Profile scrapes read a size written without a space**, such as "0B", instead of taking the next row's text.
+- **The card's targets editor suggests goal dates from a join date you typed in**, as the tracker panel does, when the tracker doesn't report one.
+- **A typed-in stat's source dot says when you entered it**, not when Yata last started.
+- **Keyboard focus stays on a card's Targets and More Stats button** when a refresh redraws the card.
 
 
 ## [Beta-20261211]
