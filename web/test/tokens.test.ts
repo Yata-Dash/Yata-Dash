@@ -19,6 +19,10 @@ const page = openPage(r => {
     token.access = r.body.access;
     return { body: { ok: true, access: token.access } };
   }
+  if (r.method === 'DELETE' && token) {
+    server.tokens = server.tokens.filter(t => t !== token);
+    return { body: { ok: true } };
+  }
   return undefined;
 });
 const tokens = await import('../src/components/tokensTab.ts');
@@ -27,6 +31,7 @@ const $ = <T extends HTMLElement>(sel: string) => page.document.querySelector<T>
 const boxes = (within: string) => Object.fromEntries([...page.document.querySelectorAll<HTMLInputElement>(`${within} input`)].map(i => [i.value, i.checked]));
 const tick = (within: string, ...want: string[]) => page.document.querySelectorAll<HTMLInputElement>(`${within} input`).forEach(i => { i.checked = want.includes(i.value); });
 const row = (id: string) => `[data-token-id="${id}"]`;
+const click = (el: Element | null) => { assert.ok(el, 'the button is there'); el!.dispatchEvent(new MouseEvent('click', { bubbles: true })); };
 const writes = () => page.sent.filter(r => r.method !== 'GET').map(r => [r.method, r.path, r.body]);
 const save = async (id: string) => {
   const btn = $<HTMLButtonElement>(`${row(id)} .token-row-access button`);
@@ -58,6 +63,15 @@ test('a new token reads by default, and records logins only if asked to', async 
   await tokens.createApiToken();
   assert.equal(writes().length, 1, 'a token that may do nothing is not sent');
   assert.equal($<HTMLInputElement>('#s-token-name').value, 'Nothing');
+});
+
+test("the new token's box closes with its button", async () => {
+  $<HTMLInputElement>('#s-token-name').value = 'Widget 2';
+  await tokens.createApiToken();
+  assert.match($('#s-token-new').textContent!, /yata_0000/);
+  click($('#s-token-new [aria-label="Dismiss"]'));
+  assert.equal($('#s-token-new').style.display, 'none');
+  assert.equal($('#s-token-new').textContent, '');
 });
 
 test('each token says what it can use', () => {
@@ -99,10 +113,25 @@ test('a refused change keeps the ticks to try again', async () => {
   await until(() => /Can use: Record logins/.test($(row('a')).textContent!), 'the saved access');
 });
 
-test("a token's own buttons reach it whatever its ID", () => {
-  const second = page.document.querySelectorAll<HTMLElement>('.token-row')[1];
-  assert.equal(second.dataset.tokenId, "b'\"<");
-  tokens.editApiTokenAccess("b'\"<");
-  assert.equal(page.document.querySelectorAll('.token-row')[1].querySelectorAll('input').length, 4);
-  tokens.editApiTokenAccess("b'\"<");
+test("a token's own buttons reach it whatever its ID", async () => {
+  const odd = "b'\"<";
+  const second = () => page.document.querySelectorAll<HTMLElement>('.token-row')[1];
+  assert.equal(second().dataset.tokenId, odd);
+  click(second().querySelector('[data-token-edit]'));
+  assert.equal(second().querySelectorAll('input').length, 4);
+  tick(`.token-row:nth-child(2)`, 'summary');
+  click(second().querySelector('.token-row-access button'));
+  await until(() => writes().length > 0, 'the saved access');
+  assert.deepEqual(writes(), [['PATCH', `/api/tokens/${odd}`, { access: ['summary'] }]]);
+
+  const ask = globalThis.confirm;
+  globalThis.confirm = () => true;
+  try {
+    await until(() => !second().querySelector('input'), 'the saved row');
+    click(second().querySelector('.btn-danger'));
+    await until(() => writes().length > 1, 'the revoke');
+  } finally {
+    globalThis.confirm = ask;
+  }
+  assert.deepEqual(writes()[1], ['DELETE', `/api/tokens/${odd}`, undefined]);
 });

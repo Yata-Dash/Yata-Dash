@@ -5,7 +5,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-const DONE = ['src/views/grid.ts', 'src/views/table.ts'];
+const DONE = [
+  'src/views/grid.ts', 'src/views/table.ts',
+  'src/components/trackersTab.ts', 'src/components/tokensTab.ts',
+];
 
 for (const file of DONE) {
   test(`${file} has no inline event handlers`, () => {

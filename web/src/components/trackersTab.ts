@@ -9,7 +9,8 @@ import * as api from '../api';
 import { detailTrackerDeleted, redrawDetail } from '../views/detail';
 import { appSettings } from '../state';
 import { approvalIcon, approvalTitle, approvalWarns, scrapeSanctioned } from '../utils/approval';
-import { jsId, esc, safeUrl } from '../utils/format';
+import { esc, safeUrl } from '../utils/format';
+import { idOf, registerActions } from '../utils/actions';
 import { keepFocus } from '../utils/controls';
 import { getFaviconUrl } from '../utils/parse';
 import { findOptOut } from '../utils/optout';
@@ -128,11 +129,10 @@ function favicon(t: Tracker): string {
   if (!appSettings.show_favicons || !t.url) return '';
   const src = getFaviconUrl(t.url);
   if (!src) return '<span class="trk-fav trk-fav-ph"></span>';
-  return `<img class="trk-fav" src="${esc(src)}" alt="" loading="lazy" onerror="trkFavFailed(this)">`;
+  return `<img class="trk-fav" src="${esc(src)}" alt="" loading="lazy" data-error="trkFavFailed">`;
 }
 
-/** Replace a favicon that did not load with a themed placeholder mark. Global
- *  because it is an inline onerror on markup built as a string. */
+/** Replace a favicon that did not load with a themed placeholder mark. */
 export function trkFavFailed(img: HTMLImageElement): void {
   const ph = document.createElement('span');
   ph.className = 'trk-fav trk-fav-ph';
@@ -200,22 +200,22 @@ export function renderTrackersTable(trackers: Tracker[], deps: TabDeps): void {
     // adjacent to Edit nor the same colour as it.
     const actions = confirming
       ? `<span class="trk-del-confirm">Delete <strong>${esc(t.name)}</strong>?</span>
-         <button class="btn btn-danger btn-sm" onclick="trkConfirmDelete('${jsId(t.id)}')"
+         <button class="btn btn-danger btn-sm" data-click="trkConfirmDelete" data-id="${esc(t.id)}"
            data-focus-key="trk-del-yes:${esc(t.id)}" data-focus-then="${afterDelete}">Delete</button>
-         <button class="btn btn-ghost btn-sm" onclick="trkCancelDelete()"
+         <button class="btn btn-ghost btn-sm" data-click="trkCancelDelete"
            data-focus-key="trk-del-no:${esc(t.id)}" data-focus-then="trk-del:${esc(t.id)}">Cancel</button>`
       // Test stays a focusable button while it runs (aria-disabled, not
       // disabled), so a keyboard user who pressed it isn't dropped; trkTest
       // ignores a second press.
-      : `<button class="trk-act" onclick="trkTest('${jsId(t.id)}')" ${_testing.has(t.id) ? 'aria-disabled="true"' : ''}
+      : `<button class="trk-act" data-click="trkTest" data-id="${esc(t.id)}" ${_testing.has(t.id) ? 'aria-disabled="true"' : ''}
            title="Test — check the API and scrape connection" aria-label="Test ${esc(t.name)}" data-focus-key="trk-test:${esc(t.id)}">
            <i class="fas fa-vial"></i>
          </button>
-         <button class="trk-act" onclick="openEditModal('${jsId(t.id)}')"
+         <button class="trk-act" data-click="openEditModal" data-id="${esc(t.id)}"
            title="Edit — name, URL, credentials and overrides" aria-label="Edit ${esc(t.name)}" data-focus-key="trk-edit:${esc(t.id)}">
            <i class="fas fa-pen-to-square"></i>
          </button>
-         <button class="trk-act trk-act-danger" onclick="trkAskDelete('${jsId(t.id)}')"
+         <button class="trk-act trk-act-danger" data-click="trkAskDelete" data-id="${esc(t.id)}"
            title="Delete — remove this tracker and its history" aria-label="Delete ${esc(t.name)}"
            data-focus-key="trk-del:${esc(t.id)}" data-focus-then="trk-del-no:${esc(t.id)}">
            <i class="fas fa-trash"></i>
@@ -225,7 +225,7 @@ export function renderTrackersTable(trackers: Tracker[], deps: TabDeps): void {
         <button type="button" class="toggle-track trk-toggle ${t.enabled !== false ? 'on' : ''}" role="switch" aria-checked="${t.enabled !== false}"
           title="${t.enabled !== false ? 'Enabled — click to disable' : 'Disabled — click to enable'}"
           aria-label="${esc(t.name)} enabled" data-focus-key="trk-on:${esc(t.id)}"
-          onclick="trkToggleEnabled('${jsId(t.id)}')"><span class="toggle-thumb"></span></button>
+          data-click="trkToggleEnabled" data-id="${esc(t.id)}"><span class="toggle-thumb"></span></button>
       </td>
       <td class="trk-td-name">
         <div class="trk-id">${favicon(t)}<div class="trk-id-text">
@@ -345,7 +345,7 @@ export async function trkConfirmDelete(id: string): Promise<void> {
 // prefillImportCreds() can restore the inputs from settings next session.
 // ─────────────────────────────────────────────────────────────────────────────
 
-type ImportKey = 'prowlarr' | 'jackett';
+export type ImportKey = 'prowlarr' | 'jackett';
 
 interface ImportSource {
   label: string;
@@ -555,7 +555,7 @@ function renderImportResults(key: ImportKey, results: HTMLElement): void {
     if (optedOut)          badges.push(`<span class="prowlarr-badge optout">opted out</span>`);
     return `<label class="prowlarr-row${disabled ? ' disabled' : ''}">
       <input type="checkbox" class="prowlarr-check" value="${i}" ${checked ? 'checked' : ''} ${disabled ? 'disabled' : ''}
-        onchange="updateImportBtn('${jsId(key)}')">
+        data-change="updateImportBtn" data-id="${esc(key)}">
       <span class="prowlarr-name">${esc(ix.name)}</span>
       <span class="prowlarr-url">${esc(ix.base_url)}</span>
       <span class="prowlarr-badges">${badges.join('')}</span>
@@ -609,3 +609,18 @@ export async function importSelected(key: ImportKey): Promise<void> {
   renderImportResults(key, results); // re-render with "already added" rows disabled
   updateImportBtn(key);
 }
+
+// The actions this tab's markup names (utils/actions.ts).
+registerActions('click', {
+  trkAskDelete: el => trkAskDelete(idOf(el)),
+  trkCancelDelete: () => trkCancelDelete(),
+  trkConfirmDelete: el => { void trkConfirmDelete(idOf(el)); },
+  trkTest: el => { void trkTest(idOf(el)); },
+  trkToggleEnabled: el => { void trkToggleEnabled(idOf(el)); },
+});
+registerActions('change', {
+  updateImportBtn: el => updateImportBtn(idOf(el) as ImportKey),
+});
+registerActions('error', {
+  trkFavFailed: el => trkFavFailed(el as HTMLImageElement),
+});
