@@ -24,7 +24,7 @@ test('nothing clickable is out of reach of the keyboard', () => {
   for (const { file, text } of sources) {
     for (const t of tags(text)) {
       if (CONTROLS.has(t.name)) continue;
-      if (!/\bonclick\s*=|\bdata-action=/.test(t.attrs)) continue;
+      if (!/\bonclick\s*=|\bdata-action=|\bdata-click=/.test(t.attrs)) continue;
       // A custom control that declares itself: a role and a tab stop (the
       // pathway chips, which handle Enter and Space).
       if (/\brole="/.test(t.attrs) && /\btabindex="0"/.test(t.attrs)) continue;
