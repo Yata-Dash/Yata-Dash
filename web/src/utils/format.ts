@@ -296,28 +296,6 @@ export function esc(s: unknown): string {
 }
 
 /**
- * A value safe to drop into an inline event handler's argument list, e.g.
- * onclick="openEditModal('${jsId(id)}')". Anything outside [A-Za-z0-9_-] makes
- * it return '' rather than being escaped.
- *
- * Validation, not escaping — because escaping CANNOT work here. An attribute's
- * character references are decoded before the JavaScript is parsed, so
- * `&#39;); alert(1); //` arrives at the JS parser as `'); alert(1); //` and
- * runs. esc() escaping quotes protects quoted ATTRIBUTES; it does nothing for
- * inline handlers, and treating it as though it does is the trap here.
- *
- * Every value these handlers carry today is a server-generated ID, a canonical
- * field key or a fixed literal — all safely inside the character class. This
- * makes that an enforced invariant rather than a convention: the day someone
- * passes a tracker NAME to one of them, the button goes inert instead of
- * becoming an injection point.
- */
-export function jsId(v: unknown): string {
-  const s = String(v ?? '');
-  return /^[A-Za-z0-9_-]+$/.test(s) ? s : '';
-}
-
-/**
  * A URL safe to put in an href, or '' if it isn't one.
  *
  * esc() makes a string safe as HTML *text* and safe inside a quoted attribute,

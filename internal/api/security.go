@@ -17,10 +17,10 @@ func securityHeaders(next http.Handler) http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "SAMEORIGIN")
 		h.Set("Referrer-Policy", "no-referrer")
-		// script-src/style-src are deliberately unrestricted: the frontend relies
-		// on inline scripts, handlers and styles. esc()/jsId()/safeUrl() are the
-		// XSS defence until that's refactored.
-		h.Set("Content-Security-Policy", "object-src 'none'; base-uri 'none'; frame-ancestors 'self'")
+		// Script runs only from Yata's own files: the page has no inline script
+		// or handlers, so markup an escaping bug lets through stays inert.
+		// style-src stays open because the page sets inline styles.
+		h.Set("Content-Security-Policy", "script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'")
 		next.ServeHTTP(w, r)
 	})
 }

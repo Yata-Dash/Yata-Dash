@@ -461,15 +461,8 @@ export async function toggleAutoUpdate(): Promise<void> {
   }
 }
 
-/** Draw the chips from the saved list.
- *
- *  The remove button carries no inline handler. It used to interpolate the
- *  hostname into an onclick through jsId(), whose allowlist is
- *  [A-Za-z0-9_-] — so every name containing a dot became the empty string and
- *  no × worked at all. Reaching for a stronger escape would have fixed the
- *  symptom; not building code out of user text is the actual answer, and it
- *  closes the "paste this in here" shape of problem for good. The click is
- *  delegated below and reads data-host, which is data and stays data. */
+/** Draw the chips from the saved list. A chip's × carries its hostname in
+ *  data-host, and the click is delegated below. */
 export function renderAllowedHosts(): void {
   const list = document.getElementById('s-host-list');
   if (!list) return;

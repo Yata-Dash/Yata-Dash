@@ -171,10 +171,6 @@ function buildTableRow(
     cells += buildCell(col.key, t, s, settings, userGroupDef);
   });
 
-  // esc() on the id attribute and jsId() in the handler: the same value, two
-  // contexts, two different rules. The handler's jsId() does nothing for the
-  // attribute — a quote there closes it and opens an onmouseover of the
-  // author's choosing, before any JavaScript is parsed.
   // A click anywhere on the row expands it; the chevron is the same action as
   // a button, so the keyboard and a screen reader have it too. Its click
   // bubbles to the row's handler.

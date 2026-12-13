@@ -1,21 +1,21 @@
-// Inline event handlers (onclick="…") are moving to data attributes handled by
-// utils/actions.ts, so the page can forbid inline script. The files listed
-// here have none left; the list grows until it is every file.
+// Run with `npm test` in web/.
+// No markup carries an inline event handler (onclick="…"): elements name an
+// action from utils/actions.ts instead, which is what lets the page's
+// Content-Security-Policy forbid inline script. An inline handler would be
+// refused by the browser, so this catches one before it ships.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { sources } from './markup.ts';
 
-const DONE = [
-  'src/views/grid.ts', 'src/views/table.ts',
-  'src/components/trackersTab.ts', 'src/components/tokensTab.ts', 'src/components/trackerPanel.ts',
-  'src/components/accountSettings.ts', 'src/components/settingsPage.ts', 'src/components/qui.ts',
-  'src/components/logs.ts', 'src/components/cols.ts', 'src/components/capabilities.ts',
-  'src/views/detail.ts', 'src/views/pathways.ts', 'src/components/profile.ts',
-];
+test('no template or source file has an inline event handler', () => {
+  const found = sources.flatMap(({ file, text }) =>
+    [...text.matchAll(/\bon[a-z]+=["']/gi)].map(m => `${file}:${text.slice(0, m.index).split('\n').length} ${m[0]}`));
+  assert.deepEqual(found, []);
+});
 
-for (const file of DONE) {
-  test(`${file} has no inline event handlers`, () => {
-    const text = readFileSync(new URL(`../${file}`, import.meta.url), 'utf8');
-    assert.deepEqual(text.match(/\bon[a-z]+="[^"]*"/g) ?? [], []);
-  });
-}
+test('the page loads script only from files', () => {
+  const page = sources.find(s => s.file.endsWith('templates/index.html'));
+  assert.ok(page, 'the scan reads templates/index.html');
+  const inline = [...page.text.matchAll(/<script\b([^>]*)>/gi)].filter(m => !/\bsrc=/.test(m[1]));
+  assert.deepEqual(inline.map(m => m[0]), []);
+});

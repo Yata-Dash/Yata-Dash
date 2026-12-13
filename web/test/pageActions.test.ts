@@ -1,7 +1,6 @@
 // Run with `npm test` in web/.
-// The actions main.ts registers, because they need the page's shared state
-// (utils/actions.ts): the column switches, Detail's and a profile's buttons,
-// and logging out and the login warning in Settings → Account.
+// The actions main.ts registers (utils/actions.ts): the page's own controls in
+// templates/index.html, and the components' actions that need its state.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openPage, until } from './page.ts';
@@ -20,6 +19,9 @@ const { document, sent } = openPage(r => {
   if (r.path === '/api/settings') return { body: {} };
   if (r.path === '/api/auth/status') return { body: { configured: server.configured, authenticated: true, username: 'alice', min_password_len: 12 } };
   if (r.path === '/api/auth/logout') return { body: { ok: true } };
+  if (r.path === '/api/auth/login') return { body: { ok: true } };
+  if (r.path === '/api/tokens' && r.method === 'POST') return { body: { token: 'yata_0000', info: { id: 'k1', name: r.body.name, prefix: 'yata_0000…', created_at: 1, last_used_at: 0, access: r.body.access } } };
+  if (r.path === '/api/tokens') return { body: [] };
   return undefined;
 });
 // The page's timers would keep this process alive after the tests.
@@ -30,6 +32,64 @@ document.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true }));
 const account = await import('../src/components/accountSettings.ts');
 
 const click = (el: Element | null) => { assert.ok(el, 'the control is there'); el!.dispatchEvent(new MouseEvent('click', { bubbles: true })); };
+
+test('the view buttons switch the dashboard between grid and table', async () => {
+  const shown = (id: string) => document.getElementById(id)!.style.display !== 'none';
+  click(document.querySelector('[data-click="setView"][data-id="table"]'));
+  assert.ok(shown('view-table') && !shown('view-grid'));
+  click(document.querySelector('[data-click="setView"][data-id="grid"]'));
+  assert.ok(shown('view-grid') && !shown('view-table'));
+});
+
+test("the trackers table's headers sort it", async () => {
+  await until(() => document.querySelector('#trk-tbody tr.trk-row') !== null, 'the trackers table');
+  const th = () => document.querySelector('[data-click="trkSort"][data-id="name"]')!.closest('th')!;
+  const before = th().getAttribute('aria-sort');
+  click(document.querySelector('[data-click="trkSort"][data-id="name"]'));
+  assert.notEqual(th().getAttribute('aria-sort'), before);
+});
+
+test('number fields keep inside their limits as they are typed', () => {
+  const type = (id: string, value: string) => {
+    const el = document.getElementById(id) as HTMLInputElement;
+    el.value = value;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    return el.value;
+  };
+  assert.equal(type('s-backup-keep', '150'), '99');
+  assert.equal(type('s-backup-keep', ''), '1');
+  assert.equal(type('s-refresh-interval', '5'), '15');
+  assert.equal(type('s-hnr-days', ''), '', 'an empty hit & run window means the default');
+  assert.equal(type('s-hnr-days', '0'), '1');
+});
+
+test('Enter in the token name creates the token', async () => {
+  await (await import('../src/components/tokensTab.ts')).loadApiTokens(); // as opening the Integrations tab does
+  const name = document.getElementById('s-token-name') as HTMLInputElement;
+  name.value = 'Widget';
+  const enter = new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true });
+  name.dispatchEvent(enter);
+  assert.equal(enter.defaultPrevented, true);
+  await until(() => sent.some(r => r.method === 'POST' && r.path === '/api/tokens'), 'the new token');
+  assert.equal(sent.find(r => r.method === 'POST' && r.path === '/api/tokens')!.body.name, 'Widget');
+});
+
+test('Import config opens the file picker', () => {
+  const input = document.getElementById('s-import-file') as HTMLInputElement;
+  let opened = 0;
+  input.click = () => { opened++; };
+  click(document.querySelector('[data-click="pickFile"][data-id="s-import-file"]'));
+  assert.equal(opened, 1);
+});
+
+test("the tracker panel's Details button opens that tracker's page", async () => {
+  location.hash = '#/';
+  click(document.querySelector('[data-click="openEditModal"][data-id="t1"]'));
+  await until(() => (document.getElementById('modal-tracker-id') as HTMLInputElement).value === 't1', 'the panel');
+  click(document.querySelector('[data-click="openDetailFromPanel"]'));
+  await until(() => document.getElementById('view-detail')!.style.display === 'block', 'the Detail page');
+  click(document.querySelector('[data-click="closeTrackerDetail"]'));
+});
 
 test("a column's switch in Customize columns shows or hides it", async () => {
   await until(() => document.querySelector('[data-click="openColCustomizer"]') !== null, 'the table');
@@ -84,4 +144,15 @@ test('Log out signs out and shows the sign-in form', async () => {
   click(document.querySelector('[data-click="doLogout"]'));
   await until(() => sent.some(r => r.path === '/api/auth/logout'), 'the logout request');
   await until(() => document.getElementById('login-overlay')!.style.display === 'flex', 'the sign-in form');
+});
+
+test('the sign-in form signs in', async () => {
+  (document.getElementById('login-username') as HTMLInputElement).value = 'alice';
+  (document.getElementById('login-password') as HTMLInputElement).value = 'correct horse battery staple';
+  const submit = new Event('submit', { bubbles: true, cancelable: true });
+  document.getElementById('login-form')!.dispatchEvent(submit);
+  assert.equal(submit.defaultPrevented, true, 'the page does not navigate');
+  await until(() => sent.some(r => r.path === '/api/auth/login'), 'the sign-in request');
+  const body = sent.find(r => r.path === '/api/auth/login')!.body;
+  assert.deepEqual([body.username, body.password], ['alice', 'correct horse battery staple']);
 });

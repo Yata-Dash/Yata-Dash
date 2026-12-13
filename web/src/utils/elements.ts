@@ -26,3 +26,12 @@ export function hide(id: string) {
   const el = document.getElementById(id);
   if (el) el.style.display = 'none';
 }
+
+/** Keeps a number field inside its own min and max as it is typed. An empty
+ *  field becomes the minimum, unless it is marked data-allow-empty. */
+export function clampToLimits(input: HTMLInputElement): void {
+  if (input.value === '' && input.hasAttribute('data-allow-empty')) return;
+  const min = Number(input.min);
+  const max = input.max === '' ? Infinity : Number(input.max);
+  input.value = String(Math.min(max, Math.max(min, parseInt(input.value) || min)));
+}

@@ -35,6 +35,7 @@ import { initPathways, refreshPinned } from './views/pathways';
 import { localStore, sessionStore } from './utils/storage';
 import { newestFetchMs, refreshStamp } from './utils/freshness';
 import { idOf, registerActions } from './utils/actions';
+import { clampToLimits } from './utils/elements';
 import type { ColPref, HistoryPoint, ScrapeBlocked, TrackerStatsResponse, ViewMode } from './types';
 
 // ── Column prefs (persisted) ──────────────────────────────────────────────
@@ -134,8 +135,6 @@ async function dontWarnLogin() {
     toast('Login-protection warning hidden. Re-enable it in Settings → General.', 'success');
   }
 }
-(window as any).dismissAuthNudge = dismissAuthNudge;
-(window as any).dontWarnLogin = dontWarnLogin;
 /** Settings → General reversible control for the banner opt-out. show=true
  *  means "warn me" (hide_login_warning=false). Reflects immediately on the
  *  dashboard banner when login is still unconfigured. */
@@ -241,7 +240,6 @@ async function submitLogin(e: Event) {
     if (data.error === 'totp_invalid' && codeEl) { codeEl.value = ''; codeEl.focus(); }
   }
 }
-(window as any).submitLogin = submitLogin;
 
 /** Log out and re-show the gate (used by Settings → Account). */
 async function doLogout() {
@@ -644,9 +642,6 @@ function trackerLinkOpened(id: string): void {
 }
 
 // ── Tracker Detail (drill-down page) ──────────────────────────────────────
-(window as any).openTrackerDetail = (id: string) => {
-  detail.openTrackerDetail(id);
-};
 
 // ── History ───────────────────────────────────────────────────────────────
 // Feeds the top aggregate cards + the table's expanded-row sparklines. Reads
@@ -796,12 +791,12 @@ function applyView(v: ViewMode, rerender: boolean) {
   if (!onSettings && v === 'pathways') void refreshPinned();
   if (rerender) { renderGridFull(); renderTable(); renderAggCards(state.trackers, state.statsCache, state.historyData); }
 }
-(window as any).setView = (v: ViewMode) => {
+function setView(v: ViewMode) {
   state.setCurrentView(v);
   localStore.set('u3d-view', v);
   if (isSettingsRoute()) location.hash = '#/'; // leave settings, then show the view
   applyView(v, true);
-};
+}
 
 
 /** Pathways: show the view button only when the backend has route data. */
@@ -809,7 +804,7 @@ async function initPathwaysFeature() {
   const available = await initPathways();
   // A persisted 'pathways' view with the feature off would show an empty
   // page — fall back to the grid in that case.
-  if (!available && state.currentView === 'pathways') (window as any).setView('grid');
+  if (!available && state.currentView === 'pathways') setView('grid');
 }
 
 // ── Settings page routing (#/settings ↔ dashboard, no router lib) ─────────
@@ -871,20 +866,8 @@ function switchSettingsTab(tab: string) {
   // The Integrations tab also hosts the API-token list — refresh it on open.
   if (tab === 'qui') void tokensTab.loadApiTokens();
 }
-(window as any).switchSettingsTab = switchSettingsTab;
-(window as any).createApiTokenFromSettings = () => { void tokensTab.createApiToken(); };
-(window as any).exportAlerts     = () => alertsTab.exportAlerts();
-(window as any).importAlertsFile = (input: HTMLInputElement) => { void alertsTab.importAlertsFile(input); };
-(window as any).filterLogs     = () => logsTab.filterLogs();
-(window as any).toggleLogPause = logsTab.toggleLogPause;
-(window as any).clearLogs      = () => { void logsTab.clearLogs(); };
-(window as any).downloadLogs   = logsTab.downloadLogs;
 
-// ── Data: config import/export + history CSV (Settings → General → Data) ────
-// The config export is a POST behind a password re-check, so it is registered
-// with the other modal handlers below. History CSV carries no credentials and
-// stays a plain link.
-(window as any).exportHistoryCsv = () => window.open(api.historyCsvUrl(), '_blank');
+// ── Data: config import (Settings → General → Data) ───────────────────────
 
 /** Import a config file — destructive replace, guarded by a confirm dialog.
  *  The backend backs up the current config first. */
@@ -908,7 +891,6 @@ async function importConfigFile(input: HTMLInputElement) {
     toast(`Import failed: ${errLabel((data as any)?.error ?? 'invalid config')}`, 'error');
   }
 }
-(window as any).importConfigFile = (input: HTMLInputElement) => { void importConfigFile(input); };
 
 /** Navigate to Settings → Trackers (used by dashboard Edit / Add buttons). */
 function gotoSettingsTrackers() {
@@ -932,7 +914,6 @@ async function loadQuiInstancesForSettings() {
   if (btn) btn.disabled = false;
   if (!res.ok) toast(`Could not reach QUI — ${errLabel(res.error ?? 'connection_error')}`, 'error');
 }
-(window as any).loadQuiInstancesForSettings = loadQuiInstancesForSettings;
 
 /** Debounced silent reload while typing in the QUI url/key fields. */
 let quiInstLoadTimer: ReturnType<typeof setTimeout> | null = null;
@@ -942,7 +923,6 @@ function scheduleQuiInstanceLoad() {
     void renderQUIInstanceChecklist(state.appSettings, quiFormOverride());
   }, 700);
 }
-(window as any).scheduleQuiInstanceLoad = scheduleQuiInstanceLoad;
 
 // ── Refresh scheduling ────────────────────────────────────────────────────
 /** Full refresh cycles running; the poller skips a tick while any are. */
@@ -1024,13 +1004,23 @@ async function loadQUIInstances() {
   if (ok && Array.isArray(data)) state.setQUIInstancesMeta(data);
 }
 
-// ── Actions the dashboard's markup names (utils/actions.ts) ─────────────────
-// Components register their own; the parts of the page not yet converted
-// still call the window functions.
+// ── Actions (utils/actions.ts) ────────────────────────────────────────────────
+// Components register the actions their own markup names. These are the
+// page's own controls in templates/index.html, and the components' actions
+// that need this file's state.
+const isEnter = (e: Event) => (e as KeyboardEvent).key === 'Enter';
+const panelDeps = () => ({ loadTrackers, refreshSingle, loadScrapeStatus, loadTestStatus: trackersTab.loadTestStatus, toast });
 registerActions('click', {
+  // The dashboard
+  setView: el => setView(idOf(el) as ViewMode),
+  dismissAuthNudge: () => dismissAuthNudge(),
+  dontWarnLogin: () => dontWarnLogin(),
+  switchSettingsTab: el => { setTimeout(() => switchSettingsTab(idOf(el)), 50); },
   openAddModal: () => openAddModal(),
   openColCustomizer: () => openColCustomizer(colPrefs),
   toggleColVisible: el => toggleColVisible(idOf(el), el, colPrefs),
+  resetColPrefs: () => { colPrefs = resetColPrefs(); openColCustomizer(colPrefs); },
+  closeColModal: () => closeColModal(),
   openEditModal: el => openEditModal(idOf(el)),
   openTargetsPopover: el => openTargetsPopover(idOf(el), el),
   openTrackerDetail: el => detail.openTrackerDetail(idOf(el)),
@@ -1039,11 +1029,78 @@ registerActions('click', {
   scrapeProfile: el => { void scrapeProfile(idOf(el)); },
   toggleRow: el => toggleRow(idOf(el)),
   trackerLinkOpened: el => trackerLinkOpened(idOf(el)),
-  // Settings → Account
+  // Settings → General. Exporting the config asks for the password again,
+  // because the file unlocks every tracker the user has added.
+  pickFile: el => document.getElementById(idOf(el))?.click(),
+  openExportConfirm: () => { void settingsPage.openExportConfirm(); },
+  cancelExportConfirm: () => settingsPage.cancelExportConfirm(),
+  confirmExportConfig: () => { void settingsPage.confirmExportConfig(); },
+  exportHistoryCsv: () => { window.open(api.historyCsvUrl(), '_blank'); },
+  backupNow: () => { void settingsPage.backupNow(); },
+  checkForUpdates: () => { void settingsPage.checkForUpdates(); },
+  addAllowedHost: () => { void settingsPage.addAllowedHost(); },
+  // Settings → Trackers, and the tracker panel
+  trkSort: el => trackersTab.trkSort(idOf(el) as trackersTab.SortKey),
+  reloadDefs: () => { void reloadDefs(); },
+  toggleImportConn: el => trackersTab.toggleImportConn(idOf(el) as trackersTab.ImportKey),
+  prowlarrFetch: () => { void trackersTab.fetchImportIndexers('prowlarr'); },
+  prowlarrImport: () => { void trackersTab.importSelected('prowlarr'); },
+  jackettFetch: () => { void trackersTab.fetchImportIndexers('jackett'); },
+  jackettImport: () => { void trackersTab.importSelected('jackett'); },
+  closeModal: () => panel.closeModal(),
+  saveTracker: () => { void panel.saveTracker(panelDeps()); },
+  modalTestTracker: () => { void panel.modalTestTracker(); },
+  detectTrackerType: () => { void panel.detectTrackerType(); },
+  modalAddTargetRow: () => panel.modalAddTargetRow(),
+  modalAddManualRow: () => panel.modalAddManualRow(),
+  toggleEnabled: () => panel.toggleEnabled(),
+  modalToggleApiOnly: () => panel.modalToggleApiOnly(),
+  allowUnapprovedScrape: () => panel.allowUnapprovedScrape(),
+  showDeleteConfirm: () => panel.showDeleteConfirm(),
+  closeDeletePopup: () => panel.closeDeletePopup(),
+  confirmDeletePopup: () => { void panel.confirmDeletePopup(state.trackers, state.statsCache, state.expandedRows, { loadTrackers, loadScrapeStatus, toast }); },
+  openDetailFromPanel: () => {
+    const id = (document.getElementById('modal-tracker-id') as HTMLInputElement | null)?.value;
+    if (!id) return;
+    panel.closeModal();
+    location.hash = '#/';
+    setTimeout(() => detail.openTrackerDetail(id), 80);
+  },
+  // Settings → Integrations, Alerts, Logs and Account
+  loadQuiInstancesForSettings: () => { void loadQuiInstancesForSettings(); },
+  createApiTokenFromSettings: () => { void tokensTab.createApiToken(); },
+  exportAlerts: () => alertsTab.exportAlerts(),
+  toggleLogPause: () => logsTab.toggleLogPause(),
+  clearLogs: () => { void logsTab.clearLogs(); },
+  downloadLogs: () => logsTab.downloadLogs(),
   doLogout: () => { void doLogout(); },
 });
+registerActions('input', {
+  clamp: el => clampToLimits(el as HTMLInputElement),
+  checkTrackerOptOut: () => panel.checkTrackerOptOut(),
+  checkUrlCredentialHint: () => panel.checkUrlCredentialHint(),
+  onAddTrackerFilter: () => panel.onAddTrackerFilter(),
+  modalValidateInterval: () => { panel.modalValidateInterval(); },
+  modalOnMaxScrapesChange: () => panel.modalOnMaxScrapesChange(),
+  scheduleQuiInstanceLoad: () => scheduleQuiInstanceLoad(),
+  filterLogs: () => logsTab.filterLogs(),
+});
 registerActions('change', {
+  importConfigFile: el => { void importConfigFile(el as HTMLInputElement); },
+  importAlertsFile: el => { void alertsTab.importAlertsFile(el as HTMLInputElement); },
+  toggleAutoUpdate: () => { void settingsPage.toggleAutoUpdate(); },
+  toggleTrustProxy: () => { void settingsPage.toggleTrustProxy(); },
+  onAddTrackerSelect: () => panel.onAddTrackerSelect(),
+  onAddTypeSelect: () => panel.onAddTypeSelect(),
+  modalOnAutoIntervalChange: () => panel.modalOnAutoIntervalChange(),
   setLoginWarnVisible: el => { void setLoginWarnVisible((el as HTMLInputElement).checked); },
+});
+registerActions('keydown', {
+  createApiTokenOnEnter: (_el, e) => { if (isEnter(e)) { e.preventDefault(); void tokensTab.createApiToken(); } },
+  addAllowedHostOnEnter: (_el, e) => { if (isEnter(e)) { e.preventDefault(); void settingsPage.addAllowedHost(); } },
+});
+registerActions('submit', {
+  submitLogin: (_el, e) => { void submitLogin(e); },
 });
 registerActions('error', {
   hide: el => { el.style.display = 'none'; },
@@ -1074,8 +1131,8 @@ document.addEventListener('DOMContentLoaded', () => {
   // Trackers tab buttons
   document.getElementById('trk-add-btn')?.addEventListener('click', openAddModal);
   document.getElementById('trk-test-all-btn')?.addEventListener('click', () => { void trackersTab.testAllTrackers(); });
-  document.getElementById('prowlarr-toggle')?.addEventListener('click', () => (window as any).prowlarrToggle?.());
-  document.getElementById('jackett-toggle')?.addEventListener('click', () => (window as any).jackettToggle?.());
+  document.getElementById('prowlarr-toggle')?.addEventListener('click', () => trackersTab.toggleImportSection('prowlarr'));
+  document.getElementById('jackett-toggle')?.addEventListener('click', () => trackersTab.toggleImportSection('jackett'));
 
   // Overlay close — only when BOTH mousedown and mouseup land on the backdrop
   // itself. A click that starts inside the dialog (e.g. selecting text) and
@@ -1083,7 +1140,7 @@ document.addEventListener('DOMContentLoaded', () => {
   wireOverlayClose(document.getElementById('col-modal'), closeColModal);
 
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { (window as any).closeModal?.(); closeColModal(); closeTargetsPopover(); }
+    if (e.key === 'Escape') { panel.closeModal(); closeColModal(); closeTargetsPopover(); }
   });
 
   // Re-render sparklines whenever a theme is applied so they pick up the new CSS variable values
@@ -1195,7 +1252,6 @@ const settingsDeps = () => ({
   toast,
 });
 
-// ── Tracker panel and Settings page wiring, exposed on window ─────────────
 const editDeps = () => ({
   loadTrackers, refreshSingle, loadScrapeStatus, loadTestStatus: trackersTab.loadTestStatus, toast,
   scrapeProfile: (id: string) => scrapeProfile(id),
@@ -1212,64 +1268,21 @@ function openEditModal(id: string) {
 }
 function openAddModal() {
   gotoSettingsTrackers();
-  void panel.openAddModal({ loadTrackers, refreshSingle, loadScrapeStatus, loadTestStatus: trackersTab.loadTestStatus, toast });
+  void panel.openAddModal(panelDeps());
 }
-(window as any).closeModal      = panel.closeModal;
-// Config export: a confirmation panel plus a password re-check, because the
-// exported file unlocks every tracker the user has added.
-(window as any).openExportConfirm   = () => { void settingsPage.openExportConfirm(); };
-(window as any).cancelExportConfirm = settingsPage.cancelExportConfirm;
-(window as any).confirmExportConfig = () => { void settingsPage.confirmExportConfig(); };
-(window as any).saveSettings            = () => settingsPage.saveSettings(settingsDeps());
 // Reload Definitions is a FULL refresh: fresh def_approval (settings table),
 // a fresh import-picker opt-out cache and list of definition problems, and
 // fresh group defs — all derive from the def files that were just reloaded,
 // so a partial refresh would leave stale approval badges / opt-out state /
 // group data on screen. The reset comes first: loadTrackers' render is what
 // re-reads the definitions.
-(window as any).reloadDefs              = async () => {
+async function reloadDefs() {
   const reloaded = await panel.reloadDefs();
   if (!reloaded) return;
   trackersTab.resetDefsMeta();
   await loadTrackers();
   await loadTrackerGroups();
-};
-(window as any).closeColModal   = () => { closeColModal(); };
-(window as any).resetColPrefs   = () => { colPrefs = resetColPrefs(); openColCustomizer(colPrefs); };
-(window as any).saveTracker     = () => panel.saveTracker({ loadTrackers, refreshSingle, loadScrapeStatus, loadTestStatus: trackersTab.loadTestStatus, toast });
-(window as any).modalTestTracker = () => { void panel.modalTestTracker(); };
-(window as any).modalAddTargetRow    = panel.modalAddTargetRow;
-(window as any).modalAddManualRow    = panel.modalAddManualRow;
-(window as any).showDeleteConfirm    = panel.showDeleteConfirm;
-(window as any).closeDeletePopup     = panel.closeDeletePopup;
-(window as any).confirmDeletePopup   = () => panel.confirmDeletePopup(state.trackers, state.statsCache, state.expandedRows, { loadTrackers, loadScrapeStatus, toast });
-(window as any).toggleEnabled        = panel.toggleEnabled;
-(window as any).onAddTrackerSelect   = panel.onAddTrackerSelect;
-(window as any).onAddTrackerFilter   = panel.onAddTrackerFilter;
-(window as any).onAddTypeSelect      = panel.onAddTypeSelect;
-(window as any).modalToggleApiOnly       = panel.modalToggleApiOnly;
-(window as any).allowUnapprovedScrape    = panel.allowUnapprovedScrape;
-(window as any).modalValidateInterval    = panel.modalValidateInterval;
-(window as any).modalOnAutoIntervalChange = panel.modalOnAutoIntervalChange;
-(window as any).modalOnMaxScrapesChange  = panel.modalOnMaxScrapesChange;
-(window as any).checkTrackerOptOut   = panel.checkTrackerOptOut;
-(window as any).checkUrlCredentialHint = panel.checkUrlCredentialHint;
-(window as any).detectTrackerType     = () => { void panel.detectTrackerType(); };
-(window as any).backupNow             = () => settingsPage.backupNow();
-(window as any).checkForUpdates       = () => { void settingsPage.checkForUpdates(); };
-(window as any).toggleAutoUpdate      = () => { void settingsPage.toggleAutoUpdate(); };
-(window as any).toggleTrustProxy      = () => { void settingsPage.toggleTrustProxy(); };
-(window as any).addAllowedHost        = () => { void settingsPage.addAllowedHost(); };
-
-// ── Trackers tab wiring (trackersTab.ts, exposed on window) ───────────────
-(window as any).trkSort          = trackersTab.trkSort;
-(window as any).prowlarrToggle  = () => trackersTab.toggleImportSection('prowlarr');
-(window as any).prowlarrFetch   = () => { void trackersTab.fetchImportIndexers('prowlarr'); };
-(window as any).prowlarrImport  = () => { void trackersTab.importSelected('prowlarr'); };
-(window as any).jackettToggle   = () => trackersTab.toggleImportSection('jackett');
-(window as any).jackettFetch    = () => { void trackersTab.fetchImportIndexers('jackett'); };
-(window as any).jackettImport   = () => { void trackersTab.importSelected('jackett'); };
-(window as any).toggleImportConn = (k: 'prowlarr' | 'jackett') => trackersTab.toggleImportConn(k);
+}
 
 function closeColModal() {
   const modal = document.getElementById('col-modal');
