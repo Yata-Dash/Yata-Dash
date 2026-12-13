@@ -12,3 +12,10 @@ test('no template or source file has an inline event handler', () => {
     [...text.matchAll(/\bon[a-z]+=["']/gi)].map(m => `${file}:${text.slice(0, m.index).split('\n').length} ${m[0]}`));
   assert.deepEqual(found, []);
 });
+
+test('the page loads script only from files', () => {
+  const page = sources.find(s => s.file.endsWith('templates/index.html'));
+  assert.ok(page, 'the scan reads templates/index.html');
+  const inline = [...page.text.matchAll(/<script\b([^>]*)>/gi)].filter(m => !/\bsrc=/.test(m[1]));
+  assert.deepEqual(inline.map(m => m[0]), []);
+});

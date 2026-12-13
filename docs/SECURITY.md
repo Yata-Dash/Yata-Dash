@@ -134,8 +134,9 @@ Stated plainly, because a list of protections without this is marketing.
   though `internal/redact` would catch it, don't create the sink.
 - Never put a real credential in a test, fixture or definition. Once committed,
   it is committed forever.
-- HTML interpolation needs `esc()`; inline event handlers need `jsId()`. They
-  are not interchangeable.
+- HTML interpolation needs `esc()`. No inline script or event handlers: the
+  Content-Security-Policy refuses them, so a control names an action from
+  `web/src/utils/actions.ts`.
 - A new outbound HTTP client goes through `netguard`, with the narrowest policy
   that still works.
 - Auth code distinguishes "no account" from "couldn't tell". Never collapse

@@ -22,6 +22,10 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 - **The progression coach lists staff-allocated ranks apart** from the ones you can work toward.
 - **Blutopia**: its ranks show their perks, with the missing ranks and minimum ratios added.
 
+### Security
+
+- **The page runs script only from Yata's own files**: the Content-Security-Policy now refuses inline script, since no control needs it any more.
+
 ### Fixed
 
 - **Keyboard focus stays on a card's Targets and More Stats button** when a refresh redraws the card.
