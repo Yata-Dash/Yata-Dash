@@ -1,0 +1,32 @@
+{
+  "schema_version": 1,
+  "key": "c411",
+  "name": "C411",
+  "abbr": "C411",
+  "url": "https://c411.org",
+  "type": "custom",
+  "last_updated": "2026-12-13",
+  "notes": "TESTING: built from a member's sample /api/user/profile reply (issue #129), not yet tried on a real account. Its classes are chosen and quest-based, so no ranks yet.",
+  "api": {
+    "path": "/api/user/profile",
+    "auth_method": "api_key_header",
+    "field_map": {
+      "username": "username",
+      "memberSince": "join_date",
+      "zen.balance": "bonus_points",
+      "level.level": "level"
+    },
+    "byte_fields": {
+      "transfer.uploaded.total": "uploaded",
+      "transfer.downloaded.total": "downloaded",
+      "transfer.uploaded.actual": "real_uploaded",
+      "transfer.downloaded.actual": "real_downloaded"
+    },
+    "buffer_from_bytes": true,
+    "ratio_from_bytes": true,
+    "api_key_hint": "An API key with the Profil (read) scope"
+  },
+  "scrape": {
+    "disable_scraping": true
+  }
+}
