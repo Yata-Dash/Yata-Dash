@@ -128,8 +128,8 @@ func TestNotificationsPatchKeepsServerState(t *testing.T) {
 	if n.Digest.LastSentAt != 1700000000 || len(n.Digest.LastReadyTargets) != 1 || n.Digest.Hour != 20 {
 		t.Errorf("digest = %+v", n.Digest)
 	}
-	if n.SeedVersion != before.SeedVersion || n.SeededDefaultRules != before.SeededDefaultRules {
-		t.Errorf("seeding state changed: %d/%v → %d/%v", before.SeedVersion, before.SeededDefaultRules, n.SeedVersion, n.SeededDefaultRules)
+	if n.SeedVersion != before.SeedVersion {
+		t.Errorf("seed version changed: %d → %d", before.SeedVersion, n.SeedVersion)
 	}
 	inApp := false
 	for _, dst := range n.Destinations {
