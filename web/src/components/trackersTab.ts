@@ -41,7 +41,7 @@ let _testing = new Set<string>(); // tracker ids with a test in flight
 /** Sortable columns. "Actions" isn't one — there's nothing to order by, and
  *  neither is the URL any more: it now sits under the name, where sorting by
  *  it would reorder the rows by a string most people never read. */
-type SortKey = 'enabled' | 'name' | 'type' | 'caps' | 'def' | 'test';
+export type SortKey = 'enabled' | 'name' | 'type' | 'caps' | 'def' | 'test';
 
 let _sortKey: SortKey | null = null; // null = the order trackers were added in
 let _sortAsc = true;

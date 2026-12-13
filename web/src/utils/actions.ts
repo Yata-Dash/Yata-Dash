@@ -1,17 +1,19 @@
-// utils/actions.ts — the page's event handlers without inline ones. An element
-// names what it does in a data attribute named for the event (data-click,
-// data-change, data-input, data-keydown, data-error, …), with its arguments
-// in other data attributes (data-id). One listener per event type finds the
-// nearest such element and runs the action registered under that name, so
-// the Content-Security-Policy can forbid inline script.
+// utils/actions.ts — the page's event handlers. An element names what it does
+// in a data attribute named for the event (data-click, data-input,
+// data-change, data-keydown, data-submit, data-toggle, data-error), with its
+// arguments in other data attributes (data-id). One listener per event type
+// finds the nearest such element and runs the action registered under that
+// name. The markup carries no script, so the Content-Security-Policy can
+// forbid inline script.
 //
 // The listener is on window in the capture phase: it runs before any other,
 // so an element marked data-stop can keep the click from the listeners that
-// close a menu on an outside click, as `event.stopPropagation()` in an inline
-// handler did. It also sees events that don't bubble, such as an image's error.
+// close a menu on an outside click. It also sees events that don't bubble,
+// such as an image's error or a <details> toggle.
 //
 // A component registers the actions its own markup names, next to that
-// markup; main.ts registers the ones that need the page's shared state.
+// markup; main.ts registers the page's own (templates/index.html) and the
+// ones that need its shared state.
 
 export type Action = (el: HTMLElement, e: Event) => void;
 
