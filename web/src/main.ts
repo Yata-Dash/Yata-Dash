@@ -27,6 +27,7 @@ import * as logsTab from './components/logs';
 import * as alertsTab from './components/alertsTab';
 import * as tokensTab from './components/tokensTab';
 import * as modals from './components/modals';
+import * as account from './components/accountSettings';
 import * as detail from './views/detail';
 import * as historyView from './views/history';
 import * as tableView from './views/table';
@@ -1201,18 +1202,18 @@ const editDeps = () => ({
 (window as any).selectTheme          = modals.selectTheme;
 (window as any).checkTrackerOptOut   = modals.checkTrackerOptOut;
 (window as any).checkUrlCredentialHint = modals.checkUrlCredentialHint;
-(window as any).accountSetup          = () => modals.accountSetup();
-(window as any).accountChangePassword = () => modals.accountChangePassword();
-(window as any).accountDisable        = () => modals.accountDisable();
-(window as any).acctPwMeter           = modals.acctPwMeter;
-(window as any).twoFactorStart        = () => { void modals.twoFactorStart(); };
-(window as any).twoFactorEnable       = () => { void modals.twoFactorEnable(); };
-(window as any).twoFactorDisable      = () => { void modals.twoFactorDisable(); };
-(window as any).twoFactorRegenerate   = () => { void modals.twoFactorRegenerate(); };
-(window as any).copyTOTPSecret        = () => { void modals.copyTOTPSecret(); };
-(window as any).copyRecoveryCodes     = () => { void modals.copyRecoveryCodes(); };
-(window as any).downloadRecoveryCodes = modals.downloadRecoveryCodes;
-(window as any).dismissRecoveryCodes  = modals.dismissRecoveryCodes;
+(window as any).accountSetup          = () => account.accountSetup();
+(window as any).accountChangePassword = () => account.accountChangePassword();
+(window as any).accountDisable        = () => account.accountDisable();
+(window as any).acctPwMeter           = account.acctPwMeter;
+(window as any).twoFactorStart        = () => { void account.twoFactorStart(); };
+(window as any).twoFactorEnable       = () => { void account.twoFactorEnable(); };
+(window as any).twoFactorDisable      = () => { void account.twoFactorDisable(); };
+(window as any).twoFactorRegenerate   = () => { void account.twoFactorRegenerate(); };
+(window as any).copyTOTPSecret        = () => { void account.copyTOTPSecret(); };
+(window as any).copyRecoveryCodes     = () => { void account.copyRecoveryCodes(); };
+(window as any).downloadRecoveryCodes = account.downloadRecoveryCodes;
+(window as any).dismissRecoveryCodes  = account.dismissRecoveryCodes;
 (window as any).detectTrackerType     = () => { void modals.detectTrackerType(); };
 // <details> fires ontoggle after the user opens/closes it; remember which.
 (window as any).capsToggled = (el: HTMLDetailsElement) => setCapsOpen(el.open);
@@ -1221,7 +1222,7 @@ const editDeps = () => ({
 (window as any).toggleAutoUpdate      = () => { void modals.toggleAutoUpdate(); };
 (window as any).toggleTrustProxy      = () => { void modals.toggleTrustProxy(); };
 (window as any).addAllowedHost        = () => { void modals.addAllowedHost(); };
-(window as any).toggleAcctPanel       = (id: string) => modals.toggleAcctPanel(id);
+(window as any).toggleAcctPanel       = (id: string) => account.toggleAcctPanel(id);
 
 // ── Trackers tab wiring (trackersTab.ts, exposed on window) ───────────────
 (window as any).trkToggleEnabled = (id: string) => { void trackersTab.trkToggleEnabled(id); };
