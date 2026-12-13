@@ -28,6 +28,7 @@ import * as alertsTab from './components/alertsTab';
 import * as tokensTab from './components/tokensTab';
 import * as modals from './components/modals';
 import * as account from './components/accountSettings';
+import * as settingsPage from './components/settingsPage';
 import * as detail from './views/detail';
 import * as historyView from './views/history';
 import * as tableView from './views/table';
@@ -357,7 +358,7 @@ async function togglePrivacyQuick() {
   applyPrivateMode(next); // instant feedback
   state.appSettings.private_mode = next;
   // Through the settings form's queue: the open form shows this toggle too.
-  const { ok } = await modals.patchSettingsNow({ private_mode: next });
+  const { ok } = await settingsPage.patchSettingsNow({ private_mode: next });
   if (ok) {
     // Queued behind a form save, whose reload may have put the old value back.
     state.appSettings.private_mode = next;
@@ -840,7 +841,7 @@ window.addEventListener('hashchange', applyRoute);
 /** Populate the settings page form + trackers tab from fresh settings. */
 async function initSettingsPage() {
   await loadSettings();
-  modals.openSettingsPage(state.appSettings, settingsDeps());
+  settingsPage.openSettingsPage(state.appSettings, settingsDeps());
   renderTrackersTab();
 }
 
@@ -1059,8 +1060,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Main settings tabs save automatically on modify (qui-style) — only
   // editor-style tabs (Trackers, Alerts) keep explicit actions.
-  modals.wireSettingsControls();
-  modals.wireSettingsAutoSave();
+  settingsPage.wireSettingsControls();
+  settingsPage.wireSettingsAutoSave();
 
   // Trackers tab buttons
   document.getElementById('trk-add-btn')?.addEventListener('click', () => (window as any).openAddModal?.());
@@ -1202,11 +1203,11 @@ const editDeps = () => ({
 (window as any).closeModal      = modals.closeModal;
 // Config export: a confirmation panel plus a password re-check, because the
 // exported file unlocks every tracker the user has added.
-(window as any).openExportConfirm   = () => { void modals.openExportConfirm(); };
-(window as any).cancelExportConfirm = modals.cancelExportConfirm;
-(window as any).confirmExportConfig = () => { void modals.confirmExportConfig(); };
-(window as any).onQuiInstanceToggle     = modals.onQuiInstanceToggle;
-(window as any).saveSettings            = () => modals.saveSettings(settingsDeps());
+(window as any).openExportConfirm   = () => { void settingsPage.openExportConfirm(); };
+(window as any).cancelExportConfirm = settingsPage.cancelExportConfirm;
+(window as any).confirmExportConfig = () => { void settingsPage.confirmExportConfig(); };
+(window as any).onQuiInstanceToggle     = settingsPage.onQuiInstanceToggle;
+(window as any).saveSettings            = () => settingsPage.saveSettings(settingsDeps());
 // Reload Definitions is a FULL refresh: fresh def_approval (settings table),
 // a fresh import-picker opt-out cache and list of definition problems, and
 // fresh group defs — all derive from the def files that were just reloaded,
@@ -1214,7 +1215,7 @@ const editDeps = () => ({
 // group data on screen. The reset comes first: loadTrackers' render is what
 // re-reads the definitions.
 (window as any).reloadDefs              = async () => {
-  const reloaded = await modals.reloadDefs(toast);
+  const reloaded = await modals.reloadDefs();
   if (!reloaded) return;
   trackersTab.resetDefsMeta();
   await loadTrackers();
@@ -1242,7 +1243,7 @@ const editDeps = () => ({
 (window as any).modalValidateInterval    = modals.modalValidateInterval;
 (window as any).modalOnAutoIntervalChange = modals.modalOnAutoIntervalChange;
 (window as any).modalOnMaxScrapesChange  = modals.modalOnMaxScrapesChange;
-(window as any).selectTheme          = modals.selectTheme;
+(window as any).selectTheme          = settingsPage.selectTheme;
 (window as any).checkTrackerOptOut   = modals.checkTrackerOptOut;
 (window as any).checkUrlCredentialHint = modals.checkUrlCredentialHint;
 (window as any).accountSetup          = () => account.accountSetup();
@@ -1260,11 +1261,11 @@ const editDeps = () => ({
 (window as any).detectTrackerType     = () => { void modals.detectTrackerType(); };
 // <details> fires ontoggle after the user opens/closes it; remember which.
 (window as any).capsToggled = (el: HTMLDetailsElement) => setCapsOpen(el.open);
-(window as any).backupNow             = () => modals.backupNow();
-(window as any).checkForUpdates       = () => { void modals.checkForUpdates(); };
-(window as any).toggleAutoUpdate      = () => { void modals.toggleAutoUpdate(); };
-(window as any).toggleTrustProxy      = () => { void modals.toggleTrustProxy(); };
-(window as any).addAllowedHost        = () => { void modals.addAllowedHost(); };
+(window as any).backupNow             = () => settingsPage.backupNow();
+(window as any).checkForUpdates       = () => { void settingsPage.checkForUpdates(); };
+(window as any).toggleAutoUpdate      = () => { void settingsPage.toggleAutoUpdate(); };
+(window as any).toggleTrustProxy      = () => { void settingsPage.toggleTrustProxy(); };
+(window as any).addAllowedHost        = () => { void settingsPage.addAllowedHost(); };
 (window as any).toggleAcctPanel       = (id: string) => account.toggleAcctPanel(id);
 
 // ── Trackers tab wiring (trackersTab.ts, exposed on window) ───────────────
