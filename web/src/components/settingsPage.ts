@@ -1,7 +1,7 @@
 // components/settingsPage.ts — the Settings page: opening it, the theme and
 // its live preview, config export and backups, the update check, allowed
 // hosts, and saving the settings as they change. The tracker panel is in
-// modals.ts and the account section in accountSettings.ts.
+// trackerPanel.ts and the account section in accountSettings.ts.
 import type { AppSettings, GroupDef, UpdateStatus } from '../types';
 import { MASKED_KEY } from '../types';
 import * as api from '../api';

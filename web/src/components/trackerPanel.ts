@@ -1,4 +1,4 @@
-// components/modals.ts — the tracker panel: adding, editing and deleting a
+// components/trackerPanel.ts — the tracker panel: adding, editing and deleting a
 // tracker. It opens on the Settings page (settingsPage.ts); the element IDs
 // keep their old "modal-" prefix.
 import type {

@@ -7,7 +7,7 @@ import { openPage } from './page.ts';
 
 const page = openPage(r => (r.method === 'PUT' ? { body: { id: 't1', ...r.body } } : undefined));
 const state = await import('../src/state.ts');
-const modals = await import('../src/components/modals.ts');
+const panel = await import('../src/components/trackerPanel.ts');
 const popover = await import('../src/components/targetsPopover.ts');
 const { defaultGoalDeadline } = await import('../src/utils/pacing.ts');
 
@@ -52,9 +52,9 @@ const editors = {
   panel: {
     rows: '#modal-target-rows',
     picker: '#modal-target-add-select',
-    open() { modals.openEditModal('t1', state.trackers, state.statsCache, state.appSettings, editDeps); },
-    add() { modals.modalAddTargetRow(); },
-    async save() { await modals.saveTracker(editDeps); },
+    open() { panel.openEditModal('t1', state.trackers, state.statsCache, state.appSettings, editDeps); },
+    add() { panel.modalAddTargetRow(); },
+    async save() { await panel.saveTracker(editDeps); },
   },
 };
 

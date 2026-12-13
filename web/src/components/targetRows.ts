@@ -1,5 +1,5 @@
 // components/targetRows.ts — what the two target editors share: the card's
-// popover (targetsPopover.ts) and the tracker panel (modals.ts). Each draws
+// popover (targetsPopover.ts) and the tracker panel (trackerPanel.ts). Each draws
 // its own rows; these read and check them. A row is an element with
 // data-target-key holding a [data-target-input] and, except account age, a
 // [data-target-deadline].

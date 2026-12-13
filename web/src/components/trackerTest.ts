@@ -1,7 +1,7 @@
 // components/trackerTest.ts — shared rendering for the tracker connectivity
 // test (API + scrape). Used by the trackers table (compact pills) and the
 // edit-tracker panel (detailed result rows). Pure helpers only — the actual
-// test requests live in trackersTab.ts (table) and modals.ts (edit panel).
+// test requests live in trackersTab.ts (table) and trackerPanel.ts (edit panel).
 import type { CheckResult, TrackerTestResult } from '../types';
 import { esc, fmtAgo, fmtStamp } from '../utils/format';
 import { notStored } from '../utils/checkStatus';

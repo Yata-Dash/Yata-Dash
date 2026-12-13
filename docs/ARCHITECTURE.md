@@ -212,8 +212,9 @@ views render HTML strings and re-render on state changes.
 - `api.ts`, `types.ts`, `state.ts`: API calls, response types, shared state.
 - `views/`: grid, table, the filter bar they share, tracker detail, history
   charts, pathways, summary cards.
-- `components/`: modals (add or edit tracker, settings), alerts, targets, qui,
-  the Test modal, logs, tokens, charts.
+- `components/`: the tracker panel (add or edit a tracker), the Settings page
+  and its account section, alerts, targets, qui, the Test modal, logs, tokens,
+  charts.
 - `utils/`: formatting and parsing (keep `units.ts` in step with
   `internal/parse`), group requirements, pacing, history aggregation.
 

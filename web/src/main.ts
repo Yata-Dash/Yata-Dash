@@ -26,7 +26,7 @@ import * as trackersTab from './components/trackersTab';
 import * as logsTab from './components/logs';
 import * as alertsTab from './components/alertsTab';
 import * as tokensTab from './components/tokensTab';
-import * as modals from './components/modals';
+import * as panel from './components/trackerPanel';
 import * as account from './components/accountSettings';
 import * as settingsPage from './components/settingsPage';
 import * as detail from './views/detail';
@@ -1187,7 +1187,7 @@ const settingsDeps = () => ({
   toast,
 });
 
-// ── Tracker panel / settings wiring (modals.ts, exposed on window) ────────
+// ── Tracker panel and Settings page wiring, exposed on window ─────────────
 const editDeps = () => ({
   loadTrackers, refreshSingle, loadScrapeStatus, loadTestStatus: trackersTab.loadTestStatus, toast,
   scrapeProfile: (id: string) => scrapeProfile(id),
@@ -1198,9 +1198,9 @@ const editDeps = () => ({
 
 // Edit/Add open the inline panel on the Settings → Trackers tab; navigate
 // there first when invoked from the dashboard.
-(window as any).openEditModal   = (id: string) => { gotoSettingsTrackers(); modals.openEditModal(id, state.trackers, state.statsCache, state.appSettings, editDeps()); };
-(window as any).openAddModal    = () => { gotoSettingsTrackers(); void modals.openAddModal({ loadTrackers, refreshSingle, loadScrapeStatus, loadTestStatus: trackersTab.loadTestStatus, toast }); };
-(window as any).closeModal      = modals.closeModal;
+(window as any).openEditModal   = (id: string) => { gotoSettingsTrackers(); panel.openEditModal(id, state.trackers, state.statsCache, state.appSettings, editDeps()); };
+(window as any).openAddModal    = () => { gotoSettingsTrackers(); void panel.openAddModal({ loadTrackers, refreshSingle, loadScrapeStatus, loadTestStatus: trackersTab.loadTestStatus, toast }); };
+(window as any).closeModal      = panel.closeModal;
 // Config export: a confirmation panel plus a password re-check, because the
 // exported file unlocks every tracker the user has added.
 (window as any).openExportConfirm   = () => { void settingsPage.openExportConfirm(); };
@@ -1215,7 +1215,7 @@ const editDeps = () => ({
 // group data on screen. The reset comes first: loadTrackers' render is what
 // re-reads the definitions.
 (window as any).reloadDefs              = async () => {
-  const reloaded = await modals.reloadDefs();
+  const reloaded = await panel.reloadDefs();
   if (!reloaded) return;
   trackersTab.resetDefsMeta();
   await loadTrackers();
@@ -1225,27 +1225,27 @@ const editDeps = () => ({
 (window as any).closeColModal   = () => { closeColModal(); };
 (window as any).toggleColVisible = (key: string, el: Element) => { toggleColVisible(key, el, colPrefs); };
 (window as any).resetColPrefs   = () => { colPrefs = resetColPrefs(); openColCustomizer(colPrefs); };
-(window as any).saveTracker     = () => modals.saveTracker({ loadTrackers, refreshSingle, loadScrapeStatus, loadTestStatus: trackersTab.loadTestStatus, toast });
-(window as any).modalTestTracker = () => { void modals.modalTestTracker(); };
-(window as any).modalAddTargetRow    = modals.modalAddTargetRow;
-(window as any).modalRemoveTargetRow = modals.modalRemoveTargetRow;
-(window as any).modalAddManualRow    = modals.modalAddManualRow;
-(window as any).modalRemoveManualRow = modals.modalRemoveManualRow;
-(window as any).showDeleteConfirm    = modals.showDeleteConfirm;
-(window as any).closeDeletePopup     = modals.closeDeletePopup;
-(window as any).confirmDeletePopup   = () => modals.confirmDeletePopup(state.trackers, state.statsCache, state.expandedRows, { loadTrackers, loadScrapeStatus, toast });
-(window as any).toggleEnabled        = modals.toggleEnabled;
-(window as any).onAddTrackerSelect   = modals.onAddTrackerSelect;
-(window as any).onAddTrackerFilter   = modals.onAddTrackerFilter;
-(window as any).onAddTypeSelect      = modals.onAddTypeSelect;
-(window as any).modalToggleApiOnly       = modals.modalToggleApiOnly;
-(window as any).allowUnapprovedScrape    = modals.allowUnapprovedScrape;
-(window as any).modalValidateInterval    = modals.modalValidateInterval;
-(window as any).modalOnAutoIntervalChange = modals.modalOnAutoIntervalChange;
-(window as any).modalOnMaxScrapesChange  = modals.modalOnMaxScrapesChange;
+(window as any).saveTracker     = () => panel.saveTracker({ loadTrackers, refreshSingle, loadScrapeStatus, loadTestStatus: trackersTab.loadTestStatus, toast });
+(window as any).modalTestTracker = () => { void panel.modalTestTracker(); };
+(window as any).modalAddTargetRow    = panel.modalAddTargetRow;
+(window as any).modalRemoveTargetRow = panel.modalRemoveTargetRow;
+(window as any).modalAddManualRow    = panel.modalAddManualRow;
+(window as any).modalRemoveManualRow = panel.modalRemoveManualRow;
+(window as any).showDeleteConfirm    = panel.showDeleteConfirm;
+(window as any).closeDeletePopup     = panel.closeDeletePopup;
+(window as any).confirmDeletePopup   = () => panel.confirmDeletePopup(state.trackers, state.statsCache, state.expandedRows, { loadTrackers, loadScrapeStatus, toast });
+(window as any).toggleEnabled        = panel.toggleEnabled;
+(window as any).onAddTrackerSelect   = panel.onAddTrackerSelect;
+(window as any).onAddTrackerFilter   = panel.onAddTrackerFilter;
+(window as any).onAddTypeSelect      = panel.onAddTypeSelect;
+(window as any).modalToggleApiOnly       = panel.modalToggleApiOnly;
+(window as any).allowUnapprovedScrape    = panel.allowUnapprovedScrape;
+(window as any).modalValidateInterval    = panel.modalValidateInterval;
+(window as any).modalOnAutoIntervalChange = panel.modalOnAutoIntervalChange;
+(window as any).modalOnMaxScrapesChange  = panel.modalOnMaxScrapesChange;
 (window as any).selectTheme          = settingsPage.selectTheme;
-(window as any).checkTrackerOptOut   = modals.checkTrackerOptOut;
-(window as any).checkUrlCredentialHint = modals.checkUrlCredentialHint;
+(window as any).checkTrackerOptOut   = panel.checkTrackerOptOut;
+(window as any).checkUrlCredentialHint = panel.checkUrlCredentialHint;
 (window as any).accountSetup          = () => account.accountSetup();
 (window as any).accountChangePassword = () => account.accountChangePassword();
 (window as any).accountDisable        = () => account.accountDisable();
@@ -1258,7 +1258,7 @@ const editDeps = () => ({
 (window as any).copyRecoveryCodes     = () => { void account.copyRecoveryCodes(); };
 (window as any).downloadRecoveryCodes = account.downloadRecoveryCodes;
 (window as any).dismissRecoveryCodes  = account.dismissRecoveryCodes;
-(window as any).detectTrackerType     = () => { void modals.detectTrackerType(); };
+(window as any).detectTrackerType     = () => { void panel.detectTrackerType(); };
 // <details> fires ontoggle after the user opens/closes it; remember which.
 (window as any).capsToggled = (el: HTMLDetailsElement) => setCapsOpen(el.open);
 (window as any).backupNow             = () => settingsPage.backupNow();
