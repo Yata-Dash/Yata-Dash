@@ -29,6 +29,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 ### Fixed
 
 - **Total Buffer's 7-day change and sparkline count upload minus download**, as its number does, instead of adding up the trackers' own buffers.
+- **The qui key hint names the permissions a key needs**, and a key qui refuses is called that instead of "could not reach qui".
 - **Keyboard focus stays on a card's Targets and More Stats button** when a refresh redraws the card.
 - **A typed-in stat's source dot says when you entered it**, not when Yata last started.
 - **The card's targets editor suggests goal dates from a join date you typed in**, as the tracker panel does, when the tracker doesn't report one.
