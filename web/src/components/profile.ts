@@ -3,7 +3,7 @@
 // separate profile cache anymore — API and scraped values arrive pre-merged.
 import type { AppSettings, StatField, Tracker, TrackerStatsResponse } from '../types';
 import { MANUAL_TYPE, usesAPIKey } from '../types';
-import { jsId, esc, fieldLabel, fmtRatio, fmtSeedTime, parseRatio, ratioColor, ratioColorFor, srcDot } from '../utils/format';
+import { esc, fieldLabel, fmtRatio, fmtSeedTime, isEstimate, parseRatio, ratioColor, ratioColorFor, srcDot } from '../utils/format';
 import { parseSeedTime } from '../utils/parse';
 import { displaySize } from '../utils/units';
 import { scrapeStatus } from '../state';
@@ -41,6 +41,7 @@ export const STAT_ROW_DEFS: StatRowDef[] = [
   { key: 'seeding',         label: 'Seeding',         color: 'blue'   },
   { key: 'leeching',        label: 'Leeching',        color: 'amber'  },
   { key: 'hit_and_runs',    label: 'Hit & Runs',      color: v => (parseInt(v) || 0) >= 1 ? 'red' : 'green' },
+  { key: 'active_hit_and_runs', label: 'Active Hit & Runs', color: v => (parseInt(v) || 0) >= 1 ? 'red' : 'green' },
   { key: 'seed_size',       label: 'Seed Size',       color: 'teal',   fmt: displaySize },
   { key: 'avg_seed_time',   label: 'Avg Seed Time',   color: 'pink',  fmt: fmtDuration },
   { key: 'total_seedtime',  label: 'Total Seed Time', color: 'pink',  fmt: fmtDuration },
@@ -79,6 +80,9 @@ const NON_ROW_FIELDS = new Set([
   // can compare one number across trackers with different policies; as rows
   // they would just restate the two dated rows above as bare integers.
   'days_since_login', 'login_days_remaining', 'api_key_expiry_days', 'login_immune',
+  // Derived hit and run state (internal/stats/hnr.go), shown as the highlight
+  // and in the count's tooltip rather than as rows.
+  'new_hit_and_runs', 'hnr_attention',
   // Account information, rendered in the Info column instead (see above).
   'last_login', 'api_key_expires_at',
   // The current group's own styling, reported alongside the rank by platforms
@@ -122,7 +126,7 @@ export function buildStatRows(
     const raw = String(f.value);
     rows.push({
       key, label,
-      value: fmt ? fmt(raw) : raw,
+      value: (isEstimate(key, f) ? '≈ ' : '') + (fmt ? fmt(raw) : raw),
       color: typeof colorDef === 'function' ? colorDef(raw) : colorDef,
       field: f,
     });
@@ -135,7 +139,7 @@ export function buildStatRows(
     const colorDef = def.key === 'ratio' && effectiveMinRatio && effectiveMinRatio > 0
       ? (v: string) => ratioColorFor(parseRatio(v), effectiveMinRatio)
       // Highlight toggle for hit & runs — neutral instead of red when off.
-      : def.key === 'hit_and_runs' && settings?.highlight_hnr === false
+      : (def.key === 'hit_and_runs' || def.key === 'active_hit_and_runs') && settings?.highlight_hnr === false
       ? (v: string) => (parseInt(v) || 0) >= 1 ? 'text3' : 'green'
       : def.color;
     push(def.key, def.label, colorDef, def.fmt);
@@ -158,7 +162,7 @@ export function renderStatRowsList(rows: StatRow[], settings: AppSettings): stri
 
 /** Scrape-status-aware refresh button (triggers a profile scrape). */
 export function buildScrapeRefreshBtn(tracker: Tracker): string {
-  if (!tracker.supports_html_scrape) return '';
+  if (!tracker.supports_html_scrape || tracker.enabled === false) return '';
   const ss = scrapeStatus[tracker.id];
   if (ss?.reason === 'no_scrape_support') return '';
   if (ss && !ss.allowed) {
@@ -189,7 +193,7 @@ export function buildScrapeRefreshBtn(tracker: Tracker): string {
     return `<button class="btn btn-ghost btn-sm prof-refresh" disabled data-focus-key="scrape:${esc(tracker.id)}" data-focus-then="expand:${esc(tracker.id)} card-name:${esc(tracker.id)}" title="${esc(tip)}" style="opacity:.45;cursor:not-allowed">↻ ${esc(tip)}</button>`;
   }
   if (!tracker.supports_html_scrape) return '';
-  return `<button class="btn btn-ghost btn-sm prof-refresh" data-focus-key="scrape:${esc(tracker.id)}" data-focus-then="expand:${esc(tracker.id)} card-name:${esc(tracker.id)}" onclick="scrapeProfile('${jsId(tracker.id)}')">↻ Scrape Now</button>`;
+  return `<button class="btn btn-ghost btn-sm prof-refresh" data-focus-key="scrape:${esc(tracker.id)}" data-focus-then="expand:${esc(tracker.id)} card-name:${esc(tracker.id)}" data-click="scrapeProfile" data-id="${esc(tracker.id)}">↻ Scrape Now</button>`;
 }
 
 /**
@@ -206,9 +210,9 @@ export function buildStatsPanel(
   if (!rows.length) {
     let hint: string;
     if (tracker.type === MANUAL_TYPE) {
-      hint = `No stats entered yet. <button class="btn btn-ghost btn-sm" data-focus-key="edit:${esc(tracker.id)}" data-focus-then="expand:${esc(tracker.id)} card-name:${esc(tracker.id)}" onclick="openEditModal('${jsId(tracker.id)}')">Add stats</button>`;
+      hint = `No stats entered yet. <button class="btn btn-ghost btn-sm" data-focus-key="edit:${esc(tracker.id)}" data-focus-then="expand:${esc(tracker.id)} card-name:${esc(tracker.id)}" data-click="openEditModal" data-id="${esc(tracker.id)}">Add stats</button>`;
     } else if (!tracker.has_key && usesAPIKey(tracker)) {
-      hint = `No API key configured. <button class="btn btn-ghost btn-sm" data-focus-key="edit:${esc(tracker.id)}" data-focus-then="expand:${esc(tracker.id)} card-name:${esc(tracker.id)}" onclick="openEditModal('${jsId(tracker.id)}')">Configure</button>`;
+      hint = `No API key configured. <button class="btn btn-ghost btn-sm" data-focus-key="edit:${esc(tracker.id)}" data-focus-then="expand:${esc(tracker.id)} card-name:${esc(tracker.id)}" data-click="openEditModal" data-id="${esc(tracker.id)}">Configure</button>`;
     } else if (!resp) {
       hint = 'Loading…';
     } else {

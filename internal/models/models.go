@@ -133,6 +133,7 @@ type TrackerView struct {
 	DefKey          string            `json:"def_key"` // matched def key; "" for manual
 	URL             string            `json:"url"`
 	Type            string            `json:"type"`
+	TypeLabel       string            `json:"type_label,omitempty"` // the type's name ("UNIT3D"), for the Type filter
 	Enabled         bool              `json:"enabled"`
 	HasKey          bool              `json:"has_key"`
 	APIKeyMasked    string            `json:"api_key_masked"`
@@ -271,10 +272,13 @@ type Settings struct {
 	// true. The Detail view's Rules section always shows.
 	ShowTrackerRules *bool `json:"show_tracker_rules"`
 	// HighlightHnR toggles red colouring for a nonzero hit-and-run count
-	// (cards, table, expanded stat rows). nil = true. Some trackers' H&Rs
-	// never clear (permanent record) — off shows a neutral colour instead so
-	// it doesn't read as an ongoing alarm.
+	// (cards, table, expanded stat rows) and the highlight on trackers whose
+	// hit and runs need attention. nil = true.
 	HighlightHnR *bool `json:"highlight_hnr"`
+	// HnRHighlightDays is how long a rise in a lifetime hit and run count
+	// stays highlighted. Trackers that report open ones stay highlighted
+	// while any are open instead. 0/unset → 7.
+	HnRHighlightDays int `json:"hnr_highlight_days"`
 	// LoginResetOnLinkClick makes opening a tracker's link from Yata record a
 	// login for it, feeding the inactivity countdown. Default FALSE, and
 	// deliberately so: a click quietly meaning something is exactly what
@@ -296,6 +300,9 @@ type Settings struct {
 	// dated target row's ETA chip on grid cards and the table's expanded
 	// targets. nil = true. Independent of ShowGoalPacing.
 	ShowGoalChips *bool `json:"show_goal_chips"`
+	// ShowFilterBar toggles the filter chips above the grid and the table.
+	// Hidden, they filter nothing. nil = true.
+	ShowFilterBar *bool `json:"show_filter_bar"`
 	// PathwayFavorites / PathwayNotInterested are pathway-target lists (by
 	// dataset tracker name). Favourites sort first in the Pathways picker;
 	// not-interested entries sort last and are excluded from the
@@ -393,10 +400,14 @@ type Settings struct {
 	//   "missing" — fills in only when neither the API nor a scrape has it
 	//   "prefer"  — beats scrapes, still loses to the tracker's API
 	QUISeedsizeMode string `json:"qui_seedsize_mode"`
+	// QUISeedTimeEstimate fills avg_seed_time in from qui where nothing else
+	// has it. Off by default: qui averages the torrents it has now, where a
+	// tracker usually averages every one there has been, so it reads high.
+	QUISeedTimeEstimate bool `json:"qui_seed_time_estimate"`
 	// QUIAlertsEnabled polls qui for per-tracker problem counts (unregistered,
-	// tracker down/error, errored torrents) that alert rules can condition on.
-	// Off by default: a few extra requests per refresh, only useful to someone
-	// who has written such a rule. See QUI_ALERTS_PLAN.md.
+	// tracker down/error, errored torrents) that alert rules can condition on,
+	// and counts the torrents that still need seeding.
+	// Off by default: a few extra requests per refresh.
 	QUIAlertsEnabled bool `json:"qui_alerts_enabled"`
 
 	// ── Indexer-manager imports (saved on first successful fetch so the
@@ -429,6 +440,7 @@ func DefaultSettings() Settings {
 		// ~2 years of daily history — enough for the History view's long
 		// ranges while keeping the database tiny.
 		HistoryDailyRetentionDays: 730,
+		HnRHighlightDays:          7,
 		QUIURL:                    "http://localhost:7476",
 		QUIEnabledInstances:       []int{},
 	}
@@ -457,21 +469,12 @@ type Config struct {
 type NotificationConfig struct {
 	Destinations []NotifyDestination `json:"destinations"`
 	Rules        []AlertRule         `json:"rules"`
-	// SeededDefaultRules marks that the one-time default-rules seeding (see
-	// config.seedDefaultAlertRules) has already run for this install, so a
-	// user who deletes the starter rules never gets them re-injected.
+	// SeededDefaultRules is the old form of SeedVersion, read only to migrate
+	// it (config.migrateOldNotificationShapes) and never written.
 	SeededDefaultRules bool `json:"seeded_default_rules,omitempty"`
-	// SeedVersion is how many seeding batches have run for this install.
-	//
-	// SeededDefaultRules alone could only ever say "the first batch ran", so a
-	// rule added to the seeding later reached NEW installs and nobody else —
-	// which is backwards: the people who most need a rule for a newly added
-	// field are the ones who have been running Yata long enough to have an
-	// account at risk. The counter lets each later batch run exactly once for
-	// everyone, while deleting a seeded rule still sticks.
-	//
-	// Migrated from the bool on load: an install with SeededDefaultRules set
-	// and no version has had batch 1 and nothing else.
+	// SeedVersion is how many seeding batches have run for this install, so
+	// each batch runs once for everyone and a deleted seeded rule stays
+	// deleted (config.seedDefaultAlertRules).
 	SeedVersion int `json:"seed_version,omitempty"`
 	// Digest schedules the weekly summary notification (internal/api/digest.go).
 	Digest DigestConfig `json:"digest"`
@@ -489,7 +492,7 @@ type DigestConfig struct {
 
 	// Server-maintained state — the client never sends these; PUT
 	// /api/notifications must carry the stored values forward (same rule as
-	// SeededDefaultRules).
+	// SeedVersion).
 	LastSentAt       int64    `json:"last_sent_at,omitempty"`       // unix seconds
 	LastReadyTargets []string `json:"last_ready_targets,omitempty"` // pathway targets ready at last digest
 }
@@ -527,7 +530,7 @@ type AlertRule struct {
 	Enabled      bool        `json:"enabled"`
 	TrackerIDs   []string    `json:"tracker_ids"`          // trackers this rule includes/excludes
 	TrackerMode  string      `json:"tracker_mode"`         // "include" (default) | "exclude"
-	TrackerID    string      `json:"tracker_id,omitempty"` // legacy single-tracker field (migrated by Scope)
+	TrackerID    string      `json:"tracker_id,omitempty"` // old form of TrackerIDs, read only to migrate it
 	Match        string      `json:"match"`                // "all" (AND) | "any" (OR)
 	Conditions   []Condition `json:"conditions"`
 	Destinations []string    `json:"destinations"` // destination IDs; empty = all enabled
@@ -536,12 +539,8 @@ type AlertRule struct {
 
 // Matches reports whether the rule applies to the given tracker. Include mode
 // with no trackers selected = all trackers; exclude mode = all but the listed.
-// The legacy single TrackerID is honoured when TrackerIDs is empty.
 func (r AlertRule) Matches(trackerID string) bool {
 	ids := r.TrackerIDs
-	if len(ids) == 0 && r.TrackerID != "" {
-		ids = []string{r.TrackerID}
-	}
 	in := false
 	for _, id := range ids {
 		if id == trackerID {
@@ -577,10 +576,10 @@ const (
 	// scrape both leave empty.
 	SourceManual Source = "manual"
 	// SourceQUI is client-side data computed by a linked qui instance
-	// (currently seed_size only, from its per-tracker torrent totals). It's a
-	// calculation over the torrents qui can see — not the tracker's own
-	// number — so its merge position is a setting (see
-	// Settings.QUISeedsizeMode) and it NEVER beats the tracker's API.
+	// (seed_size and avg_seed_time). It's a calculation over the torrents qui
+	// can see — not the tracker's own number — so whether it is used is a
+	// setting (see Settings.QUISeedsizeMode and QUISeedTimeEstimate) and it
+	// NEVER beats the tracker's API.
 	SourceQUI Source = "qui"
 )
 
@@ -594,6 +593,12 @@ type StatField struct {
 // MergedStats is the unified per-tracker stats view returned by /api/stats.
 // Keys are canonical field names (see internal/stats/fields.go).
 type MergedStats map[string]StatField
+
+// Estimated reports whether a field is a guess that reads high, and so can't
+// show that a requirement has been met.
+func (m MergedStats) Estimated(field string) bool {
+	return field == "avg_seed_time" && m[field].Source == SourceQUI
+}
 
 // TrackerStatsResponse is the per-tracker entry in the /api/stats response.
 type TrackerStatsResponse struct {

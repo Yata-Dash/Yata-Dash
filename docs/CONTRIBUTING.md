@@ -122,7 +122,8 @@ well-meaning change breaks:
   exception and it says so.
 - **New outbound HTTP goes through `internal/netguard`**, with the narrowest
   policy that works.
-- HTML interpolation uses `esc()`; inline event handlers use `jsId()`. They
-  are not interchangeable.
+- HTML interpolation uses `esc()`. Markup carries no inline script or event
+  handler (the Content-Security-Policy refuses them): an element names an
+  action from `web/src/utils/actions.ts` instead.
 - Auth code keeps "no account" and "couldn't tell" distinct. Never fold them
   into one boolean.

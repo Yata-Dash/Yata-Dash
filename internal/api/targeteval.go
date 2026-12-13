@@ -217,6 +217,9 @@ func baseTargetMet(key, tgt string, merged models.MergedStats) bool {
 	case "days":
 		return ageDaysMet(mergedFieldString(merged, "join_date"), tgt)
 	case "avg_seed":
+		if merged.Estimated("avg_seed_time") {
+			return false
+		}
 		return seedTimeMet(mergedFieldString(merged, "avg_seed_time"), tgt)
 	case "total_seedtime":
 		return seedTimeMet(mergedFieldString(merged, "total_seedtime"), tgt)
@@ -385,9 +388,8 @@ func groupAgeDays(minAge string) (int, bool) {
 // same name: maps a group requirement set's BASE fields (never any_of —
 // callers handle alternatives separately) to the same target-map keys the
 // settings form uses. min_age and the seed times normalise to plain days/seconds
-// like the frontend's "Load from Group" does. min_monthly_uploads and
-// Description are never evaluated (no live stat backs them / non-stat-based
-// group) — same as the frontend's pathway evaluation.
+// like the frontend's "Load from Group" does. A Description is never
+// evaluated (the group isn't stat-based), as in the frontend.
 func groupRequirementsToTargets(req defs.GroupRequirements) map[string]string {
 	out := map[string]string{}
 	if req.MinUploaded != "" {

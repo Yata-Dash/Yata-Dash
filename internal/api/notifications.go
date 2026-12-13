@@ -70,16 +70,10 @@ func putNotifications(d *Deps) http.HandlerFunc {
 			jsonError(w, "digest hour must be 0 to 23", http.StatusBadRequest)
 			return
 		}
-		// The editor only ever round-trips destinations/rules — it doesn't know
-		// about seeded_default_rules, so a decode always leaves it false. Carry
-		// the existing value forward: otherwise a user who clears every rule and
-		// destination (both empty, exactly the seeding trigger) would get the
-		// starter rules silently reinjected on the next server restart.
+		// The editor round-trips only destinations and rules, so a decode
+		// leaves the batch counter at 0, which means "no batch has run": every
+		// seeded rule the user has deleted would come back on the next restart.
 		existing := d.Cfg.Notifications()
-		n.SeededDefaultRules = existing.SeededDefaultRules
-		// Same for the batch counter, and for the same reason: a decode leaves
-		// it 0, and 0 means "no batch has run" — every seeded rule the user
-		// has since deleted would come back on the next restart.
 		n.SeedVersion = existing.SeedVersion
 		// Digest send history is NOT copied from `existing`: that read can be
 		// stale. UpdateNotifications carries it forward under its own lock.

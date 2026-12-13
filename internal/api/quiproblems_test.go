@@ -30,8 +30,7 @@ func quiFixture(t *testing.T, down bool) *httptest.Server {
 		f := r.URL.Query().Get("filters")
 		switch {
 		case f == "":
-			fmt.Fprint(w, `{"counts":{"status":{"unregistered":2,"tracker_down":2,"tracker_error":0,"errored":0},
-				"trackerTransfers":{"ramjet.speedapp.io":{"totalSize":1000},"ramjet.speedapp.to":{"totalSize":1000}}}}`)
+			fmt.Fprint(w, `{"counts":{"status":{"unregistered":2,"tracker_down":2,"tracker_error":0,"errored":0}}}`)
 		case strings.Contains(f, "unregistered"):
 			fmt.Fprint(w, `{"total":2,"torrents":[
 				{"tracker":"https://ramjet.speedapp.io/announce/abc"},
@@ -166,14 +165,18 @@ func TestDigestReportsStandingQUICounts(t *testing.T) {
 func TestQUISeedSurvivesAFailedProblemFetch(t *testing.T) {
 	d := testDeps(t)
 	tr := quiTracker(t, d)
-	// Counts answer; every filtered fetch fails.
+	// The torrents answer; every filtered fetch fails.
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("filters") != "" {
 			http.Error(w, "boom", http.StatusInternalServerError)
 			return
 		}
+		if r.URL.Path != "/api/instances/1/torrents" {
+			http.NotFound(w, r)
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprint(w, `{"counts":{"status":{"unregistered":1},"trackerTransfers":{"ramjet.speedapp.io":{"totalSize":2147483648}}}}`)
+		fmt.Fprint(w, `{"counts":{"status":{"unregistered":1}},"total":1,"torrents":[{"hash":"a","tracker":"https://ramjet.speedapp.io/announce","state":"stalledUP","progress":1,"size":2147483648}]}`)
 	}))
 	defer ts.Close()
 	s := d.Cfg.Settings()
@@ -209,7 +212,7 @@ func TestClearingQUIProblemCountsKeepsSeedSize(t *testing.T) {
 	if err := d.Stats.SaveQUI(tr.ID, map[string]any{"seed_size": "1.00 TiB", "qui_unregistered": 3, "qui_errored": 0}); err != nil {
 		t.Fatal(err)
 	}
-	stripQUIFields(d, true, false)
+	stripQUIFieldsOf(d, tr.ID, func(field string) bool { return field == "seed_size" })
 	layers, _ := d.Stats.DB.Layers(tr.ID)
 	qui := layers["qui"]
 	if _, ok := qui["qui_unregistered"]; ok {

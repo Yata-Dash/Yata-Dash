@@ -3,6 +3,18 @@ import type { AppSettings, QUIInstanceMeta } from '../types';
 import { esc, fmtBytes, fmtSpeed, ratioColor } from '../utils/format';
 import * as api from '../api';
 
+// qui answers 401 to a key it doesn't know, and 403 to one without the
+// permission a route needs (Settings → API keys, qui 1.36 on).
+const BAR_PROBLEM: Record<string, string> = {
+  connection_error: 'Not reachable',
+  http_401: 'API key not accepted',
+  http_403: 'API key lacks a permission',
+};
+const LIST_PROBLEM: Record<string, string> = {
+  http_401: "qui didn't accept this API key",
+  http_403: 'qui refused this API key the instance list: give it Instances and Torrents at read',
+};
+
 /** Build the scaffold HTML for one QUI instance bar */
 export function buildQuiBarHTML(instId: number, instName: string): string {
   const n = esc(instName || `Instance ${instId}`);
@@ -75,6 +87,7 @@ export function buildQuiBarHTML(instId: number, instName: string): string {
       <div class="qui-count-pill"><span class="qui-count-label" style="color:var(--amber)">Paused</span><span class="qui-count-value qi-paused" style="color:var(--amber)">—</span></div>
       <div class="qui-count-pill"><span class="qui-count-label" style="color:var(--red)">Error</span><span class="qui-count-value qi-error" style="color:var(--red)">—</span></div>
       <div class="qui-count-pill qi-unregistered-pill"><span class="qui-count-label" style="color:var(--red)">Unregistered</span><span class="qui-count-value qi-unregistered" style="color:var(--red)">—</span></div>
+      <div class="qui-count-pill qi-need-pill" style="display:none"><span class="qui-count-label" style="color:var(--amber)">Still need seeding</span><span class="qui-count-value qi-need" style="color:var(--amber)">—</span><span class="qui-count-label qi-need-stopped" style="color:var(--red)"></span></div>
     </div>
   </div>`;
 }
@@ -98,6 +111,15 @@ export function renderQuiBars(settings: AppSettings, meta: QUIInstanceMeta[]): v
   }
 }
 
+interface SeedNeed { total: number; stopped: number; trackers?: (SeedNeed & { name: string })[] }
+
+/** Where the torrents that still need seeding are, for the pill's tooltip. */
+export function seedNeedTitle(n: SeedNeed): string {
+  const about = 'Downloaded, but not seeded for as long as the tracker asks. Only trackers whose rule Yata knows.';
+  const rows = (n.trackers ?? []).map(t => `${t.name}: ${t.total}${t.stopped ? ` (${t.stopped} stopped)` : ''}`);
+  return [about, ...rows].join('\n');
+}
+
 /** Push live data into a single instance bar element */
 export function updateQuiBar(bar: Element, data: Record<string, unknown>): void {
   const set = (cls: string, val: unknown) => {
@@ -112,10 +134,12 @@ export function updateQuiBar(bar: Element, data: Record<string, unknown>): void 
   if (!data || data['error']) {
     const dot = bar.querySelector('.qi-dot');
     if (dot) dot.className = 'sdot red';
-    set('.qi-conn-label', data?.['error'] === 'connection_error' ? 'Not reachable' : (data?.['error'] ?? '—'));
+    const err = String(data?.['error'] ?? '');
+    set('.qi-conn-label', BAR_PROBLEM[err] ?? (err || '—'));
     ['.qi-dl-speed', '.qi-ul-speed', '.qi-free-space', '.qi-global-ratio',
      '.qi-seeding', '.qi-downloading', '.qi-checking', '.qi-paused', '.qi-error',
-     '.qi-unregistered', '.qi-total-torrents', '.qi-total-size'].forEach(c => set(c, '—'));
+     '.qi-unregistered', '.qi-need', '.qi-total-torrents', '.qi-total-size'].forEach(c => set(c, '—'));
+    set('.qi-need-stopped', '');
     setStyle('.qi-global-ratio', 'color', 'var(--text3)');
     setStyle('.qi-ratio-icon', 'fill', 'var(--text3)');
     return;
@@ -146,6 +170,15 @@ export function updateQuiBar(bar: Element, data: Record<string, unknown>): void 
   const unregPill = bar.querySelector('.qi-unregistered-pill') as HTMLElement | null;
   if (unregPill) unregPill.style.display = data['unregistered'] == null ? 'none' : '';
   set('.qi-unregistered',   data['unregistered'] ?? '—');
+  // Still need seeding — absent unless qui counts are on and have been read.
+  const need = data['need_seeding'] as SeedNeed | null | undefined;
+  const needPill = bar.querySelector('.qi-need-pill') as HTMLElement | null;
+  if (needPill) {
+    needPill.style.display = need ? '' : 'none';
+    if (need) needPill.title = seedNeedTitle(need);
+  }
+  set('.qi-need',           need?.total ?? '—');
+  set('.qi-need-stopped',   need?.stopped ? `(${need.stopped} stopped)` : '');
   set('.qi-total-torrents', data['total_torrents'] ?? '—');
   set('.qi-total-size',     fmtBytes(Number(data['total_size']) || 0));
 }
@@ -178,10 +211,8 @@ export function sameOrigin(a: string, b: string): boolean {
  */
 export async function renderQUIInstanceChecklist(
   settings: AppSettings,
-  meta: QUIInstanceMeta[],
   override?: { url?: string; key?: string },
 ): Promise<{ ok: boolean; error?: string }> {
-  void meta;
   const listEl = document.getElementById('s-qui-instance-list');
   if (!listEl) return { ok: false, error: 'no list element' };
 
@@ -210,7 +241,8 @@ export async function renderQUIInstanceChecklist(
 
   if (!ok || !Array.isArray(data)) {
     const err = (data as unknown as { error?: string })?.error ?? 'connection_error';
-    listEl.innerHTML = '<span style="font-size:12px;color:var(--red)">Could not reach qui — check the address and API key</span>';
+    const problem = LIST_PROBLEM[err] ?? 'Could not reach qui — check the address and API key';
+    listEl.innerHTML = `<span style="font-size:12px;color:var(--red)">${esc(problem)}</span>`;
     return { ok: false, error: err };
   }
 
@@ -226,7 +258,7 @@ export async function renderQUIInstanceChecklist(
       ? '<span class="sdot green" style="width:6px;height:6px;flex-shrink:0"></span>'
       : '<span class="sdot red" style="width:6px;height:6px;flex-shrink:0"></span>';
     return `<label class="qui-inst-row">
-      <input type="checkbox" class="qui-inst-toggle" value="${esc(String(inst.id))}" ${checked} onchange="onQuiInstanceToggle()">
+      <input type="checkbox" class="qui-inst-toggle" value="${esc(String(inst.id))}" ${checked} data-change="onQuiInstanceToggle">
       ${dot}
       <span class="qui-inst-label">${esc(inst.name || 'Instance ' + inst.id)}</span>
       <span class="qui-inst-host">${esc(inst.host || 'id:' + inst.id)}</span>

@@ -22,6 +22,7 @@
   "groups": [
     {
     "name": "Pruned",
+    "track": "Staff allocated",
     "style": {
       "color": "#8D6262",
       "icon": "fas fa-times-circle"
@@ -36,6 +37,7 @@
   },
   {
     "name": "Banned",
+    "track": "Staff allocated",
     "style": {
       "color": "red",
       "icon": "fas fa-ban"
@@ -50,6 +52,7 @@
   },
   {
     "name": "Disabled",
+    "track": "Staff allocated",
     "style": {
       "color": "#8D6262",
       "icon": "fas fa-pause-circle"
@@ -64,6 +67,7 @@
   },
   {
     "name": "Guest",
+    "track": "Staff allocated",
     "style": {
       "color": "#575757",
       "icon": "fas fa-question-circle"
@@ -78,6 +82,7 @@
   },
   {
     "name": "Validating",
+    "track": "Staff allocated",
     "style": {
       "color": "#95A5A6",
       "icon": "fas fa-question-circle"
@@ -334,6 +339,7 @@
   },
   {
     "name": "VIP",
+    "track": "Staff allocated",
     "style": {
       "color": "#00f3ff",
       "icon": "fas fa-hdd"
@@ -364,6 +370,7 @@
   },
   {
     "name": "Torrent Moderator",
+    "track": "Staff allocated",
     "style": {
       "color": "#15B097",
       "icon": "fas fa-badge-check"
@@ -398,6 +405,7 @@
   },
   {
     "name": "Bot",
+    "track": "Staff allocated",
     "style": {
       "color": "#f1c40f",
       "icon": "fab fa-android"

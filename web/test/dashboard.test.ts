@@ -39,7 +39,7 @@ const stats = (fields: Record<string, unknown>) =>
   ({ ok: true, fields: Object.fromEntries(Object.entries(fields).map(([k, value]) => [k, { value, source: 'api' }])) }) as unknown as TrackerStatsResponse;
 const settings: AppSettings = state.appSettings;
 
-const drawTable = () => keepFocus(() => renderTable([tracker('alpha'), tracker('beta')], {}, [], settings, new Set(),
+const drawTable = () => keepFocus(() => renderTable([tracker('alpha'), tracker('beta')], {}, settings, new Set(),
   '', 'asc', state.COL_DEFS.map(c => ({ key: c.key, visible: true })) as never, { onSort() {} } as never));
 const drawGrid = (trackers: Tracker[], cache: Record<string, TrackerStatsResponse> = {}, groups: TrackerGroupMap = {}) =>
   keepFocus(() => grid.renderGrid(trackers, cache, () => {}, settings, groups));

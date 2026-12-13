@@ -1,6 +1,6 @@
 // Package config owns config.json: loading, atomic saving, and concurrency.
 //
-// Concurrency contract (lesson from v1): the Manager holds the only in-memory
+// Concurrency contract: the Manager holds the only in-memory
 // copy of the config behind a mutex. Callers get deep-ish snapshots and apply
 // mutations through Manager methods. Nothing ever re-reads the file from disk
 // during normal operation, so concurrent goroutines can never race a reload.
@@ -73,6 +73,9 @@ func (m *Manager) normalizeLoaded() bool {
 	if dropped := pruneAllowedHosts(&m.cfg.Settings); dropped {
 		migrated = true
 	}
+	if migrateOldNotificationShapes(&m.cfg.Notifications) {
+		migrated = true
+	}
 	// Runs once per install per BATCH: seedDefaultAlertRules is a no-op
 	// once the version counter has caught up, so this costs an extra write
 	// only on the first load after a batch is added. Uses the loaded config's
@@ -126,35 +129,10 @@ func migrateTrackerTypes(trackers []models.Tracker) bool {
 //	    these", so a rule naming a webhook would otherwise stop recording)
 //	4 — daily scrape limit reached, session cookie expired (both were header
 //	    banners dismissed to sessionStorage, so they never stayed dismissed)
-const seedVersion = 5
+//	5 — pinned path requirements met
+//	6 — new hit and run
+const seedVersion = 6
 
-// seedDefaultAlertRules brings an install's seeded rules up to seedVersion,
-// running only the batches it has not had. Idempotent: called on every load, a
-// no-op once the counter has caught up. Deleting a seeded rule sticks, because
-// the counter advances whether or not the batch actually added anything.
-//
-// The two batches deliberately have DIFFERENT guards, for reasons worth
-// keeping:
-//
-// Batch 1 is the welcome mat — it only fires on an install with no
-// destinations and no rules, because a user who has already built a setup made
-// it deliberately and does not need starter rules injected into it.
-//
-// Batch 2 fires regardless. It guards two irreversible outcomes (an account
-// pruned for inactivity, an API key silently expiring) whose underlying fields
-// did not exist when batch 1 ran, so nobody — however carefully they configured
-// Alerts — could have written these rules earlier. Withholding them from
-// exactly the long-standing users most likely to have an at-risk account would
-// invert the point. Both are silent on every tracker that supplies neither
-// field, since an absent field never matches a condition.
-// ensureInAppDestination keeps the notification centre present in the
-// destination list. It is a real stored destination so the rule editor, the
-// scope chips and ResolveDestinations all treat it like any other — no parallel
-// concept, and "turn the centre off" is just disabling it.
-//
-// Re-created if deleted rather than protected from deletion: a config edited by
-// hand should not be able to leave the app with alerts that resolve nowhere.
-// Its Enabled state IS preserved, so disabling it sticks.
 // countWebhooks counts the destinations that actually send somewhere, i.e.
 // everything except the built-in notification centre.
 func countWebhooks(n *models.NotificationConfig) int {
@@ -167,7 +145,12 @@ func countWebhooks(n *models.NotificationConfig) int {
 	return count
 }
 
-// ensureInAppDestination reports whether it changed anything.
+// ensureInAppDestination keeps the notification centre in the destination
+// list, reporting whether it changed anything. It is a stored destination like
+// any other, so the rule editor and ResolveDestinations need no special case,
+// and turning the centre off is disabling it. Deleted, it comes back (a config
+// edited by hand must not leave alerts with nowhere to go); disabled, it stays
+// disabled.
 func ensureInAppDestination(n *models.NotificationConfig) bool {
 	for i, d := range n.Destinations {
 		if d.ID == models.InAppDestinationID {
@@ -194,12 +177,18 @@ func ensureInAppDestination(n *models.NotificationConfig) bool {
 	return true
 }
 
+// seedDefaultAlertRules brings an install's seeded rules up to seedVersion,
+// running only the batches it has not had. It runs on every load and does
+// nothing once the counter has caught up. Deleting a seeded rule sticks: the
+// counter advances whether or not a batch added anything.
+//
+// Batch 1 seeds only an install with no webhooks and no rules: a user who has
+// built their own setup doesn't need starter rules in it. Later batches apply
+// to every install: their fields didn't exist before, so nobody could have
+// written those rules themselves. A rule on a field a tracker doesn't report
+// never fires.
 func seedDefaultAlertRules(n *models.NotificationConfig) {
 	ensureInAppDestination(n)
-	// Migrate the pre-counter flag: batch 1 has run, nothing after it.
-	if n.SeedVersion == 0 && n.SeededDefaultRules {
-		n.SeedVersion = 1
-	}
 	if n.SeedVersion < 1 {
 		// Webhooks, not destinations: the notification centre is always present
 		// now, so counting every destination would make an untouched install
@@ -315,9 +304,49 @@ func seedDefaultAlertRules(n *models.NotificationConfig) {
 		})
 		n.SeedVersion = 5
 	}
-	// Kept in step so an older Yata reading this config still sees batch 1 as
-	// done and does not re-inject it.
-	n.SeededDefaultRules = true
+	if n.SeedVersion < 6 {
+		// Once for each rise in a tracker's hit and run count.
+		n.Rules = append(n.Rules, models.AlertRule{
+			ID:         newRuleID(),
+			Name:       "New hit and run",
+			Enabled:    true,
+			Match:      "all",
+			Conditions: []models.Condition{{Field: "hit_and_runs_rose", Op: "is_true"}},
+		})
+		n.SeedVersion = 6
+	}
+}
+
+// migrateOldNotificationShapes moves two replaced fields into their
+// replacements, reporting whether it changed anything. It runs on load,
+// import and every save, so the rest of the code reads only the current
+// shape. Each part goes six months after the release that replaced the field:
+//
+//   - an alert rule's single tracker_id, replaced by tracker_ids before
+//     2026-07-08: remove after 2027-01-08
+//   - seeded_default_rules, replaced by seed_version on 2026-09-03 (set means
+//     batch 1 has run, and nothing after it): remove after 2027-03-03
+func migrateOldNotificationShapes(n *models.NotificationConfig) bool {
+	changed := false
+	for i := range n.Rules {
+		r := &n.Rules[i]
+		if r.TrackerID == "" {
+			continue
+		}
+		if len(r.TrackerIDs) == 0 {
+			r.TrackerIDs = []string{r.TrackerID}
+		}
+		r.TrackerID = ""
+		changed = true
+	}
+	if n.SeededDefaultRules {
+		if n.SeedVersion == 0 {
+			n.SeedVersion = 1
+		}
+		n.SeededDefaultRules = false
+		changed = true
+	}
+	return changed
 }
 
 // newRuleID mints a random ID for a seeded rule — same shape as the IDs the
@@ -539,6 +568,7 @@ func fillNotificationDefaults(n *models.NotificationConfig) {
 	if n.Digest.Destinations == nil {
 		n.Digest.Destinations = []string{}
 	}
+	migrateOldNotificationShapes(n)
 	ensureInAppDestination(n)
 }
 
@@ -610,11 +640,10 @@ func (m *Manager) UpdateDigestState(lastSentAt int64, lastReadyTargets []string)
 func copyNotifications(n models.NotificationConfig) models.NotificationConfig {
 	// make (not append-to-nil) so empty marshals as [] rather than null.
 	out := models.NotificationConfig{
-		Destinations:       make([]models.NotifyDestination, len(n.Destinations)),
-		Rules:              make([]models.AlertRule, len(n.Rules)),
-		SeededDefaultRules: n.SeededDefaultRules,
-		SeedVersion:        n.SeedVersion,
-		Digest:             n.Digest,
+		Destinations: make([]models.NotifyDestination, len(n.Destinations)),
+		Rules:        make([]models.AlertRule, len(n.Rules)),
+		SeedVersion:  n.SeedVersion,
+		Digest:       n.Digest,
 	}
 	copy(out.Destinations, n.Destinations)
 	for i, r := range n.Rules {

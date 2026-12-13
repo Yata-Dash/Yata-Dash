@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/Yata-Dash/Yata-Dash/internal/models"
@@ -22,14 +23,11 @@ func TestFreshInstallSeedsDefaultAlertRules(t *testing.T) {
 		t.Fatal(err)
 	}
 	n := m.Notifications()
-	if !n.SeededDefaultRules {
-		t.Fatal("expected SeededDefaultRules to be set after a fresh-install load")
-	}
 	if n.SeedVersion != seedVersion {
 		t.Fatalf("expected SeedVersion %d after a fresh-install load, got %d", seedVersion, n.SeedVersion)
 	}
-	if len(n.Rules) != 8 {
-		t.Fatalf("expected 8 seeded rules, got %d: %+v", len(n.Rules), n.Rules)
+	if len(n.Rules) != 9 {
+		t.Fatalf("expected 9 seeded rules, got %d: %+v", len(n.Rules), n.Rules)
 	}
 	var haveEvents, haveTarget, haveGuard, haveLogin, haveKey bool
 	for _, r := range n.Rules {
@@ -80,8 +78,8 @@ func TestFreshInstallSeedsDefaultAlertRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := len(m2.Notifications().Rules); got != 8 {
-		t.Fatalf("second load re-seeded: got %d rules, want 8", got)
+	if got := len(m2.Notifications().Rules); got != 9 {
+		t.Fatalf("second load re-seeded: got %d rules, want 9", got)
 	}
 }
 
@@ -112,8 +110,8 @@ func TestExistingSetupIsNotSeededWithStarters(t *testing.T) {
 		t.Fatal(err)
 	}
 	n := m.Notifications()
-	if !n.SeededDefaultRules {
-		t.Fatal("expected the flag to be set even when nothing was injected")
+	if n.SeedVersion != seedVersion {
+		t.Fatalf("expected SeedVersion %d even when nothing was injected, got %d", seedVersion, n.SeedVersion)
 	}
 	if n.Rules[0].Name != "My rule" {
 		t.Fatalf("expected the user's existing rule to be kept first, got %+v", n.Rules)
@@ -131,8 +129,8 @@ func TestExistingSetupIsNotSeededWithStarters(t *testing.T) {
 	// …and so does batch 4, for the same reason: the scrape-limit and
 	// expired-cookie warnings used to be banners this user could not have
 	// written a rule for.
-	if len(n.Rules) != 6 {
-		t.Fatalf("expected the user's rule plus the five later seeded rules, got %+v", n.Rules)
+	if len(n.Rules) != 7 {
+		t.Fatalf("expected the user's rule plus the six later seeded rules, got %+v", n.Rules)
 	}
 
 	// A second load is a pure no-op (the counter has caught up).
@@ -140,8 +138,8 @@ func TestExistingSetupIsNotSeededWithStarters(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := len(m2.Notifications().Rules); got != 6 {
-		t.Fatalf("second load changed rule count: got %d, want 6", got)
+	if got := len(m2.Notifications().Rules); got != 7 {
+		t.Fatalf("second load changed rule count: got %d, want 7", got)
 	}
 }
 
@@ -173,13 +171,14 @@ func TestAlreadySeededInstallGetsOnlyTheNewBatch(t *testing.T) {
 	if n.SeedVersion != seedVersion {
 		t.Fatalf("expected SeedVersion %d, got %d", seedVersion, n.SeedVersion)
 	}
-	if len(n.Rules) != 5 {
-		t.Fatalf("expected only the batch-2, batch-4 and batch-5 rules, got %+v", n.Rules)
+	if len(n.Rules) != 6 {
+		t.Fatalf("expected only the batch-2, batch-4, batch-5 and batch-6 rules, got %+v", n.Rules)
 	}
 	for _, r := range n.Rules {
 		switch r.Name {
 		case "Login required soon", "API key expiring",
-			"Daily scrape limit reached", "Session cookie expired", "Pinned path requirements met":
+			"Daily scrape limit reached", "Session cookie expired", "Pinned path requirements met",
+			"New hit and run":
 		default:
 			t.Fatalf("unexpected rule seeded: %+v", r)
 		}
@@ -222,8 +221,8 @@ func TestExistingDestinationOnlyIsNotSeeded(t *testing.T) {
 		t.Fatal(err)
 	}
 	n := m.Notifications()
-	if !n.SeededDefaultRules {
-		t.Fatal("expected the flag to be set")
+	if n.SeedVersion != seedVersion {
+		t.Fatalf("expected SeedVersion %d, got %d", seedVersion, n.SeedVersion)
 	}
 	for _, r := range n.Rules {
 		switch r.Name {
@@ -231,8 +230,8 @@ func TestExistingDestinationOnlyIsNotSeeded(t *testing.T) {
 			t.Fatalf("batch 1 starter rule %q injected when a destination already existed", r.Name)
 		}
 	}
-	if len(n.Rules) != 5 {
-		t.Fatalf("expected only the batch-2, batch-4 and batch-5 rules, got %+v", n.Rules)
+	if len(n.Rules) != 6 {
+		t.Fatalf("expected only the batch-2, batch-4, batch-5 and batch-6 rules, got %+v", n.Rules)
 	}
 }
 
@@ -426,6 +425,70 @@ func TestSeedV3RoutesExistingRulesToTheCentre(t *testing.T) {
 		}
 		if got != 1 {
 			t.Errorf("centre appears %d times after a second open", got)
+		}
+	}
+}
+
+// A config written before tracker_ids and seed_version is moved to them on
+// load and written back without the old fields, and a rule saved later with
+// only the old field is moved too, so it never widens to every tracker.
+func TestOldNotificationShapesAreMigrated(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.json")
+	raw := `{
+		"server": {"host": "0.0.0.0", "port": 8420},
+		"trackers": [],
+		"settings": {},
+		"notifications": {
+			"destinations": [],
+			"rules": [
+				{"id": "r1", "name": "Alice only", "enabled": true, "tracker_id": "alice", "match": "all", "conditions": [{"field": "promoted", "op": "is_true"}]},
+				{"id": "r2", "name": "Both", "enabled": true, "tracker_ids": ["bob"], "tracker_id": "alice", "match": "all", "conditions": [{"field": "promoted", "op": "is_true"}]}
+			],
+			"seeded_default_rules": true
+		}
+	}`
+	if err := os.WriteFile(path, []byte(raw), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	m, err := Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rules := map[string]models.AlertRule{}
+	for _, r := range m.Notifications().Rules {
+		rules[r.ID] = r
+	}
+	if r := rules["r1"]; !slices.Equal(r.TrackerIDs, []string{"alice"}) || r.TrackerID != "" {
+		t.Errorf("r1: tracker_ids %v, tracker_id %q; want [alice] and none", r.TrackerIDs, r.TrackerID)
+	}
+	if r := rules["r2"]; !slices.Equal(r.TrackerIDs, []string{"bob"}) || r.TrackerID != "" {
+		t.Errorf("r2: tracker_ids %v, tracker_id %q; want its own [bob] kept", r.TrackerIDs, r.TrackerID)
+	}
+	if !rules["r1"].Matches("alice") || rules["r1"].Matches("bob") {
+		t.Error("r1 should match alice only")
+	}
+	if _, ok := rules["Promotions & demotions"]; ok {
+		t.Error("batch 1 ran again for an install that had it")
+	}
+	saved, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, old := range []string{`"seeded_default_rules"`, `"tracker_id"`} {
+		if strings.Contains(string(saved), old) {
+			t.Errorf("config written back still has %s", old)
+		}
+	}
+
+	n := m.Notifications()
+	n.Rules = append(n.Rules, models.AlertRule{ID: "r3", Name: "Old client", Enabled: true, TrackerID: "bob", Match: "all"})
+	if err := m.UpdateNotifications(n); err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range m.Notifications().Rules {
+		if r.ID == "r3" && (!slices.Equal(r.TrackerIDs, []string{"bob"}) || r.TrackerID != "") {
+			t.Errorf("r3 saved with tracker_ids %v, tracker_id %q; want [bob] and none", r.TrackerIDs, r.TrackerID)
 		}
 	}
 }

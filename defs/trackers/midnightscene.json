@@ -22,6 +22,7 @@
   "groups": [
     {
     "name": "Parked",
+    "track": "Staff allocated",
     "style": {
       "color": "#575757",
       "icon": "fas fa-circle-parking"
@@ -42,6 +43,7 @@
   },
   {
     "name": "Pruned",
+    "track": "Staff allocated",
     "style": {
       "color": "#8D6262",
       "icon": "fas fa-times-circle"
@@ -56,6 +58,7 @@
   },
   {
     "name": "Banned",
+    "track": "Staff allocated",
     "style": {
       "color": "#ff0000",
       "icon": "fas fa-ban"
@@ -70,6 +73,7 @@
   },
   {
     "name": "Disabled",
+    "track": "Staff allocated",
     "style": {
       "color": "#8D6262",
       "icon": "fas fa-pause-circle"
@@ -84,6 +88,7 @@
   },
   {
     "name": "Guest",
+    "track": "Staff allocated",
     "style": {
       "color": "#575757",
       "icon": "fas fa-question-circle"
@@ -98,6 +103,7 @@
   },
   {
     "name": "Validating",
+    "track": "Staff allocated",
     "style": {
       "color": "#95A5A6",
       "icon": "fas fa-question-circle"
@@ -342,6 +348,7 @@
   },
   {
     "name": "Internal",
+    "track": "Staff allocated",
     "style": {
       "color": "#BAAF92",
       "icon": "fas fa-magic"
@@ -376,6 +383,7 @@
   },
   {
     "name": "Junior Uploader",
+    "track": "Staff allocated",
     "style": {
       "color": "#67dd99",
       "icon": "fas fa-angle-up"
@@ -402,6 +410,7 @@
   },
   {
     "name": "Uploader",
+    "track": "Staff allocated",
     "style": {
       "color": "#2ECC71",
       "icon": "fas fa-angles-up"
@@ -436,6 +445,7 @@
   },
   {
     "name": "Trustee",
+    "track": "Staff allocated",
     "style": {
       "color": "#BF55EC",
       "icon": "fas fa-shield"
@@ -470,6 +480,7 @@
   },
   {
     "name": "MidKnight",
+    "track": "Staff allocated",
     "style": {
       "color": "#fc9d03",
       "icon": "fas fa-shield"
@@ -504,6 +515,7 @@
   },
   {
     "name": "Editor",
+    "track": "Staff allocated",
     "style": {
       "color": "#15B097",
       "icon": "fas fa-user-pen"
@@ -538,6 +550,7 @@
   },
   {
     "name": "Torrent Moderator",
+    "track": "Staff allocated",
     "style": {
       "color": "#15B097",
       "icon": "fas fa-badge-check"
@@ -572,6 +585,7 @@
   },
   {
     "name": "Moderator",
+    "track": "Staff allocated",
     "style": {
       "color": "#4ECDC4",
       "icon": "fas fa-hammer-war",
@@ -607,6 +621,7 @@
   },
   {
     "name": "Administrator",
+    "track": "Staff allocated",
     "style": {
       "color": "#f92672",
       "icon": "fas fa-user-tie",
@@ -642,6 +657,7 @@
   },
   {
     "name": "Dev",
+    "track": "Staff allocated",
     "style": {
       "color": "#0bc052",
       "icon": "fas fa-square-terminal",
@@ -677,6 +693,7 @@
   },
   {
     "name": "Owner",
+    "track": "Staff allocated",
     "style": {
       "color": "#00abff",
       "icon": "fas fa-user-secret",

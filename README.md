@@ -182,6 +182,7 @@ If you are a tracker on this list and wish to approve or ask to opt out entirely
 | Anthelion | Gazelle (ANT/NEB) | Yes | 6/6 | API only | Expanded API stats added 2026-07, shared with Nebulance |
 | Blutopia | UNIT3D | No | 3/5 | API only |  |
 | BroadcastTheNet | Custom API | No | 5/6 | API only | JSON-RPC userInfo; 150 API calls per hour |
+| C411 | Custom API | No | 10 stats | API only |  |
 | CapybaraBR | UNIT3D | No | 3/5 | API only |  |
 | DarkPeers | UNIT3D | Yes | 3/6 (4 scraped) | 180min |  |
 | DreadVault | UNIT3D | No | 3/6 (4 scraped) | Default |  |
@@ -201,14 +202,17 @@ If you are a tracker on this list and wish to approve or ask to opt out entirely
 | PeerGarden | traxary | No | Tracker-served | API only | Comments and forum posts not yet in the API |
 | Redacted | Gazelle (ajax.php) | No | 6/6 | API only |  |
 | ReelFliX | UNIT3D | Yes | 6/6 | API only |  |
+| Retro Movies Club | UNIT3D | No | 3/5 | API only |  |
 | RetroFlix | Custom API | Yes | 3/3 | API only | Added API stats - Thanks team! |
 | RocketHD | UNIT3D | Yes | 3/6 | API only |  |
 | Samaritano | UNIT3D | No | 3/6 | API only |  |
 | Seedpool | UNIT3D | Yes | 2/3 (3 scraped) | 180min |  |
+| Skip the Commercials | UNIT3D | No | 3/6 | API only |  |
 | SpeedApp | Custom API | Yes | 3/3 | API only | Added API stats - Thanks team! |
 | Traxary | traxary | No | Tracker-served | API only |  |
 | Unwalled | UNIT3D | Yes | 3/5 (4 scraped) | 180min |  |
 | Upload.cx | UNIT3D | No | 3/6 | API only |  |
+| V3X | Custom API | No | 18 stats | API only |  |
 | YUSCENE | UNIT3D | Yes | 3/5 (4 scraped) | 180min |  |
 | Zenith | UNIT3D | Yes | 6/6 | API only | API reworked: extended stats and events, proposed upstream |
 <!-- END GENERATED TRACKER TABLE -->

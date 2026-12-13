@@ -1,8 +1,9 @@
 // views/aggCards.ts — aggregate stat cards at the top of both views
-import type { AppSettings, HistoryPoint, ScrapeStatusMap, StatsMap, Tracker } from '../types';
+import type { HistoryPoint, ScrapeStatusMap, StatsMap, Tracker } from '../types';
 import { numOf, strOf, scrapeStatus } from '../state';
-import { fmtGib, fmtRatio, fmtSeedTime, fmtSignedDelta } from '../utils/format';
-import type { DeltaUnit } from '../utils/format';
+import { fmtGib, fmtRatio, fmtSeedTime } from '../utils/format';
+import { fmtSignedDelta } from '../utils/series';
+import type { SeriesUnit } from '../utils/series';
 import { parseSize, parseSeedTime } from '../utils/parse';
 import { renderSparkline } from '../components/sparkline';
 import { aggDeltas, buildAggSeries } from '../utils/history';
@@ -11,10 +12,9 @@ export function renderAggCards(
   trackers: Tracker[],
   statsCache: StatsMap,
   historyData: HistoryPoint[],
-  settings: AppSettings,
 ): void {
-  // Disabled trackers are hidden from the dashboard — their (stale, no longer
-  // refreshed) stats shouldn't inflate totals or count as health issues.
+  // Disabled trackers aren't refreshed, so their stored stats would inflate
+  // the totals and count as health issues.
   trackers = trackers.filter(t => t.enabled !== false);
 
   let totalUpGiB = 0, totalDownGiB = 0;
@@ -36,7 +36,7 @@ export function renderAggCards(
     }
   });
 
-  const conn = connectionHealth(trackers, statsCache, scrapeStatus);
+  const conn = connectionHealth(trackers, scrapeStatus);
 
   const bufGiB     = totalUpGiB - totalDownGiB;
   const totalRatio = totalDownGiB > 0 ? totalUpGiB / totalDownGiB : 0;
@@ -123,7 +123,6 @@ interface ConnectionHealth {
 
 function connectionHealth(
   trackers: Tracker[],
-  statsCache: StatsMap,
   status: ScrapeStatusMap,
 ): ConnectionHealth {
   let reachable = 0, tracked = 0, down = 0, stale = 0, apiDown = 0;
@@ -216,7 +215,7 @@ function edgeDelta(series: number[]): number | null {
  *  chip then takes no layout space) when there's nothing worth showing:
  *  no delta, or a delta that rounds away to nothing at display precision —
  *  a brand-new install should show clean cards, not a wall of "+0". */
-function setDelta(id: string, dv: number | null, unit: DeltaUnit, tone: 'signed' | 'muted'): void {
+function setDelta(id: string, dv: number | null, unit: SeriesUnit, tone: 'signed' | 'muted'): void {
   const el = document.getElementById(id);
   if (!el) return;
   if (dv === null) { el.textContent = ''; return; }

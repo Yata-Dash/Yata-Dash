@@ -5,7 +5,7 @@
   "abbr": "ZNTH",
   "url": "https://znth.cx",
   "type": "unit3d",
-  "last_updated": "2026-09-05",
+  "last_updated": "2026-12-11",
   "approved_by": {
     "name": "Zenith Staff",
     "role": "Staff",
@@ -275,6 +275,7 @@
     },
     {
       "name": "Uploader",
+      "track": "Staff allocated",
       "style": {
         "color": "#2ECC71",
         "icon": "far fa-volcano"
@@ -313,6 +314,7 @@
     },
     {
       "name": "Internal",
+      "track": "Staff allocated",
       "style": {
         "color": "#BAAF92",
         "icon": "fas fa-magic"
@@ -355,6 +357,7 @@
     },
     {
       "name": "Prospector",
+      "track": "Staff allocated",
       "style": {
         "color": "purple",
         "icon": "fas fa-pickaxe"
@@ -389,6 +392,7 @@
     },
     {
       "name": "Saint Bernard",
+      "track": "Staff allocated",
       "style": {
         "color": "green",
         "icon": "far fa-dog",
@@ -428,6 +432,7 @@
     },
     {
       "name": "Trustee",
+      "track": "Staff allocated",
       "style": {
         "color": "#BF55EC",
         "icon": "fas fa-shield"
@@ -466,6 +471,7 @@
     },
     {
       "name": "Torrent Moderator",
+      "track": "Staff allocated",
       "style": {
         "color": "#15B097",
         "icon": "fas fa-badge-check"

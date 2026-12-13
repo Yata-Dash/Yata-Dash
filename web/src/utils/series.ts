@@ -4,7 +4,7 @@
 import { fmtEtaDays, fmtSeedTime } from './format';
 import { findGroupDef, groupRequirementsToTargets } from './group';
 import { parseSize, parseSeedTime } from './parse';
-import type { HistorySeries, Tracker, TrackerGroupMap } from '../types';
+import type { Tracker, TrackerGroupMap } from '../types';
 
 // ── Ranges ──────────────────────────────────────────────────────────────────
 
@@ -170,6 +170,19 @@ export function fmtGiB(gib: number, dp = 2): string {
   if (a >= 1024)        return `${sign}${(a / 1024).toFixed(dp)} TiB`;
   if (a >= 1)           return `${sign}${a.toFixed(dp)} GiB`;
   return `${sign}${(a * 1024).toFixed(1)} MiB`;
+}
+
+/** A change, always signed: the Detail page's stat chips and the top cards'
+ *  7-day change. Durations follow the duration format setting. */
+export function fmtSignedDelta(unit: SeriesUnit, dv: number): string {
+  const sign = dv > 0 ? '+' : '-';
+  const abs = Math.abs(dv);
+  switch (unit) {
+    case 'GiB':     return sign + fmtGiB(abs, 2);
+    case 'ratio':   return sign + abs.toFixed(2);
+    case 'seconds': return sign + fmtEtaDays(abs / 86400);
+    default:        return sign + Math.round(abs).toLocaleString();
+  }
 }
 
 function trim1(v: number): string {
@@ -412,16 +425,4 @@ export function milestonesFor(points: [number, number][], unit: SeriesUnit): { a
     runningMax = v;
   }
   return out;
-}
-
-/** Overall [min,max] across series (for the shared y domain). */
-export function seriesExtent(series: HistorySeries[]): [number, number] {
-  let min = Infinity, max = -Infinity;
-  for (const s of series) {
-    for (const [, v] of s.points) {
-      if (v < min) min = v;
-      if (v > max) max = v;
-    }
-  }
-  return [min, max];
 }

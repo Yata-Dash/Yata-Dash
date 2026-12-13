@@ -35,6 +35,7 @@
   "groups": [
   {
     "name": "Parked",
+    "track": "Staff allocated",
     "style": {
       "color": "#fcb503",
       "icon": "fas fa-traffic-light-stop"
@@ -411,6 +412,7 @@
   },
   {
     "name": "Trustee",
+    "track": "Staff allocated",
     "style": {
       "color": "#A32B95",
       "icon": "fas fa-shield"
@@ -451,6 +453,7 @@
   },
   {
     "name": "Junior Uploader",
+    "track": "Staff allocated",
     "style": {
       "color": "#2ECC71",
       "icon": "fas fa-chevron-up"
@@ -479,6 +482,7 @@
   },
   {
     "name": "Uploader",
+    "track": "Staff allocated",
     "style": {
       "color": "#02ED62",
       "icon": "fas fa-upload"
@@ -519,6 +523,7 @@
   },
   {
     "name": "Encoders",
+    "track": "Staff allocated",
     "style": {
       "color": "#9dd659",
       "icon": "fas fa-camera-movie",
@@ -564,6 +569,7 @@
   },
   {
     "name": "V.I.P",
+    "track": "Staff allocated",
     "style": {
       "color": "#4931BF",
       "icon": "fas fa-user-crown",
@@ -609,6 +615,7 @@
   },
   {
     "name": "Asterix",
+    "track": "Staff allocated",
     "style": {
       "color": "#995757",
       "icon": "fas fa-face-tongue-money",
@@ -658,6 +665,7 @@
   },
   {
     "name": "V.I.P Uploader",
+    "track": "Staff allocated",
     "style": {
       "color": "#ff474c",
       "icon": "fas fa-crown",
@@ -703,6 +711,7 @@
   },
   {
     "name": "DarkSouls",
+    "track": "Staff allocated",
     "style": {
       "color": "#FFD700",
       "icon": "fas fa-ghost",
@@ -748,6 +757,7 @@
   },
   {
     "name": "WhiskeyJack",
+    "track": "Staff allocated",
     "style": {
       "color": "#a3672b",
       "icon": "fas fa-whiskey-glass",
@@ -793,6 +803,7 @@
   },
   {
     "name": "Torrent Editor",
+    "track": "Staff allocated",
     "style": {
       "color": "#15B097",
       "icon": "fas fa-user-pen"

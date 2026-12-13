@@ -1,7 +1,7 @@
 // views/table.ts — sortable tracker table view (reads merged stats fields)
-import type { AppSettings, ColDef, ColPref, HistoryPoint, Tracker, TrackerGroupMap, TrackerStatsResponse } from '../types';
+import type { AppSettings, ColDef, ColPref, Tracker, TrackerGroupMap, TrackerStatsResponse } from '../types';
 import { MANUAL_TYPE, usesAPIKey } from '../types';
-import { jsId, esc, errLabel, fieldFreshness, fmtBonusPoints, fmtBonusPointsExact, fmtRatio, fmtSeedTime, fmtStamp, fmtTrackerName, parseRatio, rateTip, ratioColor, ratioColorFor, safeColor, safeIconClass, safeUrl, srcDot, unreadFlagsHtml } from '../utils/format';
+import { esc, errLabel, estMark, fieldFreshness, fmtBonusPoints, fmtBonusPointsExact, fmtRatio, fmtSeedTime, fmtStamp, fmtTrackerName, parseRatio, rateTip, ratioColor, ratioColorFor, safeColor, safeIconClass, safeUrl, srcDot, unreadFlagsHtml } from '../utils/format';
 import { getFaviconUrl, memberDur, parseSeedTime } from '../utils/parse';
 import { displaySize } from '../utils/units';
 import { getSortedTrackers } from '../utils/sort';
@@ -11,6 +11,9 @@ import { buildStatsPanel } from '../components/profile';
 import { buildTargets, fmtDateTime, makeSdot } from './grid';
 import { eventGlobeSvg } from '../utils/icons';
 import { accountWarningBadges, fmtKeyExpiry, fmtLastLogin, loginRuleText } from '../utils/account';
+import { hnrText, hnrView } from '../utils/hnr';
+import { filterTrackers } from '../utils/filters';
+import { dashFilter, emptyMessage, renderFilterBar } from './filterBar';
 
 interface TableCallbacks {
   onSort: (col: string) => void;
@@ -20,7 +23,6 @@ interface TableCallbacks {
 export function renderTable(
   trackers: Tracker[],
   statsCache: Record<string, TrackerStatsResponse>,
-  historyData: HistoryPoint[],
   settings: AppSettings,
   expandedRows: Set<string>,
   sortCol: string,
@@ -42,13 +44,14 @@ export function renderTable(
 
   const tbody = document.getElementById('tracker-tbody');
   if (!tbody) return;
+  renderFilterBar('table-filters', trackers, statsCache, scrapeStatus);
 
-  // Disabled trackers are hidden from the dashboard (they stay listed in
-  // Settings → Trackers); the "N / M active" line follows the visible set.
-  const visible = trackers.filter(t => t.enabled !== false);
+  // The filters choose the rows, as on the grid: a disabled tracker only when
+  // "Disabled" is chosen. The "N / M active" line follows the visible set.
+  const visible = filterTrackers(trackers, statsCache, dashFilter(), scrapeStatus);
   if (trackers.length && !visible.length) {
     tbody.innerHTML = `<tr class="table-empty-row"><td colspan="${2 + cols.length + 1}"
-      style="color:var(--text3)">All trackers are disabled — re-enable them in Settings → Trackers.</td></tr>`;
+      style="color:var(--text3)">${emptyMessage()}</td></tr>`;
     const statusEl = document.getElementById('t-sum-status');
     if (statusEl) statusEl.textContent = `0 / 0 active`;
     return;
@@ -61,7 +64,7 @@ export function renderTable(
         style="margin:0 auto 10px;display:block;opacity:.3">
         <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
       </svg>No trackers configured.<br>
-      <button class="btn btn-primary btn-sm" style="margin-top:12px" onclick="openAddModal()" data-focus-key="add-first">+ Add your first tracker</button>
+      <button class="btn btn-primary btn-sm" style="margin-top:12px" data-click="openAddModal" data-focus-key="add-first">+ Add your first tracker</button>
       <div style="font-size:12px;margin-top:10px;color:var(--text3)">…or import from <strong>Prowlarr / Jackett</strong> in Settings → Trackers.</div>
       </td></tr>`;
     return;
@@ -70,7 +73,7 @@ export function renderTable(
   let active = 0;
   tbody.innerHTML = sorted.map(t => {
     if (statsCache[t.id]?.ok) active++;
-    return buildTableRow(t, statsCache, historyData, settings, expandedRows, cols, groupDefs);
+    return buildTableRow(t, statsCache, settings, expandedRows, cols, groupDefs);
   }).join('');
 
   const statusEl = document.getElementById('t-sum-status');
@@ -127,7 +130,7 @@ function buildTableHeader(cols: ColDef[], sortCol: string, sortDir: string): str
     html += `<th class="${cls}" data-col="${col.key}" aria-sort="${ariaSort}" style="min-width:${col.minWidth}px"><button type="button" class="th-sort" data-focus-key="sort:${col.key}">${col.label}${sortIcon()}</button></th>`;
   });
   html += `<th style="text-align:right;padding-right:6px;min-width:36px">
-    <button type="button" class="btn btn-ghost btn-icon btn-sm" title="Customize columns" aria-label="Customize columns" data-focus-key="cols" onclick="openColCustomizer()" style="font-size:10px;padding:4px 6px">
+    <button type="button" class="btn btn-ghost btn-icon btn-sm" title="Customize columns" aria-label="Customize columns" data-focus-key="cols" data-click="openColCustomizer" style="font-size:10px;padding:4px 6px">
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
         <line x1="4" y1="6" x2="16" y2="6"/><line x1="8" y1="12" x2="20" y2="12"/><line x1="4" y1="18" x2="16" y2="18"/>
         <circle cx="19" cy="6" r="3"/><circle cx="3" cy="12" r="3"/><circle cx="19" cy="18" r="3"/>
@@ -148,14 +151,13 @@ function buildTableHeader(cols: ColDef[], sortCol: string, sortDir: string): str
 function buildTableRow(
   t: Tracker,
   statsCache: Record<string, TrackerStatsResponse>,
-  historyData: HistoryPoint[],
   settings: AppSettings,
   expandedRows: Set<string>,
   cols: ColDef[],
   groupDefs: TrackerGroupMap = {},
 ): string {
   const s = statsCache[t.id];
-  const hnr = numOf(s, 'hit_and_runs') ?? 0;
+  const hnr = hnrView(s, settings);
   const isExp = expandedRows.has(t.id);
   const colspan = 2 + cols.length + 1;
 
@@ -169,15 +171,10 @@ function buildTableRow(
     cells += buildCell(col.key, t, s, settings, userGroupDef);
   });
 
-  const hnrHighlight = settings.highlight_hnr !== false;
-  // esc() on the id attribute and jsId() in the handler: the same value, two
-  // contexts, two different rules. The handler's jsId() does nothing for the
-  // attribute — a quote there closes it and opens an onmouseover of the
-  // author's choosing, before any JavaScript is parsed.
   // A click anywhere on the row expands it; the chevron is the same action as
   // a button, so the keyboard and a screen reader have it too. Its click
   // bubbles to the row's handler.
-  const mainTr = `<tr class="tr-main${hnr >= 1 && hnrHighlight ? ' hnr-row' : ''}" id="trow-${esc(t.id)}" onclick="toggleRow('${jsId(t.id)}')">
+  const mainTr = `<tr class="tr-main${hnr.attention ? ' hnr-row' : ''}${t.enabled === false ? ' row-disabled' : ''}" id="trow-${esc(t.id)}" data-click="toggleRow" data-id="${esc(t.id)}">
     <td style="text-align:center;padding-left:10px">
       <button type="button" class="row-expand" aria-expanded="${isExp}" data-focus-key="expand:${esc(t.id)}"
         aria-label="${isExp ? 'Hide' : 'Show'} details for ${esc(t.name)}">
@@ -192,7 +189,7 @@ function buildTableRow(
   </tr>`;
 
   const expTr = `<tr class="tr-expanded ${isExp ? 'visible' : ''}" id="trow-exp-${esc(t.id)}">
-    <td colspan="${colspan}"><div class="tr-expanded-inner">${isExp ? buildExpanded(t, s, historyData, settings, groupDefs, userGroupDef, tKey) : ''}</div></td>
+    <td colspan="${colspan}"><div class="tr-expanded-inner">${isExp ? buildExpanded(t, s, settings, groupDefs, userGroupDef, tKey) : ''}</div></td>
   </tr>`;
 
   return mainTr + expTr;
@@ -225,9 +222,9 @@ function buildCell(
         t.name, fieldOf(s, 'unread_mail'), fieldOf(s, 'unread_notifications'), settings);
       return `<td>
       <div class="td-tracker-wrap">
-        ${settings.show_favicons && t.url ? `<img class="tracker-favicon" src="${getFaviconUrl(t.url)}" alt="" onerror="this.style.display='none'">` : ''}
-        <span class="td-tracker-name"><button type="button" class="td-name-text tracker-name-link" title="Open tracker detail" data-focus-key="name:${esc(t.id)}" onclick="event.stopPropagation();openTrackerDetail('${jsId(t.id)}')">${esc(fmtTrackerName(t.name, t.abbr, settings.tracker_name_mode))}</button>${t.type === 'test' ? '<span class="mock-badge">TEST</span>' : ''}${activeEvent ? `<span class="event-beacon event-beacon-tip">${eventGlobeSvg()}<span class="event-tip">${esc(activeEvent)}</span></span>` : ''}${unreadFlags}</span>
-        <a class="td-tracker-url" href="${esc(safeUrl(t.url))}" target="_blank" rel="noopener" data-focus-key="url:${esc(t.id)}" onclick="event.stopPropagation();trackerLinkOpened('${jsId(t.id)}')">${esc(t.url)}</a>
+        ${settings.show_favicons && t.url ? `<img class="tracker-favicon" src="${getFaviconUrl(t.url)}" alt="" data-error="hide">` : ''}
+        <span class="td-tracker-name"><button type="button" class="td-name-text tracker-name-link" title="Open tracker detail" data-focus-key="name:${esc(t.id)}" data-click="openTrackerDetail" data-id="${esc(t.id)}" data-stop>${esc(fmtTrackerName(t.name, t.abbr, settings.tracker_name_mode))}</button>${t.type === 'test' ? '<span class="mock-badge">TEST</span>' : ''}${activeEvent ? `<span class="event-beacon event-beacon-tip">${eventGlobeSvg()}<span class="event-tip">${esc(activeEvent)}</span></span>` : ''}${unreadFlags}</span>
+        <a class="td-tracker-url" href="${esc(safeUrl(t.url))}" target="_blank" rel="noopener" data-focus-key="url:${esc(t.id)}" data-click="trackerLinkOpened" data-id="${esc(t.id)}" data-stop>${esc(t.url)}</a>
         ${accountWarningBadges(s)}
       </div></td>`;
     }
@@ -288,7 +285,7 @@ function buildCell(
     }
     case 'avg_seed_time': {
       const ast = parseSeedTime(strOf(s, 'avg_seed_time'));
-      return `<td class="td-mono td-center" style="color:var(--pink)">${ast !== null ? fmtSeedTime(ast) + dot('avg_seed_time') : dash}</td>`;
+      return `<td class="td-mono td-center" style="color:var(--pink)">${ast !== null ? estMark('avg_seed_time', fieldOf(s, 'avg_seed_time')) + fmtSeedTime(ast) + dot('avg_seed_time') : dash}</td>`;
     }
     case 'total_seedtime': {
       const tst = parseSeedTime(strOf(s, 'total_seedtime'));
@@ -303,11 +300,9 @@ function buildCell(
       return `<td class="td-mono td-center" style="color:var(--amber)">${v !== null ? String(v) + dot('leeching') : dash}</td>`;
     }
     case 'hit_and_runs': {
-      const v = numOf(s, 'hit_and_runs');
-      const hnr = v ?? 0;
-      const color = hnr < 1 ? 'var(--green)' : (settings.highlight_hnr !== false ? 'var(--red)' : 'var(--text3)');
-      return `<td class="td-center td-mono" style="color:${color}">
-      ${v !== null ? String(hnr) + dot('hit_and_runs') : dash}</td>`;
+      const v = hnrView(s, settings);
+      return `<td class="td-center td-mono" style="color:var(--${v.color})"${v.tip ? ` title="${esc(v.tip)}"` : ''}>
+      ${v.total !== null ? esc(hnrText(v)) + dot('hit_and_runs') : dash}</td>`;
     }
     case 'account_age': {
       const jd = strOf(s, 'join_date');
@@ -443,7 +438,6 @@ function buildCell(
 function buildExpanded(
   tracker: Tracker,
   stats: TrackerStatsResponse | undefined,
-  historyData: HistoryPoint[],
   settings: AppSettings,
   groupDefs: TrackerGroupMap = {},
   userGroupDef?: ReturnType<typeof findGroupDef>,
@@ -454,19 +448,21 @@ function buildExpanded(
   if (!hasFields && tracker.type === MANUAL_TYPE) {
     // Nothing typed in yet — the one thing this tracker is waiting for. It has
     // no API key to be missing.
-    return `<div style="padding:8px 0;color:var(--text3);font-size:13px">No stats entered yet. <button class="btn btn-ghost btn-sm" data-focus-key="edit:${esc(tracker.id)}" data-focus-then="expand:${esc(tracker.id)}" onclick="openEditModal('${jsId(tracker.id)}')">Add stats</button></div>`;
+    return `<div style="padding:8px 0;color:var(--text3);font-size:13px">No stats entered yet. <button class="btn btn-ghost btn-sm" data-focus-key="edit:${esc(tracker.id)}" data-focus-then="expand:${esc(tracker.id)}" data-click="openEditModal" data-id="${esc(tracker.id)}">Add stats</button></div>`;
   }
   if (!stats && !tracker.has_key && usesAPIKey(tracker)) {
-    return `<div style="padding:8px 0;color:var(--text3);font-size:13px">No API key. <button class="btn btn-ghost btn-sm" data-focus-key="edit:${esc(tracker.id)}" data-focus-then="expand:${esc(tracker.id)}" onclick="openEditModal('${jsId(tracker.id)}')">Configure</button></div>`;
+    return `<div style="padding:8px 0;color:var(--text3);font-size:13px">No API key. <button class="btn btn-ghost btn-sm" data-focus-key="edit:${esc(tracker.id)}" data-focus-then="expand:${esc(tracker.id)}" data-click="openEditModal" data-id="${esc(tracker.id)}">Configure</button></div>`;
   }
   if (!stats) return `<div style="padding:8px 0;color:var(--text3);font-size:13px">Loading…</div>`;
 
   // STALE DATA RULE: on error show an inline banner but render everything else
   // from the last stored fields — never hide previously displayed stats.
-  const errorBanner = !stats.ok
+  const errorBanner = tracker.enabled === false
+    ? `<div class="card-disabled-msg" style="margin-bottom:10px">Disabled: what Yata last had. Enable it in Settings → Trackers.</div>`
+    : !stats.ok
     ? `<div style="padding:6px 0 10px;display:flex;align-items:center;gap:10px">`
     + `<span style="color:var(--red);font-size:13px">${esc(errLabel(stats.error_kind || stats.error || 'error'))}${hasFields ? ' — showing last known stats' : ''}</span>`
-    + `<button class="btn btn-ghost btn-sm" data-focus-key="retry:${esc(tracker.id)}" data-focus-then="expand:${esc(tracker.id)}" onclick="refreshSingle('${jsId(tracker.id)}')">Retry</button></div>`
+    + `<button class="btn btn-ghost btn-sm" data-focus-key="retry:${esc(tracker.id)}" data-focus-then="expand:${esc(tracker.id)}" data-click="refreshSingle" data-id="${esc(tracker.id)}">Retry</button></div>`
     : '';
 
   const joinDate = strOf(stats, 'join_date');
@@ -550,7 +546,7 @@ function buildExpanded(
   const profileLinkRow = tracker.profile_url
     ? `<div class="exp-stat">
         <span class="exp-stat-label">Profile</span>
-        <span class="exp-stat-value"><a class="exp-profile-link" href="${esc(safeUrl(tracker.profile_url))}" target="_blank" rel="noopener noreferrer" data-focus-key="profile:${esc(tracker.id)}" data-focus-then="expand:${esc(tracker.id)}" onclick="event.stopPropagation();trackerLinkOpened('${jsId(tracker.id)}')">Open profile&nbsp;&#8599;</a></span>
+        <span class="exp-stat-value"><a class="exp-profile-link" href="${esc(safeUrl(tracker.profile_url))}" target="_blank" rel="noopener noreferrer" data-focus-key="profile:${esc(tracker.id)}" data-focus-then="expand:${esc(tracker.id)}" data-click="trackerLinkOpened" data-id="${esc(tracker.id)}" data-stop>Open profile&nbsp;&#8599;</a></span>
       </div>`
     : '';
 

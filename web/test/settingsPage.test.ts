@@ -9,6 +9,8 @@ import { openPage, until } from './page.ts';
 /** The stored settings, what saves are refused with, and how slow the next one is. */
 const server = { settings: {} as AppSettings, refuse: '', slow: 0 };
 const page = openPage(async r => {
+  if (r.path === '/api/qui/instances') return { body: [{ id: 1, name: 'Alice', connected: true, host: 'qui.example.com' }, { id: 2, name: 'Bob', connected: true, host: 'qui.example.com' }] };
+  if (r.path === '/api/themes') return { body: [{ id: 'default', name: 'Default' }, { id: 'paper', name: 'Paper' }] };
   if (r.method !== 'PATCH' || r.path !== '/api/settings') return undefined;
   const wait = server.slow;
   server.slow = 0;
@@ -20,31 +22,32 @@ const page = openPage(async r => {
   return { body: server.settings };
 });
 const state = await import('../src/state.ts');
-const modals = await import('../src/components/modals.ts');
+const settingsPage = await import('../src/components/settingsPage.ts');
 const { flipSwitch } = await import('../src/utils/controls.ts');
 
 const defaults = structuredClone(state.appSettings);
 const toasts: string[] = [];
+const applied: number[][] = [];
 const nothing = () => {};
 const later = async () => {};
 const deps = {
   loadSettings: async () => state.setAppSettings(structuredClone(server.settings)),
   toast: (msg: string) => { toasts.push(msg); },
   loadQUIInstances: later, refreshQuiStatsWrapper: later, renderQUIInstanceChecklist: later,
-  renderQuiBarsWrapper: nothing, renderTable: nothing, renderGrid: nothing, applyQuiInstances: nothing,
+  renderQuiBarsWrapper: nothing, renderTable: nothing, renderGrid: nothing, applyQuiInstances: (ids: number[]) => { applied.push(ids); },
   applyFavicon: nothing, applyNameMode: nothing, applyQuiBarsVisible: nothing, applyStatSources: nothing,
   rescheduleTimers: nothing,
 };
 
 const field = (id: string) => page.document.getElementById(id) as HTMLInputElement;
 const patches = () => page.sent.filter(r => r.method === 'PATCH').map(r => r.body);
-const save = () => modals.saveSettings(deps);
+const save = () => settingsPage.saveSettings(deps);
 
 /** Open Settings with these stored. */
 function open(stored: Partial<AppSettings> = {}): void {
   server.settings = { ...structuredClone(defaults), ...stored };
   state.setAppSettings(structuredClone(server.settings));
-  modals.openSettingsPage(state.appSettings, [], deps);
+  settingsPage.openSettingsPage(state.appSettings, deps);
   page.sent.length = 0;
 }
 beforeEach(() => { server.refuse = ''; toasts.length = 0; });
@@ -78,7 +81,7 @@ test("Save sends only what changed here, not another tab's setting back", async 
 test('a toggle saved at once is not sent again by Save', async () => {
   open();
   field('s-trust-proxy').checked = true;
-  await modals.toggleTrustProxy();
+  await settingsPage.toggleTrustProxy();
   server.settings.trust_proxy_headers = false; // the other tab
   field('s-refresh-interval').value = '45';
   await save();
@@ -89,7 +92,7 @@ test('a toggle that could not be saved goes back', async () => {
   open();
   server.refuse = 'no';
   field('s-trust-proxy').checked = true;
-  await modals.toggleTrustProxy();
+  await settingsPage.toggleTrustProxy();
   assert.equal(field('s-trust-proxy').checked, false);
   assert.match(toasts.join(), /Failed to save/);
 });
@@ -120,6 +123,17 @@ test('qui instances drawn after the form opened are not a change until one is ti
   page.document.getElementById('s-qui-instance-list')!.innerHTML = '';
 });
 
+test('ticking a qui instance applies the ticked ones at once', async () => {
+  open({ qui_url: 'http://qui.example.com', qui_api_key: 'stored', qui_enabled_instances: [1] });
+  const { renderQUIInstanceChecklist } = await import('../src/components/qui.ts');
+  await renderQUIInstanceChecklist(state.appSettings);
+  const bob = page.document.querySelector<HTMLInputElement>('.qui-inst-toggle[value="2"]')!;
+  bob.checked = true;
+  bob.dispatchEvent(new Event('change', { bubbles: true }));
+  assert.deepEqual(applied.at(-1), [1, 2]);
+  page.document.getElementById('s-qui-instance-list')!.innerHTML = '';
+});
+
 test('a typed qui key is sent with the address the page showed', async () => {
   open({ qui_url: 'http://qui.example.com' });
   field('s-qui-key').value = 'typed';
@@ -127,12 +141,77 @@ test('a typed qui key is sent with the address the page showed', async () => {
   assert.deepEqual(patches(), [{ qui_api_key: 'typed', expected: { qui_url: 'http://qui.example.com' } }]);
 });
 
+// ── Switches and scrape fields ──────────────────────────────────────────────
+
+settingsPage.wireSettingsControls();
+const click = (id: string) => page.document.getElementById(id)!.click();
+const on = (id: string) => page.document.getElementById(id)!.classList.contains('on');
+
+test('no Settings switch has an inline handler: each one is wired from the code', () => {
+  // The tracker panel, which also opens on this page, is wired apart from Settings.
+  const switches = [...page.document.querySelectorAll<HTMLElement>('#settings-page .toggle-track')]
+    .filter(el => !el.closest('#tracker-panel'));
+  assert.ok(switches.length >= 20, `only ${switches.length} switches found`);
+  for (const el of switches) {
+    assert.ok(!el.getAttribute('onclick'), `${el.id} has an onclick`);
+    assert.ok(el.hasAttribute('data-switch'), `${el.id} has no data-switch`);
+  }
+});
+
+test('a switch flips, says so, and does what it does on the page', () => {
+  open({ private_mode: false });
+  click('s-private-track');
+  assert.ok(on('s-private-track'));
+  assert.equal(page.document.getElementById('s-private-track')!.getAttribute('aria-checked'), 'true');
+  assert.ok(page.document.body.classList.contains('private-mode'));
+  click('s-private-track');
+  assert.ok(!on('s-private-track'));
+  assert.ok(!page.document.body.classList.contains('private-mode'));
+});
+
+test('backups off locks their options; API only locks the scrape fields', () => {
+  open({ backup_enabled: true, api_only_mode: false });
+  assert.equal(field('s-backup-frequency').disabled, false);
+  click('s-backup-track');
+  assert.equal(field('s-backup-frequency').disabled, true);
+  assert.equal(field('s-backup-keep').disabled, true);
+  assert.equal(field('s-max-scrapes').disabled, false);
+  click('s-api-only-track');
+  assert.equal(field('s-max-scrapes').disabled, true);
+  assert.equal(field('s-scrape-interval').disabled, true);
+  click('s-api-only-track');
+  assert.equal(field('s-max-scrapes').disabled, false);
+});
+
+test('the scrape interval shows red under 60 while typed, and is raised to 60 when left', () => {
+  open({ api_only_mode: false, auto_interval: false });
+  const el = field('s-scrape-interval');
+  el.value = '30';
+  el.dispatchEvent(new Event('input'));
+  assert.ok(el.classList.contains('input-error'));
+  el.dispatchEvent(new Event('change'));
+  assert.equal(el.value, '60');
+  assert.ok(!el.classList.contains('input-error'));
+});
+
+test('Auto spreads the daily cap over the day and locks the interval', () => {
+  open({ api_only_mode: false, auto_interval: false, max_scrapes_per_day: 0 });
+  field('s-max-scrapes').value = '6';
+  field('s-auto-interval').checked = true;
+  field('s-auto-interval').dispatchEvent(new Event('change'));
+  assert.equal(field('s-scrape-interval').value, '240');
+  assert.equal(field('s-scrape-interval').disabled, true);
+  field('s-max-scrapes').value = '48';
+  field('s-max-scrapes').dispatchEvent(new Event('input'));
+  assert.equal(field('s-scrape-interval').value, '60');
+});
+
 // ── Hostnames ───────────────────────────────────────────────────────────────
 
 const names = () => [...page.document.querySelectorAll<HTMLElement>('#s-host-list [data-host]')].map(e => e.dataset.host);
 const remove = (name: string) =>
   page.document.querySelector<HTMLElement>(`#s-host-list [data-host="${name}"] [data-host-remove]`)!.click();
-const add = (text: string) => { field('s-host-input').value = text; return modals.addAllowedHost(); };
+const add = (text: string) => { field('s-host-input').value = text; return settingsPage.addAllowedHost(); };
 
 test("a hostname's × removes it", async () => {
   open({ allowed_hosts: ['yata.example.com', 'box.example.com'] });
@@ -169,4 +248,14 @@ test('a refused hostname stays in the box, with the reason', async () => {
   assert.equal(field('s-host-input').value, 'not/one');
   assert.deepEqual(names(), ['yata.example.com']);
   assert.deepEqual(toasts, ['that is not a hostname']);
+});
+
+test('a theme is picked by clicking it, and Save sends it', async () => {
+  open();
+  const paper = () => page.document.querySelector<HTMLElement>('.theme-option[data-theme-id="paper"]');
+  await until(() => paper() !== null, 'the theme grid');
+  paper()!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  assert.equal(paper()!.getAttribute('aria-pressed'), 'true');
+  await save();
+  assert.equal(patches().at(-1)?.theme, 'paper');
 });

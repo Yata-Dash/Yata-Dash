@@ -5,7 +5,7 @@
   "abbr": "GGn",
   "url": "https://gazellegames.net",
   "type": "gazelle_games",
-  "last_updated": "2026-09-22",
+  "last_updated": "2026-12-11",
   "api": {
     "api_key_hint": "Profile Settings → API Keys. Create a key with the User permission; it is shown only once."
   },
@@ -26,7 +26,7 @@
       "style": {},
       "requirements": {},
       "perks": [
-        { "icon": "", "label": "Default starting class" }
+        { "icon": "fas fa-play", "label": "Default starting class" }
       ]
     },
     {
@@ -39,11 +39,11 @@
         "note": "Achievement points do not stack across tiers. Automatic promotion is disabled while warned; demotion can still occur."
       },
       "perks": [
-        { "icon": "", "label": "Send invites when invite tokens are available" },
-        { "icon": "", "label": "Download all torrents from a torrent group" },
-        { "icon": "", "label": "Create requests and collections" },
-        { "icon": "", "label": "Access Top 10, peer lists, Gamer forums, and Mass Torrent Downloader" },
-        { "icon": "", "label": "Create forum polls and forum games" }
+        { "icon": "fas fa-paper-plane", "label": "Send invites when invite tokens are available" },
+        { "icon": "fas fa-download", "label": "Download all torrents from a torrent group" },
+        { "icon": "fas fa-hands-helping", "label": "Create requests and collections" },
+        { "icon": "fas fa-trophy", "label": "Access Top 10, peer lists, Gamer forums, and Mass Torrent Downloader" },
+        { "icon": "fas fa-square-poll-horizontal", "label": "Create forum polls and forum games" }
       ]
     },
     {
@@ -56,12 +56,12 @@
         "note": "Achievement points do not stack across tiers. Automatic promotion is disabled while warned; demotion can still occur."
       },
       "perks": [
-        { "icon": "", "label": "One invite at promotion, up to a maximum of two" },
-        { "icon": "", "label": "Edit unchecked groups and their torrents" },
-        { "icon": "", "label": "Add external links and view Top 10 torrents by tag" },
-        { "icon": "", "label": "Trade items with Pro Gamer+ users" },
-        { "icon": "", "label": "Access Pro Gamer and Invites forums; Invites forum requires one month account age" },
-        { "icon": "", "label": "Immune from inactivity pruning" }
+        { "icon": "fas fa-ticket", "label": "One invite at promotion, up to a maximum of two" },
+        { "icon": "fas fa-pen-to-square", "label": "Edit unchecked groups and their torrents" },
+        { "icon": "fas fa-link", "label": "Add external links and view Top 10 torrents by tag" },
+        { "icon": "fas fa-right-left", "label": "Trade items with Pro Gamer+ users" },
+        { "icon": "fas fa-comments", "label": "Access Pro Gamer and Invites forums; Invites forum requires one month account age" },
+        { "icon": "fas fa-shield", "label": "Immune from inactivity pruning" }
       ]
     },
     {
@@ -74,12 +74,12 @@
         "note": "Achievement points do not stack across tiers. Automatic promotion is disabled while warned; demotion can still occur."
       },
       "perks": [
-        { "icon": "", "label": "Two invites at promotion, up to a maximum of two" },
-        { "icon": "", "label": "Edit descriptions for any group, torrent, or collection" },
-        { "icon": "", "label": "Add internal links and delete tags" },
-        { "icon": "", "label": "View anonymized download and snatch lists" },
-        { "icon": "", "label": "Edit custom title with BBCode and double-post in forums" },
-        { "icon": "", "label": "Immune from Hit 'n' Runs" }
+        { "icon": "fas fa-ticket", "label": "Two invites at promotion, up to a maximum of two" },
+        { "icon": "fas fa-pen-to-square", "label": "Edit descriptions for any group, torrent, or collection" },
+        { "icon": "fas fa-tags", "label": "Add internal links and delete tags" },
+        { "icon": "fas fa-eye", "label": "View anonymized download and snatch lists" },
+        { "icon": "fas fa-id-badge", "label": "Edit custom title with BBCode and double-post in forums" },
+        { "icon": "fas fa-syringe", "label": "Immune from Hit 'n' Runs" }
       ]
     },
     {
@@ -92,10 +92,10 @@
         "note": "Achievement points do not stack across tiers. Automatic promotion is disabled while warned; demotion can still occur."
       },
       "perks": [
-        { "icon": "", "label": "Two invites monthly, up to a maximum of two" },
-        { "icon": "", "label": "Search with more than 5,000 results" },
-        { "icon": "", "label": "Access Legendary Gamer forum, full site log, statistics, and BBCode sandbox" },
-        { "icon": "", "label": "Access Legendary Gamer Invites forum after 90 days" }
+        { "icon": "fas fa-ticket", "label": "Two invites monthly, up to a maximum of two" },
+        { "icon": "fas fa-magnifying-glass", "label": "Search with more than 5,000 results" },
+        { "icon": "fas fa-comment-dots", "label": "Access Legendary Gamer forum, full site log, statistics, and BBCode sandbox" },
+        { "icon": "fas fa-comments", "label": "Access Legendary Gamer Invites forum after 90 days" }
       ]
     },
     {
@@ -108,11 +108,11 @@
         "note": "Achievement points do not stack across tiers. Automatic promotion is disabled while warned; demotion can still occur."
       },
       "perks": [
-        { "icon": "", "label": "Two invites monthly, up to a maximum of four" },
-        { "icon": "", "label": "Delete and recover collections" },
-        { "icon": "", "label": "Send re-seed requests regardless of timing" },
-        { "icon": "", "label": "Add torrent recommendations" },
-        { "icon": "", "label": "Access special forums and item statistics" }
+        { "icon": "fas fa-ticket", "label": "Two invites monthly, up to a maximum of four" },
+        { "icon": "fas fa-layer-group", "label": "Delete and recover collections" },
+        { "icon": "fas fa-seedling", "label": "Send re-seed requests regardless of timing" },
+        { "icon": "fas fa-thumbs-up", "label": "Add torrent recommendations" },
+        { "icon": "fas fa-comment-dots", "label": "Access special forums and item statistics" }
       ]
     },
     {
@@ -125,82 +125,96 @@
         "note": "Achievement points do not stack across tiers. Automatic promotion is disabled while warned; demotion can still occur."
       },
       "perks": [
-        { "icon": "", "label": "Send unlimited invites" },
-        { "icon": "", "label": "Access Torrent Bump tool" },
-        { "icon": "", "label": "Automatic voice in the GazelleGames IRC channel" }
+        { "icon": "fas fa-paper-plane", "label": "Send unlimited invites" },
+        { "icon": "fas fa-circle-arrow-up", "label": "Access Torrent Bump tool" },
+        { "icon": "fas fa-plus", "label": "Automatic voice in the GazelleGames IRC channel" }
       ]
     },
     {
       "name": "VIP",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Special users; similar to Elite Gamer with additional privileges." },
       "perks": [
-        { "icon": "", "label": "Access special forums" },
-        { "icon": "", "label": "Add torrent recommendations" }
+        { "icon": "fas fa-comment-dots", "label": "Access special forums" },
+        { "icon": "fas fa-thumbs-up", "label": "Add torrent recommendations" }
       ]
     },
     {
       "name": "Uploader",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Member of the dedicated internal upload team." }
     },
     {
       "name": "Legend",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Former senior staff member." }
     },
     {
       "name": "VIP+",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Hand-picked members who played an integral role in GazelleGames' development." }
     },
     {
       "name": "Staff Trainee",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Entry-level moderator learning staff responsibilities." }
     },
     {
       "name": "Moderator",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Journeyman staff moderating site areas." }
     },
     {
       "name": "Community Moderator",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Moderator responsible for community involvement." }
     },
     {
       "name": "Torrent Moderator",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Moderator responsible for torrent quality." }
     },
     {
       "name": "Junior Developer",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Developer whose live changes require senior approval." }
     },
     {
       "name": "Senior Moderator",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Experienced moderator who also assists with account management." }
     },
     {
       "name": "Team Leaders",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Staff responsible for major site areas and junior teams." }
     },
     {
       "name": "Senior Developer",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Senior site developer who reviews junior developers' work." }
     },
     {
       "name": "Administrators",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Staff overseeing the site, accounts, donations, and staff team." }
     },
     {
       "name": "Sysop",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Staff responsible for site operations, development, infrastructure, finances, and legal matters." }
     }

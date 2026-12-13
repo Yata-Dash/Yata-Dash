@@ -146,6 +146,7 @@ func toView(d *Deps, t models.Tracker) models.TrackerView {
 	// map while keeping its own key hint.
 	customAPI = d.Reg.ResolveCustomAPI(t.URL, t.Type)
 	if tt, ok := d.Reg.Type(typeKey); ok {
+		v.TypeLabel = tt.Label
 		// Fields the def's API already provides aren't required from the user
 		// (e.g. HUNO's member_since → join_date).
 		v.RequiredFields = requiredFieldsFor(tt.API.RequiredFields, customAPI)

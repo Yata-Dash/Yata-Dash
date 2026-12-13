@@ -292,6 +292,7 @@
     },
     {
       "name": "Plague Doctor",
+      "track": "Staff allocated",
       "style": {
         "color": "#7ff932",
         "icon": "fas fa-shield-virus"
@@ -328,6 +329,7 @@
     },
     {
       "name": "DVL",
+      "track": "Staff allocated",
       "style": {
         "color": "#FF1493",
         "icon": "fas fa-eye-evil"
@@ -364,6 +366,7 @@
     },
     {
       "name": "Harbinger",
+      "track": "Staff allocated",
       "style": {
         "color": "#7C3AED",
         "icon": "fas fa-eye"
@@ -446,6 +449,7 @@
     },
     {
       "name": "Crypt Patron",
+      "track": "Staff allocated",
       "style": {
         "color": "#FFD700",
         "icon": "fas fa-star"
@@ -482,6 +486,7 @@
     },
     {
       "name": "Vault Sovereign",
+      "track": "Staff allocated",
       "style": {
         "color": "#00D4FF",
         "icon": "fas fa-gem"
@@ -518,6 +523,7 @@
     },
     {
       "name": "The Eternal",
+      "track": "Staff allocated",
       "style": {
         "color": "#B026FF",
         "icon": "fas fa-infinity"
@@ -558,6 +564,7 @@
     },
     {
       "name": "The Dread Ascendant",
+      "track": "Staff allocated",
       "style": {
         "color": "#9affc7",
         "icon": "fas fa-scythe"
@@ -598,6 +605,7 @@
     },
     {
       "name": "Lorekeeper",
+      "track": "Staff allocated",
       "style": {
         "color": "#BDB76B",
         "icon": "fas fa-user-pen"
@@ -634,6 +642,7 @@
     },
     {
       "name": "Vault Warden",
+      "track": "Staff allocated",
       "style": {
         "color": "#FF7F50",
         "icon": "fas fa-badge-check"

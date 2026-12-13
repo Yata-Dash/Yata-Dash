@@ -5,7 +5,7 @@
   "abbr": "AB",
   "url": "https://animebytes.tv",
   "type": "custom",
-  "last_updated": "2026-12-11",
+  "last_updated": "2026-12-12",
   "scrape": {
     "disable_scraping": true
   },
@@ -35,7 +35,12 @@
   "rules": {
     "min_ratio": 0.2,
     "min_seed_hours": 72,
+    "min_seed_hours_per_gib": 5,
+    "min_seed_hours_over_gib": 10,
+    "max_seed_days": 21,
+    "seed_exempt_ratio": 1,
     "login_immune_from_group": "Power User",
+    "hit_and_runs_are_current": true,
     "note": "Seed time adds 5 hours per GiB over 10 GiB, capped at 21 days. It applies from 10% downloaded; grace is four times the minimum when complete or 7 days when incomplete. Uploaders, connected peers, and torrents with ratio at least 1.0 are exempt. Five H&Rs revoke download privileges."
   },
   "invite_requirements": {
@@ -49,7 +54,7 @@
         "note": "Default class for new members. Promotions require no warning and a calculable ratio."
       },
       "perks": [
-        { "icon": "", "label": "Use basic site features" }
+        { "icon": "fas fa-circle-check", "label": "Use basic site features" }
       ]
     },
     {
@@ -62,10 +67,10 @@
         "note": "Must snatch at least one non-freeleech torrent. Promotions require no warning and a calculable ratio."
       },
       "perks": [
-        { "icon": "", "label": "Create collages" },
-        { "icon": "", "label": "Edit Knowledge Base articles" },
-        { "icon": "", "label": "Manage approved IPs" },
-        { "icon": "", "label": "Send invites" }
+        { "icon": "fas fa-layer-group", "label": "Create collages" },
+        { "icon": "fas fa-book-open", "label": "Edit Knowledge Base articles" },
+        { "icon": "fas fa-network-wired", "label": "Manage approved IPs" },
+        { "icon": "fas fa-paper-plane", "label": "Send invites" }
       ]
     },
     {
@@ -79,13 +84,13 @@
         "note": "Pruned torrents do not count. Promotions require no warning and a calculable ratio."
       },
       "perks": [
-        { "icon": "", "label": "Access Power User and Invites forums" },
-        { "icon": "", "label": "Receive invites" },
-        { "icon": "", "label": "Immune to inactivity pruning" },
-        { "icon": "", "label": "Access notifications" },
-        { "icon": "", "label": "Create user-based requests" },
-        { "icon": "", "label": "Use a forum signature" },
-        { "icon": "", "label": "Edit anime group information" }
+        { "icon": "fas fa-comments", "label": "Access Power User and Invites forums" },
+        { "icon": "fas fa-ticket", "label": "Receive invites" },
+        { "icon": "fas fa-shield", "label": "Immune to inactivity pruning" },
+        { "icon": "fas fa-bell", "label": "Access notifications" },
+        { "icon": "fas fa-hands-helping", "label": "Create user-based requests" },
+        { "icon": "fas fa-signature", "label": "Use a forum signature" },
+        { "icon": "fas fa-pen-to-square", "label": "Edit anime group information" }
       ]
     },
     {
@@ -99,9 +104,9 @@
         "note": "Pruned torrents do not count. Promotions require no warning and a calculable ratio."
       },
       "perks": [
-        { "icon": "", "label": "Access Elite forum" },
-        { "icon": "", "label": "Join #elite" },
-        { "icon": "", "label": "Edit music group information" }
+        { "icon": "fas fa-comment-dots", "label": "Access Elite forum" },
+        { "icon": "fas fa-hashtag", "label": "Join #elite" },
+        { "icon": "fas fa-pen-to-square", "label": "Edit music group information" }
       ]
     },
     {
@@ -115,11 +120,11 @@
         "note": "Pruned torrents do not count. Promotions require no warning and a calculable ratio."
       },
       "perks": [
-        { "icon": "", "label": "Access Torrent Master forum" },
-        { "icon": "", "label": "Moderate collages" },
-        { "icon": "", "label": "Send invites above the user limit" },
-        { "icon": "", "label": "Moderate screenshots" },
-        { "icon": "", "label": "Change custom title for free" }
+        { "icon": "fas fa-comment-dots", "label": "Access Torrent Master forum" },
+        { "icon": "fas fa-layer-group", "label": "Moderate collages" },
+        { "icon": "fas fa-paper-plane", "label": "Send invites above the user limit" },
+        { "icon": "fas fa-images", "label": "Moderate screenshots" },
+        { "icon": "fas fa-id-badge", "label": "Change custom title for free" }
       ]
     },
     {
@@ -133,36 +138,39 @@
         "note": "Pruned torrents do not count. Promotions require no warning and a calculable ratio."
       },
       "perks": [
-        { "icon": "", "label": "Access Legend forum" },
-        { "icon": "", "label": "Change custom icon for free" },
-        { "icon": "", "label": "Submit requests for free" },
-        { "icon": "", "label": "Additional undisclosed perks" }
+        { "icon": "fas fa-comment-dots", "label": "Access Legend forum" },
+        { "icon": "fas fa-icons", "label": "Change custom icon for free" },
+        { "icon": "fas fa-hands-helping", "label": "Submit requests for free" },
+        { "icon": "fas fa-gift", "label": "Additional undisclosed perks" }
       ]
     },
     {
       "name": "VIP",
+      "track": "Staff allocated",
       "style": { "color": "#ff473d" },
       "requirements": { "description": "Appointed by staff for significant contributions to AnimeBytes." },
       "perks": [
-        { "icon": "", "label": "Send unlimited invites" },
-        { "icon": "", "label": "Additional undisclosed perks" }
+        { "icon": "fas fa-paper-plane", "label": "Send unlimited invites" },
+        { "icon": "fas fa-gift", "label": "Additional undisclosed perks" }
       ]
     },
     {
       "name": "Sensei",
+      "track": "Staff allocated",
       "style": { "color": "#c36d50" },
       "requirements": { "description": "Retired AnimeBytes staff member." },
       "perks": [
-        { "icon": "", "label": "Send unlimited invites" },
-        { "icon": "", "label": "Additional undisclosed perks" }
+        { "icon": "fas fa-paper-plane", "label": "Send unlimited invites" },
+        { "icon": "fas fa-gift", "label": "Additional undisclosed perks" }
       ]
     },
     {
       "name": "Staff",
+      "track": "Staff allocated",
       "style": { "color": "#ff1a1a" },
       "requirements": { "description": "Current AnimeBytes staff member." },
       "perks": [
-        { "icon": "", "label": "Undisclosed perks and responsibilities" }
+        { "icon": "fas fa-gift", "label": "Undisclosed perks and responsibilities" }
       ]
     },
     {
@@ -185,26 +193,30 @@
     },
     {
       "name": "App Reviewer",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Secondary role with undisclosed requirements; selected by staff." }
     },
     {
       "name": "Torrent Support",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Secondary role assisting staff with torrents; requirements are undisclosed." }
     },
     {
       "name": "First Line Support",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Secondary role assisting staff with non-user-facing functions; requirements are undisclosed." }
     },
     {
       "name": "Community Celebrity",
+      "track": "Staff allocated",
       "style": {},
       "requirements": { "description": "Full staff member at another tracker that meets AnimeBytes' requirements." },
       "perks": [
-        { "icon": "", "label": "Access Community Celebrity forum" },
-        { "icon": "", "label": "Send unlimited invites" }
+        { "icon": "fas fa-comment-dots", "label": "Access Community Celebrity forum" },
+        { "icon": "fas fa-paper-plane", "label": "Send unlimited invites" }
       ]
     }
   ]

@@ -4,6 +4,49 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 `Beta-YYYYMMDD[letter]`.
 
 
+## [Beta-20261214]
+
+### Added
+
+- **Dashboard filters**: narrow the grid and table by status, type or alerts (an event on, mail, notifications, a login due); Disabled shows the disabled trackers instead, dimmed, with what Yata last had. Settings → Display can hide the bar.
+- **New hit and run alert**, on by default: it fires each time a tracker's hit and run count goes up.
+- **Active hit and runs** show beside the total where a tracker reports them, as Aither does.
+- **Torrents that still need seeding**: the qui bar counts those you haven't seeded for as long as the tracker asks, and an alert can watch for any you've stopped. Turn it on in Settings → Integrations.
+- **Average seed time from qui**, for trackers that don't report it: an estimate that likely reads high, so it's off until you turn it on in Settings → Integrations.
+- **Skip the Commercials** (STC): API only.
+- **Retro Movies Club** (RMC): API only.
+- **C411 and V3X**: API only; V3X not yet tried on a real account.
+
+### Changed
+
+- **The dashboard opens on the stats Yata already has** instead of waiting on every tracker, and shows each of Yata's own refreshes within a minute; Refresh still fetches at once. For scripts: `GET /api/stats` no longer contacts trackers, `POST /api/stats/refresh` does.
+- **Hit and runs are highlighted only while they need attention**: while any are active, or for 7 days after a new one where a tracker keeps only a lifetime count (Settings → Display). The count stays red.
+- **The progression coach lists staff-allocated ranks apart** from the ones you can work toward.
+- **Blutopia**: its ranks show their perks, with the missing ranks and minimum ratios added.
+
+### Security
+
+- **The page runs script only from Yata's own files**: the Content-Security-Policy now refuses inline script, since no control needs it any more.
+
+### Fixed
+
+- **qui seed sizes count only what you're seeding**, leaving out paused, unfinished and unregistered torrents as trackers do.
+- **Orpheus and Redacted**: qui's torrents on their announce domains count as theirs, so unregistered-torrent alerts work.
+- **The qui key hint names the permissions a key needs**, and a key qui refuses is called that instead of "could not reach qui".
+- **Blutopia**: invites open at BluLegend, as its group perks list, not BluMaster.
+- **AnimeBytes, BTN, GazelleGames, Orpheus and Redacted**: their ranks show their perks.
+- **Invite pathways check a rank's monthly uploads**, where the tracker reports them, instead of skipping the requirement.
+- **Invite pathways read a seed time's hours, minutes and seconds**, as the dashboard does, instead of only its days.
+- **The progression coach calls a wait on seed time approximate**, and says when the seed time is qui's estimate, instead of saying the rank only needs time.
+- **Time in each rank says "up to"** where a change of rank Yata didn't see happened, instead of counting all that time for one rank.
+- **Detail charts draw a first day of history**, and a rank held under a day where history begins keeps its "+".
+- **Detail's buffer and ratio per day say they look over 7 days**, so the day-by-day figures History opens with aren't a surprise.
+- **Profile scrapes read a size written without a space**, such as "0B", instead of taking the next row's text.
+- **The card's targets editor suggests goal dates from a join date you typed in**, as the tracker panel does, when the tracker doesn't report one.
+- **A typed-in stat's source dot says when you entered it**, not when Yata last started.
+- **Keyboard focus stays on a card's Targets and More Stats button** when a refresh redraws the card.
+
+
 ## [Beta-20261211]
 
 ### Added

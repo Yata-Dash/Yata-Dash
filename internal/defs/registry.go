@@ -604,6 +604,13 @@ func (r *Registry) MaxLoginGapDays(trackerURL string) int {
 	return td.Rules.MaxLoginGapDays
 }
 
+// HitAndRunsAreCurrent reports whether the tracker's hit_and_runs counts only
+// open hit and runs (rules.hit_and_runs_are_current), not a lifetime record.
+func (r *Registry) HitAndRunsAreCurrent(trackerURL string) bool {
+	td, ok := r.TrackerByURL(trackerURL)
+	return ok && td.Rules != nil && td.Rules.HitAndRunsAreCurrent
+}
+
 // LoginImmune reports whether a user in the named group is exempt from the
 // tracker's inactivity policy: the def names the rank immunity starts at
 // (rules.login_immune_from_group) and the user's group sits there or higher

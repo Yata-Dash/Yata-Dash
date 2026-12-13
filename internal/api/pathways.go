@@ -368,6 +368,7 @@ func statsFromMerged(m models.MergedStats) pathways.Stats {
 	}
 	if sec := parse.SeedTimeToSeconds(str("avg_seed_time")); sec != nil {
 		s.AvgSeedSec = *sec
+		s.AvgSeedEstimated = m.Estimated("avg_seed_time")
 	}
 	if sec := parse.SeedTimeToSeconds(str("total_seedtime")); sec != nil {
 		s.TotalSeedSec = *sec

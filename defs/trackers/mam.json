@@ -5,7 +5,7 @@
   "abbr": "MAM",
   "url": "https://www.myanonamouse.net",
   "type": "custom",
-  "last_updated": "2026-12-07",
+  "last_updated": "2026-12-11",
   "approved_by": {
     "name": "Support Staff",
     "role": "Staff",
@@ -141,6 +141,7 @@
     },
     {
       "name": "Elite VIP",
+      "track": "Staff allocated",
       "style": {
         "color": "#7C2FE0",
         "icon": "fas fa-user"
@@ -157,6 +158,7 @@
     },
     {
       "name": "Elite",
+      "track": "Staff allocated",
       "style": {
         "color": "#3366CC",
         "icon": "fas fa-user"
@@ -173,6 +175,7 @@
     },
     {
       "name": "Supporter",
+      "track": "Staff allocated",
       "style": {
         "color": "#BABA25",
         "icon": "fas fa-user"
@@ -189,6 +192,7 @@
     },
     {
       "name": "Mouseketeer",
+      "track": "Staff allocated",
       "style": {
         "color": "#696969",
         "icon": "fas fa-user"
@@ -205,6 +209,7 @@
     },
     {
       "name": "Uploader",
+      "track": "Staff allocated",
       "style": {
         "color": "#663300",
         "icon": "fas fa-user"
@@ -221,6 +226,7 @@
     },
     {
       "name": "Entry Level Staff",
+      "track": "Staff allocated",
       "style": {
         "color": "#FF0A23",
         "icon": "fas fa-shield-halved"
@@ -231,6 +237,7 @@
     },
     {
       "name": "Support Staff",
+      "track": "Staff allocated",
       "style": {
         "color": "#FF0099",
         "icon": "fas fa-shield-halved"
@@ -241,6 +248,7 @@
     },
     {
       "name": "Forum Moderator",
+      "track": "Staff allocated",
       "style": {
         "color": "#FF7F50",
         "icon": "fas fa-shield-halved"
@@ -251,6 +259,7 @@
     },
     {
       "name": "Torrent Moderator",
+      "track": "Staff allocated",
       "style": {
         "color": "#E9967A",
         "icon": "fas fa-shield-halved"
@@ -261,6 +270,7 @@
     },
     {
       "name": "Moderator",
+      "track": "Staff allocated",
       "style": {
         "color": "#FFA500",
         "icon": "fas fa-shield-halved"
@@ -271,6 +281,7 @@
     },
     {
       "name": "Senior Moderator",
+      "track": "Staff allocated",
       "style": {
         "color": "#FF4500",
         "icon": "fas fa-shield-halved"
@@ -281,6 +292,7 @@
     },
     {
       "name": "Administrator",
+      "track": "Staff allocated",
       "style": {
         "color": "#30AA0F",
         "icon": "fas fa-shield-halved"
@@ -291,6 +303,7 @@
     },
     {
       "name": "Senior Administrator",
+      "track": "Staff allocated",
       "style": {
         "color": "#006600",
         "icon": "fas fa-shield-halved"
@@ -301,6 +314,7 @@
     },
     {
       "name": "Sysop",
+      "track": "Staff allocated",
       "style": {
         "color": "#336699",
         "icon": "fas fa-server"

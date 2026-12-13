@@ -5,7 +5,7 @@
   "abbr": "ANT",
   "url": "https://anthelion.me",
   "type": "gazelle_antneb",
-  "last_updated": "2026-09-22",
+  "last_updated": "2026-12-11",
   "approved_by": {
     "name": "Alastor",
     "role": "Owner",
@@ -309,6 +309,7 @@
     },
     {
       "name": "Legend",
+      "track": "Staff allocated",
       "style": {
         "color": "#FFD700",
         "icon": "fas fa-medal"

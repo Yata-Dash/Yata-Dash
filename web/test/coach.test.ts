@@ -11,6 +11,7 @@ const page = openPage(r => r.path.startsWith('/api/history')
 const state = await import('../src/state.ts');
 const detail = await import('../src/views/detail.ts');
 const { coachTips, rankOutlook, ranksAhead } = await import('../src/views/coach.ts');
+const { renderTargetRow } = await import('../src/views/grid.ts');
 const { fmtDueDate } = await import('../src/utils/format.ts');
 
 const rank = (name: string, requirements: GroupDef['requirements'] = {}, track?: string): GroupDef =>
@@ -25,7 +26,7 @@ const ladder = [
   rank('Courier', { min_ratio: 0.8, min_age: '180D', min_uploads: 60 }, 'Uploader'),
   rank('Sage', { min_ratio: 1, min_age: '240D', min_uploads: 5, any_of: [{ min_uploaded: '10 TiB' }, { min_seed_size: '10 TiB' }] }),
   rank('Titan', { min_ratio: 1.5, min_age: '365D', min_uploads: 10, min_seed_size: '20 TiB' }),
-  rank('Staff', { description: 'Runs the place' }),
+  rank('Staff', { description: 'Runs the place' }, 'Staff allocated'),
 ];
 const tracker = { id: 'alpha', name: 'Alpha', abbr: '', def_key: 'madeup', url: '', type: 'unit3d', enabled: true, targets: {}, target_group: '' } as unknown as Tracker;
 
@@ -45,6 +46,7 @@ test('the ranks ahead are those after the one held, on its own ladder', () => {
   assert.deepEqual(names('keeper '), ['Elder', 'Sage', 'Titan']);
   assert.deepEqual(names('Porter'), ['Courier']);
   assert.deepEqual(names('Titan'), []);
+  assert.deepEqual(names('Staff'), [], 'a rank that is given leads nowhere');
   assert.deepEqual(names('Nobody'), ['Member', 'Keeper', 'Elder', 'Sage', 'Titan'], 'a rank the def lacks');
 });
 
@@ -93,6 +95,26 @@ test('one of several ways, and what Yata cannot see', () => {
   assert.equal(rankOutlook(ladder[4], tracker, blind).days, undefined);
 });
 
+test('an estimated seed time is shown as one, and reaches nothing', () => {
+  const longHaul = rank('Long Haul', { min_seedtime: '30D' });
+  const outlook = (days: number, source: string) => {
+    const stats = account(400, { avg_seed_time: days * 86400 });
+    stats.fields.avg_seed_time.source = source as 'qui';
+    return rankOutlook(longHaul, tracker, stats);
+  };
+  assert.equal(outlook(40, 'api').met, true);
+  const guess = outlook(40, 'qui');
+  assert.equal(guess.met, false);
+  assert.equal(coachTips([guess])[0],
+    "<b>Long Haul</b> still needs Avg Seed Time (1M, which qui's estimate says you have: check the tracker).");
+  assert.match(renderTargetRow(guess.rows[0]), /title="Estimated from qui[^>]*>≈ 1M 1W 3D/);
+  assert.doesNotMatch(renderTargetRow(outlook(40, 'api').rows[0]), /≈|Estimated/);
+  assert.equal(outlook(20, 'qui').days, 10, 'short of it, it is still a time to wait');
+  assert.equal(coachTips([outlook(20, 'api')])[0], '<b>Long Haul</b> is about 10D away if you keep seeding.');
+  assert.equal(coachTips([outlook(20, 'qui')])[0], '<b>Long Haul</b> is about 10D away if you keep seeding.'
+    + " That's by qui's estimate of your seed time, which reads high: check the tracker.");
+});
+
 test('the top of the ladder', () => {
   assert.deepEqual(tips(account(400, {}), 'Titan'), ['There is no higher rank here to work toward.']);
   assert.deepEqual(tips(account(400, { uploads_approved: '12', seed_size: '25 TiB' })), ['You meet everything listed for *Titan*.']);
@@ -133,7 +155,7 @@ test('it stays closed until opened, and open once it is', async () => {
 });
 
 test('it draws the ranks ahead, and every rank by ladder', async () => {
-  await open(account(205, {}));
+  await open(account(205, {}), [rank('Parked', { description: 'On leave' }, 'Staff allocated'), ...ladder]);
   assert.deepEqual($$('.coach-ranks .coach-rank-head').map(text), ['Elder', 'Sage1M 1W+', 'Titan5M 1W+']);
   const sage = $$('.coach-ranks .coach-rank')[1];
   assert.match(text(sage.querySelector('.target-goal-line')!), /^5 more by (?!.*\d{4})/);
@@ -141,9 +163,10 @@ test('it draws the ranks ahead, and every rank by ladder', async () => {
   assert.equal(sage.querySelectorAll('.anyof-wrap').length, 0, 'one of the two is met already');
 
   assert.deepEqual($$('.coach-list > *').map(e => text(e.querySelector('summary') ?? e)), [
-    'Leech', 'Member', 'Keeperyour rank', 'Elder', 'Sage1M 1W+', 'Titan5M 1W+', 'Staff',
+    'Leech', 'Member', 'Keeperyour rank', 'Elder', 'Sage1M 1W+', 'Titan5M 1W+',
     'Uploader', 'Porter', 'Courier',
-  ]);
+    'Staff allocated', 'Parked', 'Staff',
+  ], 'the main ladder, then those to work up, then the ranks that are given');
   assert.match(text($$('.coach-list .coach-rank').find(e => /Staff/.test(e.textContent!))!), /Runs the place/);
 });
 

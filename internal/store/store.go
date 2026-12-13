@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -399,16 +401,44 @@ type FieldValue struct {
 // A fetch/scrape always produces a full snapshot of what that source knows,
 // so stale fields from previous runs must not linger.
 func (d *DB) ReplaceLayer(trackerID, source string, fields map[string]any, at time.Time) error {
+	return d.replaceLayer(trackerID, source, fields, at, false)
+}
+
+// ReplaceLayerIfChanged is ReplaceLayer for a layer whose time should say when
+// its values last changed: one already holding exactly these fields is left as
+// it is.
+func (d *DB) ReplaceLayerIfChanged(trackerID, source string, fields map[string]any, at time.Time) error {
+	return d.replaceLayer(trackerID, source, fields, at, true)
+}
+
+func (d *DB) replaceLayer(trackerID, source string, fields map[string]any, at time.Time, onlyIfChanged bool) error {
 	done, err := d.writing(trackerID)
 	if err != nil {
 		return err
 	}
 	defer done()
+	enc := make(map[string]string, len(fields))
+	for field, val := range fields {
+		b, err := json.Marshal(val)
+		if err != nil {
+			continue // unserialisable value — skip rather than fail the layer
+		}
+		enc[field] = string(b)
+	}
 	tx, err := d.sql.Begin()
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
+	if onlyIfChanged {
+		stored, err := layerValues(tx, trackerID, source)
+		if err != nil {
+			return err
+		}
+		if maps.Equal(stored, enc) {
+			return nil
+		}
+	}
 	if _, err := tx.Exec(`DELETE FROM stat_layers WHERE tracker_id = ? AND source = ?`, trackerID, source); err != nil {
 		return err
 	}
@@ -418,16 +448,30 @@ func (d *DB) ReplaceLayer(trackerID, source string, fields map[string]any, at ti
 	}
 	defer ins.Close()
 	ts := at.Unix()
-	for field, val := range fields {
-		enc, err := json.Marshal(val)
-		if err != nil {
-			continue // unserialisable value — skip rather than fail the layer
-		}
-		if _, err := ins.Exec(trackerID, source, field, string(enc), ts); err != nil {
+	for field, val := range enc {
+		if _, err := ins.Exec(trackerID, source, field, val, ts); err != nil {
 			return err
 		}
 	}
 	return tx.Commit()
+}
+
+// layerValues reads a layer's fields as stored, still JSON-encoded.
+func layerValues(tx *sql.Tx, trackerID, source string) (map[string]string, error) {
+	rows, err := tx.Query(`SELECT field, value FROM stat_layers WHERE tracker_id = ? AND source = ?`, trackerID, source)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var field, val string
+		if err := rows.Scan(&field, &val); err != nil {
+			return nil, err
+		}
+		out[field] = val
+	}
+	return out, rows.Err()
 }
 
 // Layer returns one source layer for a tracker.
@@ -778,6 +822,46 @@ func (d *DB) FieldEndpointsSince(trackerID string, fields []string, since time.T
 		out[p.Field] = append(out[p.Field], p)
 	}
 	return out, rows.Err()
+}
+
+// DailyRiseSince adds up how far one field rose from day to day since
+// `since`, counting from the last daily value before it. Falls are ignored, so
+// a count that went 2 → 1 → 2 rose by one. A first value with none before it
+// is not a rise: a tracker added today has not just gained its whole count.
+func (d *DB) DailyRiseSince(trackerID, field string, since time.Time) (float64, error) {
+	day := utcDay(since)
+	rows, err := d.sql.Query(`SELECT day, value FROM (SELECT day, value FROM history_daily
+			WHERE tracker_id = ? AND field = ? AND day < ? ORDER BY day DESC LIMIT 1)
+		UNION ALL
+		SELECT day, value FROM history_daily WHERE tracker_id = ? AND field = ? AND day >= ?`,
+		trackerID, field, day, trackerID, field, day)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	type point struct {
+		day   int64
+		value float64
+	}
+	var pts []point
+	for rows.Next() {
+		var p point
+		if err := rows.Scan(&p.day, &p.value); err != nil {
+			return 0, err
+		}
+		pts = append(pts, p)
+	}
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	sort.Slice(pts, func(i, j int) bool { return pts[i].day < pts[j].day })
+	rise := 0.0
+	for i := 1; i < len(pts); i++ {
+		if step := pts[i].value - pts[i-1].value; step > 0 {
+			rise += step
+		}
+	}
+	return rise, nil
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

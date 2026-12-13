@@ -25,27 +25,73 @@ import (
 )
 
 func registerStats(r chi.Router, d *Deps) {
-	// GETs because the page polls them, but they can contact every tracker:
-	// refused when a browser marks them cross-site (see sameSiteOnly).
-	r.With(sameSiteOnly(d)).Get("/stats", bulkStats(d))
-	r.With(sameSiteOnly(d)).Get("/stats/{id}", singleStats(d))
+	// The GETs answer from what is stored. Only the POSTs contact trackers,
+	// and a POST a browser marks as cross-site is refused (blockCrossSite).
+	r.Get("/stats", storedBulkStats(d))
+	r.Get("/stats/{id}", storedSingleStats(d))
+	r.Post("/stats/refresh", bulkRefresh(d))
+	r.Post("/stats/{id}/refresh", singleRefresh(d))
 }
 
 // refreshTracker fetches fresh API data for one tracker, persists it to the
-// API layer, and returns the merged view. On API failure it attempts a
-// profile-scrape fallback for the main stats — but only when the scrape
-// policy allows it (v2 fix: the fallback respects rate limits and disable
-// flags, and is logged in scrape_log like any other scrape).
+// API layer, and returns the merged view. On API failure it falls back to a
+// profile scrape for the main stats, only where the scrape policy allows one;
+// that scrape is rate-limited and logged like any other.
 //
-// IMPORTANT (v1 lesson): this runs inside goroutines for bulk refresh.
-// The config manager is mutex-safe; never add file reloads here.
+// It runs in goroutines for bulk refresh: read config through the manager,
+// never by reloading the file.
 //
-// force=true (manual refresh button / Tracker Test / per-tracker refresh)
-// always hits the API. force=false (background loop, open-dashboard polls,
-// page reloads) goes through the min-age guard below so those redundant
-// callers coalesce into ~one API call per configured refresh interval.
+// force=true (a Refresh, a Retry, a saved key) always hits the API.
+// force=false is the background loop, which goes through the min-age guard
+// below, so it skips a tracker that a Refresh has just fetched.
 func refreshTracker(d *Deps, t models.Tracker, force bool) models.TrackerStatsResponse {
 	return refreshTrackerInCycle(d, t, force, nil)
+}
+
+// storedStats fills resp from what is already stored, without contacting the
+// tracker: the merged fields, when the API layer was last written, and the
+// growth rates if withRates. A tracker that is shut down or opted out gets no
+// rates, which would give ETAs for numbers that no longer move. It reports
+// whether the fields could be read.
+func storedStats(d *Deps, trackerID string, resp *models.TrackerStatsResponse, withRates bool) bool {
+	resp.APIUpdatedAt = d.Stats.LayerUpdatedAt(trackerID, models.SourceAPI)
+	merged, err := d.Stats.Merged(trackerID)
+	if err != nil {
+		return false
+	}
+	resp.Fields = merged
+	if withRates {
+		if r := d.Stats.GrowthRates(trackerID); len(r) > 0 {
+			resp.Rates = r
+		}
+	}
+	return true
+}
+
+// uncontactedStats fills resp for a tracker Yata never contacts, and reports
+// whether t is one:
+//   - opted out: its operator asked not to be supported, so no fetch and no
+//     scrape. The stored fields stay, so the page can say why they stopped.
+//   - shut down: there is nothing to refresh, and no failure is recorded,
+//     since a site that is gone is not an outage. Nothing was contacted, so
+//     there is no fetch time; the API layer's time says how old the data is.
+//
+// Neither gets growth rates, which would give ETAs for numbers that no
+// longer move.
+func uncontactedStats(d *Deps, t models.Tracker, resp *models.TrackerStatsResponse) bool {
+	if _, opted := d.Reg.OptOut(t.URL); opted {
+		resp.ErrorKind, resp.Error = "opted_out", "opted_out"
+		storedStats(d, t.ID, resp, false)
+		return true
+	}
+	if spec, retired := d.Reg.Retired(t.URL); retired {
+		storedStats(d, t.ID, resp, false)
+		resp.OK = true
+		resp.Retired, resp.RetiredDate, resp.RetiredNote = true, spec.Date, spec.Note
+		resp.FetchedAt = 0
+		return true
+	}
+	return false
 }
 
 // refreshTrackerInCycle is refreshTracker within a multi-tracker pass; cyc
@@ -56,79 +102,25 @@ func refreshTrackerInCycle(d *Deps, t models.Tracker, force bool, cyc *refreshCy
 		FetchedAt: time.Now().Unix(),
 	}
 
-	// Opt-out gate — a tracker whose operator has asked not to be supported
-	// gets NO API fetch and NO scrape. This is checked here (not just at
-	// add-time) because a tracker can land on defs/optout.json after it was
-	// already configured; without this it would keep being polled. We still
-	// return the last-stored fields so the UI can show why it stopped, and we
-	// skip alert evaluation so opting out never fires a "tracker down" alert.
-	if _, opted := d.Reg.OptOut(t.URL); opted {
-		logOptOutTransition(d, t, true)
-		resp.ErrorKind = "opted_out"
-		resp.Error = "opted_out"
-		if merged, err := d.Stats.Merged(t.ID); err == nil {
-			resp.Fields = merged
-		}
-		resp.APIUpdatedAt = d.Stats.LayerUpdatedAt(t.ID, models.SourceAPI)
-		return resp
-	}
-	logOptOutTransition(d, t, false)
-
-	// A shut-down tracker: nothing is contacted, so there is nothing to
-	// refresh. Its stored stats are returned unchanged and no failure is
-	// recorded — a dead site is not an outage, and reporting one would leave
-	// Connection Health permanently red over a tracker that is simply gone.
-	// The history stays exactly where it is; only new data has stopped.
-	if spec, retired := d.Reg.Retired(t.URL); retired {
-		if merged, err := d.Stats.Merged(t.ID); err == nil {
-			resp.Fields = merged
-		}
-		resp.OK = true
-		resp.Retired = true
-		resp.RetiredDate = spec.Date
-		resp.RetiredNote = spec.Note
-		// Same rule as the manual branch below and the opt-out branch above:
-		// nothing was contacted, so there is no fetch time to report and the
-		// default "now" would date dead data to this second. APIUpdatedAt is
-		// carried through instead, which on a shut-down tracker is the more
-		// useful number of the two — it says how old the last real data is.
-		resp.FetchedAt = 0
-		resp.APIUpdatedAt = d.Stats.LayerUpdatedAt(t.ID, models.SourceAPI)
+	// Checked on every refresh, not only when the tracker is added: a tracker
+	// can be opted out or shut down after it was configured. Neither gets an
+	// alert evaluation, so neither ever fires a "tracker down" alert.
+	_, opted := d.Reg.OptOut(t.URL)
+	logOptOutTransition(d, t, opted)
+	if uncontactedStats(d, t, &resp) {
 		return resp
 	}
 
-	// Manual-entry trackers are never contacted, so there is nothing to
-	// refresh: the stats ARE the manual layer, written when the user saved
-	// them. Returning early rather than falling through the normal path
-	// matters for honesty, not just speed — that path would record a
-	// successful "connection" to a site no request was sent to, and stamp an
-	// API-updated time on a tracker with no API, so the card would claim
-	// contact that never happened.
-	//
-	// History is not recorded here but when the numbers are saved (see
-	// syncManualLayer): a refresh learns nothing new, and stamping the typed
-	// values with the refresh time invents a flat run the rates then average.
+	// A manual tracker is never contacted: its stats are the manual layer,
+	// written when the user saves them. It skips the normal path, which would
+	// record a connection and an API time for a request never sent. Its
+	// history is recorded on save (syncManualLayer), not here, so the rates
+	// see only real changes.
 	if d.Reg.APIKind(t.URL, t.Type) == "none" && t.Type == models.TypeManual {
-		// FetchedAt defaults to "now" because for every other tracker it means
-		// "when this refresh ran". Nothing ran here, so leaving it stamped a
-		// fresh time on a tracker Yata never contacted — the Last API Update
-		// column read 09:52 for numbers typed in weeks ago, and the Detail
-		// header claimed it had just updated.
-		//
-		// Zero, not the manual layer's write time: that layer is rewritten on
-		// every startup (see cmd/yata/main.go), so it means "last restart or
-		// save" rather than "when you typed these in" — a subtler version of
-		// the same lie. A tracker that is never contacted has no fetch time,
-		// and 0 is exactly how the UI already renders "never".
+		// Nothing was fetched; 0 is how the page shows "never".
 		resp.FetchedAt = 0
 		clearStaleLayers(d, t.ID, manualStaleSources(d, t)...)
-		if merged, err := d.Stats.Merged(t.ID); err == nil {
-			resp.Fields = merged
-			resp.OK = true
-			if r := d.Stats.GrowthRates(t.ID); len(r) > 0 {
-				resp.Rates = r
-			}
-		}
+		resp.OK = storedStats(d, t.ID, &resp, true)
 		resp.ManualEntry = true
 		return resp
 	}
@@ -161,13 +153,7 @@ func refreshTrackerInCycle(d *Deps, t models.Tracker, force bool, cyc *refreshCy
 	conn := connFingerprint(t)
 	if !force && noAPI {
 		if v, ok := lastPassAt.Load(t.ID); ok && v.(passAttempt).conn == conn && time.Since(v.(passAttempt).at) < autoRefreshMinAge(d) {
-			if merged, err := d.Stats.Merged(t.ID); err == nil {
-				resp.Fields = merged
-				resp.OK = true
-				if r := d.Stats.GrowthRates(t.ID); len(r) > 0 {
-					resp.Rates = r
-				}
-			}
+			resp.OK = storedStats(d, t.ID, &resp, true)
 			return resp
 		}
 	}
@@ -176,15 +162,10 @@ func refreshTrackerInCycle(d *Deps, t models.Tracker, force bool, cyc *refreshCy
 			last := v.(fetchAttempt)
 			if last.conn == conn && time.Since(last.at) < autoRefreshMinAge(d) {
 				resp.ErrorKind, resp.Error = last.errKind, last.err
-				if merged, err := d.Stats.Merged(t.ID); err == nil {
-					resp.Fields = merged
+				if storedStats(d, t.ID, &resp, true) {
 					resp.OK = last.errKind == ""
-					resp.FetchedAt = last.at.Unix() // reflect the real last fetch
-					if r := d.Stats.GrowthRates(t.ID); len(r) > 0 {
-						resp.Rates = r
-					}
+					resp.FetchedAt = last.at.Unix()
 				}
-				resp.APIUpdatedAt = d.Stats.LayerUpdatedAt(t.ID, models.SourceAPI)
 				return resp
 			}
 		}
@@ -569,6 +550,16 @@ func (c *refreshCycle) pinUsers(d *Deps, t models.Tracker, merged models.MergedS
 // entirely; this floor only bounds the unattended background cadence.
 const RefreshFloorMinutes = 15
 
+// RefreshInterval is how often the server refreshes every tracker: the
+// setting, 30 minutes when it is unset, and never under the floor.
+func RefreshInterval(s models.Settings) time.Duration {
+	iv := s.RefreshIntervalMinutes
+	if iv <= 0 {
+		iv = 30
+	}
+	return time.Duration(max(iv, RefreshFloorMinutes)) * time.Minute
+}
+
 // lastFetchAt records each tracker's last API attempt that reached it, for the
 // min-age guard. In memory only; access only under the tracker's refresh lock.
 var lastFetchAt sync.Map // trackerID -> fetchAttempt
@@ -646,18 +637,10 @@ func lockRefresh(trackerID string) *sync.Mutex {
 	return mu
 }
 
-// autoRefreshMinAge is the guard window: a shade under the configured refresh
-// interval (90%), so the scheduled tick still fires while off-phase redundant
-// pollers are skipped. 0/short stored values fall back to sane defaults.
+// autoRefreshMinAge is the guard window: 90% of the refresh interval, so the
+// scheduled pass still runs while a page polling off-phase is skipped.
 func autoRefreshMinAge(d *Deps) time.Duration {
-	iv := d.Cfg.Settings().RefreshIntervalMinutes
-	if iv <= 0 {
-		iv = 30 // unset (e.g. upgraded config) → default
-	}
-	if iv < RefreshFloorMinutes {
-		iv = RefreshFloorMinutes
-	}
-	return time.Duration(iv) * time.Minute * 9 / 10
+	return RefreshInterval(d.Cfg.Settings()) * 9 / 10
 }
 
 // lastFetchState remembers each tracker's previous API-fetch outcome so the
@@ -771,8 +754,8 @@ func lockScrape(trackerID string) *sync.Mutex {
 }
 
 // tryScrapeFallback scrapes the profile page when the API is down, writing
-// to the scrape layer. Unlike v1, it goes through the full policy check so a
-// dead API can never cause scrape-hammering of a tracker.
+// to the scrape layer. It goes through the full scrape policy, so a dead API
+// never makes Yata scrape a tracker more often.
 func tryScrapeFallback(d *Deps, t models.Tracker) {
 	if strings.TrimSpace(t.Username) == "" {
 		return
@@ -856,10 +839,10 @@ func toAnyMap(in map[string]string) map[string]any {
 	return out
 }
 
-// RunRefreshCycle refreshes every enabled tracker once. It's used by the
-// server-side scheduler so stats stay fresh and alert rules are evaluated even
-// when no browser/homelab client is polling /api/stats. Sequential by design
-// (gentle on tracker APIs).
+// RunRefreshCycle refreshes every enabled tracker once. The server-side
+// scheduler calls it each refresh interval; it is the only scheduled fetch, so
+// stats stay fresh and alert rules are evaluated with no page open.
+// Sequential by design (gentle on tracker APIs).
 func RunRefreshCycle(d *Deps) {
 	// One qui pull feeds every tracker's seedsize fallback for this cycle
 	// (cheap no-op when the mode is off; see quiseed.go).
@@ -874,7 +857,7 @@ func RunRefreshCycle(d *Deps) {
 }
 
 // safeRefreshTracker is refreshTracker behind a per-tracker recover boundary.
-// The background loop and bulkStats goroutines run outside chi's Recoverer, so
+// The background loop and bulkRefresh goroutines run outside chi's Recoverer, so
 // one tracker's panic would otherwise kill the process. It is logged with a
 // stack and reported as failed, keeping the last stored stats.
 func safeRefreshTracker(d *Deps, t models.Tracker, force bool, cyc *refreshCycle) (resp models.TrackerStatsResponse) {
@@ -915,12 +898,86 @@ func fillLastStored(d *Deps, resp *models.TrackerStatsResponse) {
 // is about total load, not per-host politeness (that's the rate limiter's job).
 const bulkRefreshConcurrency = 8
 
-// GET /api/stats — refresh all enabled trackers, bounded-concurrently.
-// ?force=1 (the manual refresh button / post-import) bypasses the min-age
-// guard; the plain auto-poll omits it so idle load stays low.
-func bulkStats(d *Deps) http.HandlerFunc {
+// GET /api/stats — every tracker's stored stats and the outcome of its last
+// API contact, keyed by tracker ID. Contacts nothing: the page polls it.
+func storedBulkStats(d *Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
+		checks, ok := storedChecks(d, w)
+		if !ok {
+			return
+		}
+		trackers := d.Cfg.Trackers()
+		out := make(map[string]models.TrackerStatsResponse, len(trackers))
+		for _, t := range trackers {
+			out[t.ID] = storedTrackerStats(d, t, checks[t.ID])
+		}
+		jsonOK(w, out)
+	}
+}
+
+// GET /api/stats/{id} — one tracker's entry from GET /api/stats.
+func storedSingleStats(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		force := r.URL.Query().Get("force") != ""
+		t, ok := d.Cfg.Tracker(chi.URLParam(r, "id"))
+		if !ok {
+			jsonError(w, "tracker not found", http.StatusNotFound)
+			return
+		}
+		checks, ok := storedChecks(d, w)
+		if !ok {
+			return
+		}
+		jsonOK(w, storedTrackerStats(d, t, checks[t.ID]))
+	}
+}
+
+// storedChecks is every tracker's last outcome per channel. When they can't be
+// read it answers 500 and reports false: an answer without them would say
+// every tracker was never contacted, clearing a failure the page is showing.
+func storedChecks(d *Deps, w http.ResponseWriter) (map[string]map[string]store.Check, bool) {
+	checks, err := d.DB.Checks()
+	if err != nil {
+		d.logErrorf("stats: could not read the last refresh outcomes: %v", err)
+		jsonError(w, "store_error", http.StatusInternalServerError)
+		return nil, false
+	}
+	return checks, true
+}
+
+// storedTrackerStats is a tracker's entry in GET /api/stats: what a refresh
+// would answer, from what is stored. The outcome of its last API contact is
+// the check that contact recorded, whether a refresh or a Test made it, so it
+// survives a restart. A tracker never contacted yet reports no outcome.
+func storedTrackerStats(d *Deps, t models.Tracker, checks map[string]store.Check) models.TrackerStatsResponse {
+	if !t.Enabled {
+		return disabledStats(d, t)
+	}
+	resp := models.TrackerStatsResponse{TrackerID: t.ID}
+	if uncontactedStats(d, t, &resp) {
+		return resp
+	}
+	stored := storedStats(d, t.ID, &resp, true)
+	if d.Reg.APIKind(t.URL, t.Type) == "none" {
+		resp.OK = stored
+		resp.ManualEntry = t.Type == models.TypeManual
+		return resp
+	}
+	c, tried := checks["api"]
+	if tried {
+		resp.FetchedAt = c.At
+		if c.Status != "ok" || c.Detail != "" {
+			resp.ErrorKind, resp.Error = c.Detail, c.Detail
+		}
+	}
+	resp.OK = stored && resp.ErrorKind == ""
+	return resp
+}
+
+// POST /api/stats/refresh — fetch every enabled tracker now, a bounded number
+// at a time, and answer like GET /api/stats. The Refresh button and an import
+// call it.
+func bulkRefresh(d *Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) {
 		trackers := d.Cfg.Trackers()
 		cyc := &refreshCycle{}
 		results := make(map[string]models.TrackerStatsResponse, len(trackers))
@@ -930,7 +987,7 @@ func bulkStats(d *Deps) http.HandlerFunc {
 		for _, t := range trackers {
 			if !t.Enabled {
 				mu.Lock()
-				results[t.ID] = models.TrackerStatsResponse{TrackerID: t.ID, ErrorKind: "disabled", Error: "disabled"}
+				results[t.ID] = disabledStats(d, t)
 				mu.Unlock()
 				continue
 			}
@@ -939,7 +996,7 @@ func bulkStats(d *Deps) http.HandlerFunc {
 				defer wg.Done()
 				sem <- struct{}{}        // acquire a slot (blocks past the cap)
 				defer func() { <-sem }() // release
-				res := safeRefreshTracker(d, t, force, cyc)
+				res := safeRefreshTracker(d, t, true, cyc)
 				mu.Lock()
 				results[t.ID] = res
 				mu.Unlock()
@@ -950,9 +1007,23 @@ func bulkStats(d *Deps) http.HandlerFunc {
 	}
 }
 
-// GET /api/stats/{id} — refresh one tracker. This is only ever hit by explicit
-// user actions (per-tracker refresh / Retry / post-edit), so it always forces.
-func singleStats(d *Deps) http.HandlerFunc {
+// disabledStats is a disabled tracker's entry: nothing is contacted, but its
+// stored stats come back, as for an opted-out tracker, so the dashboard's
+// Disabled filter can show what Yata last had.
+func disabledStats(d *Deps, t models.Tracker) models.TrackerStatsResponse {
+	resp := models.TrackerStatsResponse{TrackerID: t.ID, ErrorKind: "disabled", Error: "disabled"}
+	if merged, err := d.Stats.Merged(t.ID); err == nil {
+		resp.Fields = merged
+	}
+	resp.APIUpdatedAt = d.Stats.LayerUpdatedAt(t.ID, models.SourceAPI)
+	// Typed-in numbers still say so, as they do while the tracker is enabled.
+	resp.ManualEntry = t.Type == models.TypeManual && d.Reg.APIKind(t.URL, t.Type) == "none"
+	return resp
+}
+
+// POST /api/stats/{id}/refresh — fetch one tracker now: a Retry, a
+// per-tracker refresh, or a saved tracker.
+func singleRefresh(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := chi.URLParam(r, "id")
 		t, ok := d.Cfg.Tracker(id)
@@ -961,7 +1032,7 @@ func singleStats(d *Deps) http.HandlerFunc {
 			return
 		}
 		if !t.Enabled {
-			jsonOK(w, models.TrackerStatsResponse{TrackerID: t.ID, ErrorKind: "disabled", Error: "disabled"})
+			jsonOK(w, disabledStats(d, t))
 			return
 		}
 		// chi's Recoverer would give a bare 500; this keeps the stored stats.

@@ -350,14 +350,24 @@
     // When set, the UI colors the ratio red ONLY below this value.
     "min_ratio": 0.4,
     // Minimum per-torrent seed time in whole days (e.g. seedpool 10,
-    // InfinityHD 3). DISPLAY-ONLY reference shown in the card/detail Rules
-    // section — no calculations; fine print (partial-download thresholds,
-    // exemptions, …) stays on the tracker's rules page.
+    // InfinityHD 3), or in hours with min_seed_hours. Shown in the card/detail
+    // Rules section, and used to count the torrents in qui that still need
+    // seeding; other fine print stays on the tracker's rules page.
     "min_seed_days": 10,
     // When episode and season requirements differ, use these instead of
     // min_seed_days so the UI labels both rules accurately.
     "min_seed_days_episode": 1,
     "min_seed_days_season": 5,
+    // Extra hours for each GiB above a size, and the most it can come to.
+    "min_seed_hours_per_gib": 5,
+    "min_seed_hours_over_gib": 10,
+    "max_seed_days": 21,
+    // The ratio at which a torrent needn't meet the minimum seed time.
+    "seed_exempt_ratio": 1,
+    // hit_and_runs counts only open hit and runs, which clear once served.
+    // Leave out for a lifetime count. A tracker that reports both maps the
+    // open ones to active_hit_and_runs instead.
+    "hit_and_runs_are_current": true,
     // Concise fine print for rules that do not fit fixed thresholds, such as
     // size-based seed times, caps, partial-download thresholds, or H&R grace.
     "note": "Seed time increases with torrent size; see the tracker rules."
@@ -384,8 +394,11 @@
       // Group name EXACTLY as the tracker displays it.
       "name": "Power User",
 
-      // Only for a rank on a side ladder (uploaders, seeders) beside the main
-      // one: that ladder's name. What follows a rank is the next on its own.
+      // [OPTIONAL] Omit for a rank on the main ladder. Otherwise the name of its
+      // side ladder ("Uploader", "Seeder"), or "Staff allocated" for a rank with
+      // no stat requirements that members can't reach by themselves (staff,
+      // VIP, internal). The progression coach lists each track apart, and what
+      // follows a rank is the next one on its own.
       "track": "",
 
       // Visual style for the badge and styled-username rendering.

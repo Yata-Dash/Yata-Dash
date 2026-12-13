@@ -367,12 +367,13 @@ func TestHistorySeriesRanks(t *testing.T) {
 	}
 	got, _ := get("?range=7d&fields=rank,ratio&trackers=climber,steady,late,unranked,unrecorded")
 	want := []rankStint{
-		{"climber", "User", at(400), at(300), true},
-		{"climber", "Member", at(300), at(100), false},
-		{"climber", "Expert", at(100), at(40), false},
-		{"climber", "Elite", at(40), now.Unix(), false},
-		{"steady", "User", at(50), now.Unix(), true},
-		{"late", "Member", at(20), now.Unix(), false},
+		{"climber", "User", at(400), at(300), true, false},
+		{"climber", "Member", at(300), at(100), false, false},
+		// Power User held some of this; Expert, up to all of it.
+		{"climber", "Expert", at(100), at(40), false, true},
+		{"climber", "Elite", at(40), now.Unix(), false, false},
+		{"steady", "User", at(50), now.Unix(), true, false},
+		{"late", "Member", at(20), now.Unix(), false, false},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("ranks:\n got %+v\nwant %+v", got, want)

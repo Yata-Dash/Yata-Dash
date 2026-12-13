@@ -190,6 +190,7 @@
     },
     {
       "name": "Internal",
+      "track": "Staff allocated",
       "style": { "color": "#BAAF92", "icon": "fas fa-magic", "sparkle": true },
       "requirements": { "description": "Member of a CapybaraBR internal release group." },
       "perks": [
@@ -203,6 +204,7 @@
     },
     {
       "name": "Uploader",
+      "track": "Staff allocated",
       "style": { "color": "#00ff2d", "icon": "fas fa-upload", "sparkle": true },
       "requirements": { "description": "Discretionary group for trusted uploaders." },
       "perks": [
@@ -216,6 +218,7 @@
     },
     {
       "name": "Trustee",
+      "track": "Staff allocated",
       "style": { "color": "#BF55EC", "icon": "fas fa-shield" },
       "requirements": { "description": "Discretionary group for close associates of the site." },
       "perks": [
@@ -228,6 +231,7 @@
     },
     {
       "name": "Editor",
+      "track": "Staff allocated",
       "style": { "color": "#15B097", "icon": "fas fa-user-pen" },
       "requirements": { "description": "Discretionary group that fixes other users' torrent pages." },
       "perks": [
@@ -240,6 +244,7 @@
     },
     {
       "name": "Torrent Moderator",
+      "track": "Staff allocated",
       "style": { "color": "#15B097", "icon": "fas fa-badge-check" },
       "requirements": { "description": "Staff group that checks pending torrents in the moderation queue." },
       "perks": [
@@ -253,6 +258,7 @@
     },
     {
       "name": "Bot",
+      "track": "Staff allocated",
       "style": { "color": "#ff7400", "icon": "fas fa-user-robot-xmarks" },
       "requirements": { "description": "Site bot accounts." },
       "perks": [
@@ -265,6 +271,7 @@
     },
     {
       "name": "Designer",
+      "track": "Staff allocated",
       "style": { "color": "#7B61FF", "icon": "fas fa-paint-brush", "sparkle": true },
       "requirements": { "description": "Designer do CBR." },
       "perks": [

@@ -42,6 +42,7 @@
     },
     {
       "name": "Lost Soul",
+      "track": "Staff allocated",
       "style": {
         "color": "#D32F2F",
         "icon": "fas fa-triangle-exclamation"
@@ -407,6 +408,7 @@
     },
     {
       "name": "Allied Officer",
+      "track": "Staff allocated",
       "style": {
         "color": "#AB47BC",
         "icon": "fas fa-jedi"
@@ -447,6 +449,7 @@
     },
     {
       "name": "Honored Traveler",
+      "track": "Staff allocated",
       "style": {
         "color": "#BC4793",
         "icon": "fas fa-user-visor",
@@ -488,6 +491,7 @@
     },
     {
       "name": "Payload Commander",
+      "track": "Staff allocated",
       "style": {
         "color": "#EF6C00",
         "icon": "fas fa-sword-laser"
@@ -528,6 +532,7 @@
     },
     {
       "name": "Payload Specialist",
+      "track": "Staff allocated",
       "style": {
         "color": "#BAAF92",
         "icon": "fas fa-sword-laser-alt"
@@ -568,6 +573,7 @@
     },
     {
       "name": "Launch Technician",
+      "track": "Staff allocated",
       "style": {
         "color": "#4DB6AC",
         "icon": "fas fa-user-bounty-hunter"
@@ -608,6 +614,7 @@
     },
     {
       "name": "Flight Assistant",
+      "track": "Staff allocated",
       "style": {
         "color": "#26C6DA",
         "icon": "fas fa-robot-astromech"
@@ -648,6 +655,7 @@
     },
     {
       "name": "Flight Director",
+      "track": "Staff allocated",
       "style": {
         "color": "#4ECDC4",
         "icon": "fas fa-user-pilot-tie"
@@ -688,6 +696,7 @@
     },
     {
       "name": "Chief Engineer",
+      "track": "Staff allocated",
       "style": {
         "color": "#F92672",
         "icon": "fas fa-cat-space"
@@ -728,6 +737,7 @@
     },
     {
       "name": "Systems Engineer",
+      "track": "Staff allocated",
       "style": {
         "color": "#E20074",
         "icon": "fas fa-wrench"
@@ -768,6 +778,7 @@
     },
     {
       "name": "Mission Commander",
+      "track": "Staff allocated",
       "style": {
         "color": "#672E1C",
         "icon": "fas fa-user-astronaut"
@@ -808,6 +819,7 @@
     },
     {
       "name": "Mission Control",
+      "track": "Staff allocated",
       "style": {
         "color": "#FBC02D",
         "icon": "fas fa-satellite"

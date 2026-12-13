@@ -642,6 +642,7 @@
     },
     {
       "name": "Junior Uploader",
+      "track": "Staff allocated",
       "style": {
         "color": "#6cdb9b",
         "icon": "fas fa-angle-up"
@@ -662,6 +663,7 @@
     },
     {
       "name": "Typhon",
+      "track": "Staff allocated",
       "style": {
         "color": "#7FFF00",
         "icon": "fas fa-fire"
@@ -706,6 +708,7 @@
     },
     {
       "name": "Contributor",
+      "track": "Staff allocated",
       "style": {
         "color": "#912cdb",
         "icon": "fas fa-paint-brush"
@@ -742,6 +745,7 @@
     },
     {
       "name": "Kleos",
+      "track": "Staff allocated",
       "style": {
         "color": "#D47CF2",
         "icon": "fas fa-user-shield"
@@ -770,6 +774,7 @@
     },
     {
       "name": "Trustee",
+      "track": "Staff allocated",
       "style": {
         "color": "#BF55EC",
         "icon": "fas fa-shield"
@@ -810,6 +815,7 @@
     },
     {
       "name": "Internal",
+      "track": "Staff allocated",
       "style": {
         "color": "#BAAF92",
         "icon": "fas fa-magic"
@@ -850,6 +856,7 @@
     },
     {
       "name": "FLS",
+      "track": "Staff allocated",
       "style": {
         "color": "#20726c",
         "icon": "fas fa-life-ring"
@@ -890,6 +897,7 @@
     },
     {
       "name": "Editor",
+      "track": "Staff allocated",
       "style": {
         "color": "#20726c",
         "icon": "fas fa-edit"
@@ -930,6 +938,7 @@
     },
     {
       "name": "Torrent Moderator",
+      "track": "Staff allocated",
       "style": {
         "color": "#15B097",
         "icon": "fas fa-badge-check"

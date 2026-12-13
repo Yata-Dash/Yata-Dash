@@ -162,6 +162,8 @@ func main() {
 	// Read the qui seedsize mode live so a settings change re-slots the qui
 	// layer in the merge without a restart.
 	statsEngine.QUISeedMode = func() string { return cfg.Settings().QUISeedsizeMode }
+	statsEngine.QUISeedTime = func() bool { return cfg.Settings().QUISeedTimeEstimate }
+	statsEngine.HnRHighlightDays = func() int { return cfg.Settings().HnRHighlightDays }
 	// Resolve each tracker's inactivity policy from its def at read time, so a
 	// def edit followed by a reload takes effect without a restart — and so a
 	// tracker with no def (or no declared policy) simply reports none.
@@ -171,8 +173,9 @@ func main() {
 			return stats.AccountPolicy{}
 		}
 		return stats.AccountPolicy{
-			MaxLoginGapDays: reg.MaxLoginGapDays(t.URL),
-			LoginImmune:     func(group string) bool { return reg.LoginImmune(t.URL, group) },
+			MaxLoginGapDays:      reg.MaxLoginGapDays(t.URL),
+			LoginImmune:          func(group string) bool { return reg.LoginImmune(t.URL, group) },
+			HitAndRunsAreCurrent: reg.HitAndRunsAreCurrent(t.URL),
 		}
 	}
 	deps := &api.Deps{
@@ -203,8 +206,7 @@ func main() {
 
 	// Seed the manual stats layer from config (typed-in stats and join dates)
 	// so a manual-entry tracker has its numbers, and account-age works, on
-	// first load — before any fetch, and without one for trackers that have no
-	// API to fetch from.
+	// first load, before any fetch. A layer already up to date is left alone.
 	for _, t := range cfg.Trackers() {
 		_ = statsEngine.SaveManual(t.ID, t.ManualLayer())
 	}
@@ -262,16 +264,8 @@ func main() {
 		time.Sleep(20 * time.Second) // let startup settle before the first fetch
 		for {
 			api.RunRefreshCycle(deps)
-			// Cadence follows the user's setting (default 30 min, floor 15) and
-			// is re-read each cycle so changes apply without a restart.
-			iv := cfg.Settings().RefreshIntervalMinutes
-			if iv <= 0 {
-				iv = 30
-			}
-			if iv < api.RefreshFloorMinutes {
-				iv = api.RefreshFloorMinutes
-			}
-			time.Sleep(time.Duration(iv) * time.Minute)
+			// Read each cycle, so a changed setting applies without a restart.
+			time.Sleep(api.RefreshInterval(cfg.Settings()))
 		}
 	}()
 

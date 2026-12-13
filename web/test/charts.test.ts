@@ -25,7 +25,8 @@ const page = openPage(r => r.path.startsWith('/api/history') ? { body: reply } :
 const state = await import('../src/state.ts');
 const detail = await import('../src/views/detail.ts');
 const history = await import('../src/views/history.ts');
-const { rollingRate } = await import('../src/utils/series.ts');
+const { fmtSignedDelta, rollingRate } = await import('../src/utils/series.ts');
+const { groupChangeDirection } = await import('../src/utils/group.ts');
 
 const doc = page.document;
 const $$ = (sel: string) => [...doc.querySelectorAll<HTMLElement>(sel)];
@@ -70,6 +71,26 @@ test('the time in each rank is added up, the rank held now marked', async () => 
   assert.equal($$('.rank-time-bar > span')[2].getAttribute('style'), 'width:100.0%;background:#e69600');
   assert.match($('.rank-time-row').title, /^User: \d{4}-\d\d-\d\d to \d{4}-\d\d-\d\d, where your history begins; /);
   assert.equal($$('.detail-chart-open').length, 1, 'History has no such chart to open');
+});
+
+test('a change of rank Yata missed makes the time around it a bound', async () => {
+  answer({ ranks: [
+    stint('User', 120, 100, { at_least: true }),
+    stint('Member', 100, 80, { at_most: true }),
+    stint('User', 80, 70, { at_most: true }),
+    stint('Elite', 70, 10),
+  ] });
+  await openDetail(['rank_time']);
+  assert.deepEqual(rankRows(), ['User: about 1M', 'Member: up to 20D', 'Elite: 2M so far']);
+  assert.match($$('.rank-time-row')[1].title, /, with a change of rank Yata didn’t see$/);
+});
+
+test('a first day of history is drawn, and a rank held under a day since it began keeps its +', async () => {
+  answer({ series: [lineOf('uploaded', 'GiB', () => 500, 0)] as never, ranks: [stint('Leech', 0.5, 0, { at_least: true })] });
+  await openDetail(['uploaded', 'rank_time']);
+  assert.doesNotMatch($('#dchart-uploaded').textContent!, /No history yet/);
+  assert.equal($$('#dchart-uploaded svg').length, 1);
+  assert.deepEqual(rankRows(), ['Leech: 12h+ so far']);
 });
 
 test('a tracker with no rank recorded says so', async () => {
@@ -149,6 +170,14 @@ test('buffer and ratio per day are charted from zero, and open as a rate in Hist
   assert.deepEqual(buttons, [['buffer', 'value'], ['buffer', 'rate'], ['ratio', 'rate']]);
 });
 
+test('a rate chart says what it measures, as History does not', async () => {
+  answer({ series: [lineOf('buffer', 'GiB', d => 900 - 10 * d, 30)] as never });
+  await openDetail(['buffer', 'buffer_rate']);
+  assert.deepEqual($$('.detail-chart-sub').map(e => e.textContent), ['over 7 days']);
+  assert.match($('.detail-chart-sub').title, /7 days before it/);
+  assert.deepEqual($$('.detail-chart-open').map(b => b.title), ['Open in History', 'Open in History, which goes day by day']);
+});
+
 test('a tracker too new for a rate says so', async () => {
   answer({ series: [lineOf('buffer', 'GiB', d => 900 + d, 2)] as never });
   await openDetail(['buffer_rate', 'ratio_rate']);
@@ -195,4 +224,21 @@ test('History shades them with the connection changes overlay, for one tracker',
   await until(() => $$('#hist-trackers .active').length === 2, 'both trackers');
   await new Promise(r => setTimeout(r, 30));
   assert.equal(shaded('#hist-chart').length, 0);
+});
+
+test('a change of rank reads as a promotion or demotion by the order of the def\'s ranks', () => {
+  const ranks = [{ name: 'User' }, { name: 'Power User' }, { name: 'Elite' }] as any;
+  assert.equal(groupChangeDirection(ranks, 'User → Power User'), 'promotion');
+  assert.equal(groupChangeDirection(ranks, 'elite→power user'), 'demotion');
+  assert.equal(groupChangeDirection(ranks, 'User → User'), 'neutral');
+  assert.equal(groupChangeDirection(ranks, 'User → Retired'), 'neutral', 'a rank the def does not list');
+  assert.equal(groupChangeDirection(undefined, 'User → Elite'), 'neutral', 'no def');
+  assert.equal(groupChangeDirection(ranks, 'User'), 'neutral', 'not a change');
+});
+
+test('a change is always signed, in its own unit', () => {
+  assert.equal(fmtSignedDelta('GiB', 2355.2), '+2.30 TiB');
+  assert.equal(fmtSignedDelta('GiB', -12.3), '-12.30 GiB');
+  assert.equal(fmtSignedDelta('ratio', 0.125), '+0.13');
+  assert.equal(fmtSignedDelta('count', -1234), '-1,234');
 });

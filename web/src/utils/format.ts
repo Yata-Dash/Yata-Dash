@@ -134,26 +134,6 @@ export function fmtGoalAmount(key: string, amount: number): string {
   return Math.ceil(amount - 1e-6).toLocaleString(); // a whole number, whatever dividing it did
 }
 
-/** Unit for the aggregate-card 7-day delta chips. Duplicates utils/series.ts's
- *  SeriesUnit (minus 'count', unused here) rather than importing it — series.ts
- *  already imports fmtEtaDays/fmtSeedTime from this file, so importing back
- *  would be circular. */
-export type DeltaUnit = 'GiB' | 'ratio' | 'seconds';
-
-/** Sign-preserving delta formatting for the aggregate cards' 7-day change
- *  chips (views/aggCards.ts) — mirrors views/detail.ts's per-stat delta chip
- *  (fmtSignedDelta there, not exported) so the top cards and Detail read as
- *  one system. Always shows a sign, unlike the plain formatters above. */
-export function fmtSignedDelta(unit: DeltaUnit, dv: number): string {
-  const sign = dv > 0 ? '+' : '-';
-  const abs = Math.abs(dv);
-  switch (unit) {
-    case 'GiB':     return sign + fmtGiBRate(abs);
-    case 'ratio':   return sign + abs.toFixed(2);
-    case 'seconds': return sign + fmtEtaDays(abs / 86400);
-  }
-}
-
 /** Format a goal deadline (YYYY-MM-DD) as "Dec 31", or with its year when
  *  that's far off — parsed as a plain UTC
  *  date so it never shifts a day depending on the viewer's time zone. */
@@ -250,8 +230,8 @@ export function fmtSeedTime(totalSec: number | null | undefined): string {
  *  h/m/s wrapped onto a smaller second line, so long durations (a heavy
  *  uploader's "333Y 9M 3W 4D 17h 30m 25s") stop overflowing horizontally
  *  while keeping every unit visible. Returns HTML. Sub-day values (only h/m/s)
- *  stay on one normal line. */
-export function fmtSeedTimeStacked(totalSec: number | null | undefined): string {
+ *  stay on one normal line. mark (HTML) goes before it, on the main line. */
+export function fmtSeedTimeStacked(totalSec: number | null | undefined, mark = ''): string {
   if (totalSec == null || isNaN(Number(totalSec))) return '—';
   let t = Math.abs(Math.round(Number(totalSec)));
   if (t === 0) return '0s';
@@ -268,9 +248,9 @@ export function fmtSeedTimeStacked(totalSec: number | null | undefined): string 
     // Y/M/W/D headline (case-sensitive: "M" month, not "m" minute); h/m/s wrap.
     (u === 'Y' || u === 'M' || u === 'W' || u === 'D' ? major : minor).push(`${v}${u}`);
   }
-  if (!major.length) return esc(minor.join(' ')) || '0s'; // sub-day → single line
+  if (!major.length) return mark + esc(minor.join(' ')) || '0s'; // sub-day → single line
   const minorHtml = minor.length ? `<span class="stat-time-minor">${esc(minor.join(' '))}</span>` : '';
-  return `<span class="stat-time-major">${esc(major.join(' '))}</span>${minorHtml}`;
+  return `<span class="stat-time-major">${mark}${esc(major.join(' '))}</span>${minorHtml}`;
 }
 
 /** Format account age in days to "1Y 2M 3W 4D" */
@@ -313,28 +293,6 @@ export function esc(s: unknown): string {
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
-}
-
-/**
- * A value safe to drop into an inline event handler's argument list, e.g.
- * onclick="openEditModal('${jsId(id)}')". Anything outside [A-Za-z0-9_-] makes
- * it return '' rather than being escaped.
- *
- * Validation, not escaping — because escaping CANNOT work here. An attribute's
- * character references are decoded before the JavaScript is parsed, so
- * `&#39;); alert(1); //` arrives at the JS parser as `'); alert(1); //` and
- * runs. esc() escaping quotes protects quoted ATTRIBUTES; it does nothing for
- * inline handlers, and treating it as though it does is the trap here.
- *
- * Every value these handlers carry today is a server-generated ID, a canonical
- * field key or a fixed literal — all safely inside the character class. This
- * makes that an enforced invariant rather than a convention: the day someone
- * passes a tracker NAME to one of them, the button goes inert instead of
- * becoming an injection point.
- */
-export function jsId(v: unknown): string {
-  const s = String(v ?? '');
-  return /^[A-Za-z0-9_-]+$/.test(s) ? s : '';
 }
 
 /**
@@ -389,14 +347,6 @@ export function safeIconClass(raw: unknown): string {
   if (s.length > 60 || !/^[\w\s-]+$/.test(s)) return '';
   // Font Awesome tokens only: other classes could pull in Yata's own CSS.
   return s.split(/\s+/).filter(t => /^(fa|fa[srbldt]|fas[srlt]|fa(-[a-z0-9]+)+)$/.test(t)).join(' ');
-}
-
-/** Minimal numeric format — returns null for non-numeric values */
-export function safeNum(val: unknown, decimals = 2): string | null {
-  if (val == null || val === '') return null;
-  const n = parseFloat(String(val).replace(/,/g, ''));
-  if (isNaN(n)) return null;
-  return decimals === 0 ? String(Math.round(n)) : n.toFixed(decimals);
 }
 
 /** Map error codes / error_kind values to user-friendly labels */
@@ -570,6 +520,15 @@ export function unreadFlagsHtml(
   return flag(mail, settings.show_unread_mail !== false, 'fa-envelope', 'Unread mail', ' — check your inbox')
     + flag(notifications, settings.show_unread_notifications !== false, 'fa-bell', 'Unread notifications');
 }
+
+/** Whether a field is a guess that reads high (the server's
+ *  MergedStats.Estimated): shown as one, and never enough to reach a rank. */
+export const isEstimate = (key: string, field: StatField | undefined): boolean =>
+  key === 'avg_seed_time' && field?.source === 'qui';
+
+/** Goes before a value that is an estimate; '' for any other. */
+export const estMark = (key: string, field: StatField | undefined): string =>
+  isEstimate(key, field) ? '<span title="Estimated from qui: likely higher than the tracker’s own figure">≈</span> ' : '';
 
 /**
  * Per-stat source indicator dot. Returns '' unless settings.show_stat_sources

@@ -62,7 +62,7 @@ export let appSettings: AppSettings = {
   private_mode: false, show_favicons: false, show_stat_sources: false,
   show_pathway_etas: true, show_trend_estimates: true, show_target_etas: true,
   show_rate_hovers: true, show_unread_mail: true, show_unread_notifications: true,
-  show_tracker_rules: true, highlight_hnr: true, login_reset_on_link_click: false,
+  show_tracker_rules: true, show_filter_bar: true, highlight_hnr: true, hnr_highlight_days: 7, login_reset_on_link_click: false,
   update_check_auto: false, trust_proxy_headers: false, duration_format: 'ym',
   pathway_favorites: [], pathway_not_interested: [], pathways_include_disabled: false,
   api_only_mode: false,
@@ -82,12 +82,9 @@ export let expandedRows = new Set<string>();
 // Detail-table sort persists across reloads (same treatment as the view mode).
 export let sortCol = localStore.get('u3d-sort-col') ?? '';
 export let sortDir: SortDir = (localStore.get('u3d-sort-dir') as SortDir) || 'asc';
-export let pendingDelete: string | null = null;
-export let modalEnabled = true;
 
 // Setters (keeps mutation explicit and searchable)
 export function setTrackers(v: Tracker[]) { trackers = v; }
-export function setStatsCache(v: StatsMap) { statsCache = v; }
 export function setStatsCacheEntry(id: string, v: TrackerStatsResponse) { statsCache[id] = v; }
 export function setHistoryData(v: HistoryPoint[]) { historyData = v; }
 export function setAppSettings(v: AppSettings) { appSettings = v; }
@@ -100,8 +97,6 @@ export function toggleExpanded(id: string) {
 }
 export function setSortCol(col: string) { sortCol = col; localStore.set('u3d-sort-col', col); }
 export function setSortDir(d: SortDir) { sortDir = d; localStore.set('u3d-sort-dir', d); }
-export function setPendingDelete(id: string | null) { pendingDelete = id; }
-export function setModalEnabled(v: boolean) { modalEnabled = v; }
 
 // ── Merged-field accessors ────────────────────────────────────────────────
 // STALE DATA RULE: these read fields regardless of resp.ok — when a tracker

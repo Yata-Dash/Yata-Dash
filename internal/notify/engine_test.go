@@ -672,3 +672,28 @@ func TestSeedTimeDescriptionInDays(t *testing.T) {
 		}
 	}
 }
+
+// A new hit and run alerts once per rise: not for the first count Yata sees,
+// not while the count stays put or falls, and again at the next rise. Rises
+// in consecutive passes are one alert, as the rule is still firing.
+func TestNewHitAndRunFiresOncePerRise(t *testing.T) {
+	rec := &fakeRecorder{}
+	rule := models.AlertRule{ID: "r1", Name: "New hit and run", Enabled: true, Match: "all",
+		Conditions: []models.Condition{{Field: "hit_and_runs_rose", Op: "is_true"}}}
+	e := New(staticCfg{models.NotificationConfig{Rules: []models.AlertRule{rule}}}, nil)
+	e.SetRecorder(rec)
+	tr := models.Tracker{ID: "t1", Name: "T"}
+	// The count first appears after the priming pass: still not a rise.
+	e.Evaluate(tr, merged(map[string]any{"ratio": "1.0"}), true, TrendContext{})
+	for _, n := range []string{"2", "2", "3", "3", "1", "1", "2", "4"} {
+		e.Evaluate(tr, merged(map[string]any{"hit_and_runs": n}), true, TrendContext{})
+	}
+	var got []string
+	for _, a := range rec.got {
+		got = append(got, a.body)
+	}
+	want := []string{"T — new hit and run: 2 → 3", "T — new hit and run: 1 → 2"}
+	if strings.Join(got, "|") != strings.Join(want, "|") {
+		t.Errorf("alerts = %q, want %q", got, want)
+	}
+}

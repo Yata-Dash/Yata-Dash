@@ -85,6 +85,21 @@ func TestNumberStatsCount(t *testing.T) {
 	}
 }
 
+// An estimated average seed time reads high, so it never shows a rank as met.
+func TestEstimatedSeedTimeMeetsNothing(t *testing.T) {
+	groups := []defs.GroupDef{{Name: "Elite", Requirements: defs.GroupRequirements{MinSeedtime: "10D"}}}
+	tr := models.Tracker{TargetGroup: "Elite"}
+	for src, want := range map[models.Source]int{models.SourceAPI: 1, models.SourceManual: 1, models.SourceQUI: 0} {
+		m := models.MergedStats{"avg_seed_time": {Value: 9e6, Source: src}}
+		if _, met, total := evaluateTargetRows(tr, m, groups); met != want || total != 1 {
+			t.Errorf("from %s: met %d of %d, want %d of 1", src, met, total, want)
+		}
+		if got := statsFromMerged(m).AvgSeedEstimated; got != (src == models.SourceQUI) {
+			t.Errorf("from %s: pathways estimated = %v", src, got)
+		}
+	}
+}
+
 // TestEvaluateTargetRowsBoundariesAndCustomFallback checks the >= boundary at
 // exact equality, GiB size parsing, and the unknown-key numeric fallback
 // (mirrors grid.ts's generic loop: size parse first, then plain numbers).

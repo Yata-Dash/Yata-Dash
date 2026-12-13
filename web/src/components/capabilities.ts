@@ -8,6 +8,7 @@
 import type { TrackerCapabilities } from '../types';
 import { esc, fieldLabel } from '../utils/format';
 import { localStore } from '../utils/storage';
+import { registerActions } from '../utils/actions';
 
 /** Capabilities worth their own icon, in display order. Canonical stat field
  *  names — the same vocabulary as everything else, so there is no second list
@@ -119,7 +120,7 @@ export function capabilityCard(caps: TrackerCapabilities | undefined): string {
         caps.scrape_possible && caps.met_scrape > caps.met_api
           ? `<span class="cap-plus">+${caps.met_scrape - caps.met_api}</span>` : ''}</span>`
     : '';
-  return `<details class="cap-card"${capsOpen() ? ' open' : ''} ontoggle="capsToggled(this)">
+  return `<details class="cap-card"${capsOpen() ? ' open' : ''} data-toggle="capsToggled">
     <summary class="cap-card-summary" title="What this tracker's definition says it can report — why some requirements above can't be tracked">
       <span>What this tracker reports</span>${chip}
     </summary>
@@ -172,3 +173,9 @@ export function capabilityPanel(caps: TrackerCapabilities | undefined): string {
   }
   return `<div class="cap-panel">${rows.join('')}</div>`;
 }
+
+// The card's markup names this (utils/actions.ts). A <details> toggle doesn't
+// bubble; the actions listener, in the capture phase, sees it anyway.
+registerActions('toggle', {
+  capsToggled: el => setCapsOpen((el as HTMLDetailsElement).open),
+});

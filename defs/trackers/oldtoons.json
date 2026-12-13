@@ -302,6 +302,7 @@
     },
     {
       "name": "Uploader",
+      "track": "Staff allocated",
       "style": {
         "color": "#2ECC71",
         "icon": "fas fa-upload"
@@ -336,6 +337,7 @@
     },
     {
       "name": "Trustee",
+      "track": "Staff allocated",
       "style": {
         "color": "#BF55EC",
         "icon": "fas fa-shield"
@@ -370,6 +372,7 @@
     },
     {
       "name": "VIP",
+      "track": "Staff allocated",
       "style": {
         "color": "#ffbe76",
         "icon": "fas fa-star",
@@ -409,6 +412,7 @@
     },
     {
       "name": "Internal",
+      "track": "Staff allocated",
       "style": {
         "color": "#BAAF92",
         "icon": "fas fa-magic"
@@ -443,6 +447,7 @@
     },
     {
       "name": "Editor",
+      "track": "Staff allocated",
       "style": {
         "color": "#15B097",
         "icon": "fas fa-user-pen"
@@ -477,6 +482,7 @@
     },
     {
       "name": "Torrent Moderator",
+      "track": "Staff allocated",
       "style": {
         "color": "#15B097",
         "icon": "fal fa-badge-check"

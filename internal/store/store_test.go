@@ -301,3 +301,58 @@ func TestDailySampleTimeBackfill(t *testing.T) {
 		t.Errorf("ratio sample time = %d, want end of day %d", got["ratio"], day+86399)
 	}
 }
+
+// A layer saved again with the same values keeps its time; any change to its
+// values, a field added or dropped included, rewrites it.
+func TestReplaceLayerIfChangedKeepsTimeForSameValues(t *testing.T) {
+	db := testDB(t)
+	day1 := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
+	day2 := day1.Add(24 * time.Hour)
+	stamp := func() int64 {
+		t.Helper()
+		ts, err := db.LayerUpdatedAt("t1", "manual")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ts
+	}
+	save := func(fields map[string]any, at time.Time) {
+		t.Helper()
+		if err := db.ReplaceLayerIfChanged("t1", "manual", fields, at); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	save(map[string]any{"uploaded": "1.00 TiB", "join_date": "2025-01-02"}, day1)
+	save(map[string]any{"join_date": "2025-01-02", "uploaded": "1.00 TiB"}, day2)
+	if got := stamp(); got != day1.Unix() {
+		t.Errorf("same values saved again: time = %d, want the first save's %d", got, day1.Unix())
+	}
+
+	for _, c := range []struct {
+		name   string
+		fields map[string]any
+	}{
+		{"a value changed", map[string]any{"uploaded": "2.00 TiB", "join_date": "2025-01-02"}},
+		{"a field dropped", map[string]any{"uploaded": "2.00 TiB"}},
+		{"a field added", map[string]any{"uploaded": "2.00 TiB", "seeding": 3}},
+	} {
+		day2 = day2.Add(24 * time.Hour)
+		save(c.fields, day2)
+		if got := stamp(); got != day2.Unix() {
+			t.Errorf("%s: time = %d, want %d", c.name, got, day2.Unix())
+		}
+		layer, err := db.Layer("t1", "manual")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(layer) != len(c.fields) {
+			t.Errorf("%s: layer = %v, want %v", c.name, layer, c.fields)
+		}
+	}
+
+	save(map[string]any{}, day2.Add(24*time.Hour))
+	if got := stamp(); got != 0 {
+		t.Errorf("an empty map should clear the layer; time = %d", got)
+	}
+}

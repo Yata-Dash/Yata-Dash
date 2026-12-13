@@ -51,9 +51,10 @@ export function buildAggSeries(points: HistoryPoint[]): AggSeries {
 
   const up   = sumSeries('uploaded');
   const down = sumSeries('downloaded');
-  // Prefer recorded buffer points (accounts for tracker-reported buffer that
-  // isn't a pure up−down derivation); fall back to deriving it for older data
-  // recorded before buffer was tracked directly.
+  // Each tracker's buffer as it reports it (UNIT3D's is upload ÷ minimum
+  // ratio − download), falling back to up − down for data recorded before
+  // buffers were. Deliberately not the card's number, which is Σup − Σdown:
+  // that is an overview, not the sum of the trackers' buffers.
   const hasBuffer = points.some(p => p.field === 'buffer');
   const buffer = hasBuffer ? sumSeries('buffer') : up.map((v, i) => v - (down[i] ?? 0));
   return {

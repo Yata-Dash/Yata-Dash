@@ -570,6 +570,25 @@ func TestFetchGazelleJSONToleratesStringRequiredRatio(t *testing.T) {
 	}
 }
 
+// A reply that can't be read says what shape it had, as for any Gazelle JSON
+// API, without the account's values.
+func TestFetchGazelleGamesParseErrorGivesBodyShape(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `{"status":["success"],"response":{"username":"alice"}}`)
+	}))
+	defer ts.Close()
+
+	c := NewClient(gazelleGamesRegistry(t, ts.URL), "")
+	_, ferr := c.Fetch(models.Tracker{URL: ts.URL, Type: "gazelle_games", APIKey: "sekrit"})
+	if ferr == nil || ferr.Kind != "parse_error" {
+		t.Fatalf("Fetch error = %v, want a parse_error", ferr)
+	}
+	msg := ferr.Error()
+	if !strings.Contains(msg, "body shape") || strings.Contains(msg, "alice") {
+		t.Errorf("error = %q, want the body's shape without its values", msg)
+	}
+}
+
 func TestFetchGazelleGamesMergesAccountEndpoints(t *testing.T) {
 	seen := map[string]int{}
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

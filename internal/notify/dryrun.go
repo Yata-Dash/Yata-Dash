@@ -63,6 +63,8 @@ func describeDryRun(rule models.AlertRule, merged models.MergedStats, cur, prev 
 		switch {
 		case c.Op == "changed":
 			desc = c.Field + " changed (not previewable)"
+		case c.Field == "hit_and_runs_rose":
+			desc = "new hit and run (not previewable)"
 		case c.Field == "reachable":
 			desc = describeCondition(c, merged, cur, prev, trends) + " (assumed)"
 		case c.Field == "freeleech_active" && c.Op == "is_true" && !met:

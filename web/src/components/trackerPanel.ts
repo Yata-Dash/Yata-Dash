@@ -1,35 +1,36 @@
-// components/modals.ts — Add/Edit/Delete tracker panel + Settings page logic (v2 API)
-// The tracker form and settings UI live on the full-page Settings view
-// (#settings-page); the historical "modal" naming is kept for the element IDs
-// and exported function names so existing wiring keeps working.
+// components/trackerPanel.ts — the tracker panel: adding, editing and deleting a
+// tracker. It opens on the Settings page (settingsPage.ts); the element IDs
+// keep their old "modal-" prefix.
 import type {
-  AppSettings, DefInfo, DefsPayload, DetectAttempt, GroupDef, GroupRequirements, OptOutEntry, StatsMap,
-  Tracker, TrackerPayload, TrackerTestOverrides, UpdateStatus,
+  AppSettings, DefInfo, DefsPayload, DetectAttempt, GroupRequirements, OptOutEntry, StatsMap, Tracker, TrackerPayload, TrackerTestOverrides,
 } from '../types';
 import { MANUAL_TYPE, MASKED_KEY, UNKNOWN_TYPE } from '../types';
 import * as api from '../api';
 import { approvalIcon, approvalWarns, scrapeSanctioned } from '../utils/approval';
 import { capabilityRow } from './capabilities';
 import { STAT_ROW_DEFS } from './profile';
-import { eventGlobeSvg } from '../utils/icons';
-import { jsId, esc, fieldLabel, fmtBytes, fmtEtaDays, fmtTrackerName, safeColor, safeIconClass } from '../utils/format';
+import { esc, fieldLabel, safeColor, safeIconClass } from '../utils/format';
+import { idOf, registerActions } from '../utils/actions';
 import { parseSize } from '../utils/parse';
-import { buildAvailableTargetSpecs, normalizeTargetValue, targetDisplayValue, targetSpecFor } from '../utils/targets';
+import { buildAvailableTargetSpecs, targetDisplayValue, targetSpecFor } from '../utils/targets';
 import type { TargetSpec } from '../utils/targets';
-import { displaySize, manualShape, normalizeInput, targetShape } from '../utils/units';
-import { findGroupDef, groupRequirementsToTargets, renderGroupBadge, renderUsername } from '../utils/group';
+import { displaySize, manualShape, targetShape } from '../utils/units';
+import { findGroupDef, groupRequirementsToTargets } from '../utils/group';
 import { findOptOut, optOutMessage } from '../utils/optout';
-import { parseHosts } from '../utils/hostList';
-import type { HostEdits } from '../utils/hostList';
-import { SettingsSaves } from '../utils/saveQueue';
 import { Generation } from '../utils/inflight';
 import { flipSwitch, setSwitch } from '../utils/controls';
+import { getVal, hide, setEl, setPlaceholder, setVal, show } from '../utils/elements';
+import {
+  checkValue, fillStatPicker, joinDateOf, readDeadlines, readTargets, targetKeys, wireGoalDatePrefill,
+} from './targetRows';
+import { detailTrackerDeleted } from '../views/detail';
 import { defaultGoalDeadline } from '../utils/pacing';
 import { commonDeadline, fanDeadline, goalDateControlHtml, wireGoalDateUI } from './goalDate';
 import { renderTestDetail } from './trackerTest';
 import { sameOrigin } from './qui';
 import type { ToastType } from './toast';
-import { appSettings, groupDefs, strOf } from '../state';
+import { toast } from './toast';
+import { groupDefs, strOf } from '../state';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Interfaces
@@ -52,24 +53,6 @@ interface EditDeps extends ModalDeps {
   renderTable: () => void;
   renderGrid: () => void;
   renderAggCards: () => void;
-  updateSummary: () => void;
-}
-
-interface SettingsDeps {
-  loadSettings: () => Promise<void>;
-  loadQUIInstances: () => Promise<void>;
-  renderQuiBarsWrapper: () => void;
-  refreshQuiStatsWrapper: () => Promise<void>;
-  renderQUIInstanceChecklist: () => Promise<void>;
-  renderTable: () => void;
-  renderGrid: () => void;
-  applyQuiInstances: (ids: number[]) => void;
-  applyFavicon: (on: boolean) => void;
-  applyNameMode: (mode: string) => void;
-  applyQuiBarsVisible: (on: boolean) => void;
-  applyStatSources: (on: boolean) => void;
-  rescheduleTimers: () => void;
-  toast: (msg: string, type?: ToastType) => void;
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -257,7 +240,7 @@ export async function detectTrackerType(): Promise<void> {
   if (_editBaseline) _editBaseline.type = data.detected;
   const hit = (data.attempts ?? []).find((a: DetectAttempt) => a.type === data.detected);
   show(`Detected <strong>${esc(data.label ?? data.detected)}</strong> — ${hit?.fields ?? 0} stats returned. Saved.`, 'green');
-  _sd?.toast(`Type detected: ${data.label ?? data.detected}`, 'success');
+  toast(`Type detected: ${data.label ?? data.detected}`, 'success');
 }
 
 /** Plain-English rendering of one detection attempt's outcome. */
@@ -728,7 +711,7 @@ function manualRowHtml(key: string, value: string, editing = false): string {
   return chipItemHtml({
     kind: 'manual', key, label: manualStatLabel(key), value,
     placeholder: manualPlaceholder(key), noun: 'stat',
-    removeCall: `modalRemoveManualRow('${jsId(key)}')`,
+    removeAction: 'modalRemoveManualRow',
     editing,
   });
 }
@@ -837,9 +820,7 @@ function refreshManualAddSelect() {
   const added = new Set(
     [...document.querySelectorAll<HTMLElement>('#modal-manual-rows [data-manual-key]')]
       .map(el => el.dataset['manualKey'] ?? ''));
-  sel.innerHTML = `<option value="">&#8212; choose a stat &#8212;</option>` +
-    MANUAL_STAT_SPECS.filter(s => !added.has(s.key))
-      .map(s => `<option value="${esc(s.key)}">${esc(s.label)}</option>`).join('');
+  fillStatPicker(sel, MANUAL_STAT_SPECS, added);
 }
 
 export function modalAddManualRow(): void {
@@ -969,7 +950,7 @@ function chipItemHtml(o: {
   value: string;
   placeholder: string;
   noun: string;              // "target" / "stat", for the button labels
-  removeCall: string;        // the global the × and trash call
+  removeAction: string;      // what the × and trash name in data-click
   chipExtraHtml?: string;    // trailing chip content (a goal date)
   editExtraHtml?: string;    // extra control in the fields row (the date picker)
   editing: boolean;
@@ -985,7 +966,7 @@ function chipItemHtml(o: {
       ${o.chipExtraHtml ?? ''}
       <span class="chip-item-acts">
         <button type="button" class="trk-act trk-act-xs" data-chip-edit title="Edit this ${esc(o.noun)}" aria-label="Edit ${esc(label)}"><i class="fas fa-pen-to-square"></i></button>
-        <button type="button" class="trk-act trk-act-xs trk-act-danger" title="Remove this ${esc(o.noun)}" aria-label="Remove ${esc(label)}" onclick="${o.removeCall}"><i class="fas fa-trash"></i></button>
+        <button type="button" class="trk-act trk-act-xs trk-act-danger" title="Remove this ${esc(o.noun)}" aria-label="Remove ${esc(label)}" data-click="${o.removeAction}" data-id="${esc(key)}"><i class="fas fa-trash"></i></button>
       </span>
     </div>
     <div class="chip-item-edit"${editing ? '' : ' hidden'}>
@@ -993,7 +974,7 @@ function chipItemHtml(o: {
       <input class="form-input" type="text" data-${kind}-input data-chip-input placeholder="${esc(o.placeholder)}" value="${esc(value)}"/>
       ${o.editExtraHtml ?? ''}
       <button type="button" class="btn btn-ghost btn-sm" data-chip-done title="Done editing">Done</button>
-      <button type="button" class="btn btn-ghost btn-icon btn-sm target-edit-remove" title="Remove ${esc(o.noun)}" onclick="${o.removeCall}">&times;</button>
+      <button type="button" class="btn btn-ghost btn-icon btn-sm target-edit-remove" title="Remove ${esc(o.noun)}" data-click="${o.removeAction}" data-id="${esc(key)}">&times;</button>
       <span class="chip-item-err" data-chip-err hidden></span>
     </div>
   </div>`;
@@ -1006,20 +987,11 @@ function chipItemHtml(o: {
  *  "remove", and setChipEditing handles that. */
 export function normalizeChipInput(item: HTMLElement): boolean {
   const input = item.querySelector<HTMLInputElement>('[data-chip-input]');
-  const err = item.querySelector<HTMLElement>('[data-chip-err]');
   if (!input) return true;
-  const raw = input.value.trim();
   const shape = 'targetKey' in item.dataset
     ? targetShape(item.dataset['targetKey'] ?? '')
     : manualShape(item.dataset['manualKey'] ?? '');
-  const res = raw ? normalizeInput(shape, raw) : { ok: true as const, value: '' };
-  input.classList.toggle('input-error', !res.ok);
-  if (err) {
-    err.hidden = res.ok;
-    err.textContent = res.ok ? '' : res.error;
-  }
-  if (res.ok && res.value !== input.value) input.value = res.value;
-  return res.ok;
+  return checkValue(input, item.querySelector<HTMLElement>('[data-chip-err]'), shape);
 }
 
 function targetRowHtml(key: string, value: string, deadline: string, editing = false): string {
@@ -1028,7 +1000,7 @@ function targetRowHtml(key: string, value: string, deadline: string, editing = f
   return chipItemHtml({
     kind: 'target', key, label: spec.label, hint: spec.hint, value,
     placeholder: spec.placeholder, noun: 'target',
-    removeCall: `modalRemoveTargetRow('${jsId(key)}')`,
+    removeAction: 'modalRemoveTargetRow',
     chipExtraHtml: `<span class="chip-item-by" data-chip-date${dateLabel ? '' : ' hidden'}>${esc(dateLabel)}</span>`,
     editExtraHtml: goalDateControlHtml(key, deadline),
     editing,
@@ -1136,46 +1108,16 @@ function renderTargetRows(targets: Record<string, string>) {
     .map(([k, v]) => targetRowHtml(k, targetDisplayValue(k, v), _editDeadlines[k] ?? ''))
     .join('');
   refreshTargetAddSelect();
-  wireTargetDeadlinePrefill();
+  wireGoalDatePrefill(wrap, () => _editJoinDate || undefined);
   wireChipItems(wrap);
   wireGoalDateUI(wrap);
-}
-
-/** The live "days" (account age) row's raw target value, if one is in the
- *  builder right now — feeds the default-deadline rule below. Reads the
- *  CURRENT edit, not the saved tracker, so adding/typing an age target before
- *  dating another row picks it up immediately. */
-function currentAgeTargetRaw(): string | undefined {
-  const input = document.querySelector<HTMLInputElement>('#modal-target-rows [data-target-key="days"] [data-target-input]');
-  return input?.value || undefined;
-}
-
-let _targetDeadlineListenerWired = false;
-
-/** Prefill a deadline input the first time it's focused (still empty) with
- *  today + max(remaining days on an unmet account-age target, 30). Wired
- *  once (delegated on the rows container, which survives innerHTML rebuilds)
- *  since renderTargetRows recreates the actual <input> elements each time. */
-function wireTargetDeadlinePrefill(): void {
-  if (_targetDeadlineListenerWired) return;
-  _targetDeadlineListenerWired = true;
-  document.getElementById('modal-target-rows')?.addEventListener('focusin', e => {
-    const input = (e.target as HTMLElement).closest<HTMLInputElement>('[data-target-deadline]');
-    if (!input || input.value) return;
-    input.value = defaultGoalDeadline(currentAgeTargetRaw(), _editJoinDate || undefined);
-  });
 }
 
 /** Rebuild the "+ Add target" picker: available specs minus rows already added. */
 function refreshTargetAddSelect() {
   const sel = document.getElementById('modal-target-add-select') as HTMLSelectElement | null;
-  if (!sel) return;
-  const added = new Set(
-    [...document.querySelectorAll<HTMLElement>('#modal-target-rows [data-target-key]')]
-      .map(el => el.dataset['targetKey'] ?? ''));
-  sel.innerHTML = `<option value="">&#8212; choose a stat &#8212;</option>` +
-    _targetSpecs.filter(s => !added.has(s.key))
-      .map(s => `<option value="${esc(s.key)}">${esc(s.label)}</option>`).join('');
+  const rows = document.getElementById('modal-target-rows');
+  if (sel && rows) fillStatPicker(sel, _targetSpecs, targetKeys(rows));
 }
 
 export function modalAddTargetRow(): void {
@@ -1194,32 +1136,6 @@ export function modalRemoveTargetRow(key: string): void {
 }
 
 
-/** Read the builder rows back into a targets map (normalizing days and durations). */
-function collectTargetRows(): Record<string, string> {
-  closeOpenChipEdits();
-  const out: Record<string, string> = {};
-  for (const row of document.querySelectorAll<HTMLElement>('#modal-target-rows [data-target-key]')) {
-    const key = row.dataset['targetKey'] ?? '';
-    const raw = row.querySelector<HTMLInputElement>('[data-target-input]')?.value ?? '';
-    const norm = key ? normalizeTargetValue(key, raw) : null;
-    if (norm != null) out[key] = norm;
-  }
-  return out;
-}
-
-/** Read the builder rows' deadline inputs back into a target_deadlines map.
- *  An empty date input (including "days", which never has one) is simply
- *  omitted — that's how clearing a deadline removes it. */
-function collectTargetDeadlines(): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const row of document.querySelectorAll<HTMLElement>('#modal-target-rows [data-target-key]')) {
-    const key = row.dataset['targetKey'] ?? '';
-    if (!key || key === 'days') continue;
-    const val = row.querySelector<HTMLInputElement>('[data-target-deadline]')?.value ?? '';
-    if (val) out[key] = val;
-  }
-  return out;
-}
 
 /** Switch the targets section between group-summary and manual-builder mode. */
 function setTargetsMode(groupName: string, trackerKey: string) {
@@ -1313,7 +1229,7 @@ export function openEditModal(
   _editDeadlines = { ...(t.target_deadlines ?? {}) };
   // join_date feeds the default-deadline rule: merged (API/scrape) first,
   // falling back to the tracker's own manually-entered fallback.
-  _editJoinDate = strOf(statsMap[t.id], 'join_date') || t.join_date || '';
+  _editJoinDate = joinDateOf(t, statsMap[t.id]) ?? '';
   _targetSpecs = buildAvailableTargetSpecs(t, statsMap[t.id]);
   const rowsWrap = document.getElementById('modal-target-rows');
   if (rowsWrap) rowsWrap.innerHTML = ''; // fresh per tracker — setTargetsMode reseeds
@@ -1723,8 +1639,10 @@ function readTrackerForm(isNew: boolean, isDemo: boolean, name: string, url: str
       targetDeadlines = date ? fanDeadline(targets, date) : {};
     }
   } else if (targetsVisible) {
-    targets = collectTargetRows();
-    targetDeadlines = collectTargetDeadlines();
+    const rows = document.getElementById('modal-target-rows')!;
+    closeOpenChipEdits();
+    targets = readTargets(rows);
+    targetDeadlines = readDeadlines(rows);
   }
 
   const cookieVal   = getVal('modal-session-cookie');
@@ -1958,7 +1876,7 @@ export async function confirmDeletePopup(
     await deps.loadScrapeStatus();
     // Redraw an open detail page for this tracker — closing it rather than
     // rendering a "not found" ghost, since it no longer exists in state.
-    void import('../views/detail').then(m => m.detailTrackerDeleted(deletedId));
+    detailTrackerDeleted(deletedId);
   } else {
     deps.toast('Failed to remove tracker', 'error');
     closeDeletePopup();
@@ -1982,1122 +1900,6 @@ export function closeModal() {
   hide('tracker-panel');
   show('trackers-list-section');
   closeDeletePopup();
-}
-
-/** True while the inline add/edit tracker panel is open. */
-export function isTrackerPanelOpen(): boolean {
-  const el = document.getElementById('tracker-panel');
-  return !!el && el.style.display !== 'none';
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// Settings page
-// ─────────────────────────────────────────────────────────────────────────────
-
-let _sd: SettingsDeps | null = null;
-let _selectedThemeId: string  = '';   // tracks the live selection in the settings modal
-
-// Swatch fallback used when a theme CSS file has no /* swatches: */ comment.
-const SWATCH_FALLBACK: [string, string, string, string] = ['#111', '#222', '#6d56eb', '#a855f7'];
-
-// Swatches come from theme files, so anything not a real colour shows grey.
-const swatch = (v: string): string => safeColor(v) || '#888';
-
-function renderThemeGrid(currentThemeId: string) {
-  _selectedThemeId = currentThemeId || 'default';
-  const container = document.getElementById('s-theme-grid');
-  if (!container) return;
-
-  container.innerHTML = '<span style="font-size:12px;color:var(--text3);font-style:italic">Loading themes…</span>';
-
-  api.fetchThemes().then(({ ok, data }) => {
-    if (!ok || !data.length) return;
-
-    container.innerHTML = data.map(t => {
-      // Prefer swatches declared in the CSS file; fall back to a neutral default.
-      const sw: [string, string, string, string] =
-        (t.swatches && t.swatches.length === 4)
-          ? t.swatches as [string, string, string, string]
-          : SWATCH_FALLBACK;
-      const active = (t.id === _selectedThemeId || (!_selectedThemeId && t.id === 'default')) ? 'active' : '';
-      return `
-        <button type="button" class="theme-option ${active}" aria-pressed="${active ? 'true' : 'false'}" data-theme-id="${esc(t.id)}" onclick="selectTheme('${jsId(t.id)}')">
-          <span class="theme-swatch" aria-hidden="true" style="background:${esc(swatch(sw[0]))}">
-            <span class="theme-swatch-col" style="background:${esc(swatch(sw[1]))}"></span>
-            <span class="theme-swatch-col" style="background:${esc(swatch(sw[2]))}"></span>
-            <span class="theme-swatch-col" style="background:${esc(swatch(sw[3]))}"></span>
-          </span>
-          <span class="theme-option-name">${esc(t.name)}</span>
-        </button>`;
-    }).join('');
-  });
-}
-
-export function selectTheme(themeId: string) {
-  _selectedThemeId = themeId;
-  // Update active state in grid
-  document.querySelectorAll<HTMLElement>('.theme-option').forEach(el => {
-    el.classList.toggle('active', el.dataset['themeId'] === themeId);
-    el.setAttribute('aria-pressed', String(el.dataset['themeId'] === themeId));
-    const nameEl = el.querySelector('.theme-option-name');
-    if (nameEl) (nameEl as HTMLElement).style.color = el.dataset['themeId'] === themeId ? 'var(--accent)' : '';
-  });
-  // Live preview
-  api.applyTheme(themeId);
-}
-
-// ── Theme / display live preview ──────────────────────────────────────────────
-
-// Fixed sample group for the preview card — a sparkling top-tier "Elite".
-const PREVIEW_GROUP: GroupDef = {
-  name: 'Elite',
-  style: { color: '#f5b942', icon: 'fas fa-crown', sparkle: true },
-  requirements: {},
-};
-
-// Event globe used by the preview event banner (matches the detail view).
-const PREVIEW_EVENT_ICON = eventGlobeSvg('flex-shrink:0');
-
-/** Display toggles the preview card can show the effect of. The three
- *  Pathways toggles are the only ones left out: they change the Pathways
- *  view, and a tracker card has nothing to show for them. Hover-only
- *  behaviour (trend rate) is demonstrated by hovering the preview's stats. */
-const PREVIEW_TOGGLE_IDS = [
-  's-private-track', 's-stat-src-track', 's-favicon-track', 's-target-eta-track',
-  's-tracker-rules-track', 's-unread-mail-track', 's-unread-notif-track',
-  's-hnr-highlight-track', 's-goal-chips-track', 's-goal-pacing-track', 's-rate-hover-track',
-];
-
-/** Read the live (possibly-unsaved) Display form state into a settings object
- *  so the preview reflects choices before they're saved. */
-function previewSettings(): AppSettings {
-  const radio = (name: string, fb: string) =>
-    document.querySelector<HTMLInputElement>(`input[name="${name}"]:checked`)?.value || fb;
-  const on = (id: string) => !!document.getElementById(id)?.classList.contains('on');
-  return {
-    ...appSettings,
-    tracker_name_mode: radio('s-name-mode', 'name'),
-    group_name_style:  radio('s-group-name-style', 'plain'),
-    username_style:    radio('s-username-style', 'group'),
-    duration_format:   radio('s-duration-format', 'ym'),
-    size_units:        radio('s-size-units', 'reported'),
-    private_mode:      on('s-private-track'),
-    show_stat_sources: on('s-stat-src-track'),
-    // Everything below was settable but invisible here, so the preview could
-    // not answer "what does this do?" for most of the page — which is the one
-    // job it has.
-    show_favicons:              on('s-favicon-track'),
-    show_target_etas:           on('s-target-eta-track'),
-    show_tracker_rules:         on('s-tracker-rules-track'),
-    show_unread_mail:           on('s-unread-mail-track'),
-    show_unread_notifications:  on('s-unread-notif-track'),
-    highlight_hnr:              on('s-hnr-highlight-track'),
-    show_goal_chips:            on('s-goal-chips-track'),
-    show_goal_pacing:           on('s-goal-pacing-track'),
-    show_rate_hovers:           on('s-rate-hover-track'),
-  } as AppSettings;
-}
-
-// A stand-in favicon: an inline data URI, never a real tracker's. The preview
-// must not reach out to a site the user may not even have an account on, and
-// the whole card is deliberately fictional.
-const PREVIEW_FAVICON =
-  'data:image/svg+xml;utf8,' + encodeURIComponent(
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><rect width="16" height="16" rx="4" fill="%236d56eb"/><path d="M4.5 11V5h2.2c1.2 0 2 .7 2 1.8s-.8 1.9-2 1.9H5.8V11zm1.3-3.4h.8c.6 0 .9-.3.9-.8s-.3-.8-.9-.8h-.8zM10 11V5h1.3v6z" fill="%23fff"/></svg>`
-      .replace(/#/g, '%23'));
-
-/** Render the live theme/display preview card from current form state. */
-export function renderThemePreview(): void {
-  const card = document.getElementById('theme-preview-card');
-  if (!card) return;
-  const s = previewSettings();
-
-  const nameTxt    = fmtTrackerName('Tracker Name', 'TrN', s.tracker_name_mode || 'name');
-  const groupBadge = renderGroupBadge(PREVIEW_GROUP, 'Elite', s, 'badge-group');
-  // Generic dummy username — matches the app's card-user styling (this is a
-  // public app, so no real username here).
-  const username   = renderUsername('Username', PREVIEW_GROUP, s, 'card-username private-blur');
-  const dot = (src: 'api' | 'scrape') =>
-    s.show_stat_sources ? `<span class="stat-src stat-src--${src}" style="margin-left:5px"></span>` : '';
-  const eta = (days: number) =>
-    s.show_target_etas === false ? ''
-      : `<span class="target-eta" style="margin-left:6px">≈ ${esc(fmtEtaDays(days, s.duration_format))}</span>`;
-  const chip = (kind: 'ontrack' | 'behind', label: string) =>
-    s.show_goal_chips === false ? ''
-      : ` <span class="goal-chip goal-chip--${kind}">${label}</span>`;
-  // The Detail page's pacing line, under a dated target (goalPacingLine in
-  // views/grid.ts renders the real one); the card stands in for that page.
-  const pacing = (text: string) =>
-    s.show_goal_pacing === false ? '' : `<div class="target-goal-line">${text}</div>`;
-  // Trend rate on hover — a tooltip on the stat, exactly as on a real card.
-  const rate = (text: string) =>
-    s.show_rate_hovers === false ? '' : ` title="${esc(text)}"`;
-  const flags =
-    (s.show_unread_mail !== false ? '<span class="unread-flag" title="Unread mail"><i class="fas fa-envelope"></i></span>' : '') +
-    (s.show_unread_notifications !== false ? '<span class="unread-flag" title="Unread notifications"><i class="fas fa-bell"></i></span>' : '');
-  // Green under 1, otherwise red unless the user has turned the highlight off.
-  const hnrColor = s.highlight_hnr === false ? 'text3' : 'red';
-  const rulesLine = s.show_tracker_rules === false ? ''
-    : `<div class="card-rules" style="margin-top:10px"><i class="fas fa-scale-balanced"></i><span>Ratio ≥ 1.0 · Seed ≥ 14 days · Login every 90 days</span></div>`;
-
-  card.innerHTML = `
-    <div class="theme-preview-head">
-      <span class="theme-preview-name">
-        <span class="theme-preview-dot"></span>
-        ${s.show_favicons ? `<img class="tracker-favicon" src="${PREVIEW_FAVICON}" alt="" style="width:14px;height:14px;flex-shrink:0">` : ''}
-        ${esc(nameTxt)}
-        ${flags}
-      </span>
-      <span class="badge-membership" title="Account age">6M 5W 4D</span>
-    </div>
-    <div class="card-user" style="margin-bottom:8px">
-      ${username}
-      ${groupBadge}
-    </div>
-    <div class="exp-event-banner" style="margin:8px 0 0">
-      ${PREVIEW_EVENT_ICON}
-      <span class="exp-event-text">Global Freeleech</span>
-      <span class="exp-event-ends">ends in 2d 4h</span>
-    </div>
-    <div class="theme-preview-stats" style="margin-top:10px">
-      <div class="stat-item"${rate('≈ 24.6 GiB per day')}><div class="stat-label">Uploaded</div><div class="stat-value green">${displaySize('8.24 TB', s)}${dot('api')}</div></div>
-      <div class="stat-item"><div class="stat-label">Ratio</div><div class="stat-value red">2.41${dot('api')}</div></div>
-      <div class="stat-item"><div class="stat-label">Buffer</div><div class="stat-value blue">${displaySize('3.10 TB', s)}${dot('scrape')}</div></div>
-      <div class="stat-item"><div class="stat-label">Avg Seed Time</div><div class="stat-value pink">88d${dot('scrape')}</div></div>
-      <div class="stat-item"${rate('≈ 3,423 per day')}><div class="stat-label">Bonus</div><div class="stat-value orange">14,208${dot('api')}</div></div>
-      <div class="stat-item"><div class="stat-label">Hit &amp; Runs</div><div class="stat-value ${hnrColor}">2${dot('scrape')}</div></div>
-    </div>
-    <div class="targets-section" style="margin-top:10px">
-      <div class="target-row">
-        <div class="target-header">
-          <span class="target-lbl">Ratio target</span>
-          <span class="target-vals">2.41 <span class="tgt">/ 3.00</span>${eta(44)}</span>
-        </div>
-        <div class="progress-track"><div class="progress-fill green" style="width:80%"></div></div>
-      </div>
-      <div class="target-row">
-        <div class="target-header">
-          <span class="target-lbl">Seed time</span>
-          <span class="target-vals">88d <span class="tgt">/ 120d</span>${eta(32)}${chip('ontrack', 'on track')}</span>
-        </div>
-        <div class="progress-track"><div class="progress-fill amber" style="width:43%"></div></div>
-      </div>
-      <div class="target-row">
-        <div class="target-header">
-          <span class="target-lbl">Upload target</span>
-          <span class="target-vals">${displaySize('1.8 TB', s)} <span class="tgt">/ ${displaySize('10 TB', s)}</span>${eta(852)}${chip('behind', 'behind')}</span>
-        </div>
-        <div class="progress-track"><div class="progress-fill red" style="width:18%"></div></div>
-        ${pacing(`behind — needs ${esc(displaySize('96.4 GB', s))}/day, doing ${esc(displaySize('24.6 GB', s))}/day`)}
-      </div>
-    </div>
-    ${rulesLine}
-    <div class="theme-preview-actions">
-      <span class="btn btn-primary btn-sm" role="presentation">Refresh</span>
-      <span class="btn btn-ghost btn-sm" role="presentation">Details</span>
-      <span class="btn btn-danger btn-sm" role="presentation">Remove</span>
-      <span class="theme-preview-srcs">
-        <span class="stat-src stat-src--api"></span>API
-        <span class="stat-src stat-src--scrape" style="margin-left:8px"></span>Scrape
-      </span>
-    </div>`;
-}
-
-// ── Account / login protection (Settings → General) ──────────────────────────
-
-function acctVal(id: string): string {
-  return (document.getElementById(id) as HTMLInputElement | null)?.value ?? '';
-}
-
-function acctError(msg: string) {
-  const el = document.getElementById('s-acct-error');
-  if (el) { el.textContent = msg; el.style.display = msg ? 'block' : 'none'; }
-}
-
-/** Minimum password length. The server is authoritative and reports it in
- *  /api/auth/status; this is the fallback before that response arrives. */
-let _minPwLen = 12;
-
-/** Length-only strength read-out. Composition rules ("must contain a symbol")
- *  push people towards short predictable passwords that tick every box, so the
- *  meter rewards the one thing that actually helps: more characters. */
-export function passwordStrength(pw: string): { label: string; color: string; pct: number } {
-  const n = pw.length;
-  if (n === 0) return { label: '', color: 'text3', pct: 0 };
-  // The too-short range is compressed into the bottom third so the bar only
-  // ever grows: filling it further as you approach the floor, then further
-  // again once past it. Scaling it across the full width made an invalid
-  // password look stronger than a valid one.
-  if (n < _minPwLen) {
-    const missing = _minPwLen - n;
-    return {
-      label: `Too short — ${missing} more character${missing === 1 ? '' : 's'}`,
-      color: 'red',
-      pct: Math.round((n / _minPwLen) * 33),
-    };
-  }
-  if (n < 16) return { label: 'Acceptable', color: 'amber', pct: 55 };
-  if (n < 20) return { label: 'Good',       color: 'green', pct: 78 };
-  return { label: 'Excellent — a passphrase like this is very hard to crack', color: 'green', pct: 100 };
-}
-
-/** Live meter under a new-password field. Wired via oninput. */
-export function acctPwMeter(inputId: string, meterId: string): void {
-  const pw = (document.getElementById(inputId) as HTMLInputElement | null)?.value ?? '';
-  const box = document.getElementById(meterId);
-  if (!box) return;
-  const s = passwordStrength(pw);
-  box.innerHTML = pw
-    ? `<div class="pw-meter-track"><div class="pw-meter-fill" style="width:${s.pct}%;background:var(--${s.color})"></div></div>
-       <div class="pw-meter-label" style="color:var(--${s.color})">${esc(s.label)}</div>`
-    : '';
-}
-
-function pwField(id: string, placeholder: string): string {
-  return `<input class="form-input" type="password" id="${id}" placeholder="${esc(placeholder)}"
-            autocomplete="new-password" oninput="acctPwMeter('${id}','${id}-meter')"/>
-          <div class="pw-meter" id="${id}-meter"></div>`;
-}
-
-/** Render the Account section based on whether login protection is configured. */
-export async function renderAccountSection(): Promise<void> {
-  const box = document.getElementById('s-account-section');
-  if (!box) return;
-  const { ok, data } = await api.fetchAuthStatus();
-  if (!ok) {
-    box.innerHTML = `<div style="font-size:12px;color:var(--text3)">Could not load account status.</div>`;
-    return;
-  }
-  if (data.min_password_len) _minPwLen = data.min_password_len;
-  const errBox = `<div id="s-acct-error" class="login-error" style="display:none;margin-top:10px"></div>`;
-
-  if (!data.configured) {
-    box.innerHTML = `
-      <div style="font-size:12px;color:var(--text3);margin-bottom:12px">Protect this instance with a username and password. Recommended if Yata is reachable beyond <code>localhost</code> (an open port). Once enabled, signing in is required.</div>
-      <div style="display:flex;flex-direction:column;gap:8px;max-width:320px">
-        <input class="form-input" type="text" id="s-acct-username" placeholder="Username" autocomplete="username"/>
-        ${pwField('s-acct-password', `Password (min ${_minPwLen} characters)`)}
-        <input class="form-input" type="password" id="s-acct-password2" placeholder="Confirm password" autocomplete="new-password"/>
-      </div>
-      ${errBox}
-      <button type="button" class="btn btn-primary btn-sm" style="margin-top:12px" onclick="accountSetup()">Enable login protection</button>
-      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;color:var(--text3);margin-top:16px">
-        <input type="checkbox" id="s-login-warn" ${appSettings.hide_login_warning ? '' : 'checked'} onchange="setLoginWarnVisible(this.checked)" style="accent-color:var(--accent)"/>
-        Warn me on the dashboard while login protection is off
-      </label>`;
-    return;
-  }
-
-  // Grandfathered account: the password predates the current floor. A nudge,
-  // never a forced reset — locking someone out of their own dashboard over a
-  // policy change would be worse than the password.
-  const weakNote = data.password_weak
-    ? `<div class="acct-nudge">
-         <i class="fas fa-triangle-exclamation" style="color:var(--amber)"></i>
-         <div>Your password is shorter than the current ${_minPwLen}-character minimum. It still works, but a longer one is worth the minute it takes — especially as Yata holds your tracker API keys.</div>
-       </div>`
-    : '';
-
-  box.innerHTML = `
-    <div style="font-size:12px;color:var(--text);margin-bottom:4px"><i class="fas fa-lock" style="margin-right:6px;color:var(--green)"></i>Login protection is <strong>on</strong> — signed in as <strong>${esc(data.username ?? '')}</strong>.</div>
-    ${weakNote}
-    <div style="font-size:13px;font-weight:600;color:var(--text);margin:14px 0 8px">Change password</div>
-    <div style="display:flex;flex-direction:column;gap:8px;max-width:320px">
-      <input class="form-input" type="password" id="s-acct-curpw" placeholder="Current password" autocomplete="current-password"/>
-      ${pwField('s-acct-newpw', `New password (min ${_minPwLen} characters)`)}
-      <input class="form-input" type="password" id="s-acct-newpw2" placeholder="Confirm new password" autocomplete="new-password"/>
-    </div>
-    ${errBox}
-    <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
-      <button type="button" class="btn btn-primary btn-sm" onclick="accountChangePassword()">Change password</button>
-      <button type="button" class="btn btn-ghost btn-sm" onclick="doLogout()">Log out</button>
-    </div>
-
-    <div style="font-size:13px;font-weight:600;color:var(--text);margin:20px 0 6px">Two-factor authentication</div>
-    <div id="s-2fa-section"></div>
-
-    <div class="acct-danger-row">
-      <button type="button" class="btn btn-ghost btn-sm acct-danger-btn" onclick="toggleAcctPanel('s-acct-disable')">Disable login protection</button>
-      <span class="form-hint">Removes the account and turns login off.</span>
-    </div>
-    <div class="acct-panel" id="s-acct-disable" hidden>
-      <input class="form-input" type="password" id="s-acct-disablepw" placeholder="Current password" autocomplete="current-password" style="max-width:220px"/>
-      ${data.totp_enabled ? `<input class="form-input" type="text" id="s-acct-disablecode" placeholder="Code" inputmode="numeric" autocomplete="one-time-code" maxlength="16" style="max-width:120px"/>` : ''}
-      <button type="button" class="btn btn-danger btn-sm" onclick="accountDisable()">Confirm &mdash; turn login off</button>
-      <button type="button" class="btn btn-ghost btn-sm" onclick="toggleAcctPanel('s-acct-disable')">Cancel</button>
-    </div>`;
-
-  render2FASection(data.totp_enabled === true, data.recovery_codes_left);
-}
-
-// ── Two-factor authentication (Settings → General → Account) ─────────────────
-
-/** Renders the 2FA block in one of its three states: off, mid-enrolment, on. */
-function render2FASection(enabled: boolean, codesLeft?: number): void {
-  const box = document.getElementById('s-2fa-section');
-  if (!box) return;
-
-  if (!enabled) {
-    box.innerHTML = `
-      <div style="font-size:12px;color:var(--text3);margin-bottom:10px">A code from your phone on top of your password. Worth turning on if Yata is reachable from outside your network — a password alone is one leak away from someone else's hands. Works with any authenticator app.</div>
-      <button type="button" class="btn btn-primary btn-sm" onclick="toggleAcctPanel('s-2fa-setup')">Set up two-factor</button>
-      <div class="acct-panel" id="s-2fa-setup" hidden>
-        <input class="form-input" type="password" id="s-2fa-pw" placeholder="Current password" autocomplete="current-password" style="max-width:220px"/>
-        <button type="button" class="btn btn-primary btn-sm" onclick="twoFactorStart()">Continue</button>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="toggleAcctPanel('s-2fa-setup')">Cancel</button>
-      </div>
-      <div id="s-2fa-error" class="login-error" style="display:none;margin-top:10px"></div>
-      <div id="s-2fa-enrol"></div>`;
-    return;
-  }
-
-  const low = (codesLeft ?? 0) <= 2;
-  box.innerHTML = `
-    <div style="font-size:12px;color:var(--text);margin-bottom:6px"><i class="fas fa-shield-halved" style="margin-right:6px;color:var(--green)"></i>Two-factor authentication is <strong>on</strong>.</div>
-    <div style="font-size:11px;color:var(--${low ? 'amber' : 'text3'});margin-bottom:10px">
-      ${codesLeft ?? 0} recovery code${codesLeft === 1 ? '' : 's'} remaining${low ? ' — generate a new set before you run out, or losing your phone locks you out.' : '.'}
-    </div>
-    <div class="acct-danger-row">
-      <button type="button" class="btn btn-ghost btn-sm" onclick="toggleAcctPanel('s-2fa-regen')">New recovery codes</button>
-      <button type="button" class="btn btn-ghost btn-sm acct-danger-btn" onclick="toggleAcctPanel('s-2fa-off')">Turn two-factor off</button>
-    </div>
-    <div class="acct-panel" id="s-2fa-regen" hidden>
-      <input class="form-input" type="password" id="s-2fa-pw" placeholder="Current password" autocomplete="current-password" style="max-width:200px"/>
-      <button type="button" class="btn btn-primary btn-sm" onclick="twoFactorRegenerate()">Generate new codes</button>
-      <button type="button" class="btn btn-ghost btn-sm" onclick="toggleAcctPanel('s-2fa-regen')">Cancel</button>
-    </div>
-    <div class="acct-panel" id="s-2fa-off" hidden>
-      <input class="form-input" type="password" id="s-2fa-offpw" placeholder="Current password" autocomplete="current-password" style="max-width:180px"/>
-      <input class="form-input" type="text" id="s-2fa-code" placeholder="Code" inputmode="numeric" autocomplete="one-time-code" maxlength="16" style="max-width:120px"/>
-      <button type="button" class="btn btn-danger btn-sm" onclick="twoFactorDisable()">Confirm &mdash; turn off</button>
-      <button type="button" class="btn btn-ghost btn-sm" onclick="toggleAcctPanel('s-2fa-off')">Cancel</button>
-    </div>
-    <div id="s-2fa-error" class="login-error" style="display:none;margin-top:10px"></div>
-    <div id="s-2fa-enrol"></div>`;
-}
-
-/** Show or hide one of the Account section's confirm panels.
- *
- *  A password box sitting on screen for an action nobody is taking is both
- *  noise and an invitation to type a password into the wrong one — there were
- *  three of them, for three different actions, all visible at once. The field
- *  now appears when the action is asked for, and closing clears it so a typed
- *  password does not linger. Opening one closes the others. */
-export function toggleAcctPanel(id: string): void {
-  const panel = document.getElementById(id);
-  if (!panel) return;
-  const opening = panel.hidden;
-  for (const other of document.querySelectorAll<HTMLElement>('#s-account-section .acct-panel')) {
-    if (other !== panel) { other.hidden = true; clearPanelInputs(other); }
-  }
-  panel.hidden = !opening;
-  if (opening) panel.querySelector<HTMLInputElement>('input')?.focus();
-  else clearPanelInputs(panel);
-}
-
-function clearPanelInputs(panel: HTMLElement): void {
-  for (const input of panel.querySelectorAll<HTMLInputElement>('input')) input.value = '';
-}
-
-function twoFactorError(msg: string) {
-  const el = document.getElementById('s-2fa-error');
-  if (el) { el.textContent = msg; el.style.display = msg ? 'block' : 'none'; }
-}
-
-/** Step one: get a secret + QR, and show them until a code proves it works. */
-export async function twoFactorStart(): Promise<void> {
-  twoFactorError('');
-  const pw = acctVal('s-2fa-pw');
-  if (!pw) { twoFactorError('Enter your current password to continue.'); return; }
-  const { ok, data, status } = await api.authTOTPStart(pw);
-  if (!ok) {
-    twoFactorError(status === 401 ? 'That password is not correct.' : 'Could not start two-factor setup.');
-    return;
-  }
-  const panel = document.getElementById('s-2fa-enrol');
-  if (!panel) return;
-  panel.innerHTML = `
-    <div class="totp-enrol">
-      <div class="totp-enrol-steps">
-        <div style="font-weight:600;color:var(--text);margin-bottom:8px">1. Scan this with your authenticator app</div>
-        <div style="font-size:11px;color:var(--text3);margin-bottom:10px">Google Authenticator, Microsoft Authenticator, Aegis, 1Password — any of them.</div>
-        <div style="font-weight:600;color:var(--text);margin:14px 0 6px">Can't scan it?</div>
-        <div style="font-size:11px;color:var(--text3);margin-bottom:6px">Add an account manually and type this key in:</div>
-        <code class="totp-secret" id="s-2fa-secret">${esc(data.secret)}</code>
-        <button type="button" class="btn btn-ghost btn-sm" style="margin-top:6px" onclick="copyTOTPSecret()">Copy key</button>
-        <div style="font-weight:600;color:var(--text);margin:16px 0 6px">2. Enter the code it shows</div>
-        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
-          <input class="form-input" type="text" id="s-2fa-verify" placeholder="6-digit code" inputmode="numeric"
-                 autocomplete="one-time-code" maxlength="6" style="max-width:140px"/>
-          <button type="button" class="btn btn-primary btn-sm" onclick="twoFactorEnable()">Verify &amp; turn on</button>
-        </div>
-        <div style="font-size:11px;color:var(--text3);margin-top:8px">Nothing changes until this code checks out — so a mistyped key can't lock you out.</div>
-      </div>
-      <div class="totp-qr">${data.qr_svg || '<div style="font-size:11px;color:var(--text3)">QR unavailable — use the key on the left.</div>'}</div>
-    </div>`;
-  _pendingSecret = data.secret_compact;
-  (document.getElementById('s-2fa-verify') as HTMLInputElement | null)?.focus();
-}
-
-/** The secret being enrolled, held here rather than passed through an inline
- *  handler — attribute escaping happens before the JS parser sees the value,
- *  so a string in an onclick can never be made safe by escaping alone. */
-let _pendingSecret = '';
-
-export async function copyTOTPSecret(): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(_pendingSecret);
-    _sd?.toast('Setup key copied', 'success');
-  } catch {
-    _sd?.toast('Could not copy — select the key and copy it manually', 'error');
-  }
-}
-
-/** Step two: verify a generated code, which switches 2FA on and issues the
- *  recovery codes. */
-export async function twoFactorEnable(): Promise<void> {
-  twoFactorError('');
-  const code = acctVal('s-2fa-verify').trim();
-  if (!code) { twoFactorError('Enter the code from your authenticator app.'); return; }
-  const { ok, data } = await api.authTOTPEnable(code);
-  if (!ok || !data.ok) {
-    // Another tab got there first: redraw the section so it shows the real
-    // state, then say what happened (the redraw clears the old message).
-    if (data.error === 'totp_already_enabled' || data.error === 'totp_setup_changed') {
-      await renderAccountSection();
-      twoFactorError(data.error === 'totp_already_enabled'
-        ? 'Two-factor authentication was already turned on, in another tab or window.'
-        : 'Setup was restarted or cancelled in another tab, so this key no longer applies. Two-factor authentication is still off.');
-      return;
-    }
-    twoFactorError(data.error === 'totp_invalid'
-      ? 'That code did not match. Codes change every 30 seconds — try the one showing now.'
-      : 'Could not enable two-factor authentication.');
-    return;
-  }
-  _sd?.toast('Two-factor authentication enabled', 'success');
-  await renderAccountSection();
-  showRecoveryCodes(data.recovery_codes ?? []);
-}
-
-/** Turn 2FA off — needs the password and a current second factor. */
-export async function twoFactorDisable(): Promise<void> {
-  twoFactorError('');
-  const pw = acctVal('s-2fa-offpw');
-  const code = acctVal('s-2fa-code').trim();
-  if (!pw || !code) { twoFactorError('Enter your password and a current code.'); return; }
-  if (!confirm('Turn off two-factor authentication?\n\nYour account will be protected by its password alone, and your recovery codes will stop working.')) return;
-  const { ok, data, status } = await api.authTOTPDisable(pw, code);
-  if (!ok || !data.ok) {
-    twoFactorError(status === 401 && data.error === 'totp_invalid'
-      ? 'That code is not valid.'
-      : status === 401 ? 'That password is not correct.'
-      : 'Could not turn off two-factor authentication.');
-    return;
-  }
-  _sd?.toast('Two-factor authentication turned off', 'success');
-  await renderAccountSection();
-}
-
-/** Issue a fresh set of recovery codes, invalidating the old ones. */
-export async function twoFactorRegenerate(): Promise<void> {
-  twoFactorError('');
-  const pw = acctVal('s-2fa-pw');
-  if (!pw) { twoFactorError('Enter your current password to continue.'); return; }
-  if (!confirm('Generate new recovery codes?\n\nYour existing codes will stop working immediately.')) return;
-  const { ok, data, status } = await api.authTOTPRegenerateRecovery(pw);
-  if (!ok || !data.ok) {
-    twoFactorError(status === 401 ? 'That password is not correct.' : 'Could not generate new recovery codes.');
-    return;
-  }
-  await renderAccountSection();
-  showRecoveryCodes(data.recovery_codes ?? []);
-}
-
-/** Show the codes once. Only their hashes are stored, so this is the single
- *  opportunity to save them — hence the deliberately obstructive panel. */
-function showRecoveryCodes(codes: string[]): void {
-  const panel = document.getElementById('s-2fa-enrol');
-  if (!panel || !codes.length) return;
-  panel.innerHTML = `
-    <div class="recovery-codes">
-      <div style="font-weight:600;color:var(--text);margin-bottom:4px"><i class="fas fa-key" style="margin-right:6px;color:var(--amber)"></i>Save your recovery codes</div>
-      <div style="font-size:11px;color:var(--text3);margin-bottom:10px">Each works once, in place of a code from your app — this is how you get back in if you lose your phone. They are shown now and never again.</div>
-      <div class="recovery-code-grid">${codes.map(c => `<code>${esc(c)}</code>`).join('')}</div>
-      <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
-        <button type="button" class="btn btn-ghost btn-sm" onclick="copyRecoveryCodes()">Copy all</button>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="downloadRecoveryCodes()">Download</button>
-        <button type="button" class="btn btn-primary btn-sm" onclick="dismissRecoveryCodes()">I've saved them</button>
-      </div>
-    </div>`;
-  _recoveryCodes = codes;
-}
-
-let _recoveryCodes: string[] = [];
-
-export async function copyRecoveryCodes(): Promise<void> {
-  try {
-    await navigator.clipboard.writeText(_recoveryCodes.join('\n'));
-    _sd?.toast('Recovery codes copied', 'success');
-  } catch {
-    _sd?.toast('Could not copy — select the codes and copy them manually', 'error');
-  }
-}
-
-export function downloadRecoveryCodes(): void {
-  const body = [
-    'Yata two-factor recovery codes',
-    'Each code can be used once, in place of a code from your authenticator app.',
-    '', ..._recoveryCodes, '',
-  ].join('\n');
-  const url = URL.createObjectURL(new Blob([body], { type: 'text/plain' }));
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = 'yata-recovery-codes.txt';
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
-export function dismissRecoveryCodes(): void {
-  _recoveryCodes = [];
-  const panel = document.getElementById('s-2fa-enrol');
-  if (panel) panel.innerHTML = '';
-}
-
-/** Create the first account (enable login protection). */
-export async function accountSetup(): Promise<void> {
-  acctError('');
-  const username = acctVal('s-acct-username').trim();
-  const pw = acctVal('s-acct-password');
-  const pw2 = acctVal('s-acct-password2');
-  if (!username) { acctError('Enter a username.'); return; }
-  if (pw.length < _minPwLen) { acctError(`Password must be at least ${_minPwLen} characters.`); return; }
-  if (pw !== pw2) { acctError('Passwords do not match.'); return; }
-  const { ok, data } = await api.authSetup(username, pw);
-  if (ok && data.ok) {
-    _sd?.toast('Login protection enabled', 'success');
-    await renderAccountSection();
-  } else {
-    acctError(pwErrorText(data.error) ?? 'Could not enable login protection.');
-  }
-}
-
-/** Maps the server's password-policy error codes to something readable. */
-function pwErrorText(err?: string): string | null {
-  if (err === 'password_too_short') return `Password must be at least ${_minPwLen} characters.`;
-  // bcrypt ignores anything past 72 bytes, so a longer one is refused rather
-  // than silently half-checked.
-  if (err === 'password_too_long') return 'Password is too long — 72 characters maximum.';
-  return null;
-}
-
-/** Change the account password. */
-export async function accountChangePassword(): Promise<void> {
-  acctError('');
-  const cur = acctVal('s-acct-curpw');
-  const nw = acctVal('s-acct-newpw');
-  const nw2 = acctVal('s-acct-newpw2');
-  if (nw.length < _minPwLen) { acctError(`New password must be at least ${_minPwLen} characters.`); return; }
-  if (nw !== nw2) { acctError('New passwords do not match.'); return; }
-  const { ok, data, status } = await api.authChangePassword(cur, nw);
-  if (ok && data.ok) {
-    _sd?.toast('Password changed', 'success');
-    await renderAccountSection();
-  } else {
-    acctError(pwErrorText(data.error) ?? (status === 401 ? 'Current password is incorrect.' : 'Could not change password.'));
-  }
-}
-
-/** Disable login protection (remove the account). Needs a code when 2FA is on. */
-export async function accountDisable(): Promise<void> {
-  acctError('');
-  const pw = acctVal('s-acct-disablepw');
-  const needsCode = document.getElementById('s-acct-disablecode') !== null;
-  const code = acctVal('s-acct-disablecode').trim();
-  if (!pw) { acctError('Enter your current password to confirm.'); return; }
-  if (needsCode && !code) { acctError('Enter your password and a current code.'); return; }
-  const { ok, data, status } = await api.authDisable(pw, code || undefined);
-  if (ok && data.ok) {
-    _sd?.toast('Login protection disabled', 'success');
-    await renderAccountSection();
-  } else {
-    acctError(status === 401 && data.error === 'totp_invalid' ? 'That code is not valid.'
-      : status === 401 ? 'Current password is incorrect.'
-      : status === 429 ? 'Too many failed attempts. Try again later.'
-      : 'Could not disable login protection.');
-  }
-}
-
-// ── Config export (Settings → General → Data) ────────────────────────────────
-//
-// The export is the one artifact Yata produces that is never safe to share, so
-// it is the one download that asks twice: a warning aimed at the person who
-// has been ASKED for the file, and the account password, which a borrowed
-// session does not supply.
-
-function exportEl<T extends HTMLElement>(id: string): T | null {
-  return document.getElementById(id) as T | null;
-}
-
-function exportError(msg: string): void {
-  const el = exportEl('s-export-error');
-  if (!el) return;
-  el.textContent = msg;
-  el.style.display = msg ? '' : 'none';
-}
-
-/** Reveal the confirmation, showing the password fields the account needs. */
-export async function openExportConfirm(): Promise<void> {
-  const box = exportEl('s-export-confirm');
-  if (!box) return;
-  box.style.display = '';
-  exportError('');
-
-  // An instance with no account has no password to ask for — the backend
-  // skips the check there too, so asking would be a prompt nothing can answer.
-  const { data } = await api.fetchAuthStatus();
-  const authRow = exportEl('s-export-authrow');
-  const pw = exportEl<HTMLInputElement>('s-export-pw');
-  const code = exportEl<HTMLInputElement>('s-export-code');
-  if (authRow) authRow.style.display = data.configured ? '' : 'none';
-  if (code) code.style.display = data.configured && data.totp_enabled ? '' : 'none';
-  if (pw) { pw.value = ''; if (data.configured) pw.focus(); }
-  if (code) code.value = '';
-}
-
-export function cancelExportConfirm(): void {
-  const box = exportEl('s-export-confirm');
-  if (box) box.style.display = 'none';
-  const pw = exportEl<HTMLInputElement>('s-export-pw');
-  const code = exportEl<HTMLInputElement>('s-export-code');
-  if (pw) pw.value = '';
-  if (code) code.value = '';
-  exportError('');
-}
-
-/** Re-authenticate, then save the returned blob as a file. */
-export async function confirmExportConfig(): Promise<void> {
-  exportError('');
-  const pw = exportEl<HTMLInputElement>('s-export-pw')?.value ?? '';
-  const code = exportEl<HTMLInputElement>('s-export-code')?.value ?? '';
-
-  const res = await api.exportConfigFile(pw, code);
-  if (!res.ok) {
-    exportError(exportErrorText(res));
-    return;
-  }
-  // The browser cannot save a POST response by navigating to it, so the blob
-  // is turned into a one-shot object URL and clicked.
-  const url = URL.createObjectURL(res.blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = 'yata-config.json';
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
-
-  cancelExportConfirm();
-  _sd?.toast('Backup downloaded — keep it private', 'success');
-}
-
-function exportErrorText(res: Extract<api.ConfigExportResult, { ok: false }>): string {
-  if (res.error === 'locked') {
-    const mins = Math.ceil((res.retryAfter ?? 0) / 60);
-    return `Too many failed attempts. Try again in ${mins} minute${mins === 1 ? '' : 's'}.`;
-  }
-  if (res.error === 'totp_invalid') return 'That authenticator code is not valid.';
-  if (res.status === 401) return 'That password is not correct.';
-  if (res.status === 0) return 'Could not reach Yata.';
-  return 'Could not export the configuration.';
-}
-
-// ── Config backups (Settings → General → Data) ───────────────────────────────
-
-/** Render the list of existing config backups. */
-export async function renderBackupList(): Promise<void> {
-  const el = document.getElementById('s-backup-list');
-  if (!el) return;
-  const { ok, data } = await api.fetchBackups();
-  if (!ok) { el.textContent = ''; return; }
-  const list = data.backups ?? [];
-  if (!list.length) {
-    el.innerHTML = `<span style="font-style:italic">No backups yet.</span>`;
-    return;
-  }
-  const rows = list.slice(0, 10).map(b =>
-    `<div>${esc(b.name)} <span style="color:var(--text3)">· ${fmtBytes(b.size)} · ${new Date(b.mod_time * 1000).toLocaleString()}</span></div>`
-  ).join('');
-  el.innerHTML =
-    `<div style="margin-bottom:5px;color:var(--text2)">${list.length} backup${list.length > 1 ? 's' : ''} in <code>${esc(data.dir)}</code></div>${rows}`;
-}
-
-/** Create an on-demand backup now, then refresh the list. */
-export async function backupNow(): Promise<void> {
-  const { ok } = await api.createBackup();
-  if (ok) { _sd?.toast('Backup created', 'success'); await renderBackupList(); }
-  else _sd?.toast('Backup failed', 'error');
-}
-
-// ── Version / update check (General tab) ─────────────────────────────────────
-
-function renderUpdateStatus(s: UpdateStatus, checked: boolean): void {
-  const rows: [string, keyof UpdateStatus][] = [['app', 'app'], ['defs', 'defs'], ['pathways', 'pathways']];
-  for (const [id, key] of rows) {
-    const comp = s[key] as { current: string; latest?: string; update_available: boolean };
-    setVal2(`s-ver-${id}`, comp.current || '—');
-    const badge = document.getElementById(`s-ver-${id}-badge`);
-    if (!badge) continue;
-    if (comp.update_available) {
-      badge.className = 'ver-badge out';
-      badge.textContent = `update available → ${comp.latest}`;
-    } else if (checked && comp.latest) {
-      badge.className = 'ver-badge ok';
-      badge.textContent = 'up to date';
-    } else {
-      badge.className = 'ver-badge';
-      badge.textContent = '';
-    }
-  }
-  // Build identity. Both rows stay hidden on an unstamped build rather than
-  // showing an empty value, which reads as a fault rather than as "not
-  // recorded".
-  const commitRow = document.getElementById('s-ver-commit-row');
-  if (commitRow) {
-    commitRow.hidden = !s.commit;
-    if (s.commit) {
-      setVal2('s-ver-commit', s.commit);
-      // "-dirty" means the working tree had uncommitted changes, so the SHA
-      // does NOT describe the code that produced this binary. Worth calling
-      // out: it is the difference between a reproducible build and a local one.
-      const badge = document.getElementById('s-ver-commit-badge');
-      if (badge) {
-        const dirty = s.commit.endsWith('-dirty');
-        badge.className = dirty ? 'ver-badge out' : 'ver-badge';
-        badge.textContent = dirty ? 'built from uncommitted changes' : '';
-      }
-    }
-  }
-  const builtRow = document.getElementById('s-ver-built-row');
-  if (builtRow) {
-    builtRow.hidden = !s.build_date;
-    if (s.build_date) {
-      const d = new Date(s.build_date);
-      setVal2('s-ver-built', isNaN(d.getTime()) ? s.build_date : d.toLocaleString());
-    }
-  }
-
-  const status = document.getElementById('s-update-status');
-  if (status) {
-    if (s.error) status.textContent = `Check failed: ${s.error}`;
-    else if (s.checked_at) status.textContent = `Last checked ${new Date(s.checked_at * 1000).toLocaleString()}`;
-    else status.textContent = '';
-  }
-}
-
-function setVal2(id: string, text: string) { const el = document.getElementById(id); if (el) el.textContent = text; }
-
-/** Load cached update status (no network) on tab open. */
-async function loadUpdateStatus(): Promise<void> {
-  const { ok, data } = await api.fetchUpdateStatus();
-  if (ok) renderUpdateStatus(data, !!data.checked_at);
-}
-
-/** "Check for updates" — contacts GitHub now. */
-export async function checkForUpdates(): Promise<void> {
-  const btn = document.getElementById('s-update-check') as HTMLButtonElement | null;
-  const status = document.getElementById('s-update-status');
-  if (btn) { btn.disabled = true; btn.textContent = 'Checking…'; }
-  if (status) status.textContent = 'Contacting GitHub…';
-  const { ok, data } = await api.runUpdateCheck();
-  if (btn) { btn.disabled = false; btn.textContent = 'Check for updates'; }
-  if (ok) {
-    renderUpdateStatus(data, true);
-    const any = data.app.update_available || data.defs.update_available || data.pathways.update_available;
-    _sd?.toast(any ? 'Updates available — see About' : 'Everything is up to date', any ? 'success' : 'success');
-  } else {
-    _sd?.toast('Update check failed', 'error');
-  }
-}
-
-/** Persist the daily-auto-check opt-in immediately (like the other toggles).
- *  On failure, revert appSettings AND the checkbox — mirrors togglePrivacyQuick
- *  (main.ts) — so the UI never claims a setting persisted when it didn't. */
-export async function toggleAutoUpdate(): Promise<void> {
-  if (!_sd) return;
-  const cb = document.getElementById('s-update-auto') as HTMLInputElement | null;
-  const on = cb?.checked ?? false;
-  appSettings.update_check_auto = on;
-  const { ok } = await patchSettingsNow({ update_check_auto: on });
-  if (ok) {
-    // Queued behind a form save, whose reload may have put the old value back.
-    appSettings.update_check_auto = on;
-    if (cb) cb.checked = on;
-    _sd.toast(on ? 'Daily update check on' : 'Daily update check off', 'success');
-  } else {
-    appSettings.update_check_auto = !on;
-    if (cb) cb.checked = !on;
-    _sd.toast('Failed to save — daily update check unchanged', 'error');
-  }
-}
-
-/** Draw the chips from the saved list.
- *
- *  The remove button carries no inline handler. It used to interpolate the
- *  hostname into an onclick through jsId(), whose allowlist is
- *  [A-Za-z0-9_-] — so every name containing a dot became the empty string and
- *  no × worked at all. Reaching for a stronger escape would have fixed the
- *  symptom; not building code out of user text is the actual answer, and it
- *  closes the "paste this in here" shape of problem for good. The click is
- *  delegated below and reads data-host, which is data and stays data. */
-export function renderAllowedHosts(): void {
-  const list = document.getElementById('s-host-list');
-  if (!list) return;
-  const hosts = appSettings.allowed_hosts ?? [];
-  list.innerHTML = hosts.length
-    ? hosts.map(h => `<span class="host-chip" data-host="${esc(h)}">
-        <span class="host-chip-name">${esc(h)}</span>
-        <button type="button" class="host-chip-x" data-host-remove title="Stop answering to this name" aria-label="Remove ${esc(h)}">&times;</button>
-      </span>`).join('')
-    : `<span class="host-empty">No names set &mdash; IP and localhost still work.</span>`;
-  wireHostList(list);
-}
-
-function wireHostList(list: HTMLElement): void {
-  if (list.dataset['wired']) return;
-  list.dataset['wired'] = '1';
-  list.addEventListener('click', e => {
-    const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-host-remove]');
-    if (!btn) return;
-    const host = btn.closest<HTMLElement>('[data-host]')?.dataset['host'];
-    if (host) void removeAllowedHost(host);
-  });
-}
-
-/** Add whatever is in the box. A pasted comma- or space-separated run still
- *  works, because that is how this field used to be filled in and muscle
- *  memory outlives a redesign. */
-export async function addAllowedHost(): Promise<void> {
-  const input = document.getElementById('s-host-input') as HTMLInputElement | null;
-  if (!input) return;
-  const parts = parseHosts(input.value);
-  if (!parts.length) { input.focus(); return; }
-  if (await commitAllowedHosts({ allowed_hosts_add: parts })) input.value = '';
-  input.focus();
-}
-
-export async function removeAllowedHost(host: string): Promise<void> {
-  await commitAllowedHosts({ allowed_hosts_remove: [host] });
-}
-
-/** Change the hostname list, redrawing from whatever actually stuck. Resolves
- *  false when the change is refused.
- *
- *  Worth getting right: someone typing their domain here is usually doing it
- *  BEFORE they travel, and will not find out it failed until they are away
- *  from the machine. So a rejection has to be visible now, not silent. */
-async function commitAllowedHosts(edit: HostEdits): Promise<boolean> {
-  if (!_sd) return false;
-  // In turn with this tab's other saves, so a name removed and added again
-  // quickly ends up on the list.
-  const { ok, data } = await _settings.run(async () => {
-    const res = await api.patchSettings(edit);
-    if (res.ok) appSettings.allowed_hosts = res.data.allowed_hosts ?? [];
-    return res;
-  });
-  const hosts = appSettings.allowed_hosts ?? [];
-  if (ok) {
-    renderAllowedHosts();
-    _sd.toast(hosts.length
-      ? `Yata will answer to ${hosts.join(', ')}`
-      : 'Hostnames cleared — IP and localhost access still work', 'success');
-    return true;
-  }
-  renderAllowedHosts();
-  _sd.toast((data as { error?: string })?.error ?? 'Could not save the hostname list', 'error');
-  return false;
-}
-
-/** Persist the reverse-proxy header opt-in immediately (like the other toggles).
- *  On failure, revert appSettings AND the checkbox — mirrors togglePrivacyQuick
- *  (main.ts) — so the UI never claims a setting persisted when it didn't. */
-export async function toggleTrustProxy(): Promise<void> {
-  if (!_sd) return;
-  const cb = document.getElementById('s-trust-proxy') as HTMLInputElement | null;
-  const on = cb?.checked ?? false;
-  appSettings.trust_proxy_headers = on;
-  const { ok } = await patchSettingsNow({ trust_proxy_headers: on });
-  if (ok) {
-    appSettings.trust_proxy_headers = on;
-    if (cb) cb.checked = on;
-    _sd.toast(on ? 'Proxy headers trusted' : 'Proxy headers ignored', 'success');
-  } else {
-    appSettings.trust_proxy_headers = !on;
-    if (cb) cb.checked = !on;
-    _sd.toast('Failed to save — proxy header trust unchanged', 'error');
-  }
-}
-
-/** Populate the settings page form from current settings (no modal — full page). */
-const onPreviewToggle = (): void => renderThemePreview();
-
-export function openSettingsPage(settings: AppSettings, _meta: unknown[], deps: SettingsDeps) {
-  _sd = deps;
-  (document.getElementById('s-qui-url') as HTMLInputElement).value = settings.qui_url ?? 'http://localhost:7476';
-  // Mask round-trip: show the mask sentinel (NOT a blank field) when a key is
-  // stored — saving sends it back unchanged; typing replaces; clearing clears.
-  (document.getElementById('s-qui-key') as HTMLInputElement).value = settings.qui_api_key ?? '';
-  setPlaceholder('s-qui-key', settings.qui_api_key ? `${MASKED_KEY} = keep current key` : 'Your qui API key');
-  (document.getElementById('s-qui-seedsize-mode') as HTMLSelectElement).value = settings.qui_seedsize_mode ?? 'off';
-  const quiAlertsTrack = document.getElementById('s-qui-alerts-track');
-  if (quiAlertsTrack) setSwitch(quiAlertsTrack, settings.qui_alerts_enabled);
-
-  const faviconTrack = document.getElementById('s-favicon-track');
-  const privateTrack = document.getElementById('s-private-track');
-  const quiBarsTrack = document.getElementById('s-qui-bars-track');
-  const statSrcTrack = document.getElementById('s-stat-src-track');
-  if (faviconTrack) setSwitch(faviconTrack, settings.show_favicons);
-  if (privateTrack) setSwitch(privateTrack, settings.private_mode);
-  if (quiBarsTrack) setSwitch(quiBarsTrack, settings.qui_bars_visible !== false);
-  applyQuiOptionsEnabled(settings.qui_bars_visible !== false);
-  if (statSrcTrack) setSwitch(statSrcTrack, settings.show_stat_sources);
-  const pwEtaTrack = document.getElementById('s-pw-eta-track');
-  if (pwEtaTrack) setSwitch(pwEtaTrack, settings.show_pathway_etas !== false);
-  const pwDisabledTrack = document.getElementById('s-pw-disabled-track');
-  if (pwDisabledTrack) setSwitch(pwDisabledTrack, settings.pathways_include_disabled);
-  const trendTrack = document.getElementById('s-trend-est-track');
-  if (trendTrack) setSwitch(trendTrack, settings.show_trend_estimates !== false);
-  const targetEtaTrack = document.getElementById('s-target-eta-track');
-  if (targetEtaTrack) setSwitch(targetEtaTrack, settings.show_target_etas !== false);
-  const rateHoverTrack = document.getElementById('s-rate-hover-track');
-  if (rateHoverTrack) setSwitch(rateHoverTrack, settings.show_rate_hovers !== false);
-  const trackerRulesTrack = document.getElementById('s-tracker-rules-track');
-  if (trackerRulesTrack) setSwitch(trackerRulesTrack, settings.show_tracker_rules !== false);
-  const unreadMailTrack = document.getElementById('s-unread-mail-track');
-  if (unreadMailTrack) setSwitch(unreadMailTrack, settings.show_unread_mail !== false);
-  const unreadNotifTrack = document.getElementById('s-unread-notif-track');
-  if (unreadNotifTrack) setSwitch(unreadNotifTrack, settings.show_unread_notifications !== false);
-  const hnrHighlightTrack = document.getElementById('s-hnr-highlight-track');
-  if (hnrHighlightTrack) setSwitch(hnrHighlightTrack, settings.highlight_hnr !== false);
-  const loginClickTrack = document.getElementById('s-login-click-track');
-  // Off by default, so this reads truthiness rather than "!== false".
-  if (loginClickTrack) setSwitch(loginClickTrack, settings.login_reset_on_link_click);
-  const goalPacingTrack = document.getElementById('s-goal-pacing-track');
-  if (goalPacingTrack) setSwitch(goalPacingTrack, settings.show_goal_pacing !== false);
-  const goalChipsTrack = document.getElementById('s-goal-chips-track');
-  if (goalChipsTrack) setSwitch(goalChipsTrack, settings.show_goal_chips !== false);
-  const durFmt = settings.duration_format || 'ym';
-  document.querySelectorAll<HTMLInputElement>('input[name="s-duration-format"]').forEach(r => {
-    r.checked = r.value === durFmt;
-  });
-
-  // Scrape rate-limit settings
-  const apiOnlyTrack = document.getElementById('s-api-only-track');
-  if (apiOnlyTrack) setSwitch(apiOnlyTrack, settings.api_only_mode);
-  const maxScrapes = document.getElementById('s-max-scrapes') as HTMLInputElement | null;
-  if (maxScrapes) maxScrapes.value = String(settings.max_scrapes_per_day ?? 0);
-  const autoIntervalCb = document.getElementById('s-auto-interval') as HTMLInputElement | null;
-  if (autoIntervalCb) autoIntervalCb.checked = settings.auto_interval ?? false;
-  const intervalInput = document.getElementById('s-scrape-interval') as HTMLInputElement | null;
-  if (intervalInput) {
-    if (settings.auto_interval && (settings.max_scrapes_per_day ?? 0) > 0) {
-      intervalInput.value = String(Math.max(60, Math.floor(1440 / (settings.max_scrapes_per_day ?? 1))));
-      intervalInput.disabled = true;
-    } else {
-      intervalInput.value = String(settings.scrape_interval_minutes ?? 120);
-      intervalInput.disabled = false;
-    }
-  }
-  const refreshInput = document.getElementById('s-refresh-interval') as HTMLInputElement | null;
-  if (refreshInput) refreshInput.value = String(settings.refresh_interval_minutes || 30);
-  const quiRefreshInput = document.getElementById('s-qui-refresh') as HTMLInputElement | null;
-  if (quiRefreshInput) quiRefreshInput.value = String(settings.qui_refresh_seconds || 10);
-
-  // Populate theme grid
-  renderThemeGrid(settings.theme ?? '');
-
-  // Set tracker name mode radio
-  const nameMode = settings.tracker_name_mode || 'name';
-  document.querySelectorAll<HTMLInputElement>('input[name="s-name-mode"]').forEach(r => {
-    r.checked = r.value === nameMode;
-    r.onchange = () => {
-      if (r.checked) _sd?.applyNameMode(r.value);
-      renderThemePreview();
-    };
-  });
-
-  // Set group name mode radio
-  const groupNameMode = settings.group_name_style || 'plain';
-  document.querySelectorAll<HTMLInputElement>('input[name="s-group-name-style"]').forEach(r => {
-    r.checked = r.value === groupNameMode;
-    r.onchange = renderThemePreview;
-  });
-
-  // Set username style radio
-  const usernameStyle = settings.username_style || 'plain';
-  document.querySelectorAll<HTMLInputElement>('input[name="s-username-style"]').forEach(r => {
-    r.checked = r.value === usernameStyle;
-    r.onchange = renderThemePreview;
-  });
-
-  // Duration format radios also drive the preview ETAs.
-  document.querySelectorAll<HTMLInputElement>('input[name="s-duration-format"]').forEach(r => {
-    r.onchange = renderThemePreview;
-  });
-
-  // Size units: the preview's "8.24 TB" becomes "8.24 TiB" as you switch.
-  const sizeUnits = settings.size_units === 'binary' ? 'binary' : 'reported';
-  document.querySelectorAll<HTMLInputElement>('input[name="s-size-units"]').forEach(r => {
-    r.checked = r.value === sizeUnits;
-    r.onchange = renderThemePreview;
-  });
-
-  // Every toggle the preview can demonstrate re-renders it on click.
-  //
-  // Only the radios did this before, so a toggle changed the saved setting and
-  // the card sat there unchanged — including the two the preview already read.
-  // The card is the page's explanation of what these do; it has to move when
-  // they do. The inline onclick flips the class first (it is an attribute
-  // handler, so it runs before listeners added here), and previewSettings()
-  // then reads the new state.
-  // One shared handler: adding the same function again on the next visit is
-  // a no-op, where a new arrow each time stacked one more per visit.
-  for (const id of PREVIEW_TOGGLE_IDS) {
-    document.getElementById(id)?.addEventListener('click', onPreviewToggle);
-  }
-
-  // Versions + update check (General tab). Loads cached status (no network).
-  void loadUpdateStatus();
-  const auto = document.getElementById('s-update-auto') as HTMLInputElement | null;
-  if (auto) auto.checked = settings.update_check_auto ?? false;
-
-  // Account / login protection (General tab).
-  void renderAccountSection();
-  const trustProxy = document.getElementById('s-trust-proxy') as HTMLInputElement | null;
-  if (trustProxy) trustProxy.checked = settings.trust_proxy_headers ?? false;
-  renderAllowedHosts();
-
-  // Data: automatic backup settings + backup list (General tab).
-  const backupTrack = document.getElementById('s-backup-track');
-  if (backupTrack) setSwitch(backupTrack, settings.backup_enabled);
-  const freqSel = document.getElementById('s-backup-frequency') as HTMLSelectElement | null;
-  if (freqSel) freqSel.value = settings.backup_frequency || 'weekly';
-  const keepInput = document.getElementById('s-backup-keep') as HTMLInputElement | null;
-  if (keepInput) keepInput.value = String(settings.backup_keep || 5);
-  (window as unknown as { _applyBackupLock?: () => void })._applyBackupLock?.();
-  void renderBackupList();
-
-  // Initial preview render reflecting the saved settings.
-  renderThemePreview();
-
-  // Reflect API-only / auto-calc lock state on the scrape inputs (defined as
-  // an inline fallback in index.html and registered on window by the bundle).
-  (window as unknown as { _applyScrapeLockouts?: () => void })._applyScrapeLockouts?.();
-
-  // What the form showed when it opened: saves send only what differs.
-  _settings.opened({ ...readSettingsForm(), qui_enabled_instances: [...(settings.qui_enabled_instances ?? [])].sort((a, b) => a - b) });
-
-  setTimeout(() => deps.renderQUIInstanceChecklist(), 80);
 }
 
 // ── Custom tracker credential helpers ─────────────────────────────────────────
@@ -3137,66 +1939,10 @@ function applyCustomCredentialLabels(def: DefInfo, fallbackHint?: string) {
     : `Session token or API key required by ${def.name} — check tracker preferences/security settings`;
 }
 
-export function toggleSettingsFavicon() {
-  const t = document.getElementById('s-favicon-track');
-  if (!t) return;
-  const on = !t.classList.contains('on');
-  setSwitch(t, on);
-  _sd?.applyFavicon(on);
-}
-
-export function toggleSettingsPrivate() {
-  const t = document.getElementById('s-private-track');
-  if (!t) return;
-  const on = !t.classList.contains('on');
-  setSwitch(t, on);
-  document.body.classList.toggle('private-mode', on);
-  renderThemePreview();
-}
-
-export function toggleSettingsQuiAlerts() {
-  const t = document.getElementById('s-qui-alerts-track');
-  if (!t) return;
-  flipSwitch(t);
-}
-
-export function toggleSettingsQuiBars() {
-  const t = document.getElementById('s-qui-bars-track');
-  if (!_sd) return;
-  const on = !t?.classList.contains('on');
-  if (t) setSwitch(t, on);
-  applyQuiOptionsEnabled(on);
-  _sd.applyQuiBarsVisible(on);
-}
-
-/** Grey out + deactivate the qui connection/instance options while the
- *  integration is toggled off (they'd have no visible effect anyway). */
-function applyQuiOptionsEnabled(on: boolean) {
-  document.getElementById('s-qui-options')?.classList.toggle('qui-options-disabled', !on);
-}
-
-export function toggleSettingsStatSources() {
-  const t = document.getElementById('s-stat-src-track');
-  if (!t) return;
-  const on = !t.classList.contains('on');
-  setSwitch(t, on);
-  _sd?.applyStatSources(on);
-  renderThemePreview();
-}
-
-export function onQuiInstanceToggle() {
-  if (!_sd) return;
-  const enabledIds: number[] = [];
-  document.querySelectorAll<HTMLInputElement>('.qui-inst-toggle:checked')
-    .forEach(cb => enabledIds.push(parseInt(cb.value)));
-  _sd.applyQuiInstances(enabledIds);
-}
-
 /** POST /api/defs/reload — re-read tracker definition files at runtime.
  *  Returns whether the reload succeeded, so the caller (main.ts) knows
  *  whether it's safe to chain the follow-up full refresh. */
-export async function reloadDefs(toastFn?: (msg: string, type?: ToastType) => void): Promise<boolean> {
-  const notify = toastFn ?? _sd?.toast;
+export async function reloadDefs(): Promise<boolean> {
   const btn = document.getElementById('s-reload-defs-btn') as HTMLButtonElement | null;
   if (btn) btn.disabled = true;
   const { ok, data } = await api.reloadDefs();
@@ -3204,176 +1950,16 @@ export async function reloadDefs(toastFn?: (msg: string, type?: ToastType) => vo
   const success = ok && data.ok;
   if (success) {
     _defsCache = null; // force re-fetch next time the add modal opens
-    notify?.(`Definitions reloaded — ${data.trackers} trackers, ${data.types} types`, 'success');
+    toast(`Definitions reloaded — ${data.trackers} trackers, ${data.types} types`, 'success');
   } else {
-    notify?.('Failed to reload definitions', 'error');
+    toast('Failed to reload definitions', 'error');
   }
   for (const issue of data?.issues ?? []) {
     // A warning means the def loaded with something in it ignored — worth
     // seeing, but not the same as a def that was thrown away.
-    notify?.(`${issue.file}: ${issue.error}`, issue.warning ? 'warning' : 'error');
+    toast(`${issue.file}: ${issue.error}`, issue.warning ? 'warning' : 'error');
   }
   return success;
-}
-
-// ── Auto-save (qui-style): main settings persist on modify ──────────────────
-// The General / Display / Scraping / Integrations tabs save automatically a
-// moment after any control changes — no Save button. Tabs whose content is an
-// EDITOR (Trackers, Alerts) keep their explicit actions. Debounced so a burst
-// of toggles becomes one PUT.
-let _autoSaveTimer: ReturnType<typeof setTimeout> | null = null;
-
-export function scheduleSettingsAutoSave(): void {
-  if (!_sd) return; // settings page not initialised yet
-  if (_autoSaveTimer) clearTimeout(_autoSaveTimer);
-  _autoSaveTimer = setTimeout(() => {
-    _autoSaveTimer = null;
-    if (_sd) void saveSettings(_sd);
-  }, 700);
-}
-
-/** Attach the auto-save listeners once (the panels are static DOM). */
-export function wireSettingsAutoSave(): void {
-  const relevant = (el: HTMLElement | null): boolean => {
-    if (!el) return false;
-    if (el.closest('[data-no-autosave]')) return false;
-    if ((el as HTMLInputElement).type === 'file') return false; // config import picker
-    if (el.id.startsWith('s-acct-')) return false;              // login/password fields
-    return true;
-  };
-  for (const tab of ['general', 'display', 'scraping', 'qui']) {
-    const panel = document.getElementById(`settings-tab-${tab}`);
-    if (!panel) continue;
-    panel.addEventListener('change', e => {
-      if (relevant(e.target as HTMLElement)) scheduleSettingsAutoSave();
-    });
-    panel.addEventListener('click', e => {
-      const hit = (e.target as HTMLElement).closest<HTMLElement>('.toggle-track, .theme-option');
-      if (hit && relevant(hit)) scheduleSettingsAutoSave();
-    });
-  }
-}
-
-/** Every setting the form controls, as currently shown. */
-function readSettingsForm(): Partial<AppSettings> {
-  const enabledIds: number[] = [];
-  document.querySelectorAll<HTMLInputElement>('.qui-inst-toggle:checked')
-    .forEach(cb => enabledIds.push(parseInt(cb.value)));
-
-  const isOn = (id: string, fallback: boolean) => {
-    const t = document.getElementById(id);
-    return t ? t.classList.contains('on') : fallback;
-  };
-
-  // QUI key mask semantics: the field shows the mask sentinel when a key is
-  // stored — sending it back unchanged keeps the stored key, a typed value
-  // replaces it, and an EMPTY field clears it. Send the field value as-is.
-  const quiKey = (document.getElementById('s-qui-key') as HTMLInputElement).value.trim();
-
-  const form: Partial<AppSettings> = {
-    qui_url:               (document.getElementById('s-qui-url') as HTMLInputElement).value.trim(),
-    qui_api_key:           quiKey,
-    qui_bars_visible:      isOn('s-qui-bars-track', true),
-    qui_seedsize_mode:     ((document.getElementById('s-qui-seedsize-mode') as HTMLSelectElement)?.value ?? 'off') as AppSettings['qui_seedsize_mode'],
-    qui_alerts_enabled:    isOn('s-qui-alerts-track', false),
-    show_favicons:         isOn('s-favicon-track', false),
-    private_mode:          isOn('s-private-track', false),
-    show_stat_sources:     isOn('s-stat-src-track', false),
-    show_pathway_etas:     isOn('s-pw-eta-track', true),
-    pathways_include_disabled: isOn('s-pw-disabled-track', false),
-    show_trend_estimates:  isOn('s-trend-est-track', true),
-    show_target_etas:      isOn('s-target-eta-track', true),
-    show_rate_hovers:      isOn('s-rate-hover-track', true),
-    show_unread_mail:          isOn('s-unread-mail-track', true),
-    show_unread_notifications: isOn('s-unread-notif-track', true),
-    show_tracker_rules:        isOn('s-tracker-rules-track', true),
-    highlight_hnr:             isOn('s-hnr-highlight-track', true),
-    login_reset_on_link_click: isOn('s-login-click-track', false),
-    show_goal_pacing:          isOn('s-goal-pacing-track', true),
-    show_goal_chips:           isOn('s-goal-chips-track', true),
-    update_check_auto:     (document.getElementById('s-update-auto') as HTMLInputElement | null)?.checked ?? false,
-    trust_proxy_headers:   (document.getElementById('s-trust-proxy') as HTMLInputElement | null)?.checked ?? false,
-    duration_format:       (document.querySelector<HTMLInputElement>('input[name="s-duration-format"]:checked')?.value ?? 'ym'),
-    size_units:            (document.querySelector<HTMLInputElement>('input[name="s-size-units"]:checked')?.value ?? 'reported'),
-    api_only_mode:         isOn('s-api-only-track', false),
-    theme:                 _selectedThemeId === 'default' ? '' : _selectedThemeId,
-    tracker_name_mode:     (document.querySelector<HTMLInputElement>('input[name="s-name-mode"]:checked')?.value ?? 'name'),
-    group_name_style:      (document.querySelector<HTMLInputElement>('input[name="s-group-name-style"]:checked')?.value ?? 'plain'),
-    username_style:        (document.querySelector<HTMLInputElement>('input[name="s-username-style"]:checked')?.value ?? 'plain'),
-    backup_enabled:          isOn('s-backup-track', false),
-    backup_frequency:        ((document.getElementById('s-backup-frequency') as HTMLSelectElement | null)?.value ?? 'weekly'),
-    backup_keep:             Math.min(99, Math.max(1, parseInt((document.getElementById('s-backup-keep') as HTMLInputElement | null)?.value ?? '5', 10) || 5)),
-    auto_interval:           ((document.getElementById('s-auto-interval') as HTMLInputElement | null)?.checked ?? false),
-    scrape_interval_minutes: Math.max(60, parseInt((document.getElementById('s-scrape-interval') as HTMLInputElement | null)?.value ?? '120', 10) || 120),
-    max_scrapes_per_day:     Math.max(0, parseInt((document.getElementById('s-max-scrapes') as HTMLInputElement | null)?.value ?? '0', 10) || 0),
-    refresh_interval_minutes: Math.max(15, parseInt((document.getElementById('s-refresh-interval') as HTMLInputElement | null)?.value ?? '30', 10) || 30),
-    qui_refresh_seconds:      Math.max(1,  parseInt((document.getElementById('s-qui-refresh') as HTMLInputElement | null)?.value ?? '10', 10) || 10),
-  };
-  // The instance list is drawn after a qui round trip; until it is on screen
-  // there is nothing to read, and reading [] would switch every instance off.
-  if (document.querySelector('.qui-inst-toggle')) form.qui_enabled_instances = enabledIds.sort((a, b) => a - b);
-  return form;
-}
-
-
-/** This tab's settings saves: one at a time, in order, each sending only what
- *  differs from the form's baseline (see SettingsSaves, where it is tested). */
-const _settings = new SettingsSaves<AppSettings>();
-
-export function saveSettings(deps: SettingsDeps): Promise<void> {
-  return _settings.run(() => saveSettingsNow(deps));
-}
-
-/** Save a few settings straight away (a toggle), queued behind this tab's form
- *  saves. On success they join the baseline, so a later save of something else
- *  doesn't resend them over another tab's change. */
-export function patchSettingsNow(changes: Partial<AppSettings>): ReturnType<typeof api.patchSettings> {
-  // Applied by the queue before the next save runs, not by the caller.
-  return _settings.patch(changes, c => api.patchSettings(c), c => {
-    Object.assign(appSettings, JSON.parse(JSON.stringify(c)));
-  });
-}
-
-async function saveSettingsNow(deps: SettingsDeps) {
-  const btn = document.getElementById('s-save-btn') as HTMLButtonElement | null;
-  const form = readSettingsForm();
-  const base = _settings.base();
-  const changes = _settings.changes(form);
-  if (!Object.keys(changes).length) return;
-  const quiKey = form.qui_api_key ?? '';
-  if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
-
-  // A typed key is meant for the address this page showed; the server
-  // refuses it if another tab has since moved qui elsewhere.
-  const typedKey = changes.qui_api_key !== undefined && quiKey !== '' && quiKey !== MASKED_KEY;
-  const { ok, data } = await api.patchSettings(typedKey && base.qui_url !== undefined
-    ? { ...changes, expected: { qui_url: base.qui_url } } : changes);
-  if (btn) { btn.disabled = false; btn.textContent = 'Save Settings'; }
-  if (ok) {
-    _settings.landed(changes);
-    deps.toast('Settings saved', 'success');
-    await deps.loadSettings();
-    // Re-sync the key field with the (re)masked value so a second save
-    // round-trips safely instead of wiping the stored key.
-    setVal('s-qui-key', appSettings.qui_api_key ?? '');
-    _settings.set('qui_api_key', appSettings.qui_api_key ?? '');
-    setPlaceholder('s-qui-key', appSettings.qui_api_key ? `${MASKED_KEY} = keep current key` : 'Your qui API key');
-    // A move to another host cleared the masked key; say so, it's easy to miss.
-    if (quiKey === MASKED_KEY && !appSettings.qui_api_key) {
-      deps.toast('The qui address is a different host, so its saved API key was cleared — re-enter it', 'warning');
-      setPlaceholder('s-qui-key', 'Enter the API key for this address');
-    }
-    await deps.loadQUIInstances();
-    deps.renderQuiBarsWrapper();
-    deps.renderTable();
-    deps.renderGrid();
-    // Re-arm the auto-refresh + qui timers so a changed cadence applies now.
-    deps.rescheduleTimers();
-    // Full-page settings: stay on the page — the toast is the confirmation.
-    await deps.refreshQuiStatsWrapper();
-  } else {
-    deps.toast((data as { error?: string } | null)?.error ?? 'Failed to save settings', 'error');
-  }
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -3445,12 +2031,6 @@ function clearModal() {
   hide('modal-edit-type-group');
 }
 
-function setEl(id: string, text: string)        { const el = document.getElementById(id);                     if (el) el.textContent = text; }
-function setVal(id: string, val: string)         { const el = document.getElementById(id) as HTMLInputElement; if (el) el.value = val; }
-function getVal(id: string): string             { return (document.getElementById(id) as HTMLInputElement)?.value?.trim() ?? ''; }
-function setPlaceholder(id: string, ph: string) { const el = document.getElementById(id) as HTMLInputElement; if (el) el.placeholder = ph; }
-function show(id: string) { const el = document.getElementById(id); if (el) el.style.display = ''; }
-function hide(id: string) { const el = document.getElementById(id); if (el) el.style.display = 'none'; }
 
 // ── Target group summary (chips) ──────────────────────────────────────────
 
@@ -3557,3 +2137,9 @@ function renderGroupHint(trackerKey: string, groupName: string): void {
   hintEl.style.display = '';
   wireGoalDateUI(hintEl);
 }
+
+// The actions this panel's markup names (utils/actions.ts).
+registerActions('click', {
+  modalRemoveManualRow: el => modalRemoveManualRow(idOf(el)),
+  modalRemoveTargetRow: el => modalRemoveTargetRow(idOf(el)),
+});

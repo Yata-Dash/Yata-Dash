@@ -1,4 +1,4 @@
-// api.ts — all HTTP calls to the Go backend (v2 unified-stats API)
+// api.ts — all HTTP calls to the Go backend
 // To add a new endpoint: add a typed function here. Nothing else needs changing.
 import type {
   AlertRule, AlertsResponse, ApiTokenInfo, AppSettings, AuthStatus, BackupsResponse, DefsPayload, DefsReloadResult,
@@ -228,13 +228,20 @@ export const fetchTestStatus = () =>
 
 // ── Stats (unified merged view) ───────────────────────────────────────────
 
-/** force=true (manual refresh button / post-import) bypasses the server's
- *  min-age guard so the API is hit immediately; the auto-poll omits it. */
-export const fetchBulkStats = (force = false) =>
-  call<StatsMap>(`/api/stats${force ? '?force=1' : ''}`, { timeoutMs: STATS_TIMEOUT_MS });
+/** What Yata has stored for every tracker, with each one's last outcome. Contacts no tracker. */
+export const fetchBulkStats = () =>
+  call<StatsMap>('/api/stats', { timeoutMs: POLL_TIMEOUT_MS });
+
+/** Contacts every enabled tracker now, then answers like fetchBulkStats. */
+export const refreshBulkStats = () =>
+  call<StatsMap>('/api/stats/refresh', { method: 'POST', timeoutMs: STATS_TIMEOUT_MS });
 
 export const fetchSingleStats = (id: string) =>
   call<TrackerStatsResponse>(`/api/stats/${id}`);
+
+/** Contacts one tracker now, then answers like fetchSingleStats. */
+export const refreshSingleStats = (id: string) =>
+  call<TrackerStatsResponse>(`/api/stats/${id}/refresh`, { method: 'POST' });
 
 // ── Profile scraping ──────────────────────────────────────────────────────
 
@@ -285,7 +292,6 @@ export const revokeApiToken = (id: string) =>
 
 export const fetchSettings = () => call<AppSettings>('/api/settings');
 
-export const fetchVersion = () => call<{ version: string }>('/api/version');
 
 // ── Update check (versions.json on the repo; contacts GitHub only on demand) ──
 export const fetchUpdateStatus = () => call<UpdateStatus>('/api/updates');

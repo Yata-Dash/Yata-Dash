@@ -62,12 +62,15 @@ flowchart LR
 
 The server-side loop in `cmd/yata/main.go` calls `api.RunRefreshCycle` every
 refresh interval (default 30 minutes, floor 15), whether or not a browser is
-open. The UI's refresh buttons hit the same code through `GET /api/stats`. For
-each enabled tracker, `refreshTracker` (`internal/api/stats.go`):
+open. The UI's Refresh and Retry buttons run the same code at once through
+`POST /api/stats/refresh` and `POST /api/stats/{id}/refresh`. Otherwise the page
+reads `GET /api/stats`, which answers from what is stored and contacts nothing:
+it reads it on load, every minute and every refresh interval. For each enabled
+tracker, `refreshTracker` (`internal/api/stats.go`):
 
 1. **Gates.** Opted-out, retired (shut-down) and manual-entry trackers are
-   never contacted; their stored stats are returned as they are. A min-age
-   guard skips a fetch that happened moments ago unless the caller forces it.
+   never contacted; their stored stats are returned as they are. The loop's
+   min-age guard skips a tracker that a Refresh fetched moments ago.
 2. **Fetches.** `fetch.Client.Fetch` resolves the tracker's def and type,
    picks the fetcher for `api.kind`, then applies the def's `api_drop_fields`
    and `api_field_map` and normalises values. Lists and objects are dropped,
@@ -100,12 +103,12 @@ Each tracker's stats are stored as separate **layers** in `stat_layers`:
 |---|---|
 | `api` | The fetcher, on every successful refresh. Replaced whole each time. |
 | `scrape` | The profile scraper. |
-| `qui` | Seed size computed from a linked qui (qBittorrent) instance. |
+| `qui` | Seed size, average seed time, and problem and still-need-seeding counts from a linked qui (qBittorrent) instance. |
 | `manual` | Values typed in by the user, seeded from `config.json` at startup. |
 
 `stats.Merged` reads them in priority order, **api → scrape → manual**. The
 qui setting slots `qui` in ("missing": after scrape; "prefer": before scrape;
-never above the API). The first layer with a meaningful value wins each field,
+never above the API); its average seed time, an estimate, comes after everything. The first layer with a meaningful value wins each field,
 and each field keeps its source, which drives the coloured dots in the UI. Two
 refinements:
 
@@ -115,7 +118,11 @@ refinements:
   populate, so a real number from a lower layer still fills it.
 
 After the merge, derived fields are added (account age, login countdown,
-login immunity from rank) and time-bound fields like events expire on read.
+login immunity from rank, and whether hit and runs need attention) and
+time-bound fields like events expire on read. Hit and runs need attention
+while any are open, where the tracker reports open ones; where it keeps only
+a lifetime count, for a set number of days after the count rises in the daily
+history (`internal/stats/hnr.go`).
 
 ## Definitions: all tracker knowledge is data
 
@@ -203,9 +210,11 @@ views render HTML strings and re-render on state changes.
   the 5-minute UI refresh. **Stale-data rule:** cached stats are merged, never
   blanked, so a failed refresh keeps showing the last good values.
 - `api.ts`, `types.ts`, `state.ts`: API calls, response types, shared state.
-- `views/`: grid, table, tracker detail, history charts, pathways, summary cards.
-- `components/`: modals (add or edit tracker, settings), alerts, targets, qui,
-  the Test modal, logs, tokens, charts.
+- `views/`: grid, table, the filter bar they share, tracker detail, history
+  charts, pathways, summary cards.
+- `components/`: the tracker panel (add or edit a tracker), the Settings page
+  and its account section, alerts, targets, qui, the Test modal, logs, tokens,
+  charts.
 - `utils/`: formatting and parsing (keep `units.ts` in step with
   `internal/parse`), group requirements, pacing, history aggregation.
 
@@ -217,7 +226,8 @@ views render HTML strings and re-render on state changes.
 | Rank ladder and capabilities | `defs/capabilities.go`, `api/groupladder.go` | `views/detail.ts`, `components/capabilities.ts` |
 | Alerts and weekly digest | `internal/notify`, `api/alerts.go`, `digest.go` | `components/alertsPanel.ts`, `alertsTab.ts` |
 | Pathways (invite routes) | `internal/pathways`, `api/pathways.go` | `views/pathways.ts`, `utils/pins.ts` |
-| qui (qBittorrent) integration | `api/qui.go`, `quiseed.go`, `quiproblems.go` | `components/qui.ts` |
+| Dashboard filters | `api/stats.go` (a disabled tracker's stored stats) | `utils/filters.ts`, `views/filterBar.ts` |
+| qui (qBittorrent) integration | `api/qui.go`, `quiseed.go`, `quiproblems.go`, `quineeds.go` | `components/qui.ts` |
 | Import from Prowlarr or Jackett | `api/prowlarr.go`, `jackett.go` | Add-tracker modal |
 | Tracker test and type detection | `api/trackertest.go`, `trackerdetect.go` | `components/trackerTest.ts` |
 | Login, 2FA, API tokens | `api/auth.go`, `auth_2fa.go`, `totp.go`, `tokens.go`, `logins.go` | `components/tokensTab.ts` |

@@ -5,7 +5,7 @@
   "abbr": "SP",
   "url": "https://seedpool.org",
   "type": "unit3d",
-  "last_updated": "2026-07-18",
+  "last_updated": "2026-12-11",
   "approved_by": {
     "name": "Tetrahydroc",
     "role": "sysop",
@@ -46,6 +46,7 @@
     },
     {
       "name": "KiddiePool",
+      "track": "Staff allocated",
       "style": {
         "color": "#302f91",
         "icon": "fas fa-baby"
@@ -368,6 +369,7 @@
     },
     {
       "name": "FoundingPool",
+      "track": "Staff allocated",
       "style": {
         "color": "#ff8409",
         "icon": "fas fa-chess-bishop"
@@ -408,6 +410,7 @@
     },
     {
       "name": "SpecialPool",
+      "track": "Staff allocated",
       "style": {
         "color": "#FFD700",
         "icon": "fas fa-circle-nodes",
@@ -457,6 +460,7 @@
     },
     {
       "name": "External",
+      "track": "Staff allocated",
       "style": {
         "color": "#0099ff",
         "icon": "fas fa-skull"

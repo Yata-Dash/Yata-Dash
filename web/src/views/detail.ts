@@ -13,17 +13,19 @@ import { buildStatRows } from '../components/profile';
 import { accountWarningBadges, fmtKeyExpiry, fmtLastLogin, fmtLoginAgo, loginRuleText, statDate } from '../utils/account';
 import { capabilityCard } from '../components/capabilities';
 import { appSettings, fieldOf, groupDefs, numOf, statsCache, strOf, trackers } from '../state';
-import { jsId, connectionEventText, esc, fieldLabel, fmtDay, fmtEtaDays, fmtStamp, safeIconClass, safeUrl, fmtTrackerName, isConnectionKind, outageBands, safeColor, unreadFlagsHtml } from '../utils/format';
+import { connectionEventText, esc, fieldLabel, fmtDay, fmtEtaDays, fmtStamp, safeIconClass, safeUrl, fmtTrackerName, isConnectionKind, outageBands, safeColor, unreadFlagsHtml } from '../utils/format';
+import { registerActions } from '../utils/actions';
 import { coachHtml, resetCoach, wireCoach } from './coach';
+import { presetHistory } from './history';
 import { buildTargets, fmtDateTime } from './grid';
-import { findGroupDef, renderGroupBadge, renderUsername } from '../utils/group';
+import { findGroupDef, groupChangeDirection, renderGroupBadge, renderUsername } from '../utils/group';
 import { eventGlobeSvg } from '../utils/icons';
 import { getFaviconUrl, memberDur } from '../utils/parse';
 import {
-  fmtGiB, HISTORY_METRICS, metricLabel, metricUnit, recentRatePerDay, rollingRate, targetRefLinesFor,
+  fmtSignedDelta, HISTORY_METRICS, metricLabel, metricUnit, recentRatePerDay, rollingRate, targetRefLinesFor,
 } from '../utils/series';
-import type { HistoryRangeKey, SeriesUnit } from '../utils/series';
-import type { ActiveEvent, HistoryEvent, HistorySeriesResponse, PathwayStep, RankStint, Tracker, TrackerStatsResponse } from '../types';
+import type { HistoryRangeKey } from '../utils/series';
+import type { ActiveEvent, HistorySeriesResponse, PathwayStep, RankStint, Tracker, TrackerStatsResponse, ViewMode } from '../types';
 import { isPinned, pinTitle, togglePin } from '../utils/pins';
 import { localStore } from '../utils/storage';
 import { dataStamp, LastGood } from '../utils/freshness';
@@ -56,6 +58,12 @@ const RANK_TIME = 'rank_time';
 
 /** Charts of how fast a metric is changing → the metric. */
 const RATE_OF: Record<string, string> = { buffer_rate: 'buffer', ratio_rate: 'ratio' };
+/** The days each rate point looks back over: a week, as the alerts on a falling
+ *  buffer or ratio measure it, except on the 7d range. History's Rate/day goes
+ *  day by day, so the two differ on longer ranges; the chart says which it is. */
+const rateWindow = () => range === '7d' ? 1 : 7;
+const RATE_TIP = 'Each point is the change per day over the 7 days before it, as the alerts on a falling buffer or ratio measure it. '
+  + 'On the 7d range, and in History, it goes day by day.';
 
 /** Everything the Charts menu offers: the metrics, then what only this page draws. */
 const CHARTS: { key: string; label: string }[] = [
@@ -126,6 +134,12 @@ function chartMetrics(t: Tracker): string[] {
 
 // ── Entry / exit ────────────────────────────────────────────────────────────
 
+/** Shows a dashboard view, set by main.ts (its setView), so leaving the page
+ *  doesn't reach back into app state. */
+let showView: (v: ViewMode) => void = () => {};
+
+export function setDetailShowView(fn: (v: ViewMode) => void): void { showView = fn; }
+
 export function openTrackerDetail(id: string): void {
   if (id !== trackerId) resetCoach();
   trackerId = id;
@@ -149,9 +163,8 @@ export function closeTrackerDetail(): void {
   trackerId = null;
   const root = document.getElementById('view-detail');
   if (root) { root.style.display = 'none'; root.innerHTML = ''; }
-  // Restore the persisted dashboard view.
-  (window as unknown as { setView: (v: string) => void }).setView(
-    localStore.get('u3d-view') || 'grid');
+  // Back to the dashboard view last chosen.
+  showView((localStore.get('u3d-view') || 'grid') as ViewMode);
 }
 
 /** Called from main.ts after tracker/stat reloads so an open page stays live.
@@ -225,7 +238,7 @@ function render(): void {
   const username = String(stats?.fields?.['username']?.value ?? t.username ?? '');
   const joinDate = String(stats?.fields?.['join_date']?.value ?? '');
   const favicon = t.url
-    ? `<img class="detail-favicon" src="${esc(getFaviconUrl(t.url))}" alt="" onerror="this.style.display='none'">`
+    ? `<img class="detail-favicon" src="${esc(getFaviconUrl(t.url))}" alt="" data-error="hide">`
     : '';
 
   // Unread mail/notification flags — same icons and Display toggles as the
@@ -242,7 +255,7 @@ function render(): void {
   const eventBanner = renderEventBanners(stats);
 
   const header = `<div class="detail-header">
-    <button type="button" class="btn btn-ghost btn-sm" onclick="closeTrackerDetail()" title="Back to the dashboard">
+    <button type="button" class="btn btn-ghost btn-sm" data-click="closeTrackerDetail" title="Back to the dashboard">
       <i class="fas fa-arrow-left" style="margin-right:5px"></i>Back</button>
     ${favicon}
     <div class="detail-title-wrap">
@@ -261,11 +274,11 @@ function render(): void {
     </div>
     <div class="detail-actions">
       ${loginActions(t, stats)}
-      <button type="button" class="btn btn-ghost btn-sm" onclick="refreshSingle('${jsId(t.id)}')" title="Refresh stats now">
+      <button type="button" class="btn btn-ghost btn-sm" data-click="refreshSingle" data-id="${esc(t.id)}" title="Refresh stats now">
         <i class="fas fa-rotate"></i></button>
-      ${safeUrl(t.profile_url) ? `<a class="btn btn-ghost btn-sm" href="${esc(safeUrl(t.profile_url))}" target="_blank" rel="noopener noreferrer" onclick="trackerLinkOpened('${jsId(t.id)}')" title="Open your profile on the tracker">
+      ${safeUrl(t.profile_url) ? `<a class="btn btn-ghost btn-sm" href="${esc(safeUrl(t.profile_url))}" target="_blank" rel="noopener noreferrer" data-click="trackerLinkOpened" data-id="${esc(t.id)}" title="Open your profile on the tracker">
         <i class="fas fa-arrow-up-right-from-square"></i></a>` : ''}
-      <button type="button" class="btn btn-ghost btn-sm" onclick="openEditModal('${jsId(t.id)}')" title="Edit tracker">
+      <button type="button" class="btn btn-ghost btn-sm" data-click="openEditModal" data-id="${esc(t.id)}" title="Edit tracker">
         <i class="fas fa-pen"></i></button>
     </div>
   </div>`;
@@ -289,9 +302,10 @@ function render(): void {
   const chartCards = chartMetrics(t).map(m => `
     <div class="detail-chart-card">
       <div class="detail-chart-head">
-        <span>${esc(CHARTS.find(c => c.key === m)?.label ?? m)}</span>
+        <span>${esc(CHARTS.find(c => c.key === m)?.label ?? m)}${RATE_OF[m]
+          ? `<span class="detail-chart-sub" title="${esc(RATE_TIP)}">${rateWindow() === 1 ? 'day by day' : 'over 7 days'}</span>` : ''}</span>
         ${m !== RANK_TIME ? `<button type="button" class="detail-chart-open" data-metric="${RATE_OF[m] ?? m}" data-mode="${RATE_OF[m] ? 'rate' : 'value'}"
-          title="Open in History"><i class="fas fa-chart-line"></i></button>` : ''}
+          title="${RATE_OF[m] ? 'Open in History, which goes day by day' : 'Open in History'}"><i class="fas fa-chart-line"></i></button>` : ''}
       </div>
       <div class="detail-chart" id="dchart-${m}"></div>
     </div>`).join('');
@@ -449,23 +463,6 @@ function renderStats(t: Tracker): void {
     </div>`).join('') || '<div class="detail-empty">No stats recorded yet.</div>'}</div>`;
 }
 
-/** Sign-preserving delta formatting per unit — mirrors targetRefLinesFor's
- *  unit switch in utils/series.ts, but always shows a sign (target labels
- *  never do) and works from a raw delta rather than an absolute value.
- *  Seconds go through fmtEtaDays (which respects the duration_format
- *  setting) rather than fmtSeedTime, matching how series.ts already formats
- *  seconds-unit reference-line labels. */
-function fmtSignedDelta(unit: SeriesUnit, dv: number): string {
-  const sign = dv > 0 ? '+' : '-';
-  const abs = Math.abs(dv);
-  switch (unit) {
-    case 'GiB':     return sign + fmtGiB(abs, 2);
-    case 'ratio':   return sign + abs.toFixed(2);
-    case 'seconds': return sign + fmtEtaDays(abs / 86400);
-    default:        return sign + Math.round(abs).toLocaleString();
-  }
-}
-
 /** Small muted "(+2.30 TiB /30d)" chip before a Stats-section value — the
  *  change over the currently selected range chip, read off the same series
  *  data loadData() already fetched for the mini-charts (see the comment
@@ -558,7 +555,7 @@ function loginActions(t: Tracker, stats: TrackerStatsResponse | undefined): stri
   const trackerReports = src === 'api' || src === 'scrape';
 
   const clear = recorded
-    ? `<button type="button" class="btn btn-ghost btn-sm" onclick="recordTrackerLogin('${jsId(t.id)}', { clear: true })" title="Clear the login you recorded${trackerReports ? ' — this tracker reports its own, so the record is unused' : ' — the countdown falls back to whatever the tracker itself reports, if anything'}">
+    ? `<button type="button" class="btn btn-ghost btn-sm" data-click="recordTrackerLogin" data-id="${esc(t.id)}" data-clear title="Clear the login you recorded${trackerReports ? ' — this tracker reports its own, so the record is unused' : ' — the countdown falls back to whatever the tracker itself reports, if anything'}">
         <i class="fas fa-xmark"></i></button>`
     : '';
   if (trackerReports) return clear;
@@ -568,7 +565,7 @@ function loginActions(t: Tracker, stats: TrackerStatsResponse | undefined): stri
     : t.max_login_gap_days
       ? `Record that you logged in just now (this tracker asks for one every ${t.max_login_gap_days} days)`
       : 'Record that you logged in just now';
-  return `<button type="button" class="btn btn-ghost btn-sm" onclick="recordTrackerLogin('${jsId(t.id)}')" title="${tip}">
+  return `<button type="button" class="btn btn-ghost btn-sm" data-click="recordTrackerLogin" data-id="${esc(t.id)}" title="${tip}">
       <i class="fas fa-right-to-bracket"></i></button>${clear}`;
 }
 
@@ -687,7 +684,7 @@ function renderTimelinesCol(t: Tracker): void {
   const [gShow, cShow] = fairShare([groups.length, conns.length], TIMELINE_ROWS);
 
   const groupRows = groups.slice(0, gShow).map(e => {
-    const dir = groupDirection(t, e);
+    const dir = groupChangeDirection(t.def_key ? groupDefs[t.def_key] : undefined, e.detail);
     const icon = dir === 'promotion' ? '<span style="color:var(--green)">▲</span>'
       : dir === 'demotion' ? '<span style="color:var(--red)">▼</span>' : '•';
     return eventRow(icon, esc(e.detail.replace('→', ' → ')), e.at);
@@ -767,17 +764,6 @@ function fairShare(wants: number[], budget: number): number[] {
   return out;
 }
 
-/** Promotion or demotion, by the two groups' positions in the def order. */
-function groupDirection(t: Tracker, e: HistoryEvent): 'promotion' | 'demotion' | 'neutral' {
-  const parts = e.detail.split('→').map(s => s.trim());
-  if (parts.length !== 2 || !t.def_key) return 'neutral';
-  const groups = groupDefs[t.def_key] ?? [];
-  const oldIdx = groups.findIndex(g => g.name.toLowerCase() === parts[0].toLowerCase());
-  const newIdx = groups.findIndex(g => g.name.toLowerCase() === parts[1].toLowerCase());
-  if (oldIdx < 0 || newIdx < 0 || oldIdx === newIdx) return 'neutral';
-  return newIdx > oldIdx ? 'promotion' : 'demotion';
-}
-
 // ── Charts ──────────────────────────────────────────────────────────────────
 
 function drawCharts(): void {
@@ -793,8 +779,9 @@ function drawCharts(): void {
     const isRate = m in RATE_OF;
     const field = RATE_OF[m] ?? m;
     const s = lastResp?.series.find(x => x.tracker_id === t.id && x.field === field);
-    const points = !s || !isRate ? s?.points ?? [] : rollingRate(s.points, range === '7d' ? 1 : 7);
-    if (!lastResp || !s || points.length < 2) {
+    const points = !s || !isRate ? s?.points ?? [] : rollingRate(s.points, rateWindow());
+    // One point draws as a dot.
+    if (!lastResp || !s || !points.length) {
       el.innerHTML = `<div class="detail-empty" style="padding:24px 10px;text-align:center">${lastResp ? (isRate && s ? 'Not enough history yet' : 'No history yet') : seriesState.failed ? 'Couldn’t load the history' : 'Loading…'}</div>`;
       continue;
     }
@@ -835,25 +822,38 @@ function drawCharts(): void {
   }
 }
 
+/** A rank's time: at least it where history begins during it (+), at most it
+ *  where a change Yata missed falls inside it (up to), neither where it is both.
+ *  At least part of a day is said in hours, as "under a day+" would say nothing. */
+function rankLen(sec: number, atLeast: boolean, atMost: boolean): string {
+  if (atLeast && !atMost && sec < 86400) return sec < 3600 ? `${Math.max(1, Math.floor(sec / 60))}m+` : `${Math.floor(sec / 3600)}h+`;
+  const len = sec < 86400 ? 'under a day' : fmtEtaDays(sec / 86400);
+  if (atLeast && atMost) return `about ${len}`;
+  if (atMost) return sec < 86400 ? len : `up to ${len}`;
+  return atLeast ? `${len}+` : len;
+}
+
 /** How long the account has held each rank, all its time in one added up. Every
  *  recorded change counts, whatever range the other charts show. */
 function rankTimeHtml(t: Tracker, stints: RankStint[]): string {
   if (!stints.length) return '<div class="detail-empty" style="padding:24px 10px;text-align:center">No rank recorded yet</div>';
-  const ranks = new Map<string, { sec: number; atLeast: boolean; when: string[] }>();
+  const ranks = new Map<string, { sec: number; atLeast: boolean; atMost: boolean; when: string[] }>();
   const held = stints[stints.length - 1];
   for (const s of stints) {
-    const r = ranks.get(s.rank) ?? { sec: 0, atLeast: false, when: [] };
+    const r = ranks.get(s.rank) ?? { sec: 0, atLeast: false, atMost: false, when: [] };
     const from = fmtDay(new Date(s.from * 1000));
     r.sec += s.to - s.from;
     r.atLeast ||= s.at_least;
+    r.atMost ||= !!s.at_most;
     r.when.push((s === held ? `since ${from}` : `${from} to ${fmtDay(new Date(s.to * 1000))}`)
-      + (s.at_least ? ', where your history begins' : ''));
+      + (s.at_least ? ', where your history begins' : '')
+      + (s.at_most ? ', with a change of rank Yata didn’t see' : ''));
     ranks.set(s.rank, r);
   }
   const longest = Math.max(...[...ranks.values()].map(r => r.sec));
   return `<div class="rank-time">${[...ranks].map(([name, r]) => {
     const color = safeColor(findGroupDef(groupDefs, t.def_key ?? '', name)?.style.color) || 'var(--accent)';
-    const len = r.sec < 86400 ? 'under a day' : fmtEtaDays(r.sec / 86400) + (r.atLeast ? '+' : '');
+    const len = rankLen(r.sec, r.atLeast, r.atMost);
     return `<div class="rank-time-row${name === held.rank ? ' is-held' : ''}" title="${esc(`${name}: ${r.when.join('; ')}`)}">
       <span class="rank-time-name">${esc(name)}</span>
       <span class="rank-time-bar"><span style="width:${(r.sec / longest * 100).toFixed(1)}%;background:${esc(color)}"></span></span>
@@ -939,13 +939,17 @@ function wireControls(t: Tracker): void {
   // writing localStorage directly would be ignored once it's loaded).
   document.querySelectorAll<HTMLElement>('#view-detail .detail-chart-open').forEach(btn => {
     btn.onclick = () => {
-      void import('./history').then(h => {
-        h.presetHistory(btn.dataset['metric']!, [t.id], btn.dataset['mode'] as 'value' | 'rate');
-        trackerId = null;
-        const root = document.getElementById('view-detail');
-        if (root) { root.style.display = 'none'; root.innerHTML = ''; }
-        (window as unknown as { setView: (v: string) => void }).setView('history');
-      });
+      presetHistory(btn.dataset['metric']!, [t.id], btn.dataset['mode'] as 'value' | 'rate');
+      trackerId = null;
+      const root = document.getElementById('view-detail');
+      if (root) { root.style.display = 'none'; root.innerHTML = ''; }
+      showView('history');
     };
   });
 }
+
+// The page's own action (utils/actions.ts); its Refresh, Edit and log-in
+// buttons name main.ts's.
+registerActions('click', {
+  closeTrackerDetail: () => closeTrackerDetail(),
+});

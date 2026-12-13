@@ -5,7 +5,7 @@ import { appSettings, COL_DEFS, fieldOf, numOf, scrapeStatus, strOf } from '../s
 import { getSortedTrackers } from '../utils/sort';
 import type { SortDir } from '../types';
 import { eventGlobeSvg, unavailEyeSvg } from '../utils/icons';
-import { jsId, esc, errLabel, fieldLabel, fmtAgeDays, fmtBonusPoints, fmtBonusPointsExact, fmtDay, fmtDueDate, fmtEtaDays, fmtGib, fmtGoalRate, fmtRatio, fmtSeedTime, fmtSeedTimeStacked, fmtTrackerName, parseRatio, rateTip, ratioColorFor, safeColor, safeIconClass, safeUrl, srcDot, unreadFlagsHtml } from '../utils/format';
+import { esc, errLabel, estMark, fieldLabel, fmtAgeDays, fmtBonusPoints, fmtBonusPointsExact, fmtDay, fmtDueDate, fmtEtaDays, fmtGib, fmtGoalRate, fmtRatio, fmtSeedTime, fmtSeedTimeStacked, fmtTrackerName, isEstimate, parseRatio, rateTip, ratioColorFor, safeColor, safeIconClass, safeUrl, srcDot, unreadFlagsHtml } from '../utils/format';
 import { getFaviconUrl, memberDays, memberDur, parseAgeDays, parseSize, parseSeedTime } from '../utils/parse';
 import { findGroupDef, groupRequirementsToTargets, renderGroupBadge, renderUsername } from '../utils/group';
 import { computeGoalPacing } from '../utils/pacing';
@@ -15,6 +15,9 @@ import type { Pacing } from '../utils/pacing';
 import { buildStatRows, buildScrapeRefreshBtn } from '../components/profile';
 import { localStore } from '../utils/storage';
 import { keepFocus } from '../utils/controls';
+import { hnrText, hnrView } from '../utils/hnr';
+import { filterTrackers } from '../utils/filters';
+import { dashFilter, emptyMessage, renderFilterBar } from './filterBar';
 
 type ReorderFn = (srcId: string, dstId: string) => void;
 
@@ -74,6 +77,18 @@ let rerender: () => void = () => {};
 
 export function setGridRerender(fn: () => void): void { rerender = fn; }
 
+/** The trackers the filters picked when the grid was last drawn. */
+let gridSet = '';
+const filteredKey = (trackers: Tracker[], statsCache: Record<string, TrackerStatsResponse>) =>
+  filterTrackers(trackers, statsCache, dashFilter(), scrapeStatus).map(t => t.id).join('\n');
+
+/** New stats can move a tracker into or out of the filters (it goes
+ *  unreachable, mail arrives): true when the grid drawn is no longer the set
+ *  they pick, and has to be drawn again rather than refilled card by card. */
+export function gridFilterStale(trackers: Tracker[], statsCache: Record<string, TrackerStatsResponse>): boolean {
+  return filteredKey(trackers, statsCache) !== gridSet;
+}
+
 /** Format a date/time: today → HH:MM am/pm, other → yyyy-mm-dd.
  *  Accepts ISO8601 string or unix timestamp (seconds).
  *
@@ -103,6 +118,8 @@ export function renderGrid(
 ): void {
   const grid = document.getElementById('tracker-grid')!;
   grid.innerHTML = '';
+  renderFilterBar('grid-filters', trackers, statsCache, scrapeStatus);
+  gridSet = filteredKey(trackers, statsCache);
 
   if (!trackers.length) {
     grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:70px 20px;color:var(--text3)">
@@ -111,26 +128,26 @@ export function renderGrid(
       </svg>
       <p style="font-size:16px;font-weight:600;color:var(--text)">Welcome to Yata</p>
       <p style="font-size:13px;margin:6px auto 18px;max-width:420px">Track your ratio, buffer, seed size and promotion paths across all your private trackers — with alerts when something needs attention.</p>
-      <button class="btn btn-primary" onclick="openAddModal()" data-focus-key="add-first">+ Add your first tracker</button>
+      <button class="btn btn-primary" data-click="openAddModal" data-focus-key="add-first">+ Add your first tracker</button>
       <p style="font-size:12px;margin-top:14px">…or import everything at once from <strong>Prowlarr / Jackett</strong> in Settings → Trackers.<br>
       Just exploring? Add the credential-free <strong>Test Tracker</strong> to see the whole UI with demo data.</p>
     </div>`;
     return;
   }
 
-  // Disabled trackers are hidden from the dashboard — they live in
-  // Settings → Trackers until re-enabled. Distinct empty state so a fully
-  // disabled set doesn't show the first-run welcome.
-  const enabled = trackers.filter(t => t.enabled !== false);
+  // The filters choose the trackers (a disabled one only when "Disabled" is
+  // chosen); the Show menu hides any of those by hand. Distinct empty states,
+  // so a fully disabled set doesn't show the first-run welcome.
+  const enabled = filterTrackers(trackers, statsCache, dashFilter(), scrapeStatus);
   if (!enabled.length) {
     renderGridControls([], statsCache);
     grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:50px 20px;color:var(--text3);font-size:13px">
-      All trackers are disabled — re-enable them in Settings → Trackers.</div>`;
+      ${emptyMessage()}</div>`;
     return;
   }
 
-  // Controls see every enabled tracker (the filter menu has to list the ones
-  // it's hiding); the grid itself sees what survives the filter and the sort.
+  // Controls see every tracker the filters let through (the Show menu has to
+  // list the ones it's hiding); the grid sees what survives it and the sort.
   renderGridControls(enabled, statsCache);
   const hidden = new Set(gridUI.hidden);
   const shown = enabled.filter(t => !hidden.has(t.id));
@@ -250,7 +267,7 @@ document.addEventListener('keydown', e => {
 /** Core fields shown in the card's compact stats grid (excluded from More Stats). */
 const CARD_CORE_FIELDS = new Set([
   'uploaded', 'downloaded', 'ratio', 'buffer', 'seed_size',
-  'avg_seed_time', 'seeding', 'leeching', 'bonus_points', 'hit_and_runs',
+  'avg_seed_time', 'seeding', 'leeching', 'bonus_points', 'hit_and_runs', 'active_hit_and_runs',
   'warnings', 'uploads_approved',
 ]);
 
@@ -264,6 +281,9 @@ export function renderCard(
   const el = document.getElementById(`card-${tracker.id}`);
   if (!el) return;
   el.classList.remove('loading', 'error-state');
+  // A disabled tracker is a record: dimmed, never refreshed, never "offline".
+  const disabled = tracker.enabled === false;
+  el.classList.toggle('tracker-card--disabled', disabled);
 
   // def_key comes from the server-side defs registry (URL + alias match) —
   // the only source of tracker identity. "" = manual tracker, no group data.
@@ -296,7 +316,7 @@ export function renderCard(
 
   // Favicon sits next to the tracker name in the header
   const favicon = settings.show_favicons && tracker.url
-    ? `<img class="tracker-favicon" src="${getFaviconUrl(tracker.url)}" alt="" onerror="this.style.display='none'" style="width:14px;height:14px;flex-shrink:0">`
+    ? `<img class="tracker-favicon" src="${getFaviconUrl(tracker.url)}" alt="" data-error="hide" style="width:14px;height:14px;flex-shrink:0">`
     : '';
 
   const header = `<div class="card-header">
@@ -312,16 +332,16 @@ export function renderCard(
       <div class="card-tracker-name" style="display:flex;align-items:center;gap:5px">
         ${favicon}
         <button type="button" class="tracker-name-link" title="Open tracker detail" data-focus-key="card-name:${esc(tracker.id)}"
-          onclick="event.stopPropagation();openTrackerDetail('${jsId(tracker.id)}')"
+          data-click="openTrackerDetail" data-id="${esc(tracker.id)}" data-stop
           style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(fmtTrackerName(tracker.name, tracker.abbr, settings.tracker_name_mode))}</button><span style="flex-shrink:0">${tracker.type === 'test' ? '<span class="mock-badge">TEST</span>' : ''}${eventBeacon}${unreadFlags}</span>
       </div>
       <div class="card-header-meta">
         <a class="card-tracker-url" href="${esc(safeUrl(tracker.url))}" target="_blank" rel="noopener" data-focus-key="card-url:${esc(tracker.id)}"
-          onclick="event.stopPropagation();trackerLinkOpened('${jsId(tracker.id)}')">${esc(tracker.url)}</a>
+          data-click="trackerLinkOpened" data-id="${esc(tracker.id)}" data-stop>${esc(tracker.url)}</a>
         ${memberBadge}
         ${deadlineBadges}
         ${tracker.profile_url
-          ? `<a class="card-profile-link" href="${esc(safeUrl(tracker.profile_url))}" target="_blank" rel="noopener noreferrer" data-focus-key="card-profile:${esc(tracker.id)}" data-focus-then="card-name:${esc(tracker.id)}" onclick="event.stopPropagation();trackerLinkOpened('${jsId(tracker.id)}')">Open profile&nbsp;&#8599;</a>`
+          ? `<a class="card-profile-link" href="${esc(safeUrl(tracker.profile_url))}" target="_blank" rel="noopener noreferrer" data-focus-key="card-profile:${esc(tracker.id)}" data-focus-then="card-name:${esc(tracker.id)}" data-click="trackerLinkOpened" data-id="${esc(tracker.id)}" data-stop>Open profile&nbsp;&#8599;</a>`
           : ''}
       </div>
     </div>
@@ -338,7 +358,7 @@ export function renderCard(
         <path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
       </svg>
       <p>No stats entered yet</p>
-      <button class="btn btn-ghost btn-sm" data-focus-key="card-edit:${esc(tracker.id)}" data-focus-then="card-name:${esc(tracker.id)}" onclick="openEditModal('${jsId(tracker.id)}')">Add stats</button>
+      <button class="btn btn-ghost btn-sm" data-focus-key="card-edit:${esc(tracker.id)}" data-focus-then="card-name:${esc(tracker.id)}" data-click="openEditModal" data-id="${esc(tracker.id)}">Add stats</button>
     </div></div>`;
   } else if (!stats && !tracker.has_key && usesAPIKey(tracker)) {
     body = `<div class="card-body"><div class="card-no-key">
@@ -346,16 +366,18 @@ export function renderCard(
         <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
       </svg>
       <p>No API key configured</p>
-      <button class="btn btn-ghost btn-sm" data-focus-key="card-edit:${esc(tracker.id)}" data-focus-then="card-name:${esc(tracker.id)}" onclick="openEditModal('${jsId(tracker.id)}')">Configure API Key</button>
+      <button class="btn btn-ghost btn-sm" data-focus-key="card-edit:${esc(tracker.id)}" data-focus-then="card-name:${esc(tracker.id)}" data-click="openEditModal" data-id="${esc(tracker.id)}">Configure API Key</button>
     </div></div>`;
   } else if (!stats) {
     body = `<div class="card-body">${skelStats()}</div>`;
+  } else if (!hasFields && disabled) {
+    body = `<div class="card-body"><div class="card-disabled-msg">Disabled, with nothing recorded. Enable it in Settings → Trackers.</div></div>`;
   } else if (!hasFields && !stats.ok) {
     // Error and nothing stored yet — only here may we show an error-only body.
     el.classList.add('error-state');
     body = `<div class="card-body">
       <div class="card-error-msg">${esc(errLabel(stats.error_kind || stats.error || 'error'))}</div>
-      <button class="btn btn-ghost btn-sm" style="align-self:flex-start" data-focus-key="card-retry:${esc(tracker.id)}" data-focus-then="card-name:${esc(tracker.id)}" onclick="refreshSingle('${jsId(tracker.id)}')">Retry</button>
+      <button class="btn btn-ghost btn-sm" style="align-self:flex-start" data-focus-key="card-retry:${esc(tracker.id)}" data-focus-then="card-name:${esc(tracker.id)}" data-click="refreshSingle" data-id="${esc(tracker.id)}">Retry</button>
     </div>`;
   } else {
     // STALE DATA RULE: render fields exactly like fresh data even when
@@ -364,7 +386,7 @@ export function renderCard(
     const requiredRatio = parseRatio(strOf(stats, 'required_ratio'));
     const effectiveMinRatio = !isNaN(requiredRatio) && requiredRatio > 0 ? requiredRatio : tracker.min_ratio;
     const rc       = ratioColorFor(ratio, effectiveMinRatio);
-    const hnr      = parseInt(strOf(stats, 'hit_and_runs')) || 0;
+    const hnr      = hnrView(stats, settings);
     // "API <time>" is when the API last RETURNED DATA, the same number as the
     // table's Last API Update column. fetched_at is only the attempt: on an API
     // failing for a week it read "API 09:52" over week-old numbers. The
@@ -390,13 +412,15 @@ export function renderCard(
     const targetsHtml = buildTargets(tracker, stats, settings, groupDefs, tKey);
     const moreHtml    = buildMoreStatsBoxes(tracker, stats, settings);
 
-    const offlineBanner = !stats.ok
+    const offlineBanner = disabled
+      ? '<div class="card-disabled-msg">Disabled: what Yata last had. Enable it in Settings → Trackers.</div>'
+      : !stats.ok
       ? `<div class="card-error-msg" style="padding:6px 10px;font-size:11px">
           ${esc(errLabel(stats.error_kind || stats.error || 'error'))} — showing last known stats
-          <button class="btn btn-ghost btn-sm" style="margin-left:auto" data-focus-key="card-retry:${esc(tracker.id)}" data-focus-then="card-name:${esc(tracker.id)}" onclick="event.stopPropagation();refreshSingle('${jsId(tracker.id)}')">Retry</button>
+          <button class="btn btn-ghost btn-sm" style="margin-left:auto" data-focus-key="card-retry:${esc(tracker.id)}" data-focus-then="card-name:${esc(tracker.id)}" data-click="refreshSingle" data-id="${esc(tracker.id)}" data-stop>Retry</button>
         </div>`
       : '';
-    if (!stats.ok) el.classList.add('error-state');
+    if (!stats.ok && !disabled) el.classList.add('error-state');
 
     const stat = (label: string, key: string, color: string, value: string, tip = '') =>
       `<div class="stat-item"${tip ? ` title="${esc(tip)}"` : ''}><div class="stat-label">${label}</div><div class="stat-value ${color}">${value}${srcDot(fieldOf(stats, key), settings)}</div></div>`;
@@ -406,7 +430,6 @@ export function renderCard(
       ? `Your required ratio: ${requiredRatio}`
       : tracker.min_ratio && tracker.min_ratio > 0 ? `Tracker minimum: ${tracker.min_ratio}` : '';
     const totalUploads = strOf(stats, 'uploads_approved');
-    const hnrColor = hnr < 1 ? 'green' : (settings.highlight_hnr !== false ? 'red' : 'text3');
     // Per-day trend rollover ("≈ 245.3 GiB per day") from the growth rates.
     const rTip = (f: string) => rateTip(stats?.rates, f, settings);
     // Bonus is floored and abbreviated in the box, so the exact figure joins
@@ -428,13 +451,13 @@ export function renderCard(
         ${stat('Leeching',      'leeching',        'amber',  String(leeching))}
         ${stat('Buffer',        'buffer',          'blue',   esc(displaySize(strOf(stats, 'buffer'))     || '—'), rTip('buffer'))}
         ${stat('Seed Size',     'seed_size',       'teal',   esc(displaySize(strOf(stats, 'seed_size'))  || '—'))}
-        ${stat('Avg Seed Time', 'avg_seed_time',   'pink',   ast !== null ? fmtSeedTimeStacked(ast) : '—')}
+        ${stat('Avg Seed Time', 'avg_seed_time',   'pink',   ast !== null ? fmtSeedTimeStacked(ast, estMark('avg_seed_time', fieldOf(stats, 'avg_seed_time'))) : '—')}
         ${stat('Bonus',         'bonus_points',    'orange', esc(fmtBonusPoints(bonusRaw) || '—'), bonusTip)}
         ${stat('Total Uploads', 'uploads_approved','green',  esc(totalUploads || '—'), rTip('uploads_approved'))}
         ${stat('Warnings',      'warnings',        warnings !== null && warnings > 0 ? 'red' : 'text3', warnings !== null ? String(warnings) : '—')}
-        ${stat('H&Rs',          'hit_and_runs',    hnrColor, String(hnr))}
+        <div class="stat-item${hnr.attention ? ' hnr-alert' : ''}"${hnr.tip ? ` title="${esc(hnr.tip)}"` : ''}><div class="stat-label">H&amp;Rs</div><div class="stat-value ${hnr.color}">${esc(hnrText(hnr))}${srcDot(fieldOf(stats, 'hit_and_runs'), settings)}</div></div>
       </div>
-      ${cardExtras(targetsHtml, moreHtml)}
+      ${cardExtras(tracker.id, targetsHtml, moreHtml)}
       ${buildRulesLine(tracker, stats, settings)}
     </div>
     <div class="card-footer">
@@ -449,6 +472,7 @@ export function renderCard(
         if (stats?.manual_entry) {
           return `<span class="scrape-limit-badge setup" title="Yata never contacts this tracker — its stats are the ones you typed in">Manual</span>`;
         }
+        if (disabled) return ''; // nothing is scraped, so no scrape policy to show
         const ss = scrapeStatus[tracker.id];
         if (!ss) return '';
         // A dead cookie outranks the policy text — it can coexist with
@@ -508,7 +532,7 @@ export function renderCard(
  * would give most of them a large empty area instead. Expanding one card grows
  * only its row, and nothing is hidden that a click doesn't reach.
  */
-function cardExtras(targetsHtml: string, moreHtml: string): string {
+function cardExtras(trackerId: string, targetsHtml: string, moreHtml: string): string {
   const sections =
     (targetsHtml ? `<div class="card-section-wrap">${targetsHtml}</div>` : '') +
     (moreHtml ? `<div class="card-section-wrap">
@@ -518,7 +542,7 @@ function cardExtras(targetsHtml: string, moreHtml: string): string {
   if (!sections || !gridUI.evenHeights) return sections;
   const label = [targetsHtml ? 'Targets' : '', moreHtml ? 'More Stats' : ''].filter(Boolean).join(' & ');
   return `<div class="card-extra" data-open="0">
-    <button type="button" class="card-extra-toggle" title="Show this card's ${esc(label)}">${esc(label)} <span class="card-extra-caret">▾</span></button>
+    <button type="button" class="card-extra-toggle" title="Show this card's ${esc(label)}" data-focus-key="card-extra:${esc(trackerId)}" data-focus-then="card-name:${esc(trackerId)}">${esc(label)} <span class="card-extra-caret">▾</span></button>
     <div class="card-extra-body">${sections}</div>
   </div>`;
 }
@@ -602,6 +626,7 @@ export type TgtRow = {
   etaDays?: number;   // projected/exact days to reach this target (only when unmet + projectable)
   etaApprox?: boolean; // true for projections that assume continuous activity (e.g. avg seed)
   etaExact?: boolean;  // true for account-age (exact countdown → "in X" not "≈ X")
+  estimated?: boolean; // the current figure is a guess that reads high, so it can't show the row as met
   unavailable?: boolean; // requirement the tracker's API can't report — shown with an icon, no bar
   key?: string;        // canonical target key — drives the goal-pacing lookup below
   pacing?: Pacing;      // computed goal pacing, only when this row carries a deadline
@@ -722,8 +747,10 @@ export function targetRowsFor(
     const curV = parseSeedTime(strOf(stats, 'avg_seed_time')), tgtV = parseSeedTime(targets['avg_seed']);
     if (curV !== null && tgtV && tgtV > 0) {
       const remainSec = tgtV - curV;
-      push('Avg Seed Time', fmtSeedTime(curV), fmtSeedTime(tgtV), (curV / tgtV) * 100, 'pink',
-        { ...(remainSec > 0 ? { etaDays: remainSec / 86400, etaApprox: true } : {}), ...pacingFor('avg_seed', targets['avg_seed']) });
+      const estimated = isEstimate('avg_seed_time', stats?.fields?.avg_seed_time);
+      const pct = (curV / tgtV) * 100;
+      push('Avg Seed Time', fmtSeedTime(curV), fmtSeedTime(tgtV), estimated ? Math.min(99, pct) : pct, 'pink',
+        { ...(estimated ? { estimated } : {}), ...(remainSec > 0 ? { etaDays: remainSec / 86400, etaApprox: true } : {}), ...pacingFor('avg_seed', targets['avg_seed']) });
     }
     else if (tgtV && tgtV > 0) miss('Avg Seed Time', fmtSeedTime(tgtV), 'pink');
   }
@@ -811,6 +838,8 @@ function targetEtaChip(r: TgtRow): string {
 const UNAVAIL_ICON = unavailEyeSvg('target-unavail-icon');
 
 const UNAVAIL_TIP = 'This tracker’s API doesn’t report this stat, so progress can’t be tracked — the requirement still applies.';
+
+const ESTIMATE_TIP = 'Estimated from qui, and likely higher than the tracker’s own figure: check there before counting on it.';
 
 /** Compact on-track/behind/overdue/neutral chip after a dated row's ETA
  *  chip — gated by show_goal_chips (default on). "done" rows render nothing
@@ -913,7 +942,7 @@ export const renderTargetRow = (r: TgtRow, settings: AppSettings = appSettings, 
   return `<div class="target-row">
   <div class="target-header">
     <span class="target-lbl">${esc(r.label)}</span>
-    <span class="target-vals">${esc(r.cur)} <span class="tgt">/ ${esc(r.tgt)}</span>${targetEtaChip(r)}${mode === 'chip' ? goalChip(r, settings) : ''}</span>
+    <span class="target-vals"${r.estimated ? ` title="${esc(ESTIMATE_TIP)}"` : ''}>${r.estimated ? '≈ ' : ''}${esc(r.cur)} <span class="tgt">/ ${esc(r.tgt)}</span>${targetEtaChip(r)}${mode === 'chip' ? goalChip(r, settings) : ''}</span>
   </div>
   <div class="progress-track"><div class="progress-fill ${r.color}" style="width:${r.pct.toFixed(1)}%"></div></div>
   ${mode === 'full' ? goalPacingLine(r, settings) : ''}
@@ -961,7 +990,7 @@ export function buildTargets(
   const pencil = hasGroups
     ? `<button type="button" class="btn btn-ghost btn-icon btn-sm targets-edit-btn" title="Edit targets"
         data-focus-key="targets:${esc(tracker.id)}" data-focus-then="expand:${esc(tracker.id)} card-name:${esc(tracker.id)}"
-        onclick="event.stopPropagation();openTargetsPopover('${jsId(tracker.id)}', this)">
+        data-click="openTargetsPopover" data-id="${esc(tracker.id)}" data-stop>
         <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
           <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
           <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
@@ -1058,7 +1087,7 @@ export function buildTargets(
  *  STALE DATA RULE: an ok=false response with stored fields gets a dimmed
  *  offline dot (with error tooltip) — the stats themselves stay rendered. */
 export function makeSdot(tracker: Tracker, stats: TrackerStatsResponse | undefined): string {
-  if (!tracker.enabled) return `<div class="sdot amber"></div>`;
+  if (!tracker.enabled) return `<div class="sdot amber" title="Disabled"></div>`;
   // A manual tracker is healthy once it has numbers and waiting before that.
   // It can never be "missing a key", and the amber no-key dot below would
   // otherwise mark a perfectly complete tracker as needing attention forever.

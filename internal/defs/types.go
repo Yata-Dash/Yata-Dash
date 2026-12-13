@@ -1,6 +1,6 @@
 // Package defs loads tracker and tracker-type definitions from external JSON
-// files. Definitions are pure data — the application contains no
-// tracker-specific strings anywhere else (v1 lesson 10).
+// files. Definitions are pure data, and the application holds no
+// tracker-specific strings anywhere else.
 //
 // Override chain (later layers win / are merged on top):
 //
@@ -406,9 +406,9 @@ type TrackerRules struct {
 	// red ONLY below this value when set (otherwise generic thresholds).
 	MinRatio float64 `json:"min_ratio,omitempty"`
 	// MinSeedDays is the tracker's minimum seed time per torrent, in days
-	// (e.g. seedpool 10, InfinityHD 3). DISPLAY-ONLY reference — Yata does
-	// no per-torrent tracking or calculations with it, and the fine print
-	// (partial-download thresholds, exemptions, …) stays on the tracker.
+	// (e.g. seedpool 10, InfinityHD 3). Shown as a reference, and measured
+	// against qui's torrents to count those that still need seeding (see
+	// MinSeedTime); other fine print stays on the tracker.
 	MinSeedDays int `json:"min_seed_days,omitempty"`
 	// MinSeedHours represents exact minimums that are not a whole number of
 	// days (e.g. GazelleGames requires 80 hours). It takes precedence over
@@ -419,6 +419,14 @@ type TrackerRules struct {
 	// the UI when present.
 	MinSeedDaysEpisode int `json:"min_seed_days_episode,omitempty"`
 	MinSeedDaysSeason  int `json:"min_seed_days_season,omitempty"`
+	// MinSeedHoursPerGiB is added to the minimum for each GiB of a torrent
+	// above MinSeedHoursOverGiB, up to MaxSeedDays (0 = no limit).
+	MinSeedHoursPerGiB  float64 `json:"min_seed_hours_per_gib,omitempty"`
+	MinSeedHoursOverGiB float64 `json:"min_seed_hours_over_gib,omitempty"`
+	MaxSeedDays         int     `json:"max_seed_days,omitempty"`
+	// SeedExemptRatio is the ratio at which a torrent no longer has to meet
+	// the minimum seed time (0 = none).
+	SeedExemptRatio float64 `json:"seed_exempt_ratio,omitempty"`
 	// MaxLoginGapDays is how long an account may go without a login before
 	// the tracker acts on it — disabling, parking or pruning. Unlike the seed
 	// minimums above this is NOT display-only: it is the denominator for
@@ -449,6 +457,10 @@ type TrackerRules struct {
 	// match a group in the def's own list; anything else is ignored, which
 	// fails toward warning rather than toward silence.
 	LoginImmuneFromGroup string `json:"login_immune_from_group,omitempty"`
+	// HitAndRunsAreCurrent says the tracker's hit_and_runs counts only open
+	// hit and runs, which clear once served. Such a count is highlighted while
+	// above zero; a lifetime count only for a few days after it rises.
+	HitAndRunsAreCurrent bool `json:"hit_and_runs_are_current,omitempty"`
 	// Note carries concise fine print that cannot be represented by the fixed
 	// thresholds above, such as size-based seed-time formulas and H&R grace.
 	Note string `json:"note,omitempty"`
@@ -644,7 +656,8 @@ type CustomAPI struct {
 type GroupDef struct {
 	Name string `json:"name"`
 	// Track names the side ladder a rank belongs to ("Uploader", "Seeder"),
-	// where a tracker has one beside its main ladder. Empty = the main one.
+	// where a tracker has one beside its main ladder, or sets apart the ranks
+	// staff give ("Staff allocated"). Empty = the main ladder.
 	// What comes after a rank is the next one on the same track.
 	Track        string            `json:"track,omitempty"`
 	Style        GroupStyle        `json:"style"`

@@ -1,4 +1,4 @@
-// types.ts — all shared TypeScript interfaces (v2 unified-stats API)
+// types.ts — all shared TypeScript interfaces
 // To add a new field to a tracker or stat: update the interface here first.
 
 // ── Trackers ──────────────────────────────────────────────────────────────
@@ -11,6 +11,7 @@ export interface Tracker {
   def_key: string;     // trackerdef registry key e.g. "fearnopeer"; "" for manual
   url: string;
   type: string;        // "unit3d" | "gazelle_antneb" | "custom" | "test" | ...
+  type_label?: string; // its type's name ("UNIT3D"), for the dashboard's filters
   enabled: boolean;
   has_key: boolean;
   api_key_masked: string;  // "••••••••" or ""
@@ -341,6 +342,7 @@ export interface RankStint {
   from: number;      // unix sec
   to: number;        // now, for the rank it holds
   at_least: boolean; // it began before the tracker's history does
+  at_most?: boolean; // a change of rank Yata didn't see falls inside it
 }
 
 export interface HistorySeriesResponse {
@@ -379,11 +381,13 @@ export interface AppSettings {
   show_unread_notifications?: boolean | null; // null = true — unread bell icons
   show_tracker_rules?: boolean | null;        // null = true — compact rules line on grid cards
   highlight_hnr?: boolean | null;             // null = true — red colouring for a nonzero H&R count
+  hnr_highlight_days?: number;                // days a rise in a lifetime H&R count stays highlighted (default 7)
   /** Opening a tracker's link records a login for it. Default FALSE — a click
    *  quietly meaning something is the part people object to. */
   login_reset_on_link_click?: boolean;
   show_goal_pacing?: boolean | null;          // null = true — full pacing line on Detail's Targets section
   show_goal_chips?: boolean | null;           // null = true — compact on-track/behind chip on cards/table
+  show_filter_bar?: boolean | null;           // null = true — filter chips above the grid and the table
   hide_login_warning?: boolean;                // opt-out of the "login protection is off" banner (default false = warn)
   update_check_auto?: boolean;                 // opt-in daily update check (default false)
   trust_proxy_headers?: boolean;               // honor X-Forwarded-* behind a reverse proxy (default false)
@@ -400,10 +404,12 @@ export interface AppSettings {
   qui_api_key: string;
   qui_enabled_instances: number[];
   qui_bars_visible: boolean | null; // null = true
-  /** Where qui's per-tracker seeding totals slot into the seed_size merge.
-   *  Never beats the tracker's own API in any mode. */
+  /** Fill avg_seed_time in from qui where nothing else has it. */
+  qui_seed_time_estimate?: boolean;
   /** Poll qui for per-tracker problem counts that alert rules can use. */
   qui_alerts_enabled?: boolean;
+  /** Where qui's per-tracker seeding totals slot into the seed_size merge.
+   *  Never beats the tracker's own API in any mode. */
   qui_seedsize_mode: 'off' | 'missing' | 'prefer';
   backup_enabled: boolean;          // automatic config backups (opt-in)
   backup_frequency: 'daily' | 'weekly' | 'monthly' | string;
@@ -614,7 +620,8 @@ export interface MinCountReq {
 
 export interface GroupDef {
   name: string;
-  /** The side ladder this rank is on ("Uploader"); absent = the main one. */
+  /** The side ladder this rank is on ("Uploader"), or "Staff allocated";
+   *  absent = the main ladder. */
   track?: string;
   style: GroupStyle;
   requirements: GroupRequirements;

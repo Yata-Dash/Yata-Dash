@@ -251,6 +251,7 @@ var quiDigestFields = []struct{ field, label string }{
 	{"qui_tracker_down", "tracker down"},
 	{"qui_tracker_error", "tracker error"},
 	{"qui_errored", "errored"},
+	{"qui_seed_stopped", "stopped too soon"},
 }
 
 func quiCount(merged models.MergedStats, field string) int {

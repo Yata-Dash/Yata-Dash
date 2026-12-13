@@ -573,6 +573,7 @@
     },
     {
       "name": "Internal",
+      "track": "Staff allocated",
       "style": {
         "color": "#FBBF24",
         "icon": "fas fa-helicopter"
@@ -617,6 +618,7 @@
     },
     {
       "name": "Trustee",
+      "track": "Staff allocated",
       "style": {
         "color": "#FFA585",
         "icon": "fas fa-shield-halved"
@@ -653,6 +655,7 @@
     },
     {
       "name": "Editor",
+      "track": "Staff allocated",
       "style": {
         "color": "#2DD4BF",
         "icon": "fas fa-pen-nib"
@@ -689,6 +692,7 @@
     },
     {
       "name": "Torrent Mod",
+      "track": "Staff allocated",
       "style": {
         "color": "#14B8A6",
         "icon": "fas fa-circle-check"
@@ -725,6 +729,7 @@
     },
     {
       "name": "Bot",
+      "track": "Staff allocated",
       "style": {
         "color": "#9CA3AF",
         "icon": "fas fa-robot"

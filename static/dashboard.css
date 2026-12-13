@@ -167,10 +167,6 @@ html{overflow-x:clip}
 .page-header{display:flex;align-items:center;justify-content:space-between;margin-bottom:20px;flex-wrap:wrap;gap:12px}
 .page-title{font-size:20px;font-weight:700;letter-spacing:-.4px}
 .page-subtitle{color:var(--text2);font-size:13px;margin-top:2px}
-.summary-bar{display:flex;gap:12px;margin-bottom:20px;flex-wrap:wrap}
-.summary-pill{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px 16px;display:flex;align-items:center;gap:8px}
-.sp-label{font-size:12px;color:var(--text3)}
-.sp-value{font-size:15px;font-weight:700;font-family:'Geist Mono',monospace;letter-spacing:-.3px}
 /* Masonry — CSS multi-columns so cards of differing heights pack tightly with
    no large vertical gaps. DOM order flows column-major; drag-reorder still works. */
 .tracker-grid{column-width:400px;column-gap:16px}
@@ -232,7 +228,6 @@ html{overflow-x:clip}
 .card-header-meta{display:flex;align-items:center;gap:6px;margin-top:3px;flex-wrap:wrap}
 .card-tracker-url{font-size:11px;color:var(--text3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:'Geist Mono',monospace;text-decoration:none;transition:color .15s}
 .card-tracker-url:hover{color:var(--accent);text-decoration:underline}
-.card-header-actions{display:flex;gap:4px;flex-shrink:0}
 .badge-membership{font-size:11px;font-weight:600;padding:2px 8px;border-radius:20px;background:var(--blue-bg);color:var(--blue);border:1px solid var(--blue-border);font-family:'Geist Mono',monospace;letter-spacing:.3px}
 /* Account deadline badges — inactivity pruning and API key expiry. Amber
    while the deadline can still be met, red once it has passed. Only rendered
@@ -251,8 +246,6 @@ html{overflow-x:clip}
 .group-sparkle::after{content:'';position:absolute;inset:0;border-radius:inherit;background-image:url('/static/img/sparkles.gif');background-size:auto;background-repeat:repeat;mix-blend-mode:screen;pointer-events:none;opacity:.9}
 .username-inner{display:inline-flex;align-items:center;gap:5px;overflow:visible}
 .username-inner i{font-size:12px}
-.badge-group-icon{display:inline-flex;align-items:center;width:14px;height:14px;flex-shrink:0}
-.badge-group-icon svg{width:100%;height:100%}
 .targets-group-badge{font-size:11px;font-weight:600;letter-spacing:.3px;color:var(--text3);margin-bottom:6px;display:inline-flex;align-items:center;gap:5px}
 .targets-group-badge i{font-size:12px}
 .target-group-hint-wrap{display:flex;flex-direction:column;gap:8px;margin:4px 0 10px;padding:10px 12px;background:var(--surface2);border:1px solid var(--border);border-radius:8px}
@@ -369,9 +362,6 @@ html{overflow-x:clip}
 .history-readout-row .hr-delta.up{color:var(--green)}
 .history-readout-row .hr-delta.down{color:var(--red)}
 .history-readout-row .hr-rate{font-size:11.5px;color:var(--text3)}
-.exp-perks-list{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}
-.exp-perk-chip{font-size:10.5px;font-weight:600;padding:3px 8px;border-radius:10px;background:color-mix(in srgb,var(--accent) 10%,var(--surface2));color:var(--text);border:1px solid color-mix(in srgb,var(--accent) 30%,var(--border));letter-spacing:.15px;display:inline-flex;align-items:center;gap:5px;line-height:1.3}
-.exp-perk-chip i{font-size:9px;opacity:.85}
 .card-body{padding:12px 14px;display:flex;flex-direction:column;gap:10px}
 .card-user{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .card-username{font-weight:600;font-size:13px}
@@ -425,15 +415,10 @@ html{overflow-x:clip}
 /* Stacked seed-time value: Y/M/W/D headline, h/m/s wrapped smaller on line 2 */
 .stat-time-major{display:block}
 .stat-time-minor{font-size:.78em;font-weight:500;opacity:.7}
-.activity-row{display:flex;gap:8px}
-.activity-pill{flex:1;display:flex;align-items:center;justify-content:center;gap:6px;background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:8px 10px;font-size:13px;font-weight:500}
-.activity-pill .num{font-family:'Geist Mono',monospace;font-weight:700}
 /* ── Card targets / profile wrapper sections ──────────────────────────── */
 .card-section-wrap{background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);padding:10px 12px}
 .card-section-title{font-size:10px;font-weight:600;text-transform:uppercase;letter-spacing:.5px;color:var(--text3);margin-bottom:6px}
 .targets-section{display:flex;flex-direction:column;gap:9px}
-.targets-heading{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.8px;color:var(--text3);display:flex;align-items:center;gap:8px}
-.targets-heading::after{content:'';flex:1;height:1px;background:var(--border)}
 .target-row{display:flex;flex-direction:column;gap:3px}
 .target-header{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .target-lbl{font-size:11px;font-weight:500;text-transform:uppercase;letter-spacing:.6px;color:var(--text3)}
@@ -469,10 +454,8 @@ html{overflow-x:clip}
 .goal-chip--overdue{color:var(--red)}
 .goal-chip--neutral{color:var(--text3);font-weight:500}
 .target-goal-line{font-size:10px;color:var(--text3);font-family:'Geist Mono',monospace;margin-top:1px}
-.progress-pct{font-size:10px;font-weight:600;font-family:'Geist Mono',monospace;color:var(--text3);text-align:right}
 .card-footer{padding:10px 16px;border-top:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;background:var(--surface2);gap:8px;flex-wrap:wrap}
 .card-last-updated{font-size:11px;color:var(--text3)}
-.card-hnr{font-size:12px;font-weight:500}
 .scrape-limit-badge{font-size:10px;color:var(--amber);font-style:italic;opacity:.85;white-space:nowrap}
 /* Setup states (missing credentials) — muted info, not a warning */
 .scrape-limit-badge.setup{color:var(--text3);white-space:normal;line-height:1.35;flex:1;min-width:0}
@@ -642,7 +625,6 @@ th.sort-desc .sort-icon .up{opacity:.2}
 .modal-body{padding:20px;display:flex;flex-direction:column;gap:14px;overflow-y:auto}
 .modal-footer{padding:16px 20px;border-top:1px solid var(--border);display:flex;gap:8px;justify-content:flex-end;background:var(--surface2);flex-shrink:0}
 .modal-divider{display:flex;align-items:center;gap:10px;margin:2px 0}
-.modal-divider-label{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.8px;color:var(--text3);white-space:nowrap}
 .modal-divider-line{flex:1;height:1px;background:var(--border)}
 .modal-def-header{background:var(--surface2);border:1px solid var(--border2);border-radius:8px;padding:10px 13px;display:flex;flex-direction:column;gap:5px}
 .modal-def-name-row{display:flex;align-items:center;gap:8px}
@@ -677,17 +659,6 @@ button.ms-caret{font-size:10px;color:var(--text3);padding:0 2px;line-height:1;fl
 button.ms-option{font-family:inherit;line-height:inherit;width:100%;text-align:left;background:none;border:0}
 :is(button.toggle-track,button.col-item-toggle,button.theme-option,button.tracker-name-link,button.row-expand,button.th-sort,button.ms-caret,button.ms-option):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
-/* delete confirmation popup */
-.delete-popup-backdrop{position:fixed;inset:0;z-index:310;display:flex;align-items:center;justify-content:center;padding:16px;background:var(--overlay-bg-sm);backdrop-filter:blur(2px);opacity:0;pointer-events:none;transition:opacity .15s}
-.delete-popup-backdrop.open{opacity:1;pointer-events:all}
-.delete-popup{background:var(--surface);border:1px solid var(--border2);border-radius:12px;width:100%;max-width:360px;box-shadow:0 24px 64px rgba(0,0,0,.7);padding:24px;transform:scale(.95);transition:transform .15s;text-align:center}
-.delete-popup-backdrop.open .delete-popup{transform:none}
-.delete-popup-icon{width:44px;height:44px;border-radius:50%;background:var(--error-bg-lg);border:1px solid var(--error-border-md);display:flex;align-items:center;justify-content:center;margin:0 auto 14px}
-.delete-popup-title{font-size:16px;font-weight:700;margin-bottom:6px}
-.delete-popup-body{font-size:13px;color:var(--text2);margin-bottom:20px;line-height:1.5}
-.delete-popup-body strong{color:var(--text)}
-.delete-popup-btns{display:flex;gap:8px;justify-content:center}
-
 /* autofill button */
 .btn-autofill{
   display:inline-flex;align-items:center;gap:5px;
@@ -715,7 +686,6 @@ button.ms-option{font-family:inherit;line-height:inherit;width:100%;text-align:l
   border-radius:var(--radius);padding:14px 20px;
   margin-bottom:16px;flex-wrap:wrap;row-gap:10px;
 }
-.qui-bar.qui-hidden{display:none}
 .qui-section{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 .qui-bar-label{
   font-size:10px;font-weight:700;letter-spacing:.8px;text-transform:uppercase;
@@ -723,8 +693,6 @@ button.ms-option{font-family:inherit;line-height:inherit;width:100%;text-align:l
 }
 .qui-bar-sep{width:1px;height:32px;background:var(--border);flex-shrink:0}
 /* Connection */
-.qui-conn{display:flex;align-items:center;gap:5px;font-size:11px;color:var(--text3);white-space:nowrap}
-.qui-conn .sdot{width:6px;height:6px}
 /* Speed pills */
 .qui-speed-group{display:flex;align-items:center;gap:4px}
 .qui-speed-pill{
@@ -745,17 +713,6 @@ button.ms-option{font-family:inherit;line-height:inherit;width:100%;text-align:l
 .qui-icon-ratio{fill:var(--qui-ratio-icon-color)}
 .qui-icon-size{fill:var(--qui-size-color)}
 .qi-total-size-val{color:var(--qui-size-color)}
-/* Alt speed limit pill — only shown when alt speeds active */
-.qui-alt-pill{
-  display:flex;align-items:center;gap:4px;
-  background:var(--error-bg-lg);border:1px solid var(--error-border-lg);
-  border-radius:var(--radius-sm);padding:6px 10px;white-space:nowrap;cursor:default;
-}
-.qui-alt-value{
-  font-size:12px;font-weight:700;font-family:'Geist Mono',monospace;
-  color:var(--red);letter-spacing:-.2px;
-}
-.qui-alt-pill svg{color:var(--red);flex-shrink:0}
 /* Meta pills (free space, global ratio) */
 .qui-meta-pill{
   display:flex;align-items:center;gap:5px;
@@ -794,13 +751,6 @@ button.ms-option{font-family:inherit;line-height:inherit;width:100%;text-align:l
 .qui-inst-host{font-size:11px;color:var(--text3);font-family:'Geist Mono',monospace;
   max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
 
-/* ══ Settings modal ══ */
-.settings-section-label{
-  font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.8px;
-  color:var(--text3);padding:8px 0 4px;border-bottom:1px solid var(--border);
-  margin-bottom:6px;
-}
-
 /* ══ Profile Stats (scraped from /users/{username}) ══ */
 .prof-list{
   display:flex;flex-direction:column;gap:0;margin-bottom:8px;
@@ -824,21 +774,12 @@ button.ms-option{font-family:inherit;line-height:inherit;width:100%;text-align:l
   display:flex;align-items:center;gap:8px;margin-top:6px;flex-wrap:wrap;
 }
 .prof-meta{font-size:10px;color:var(--text3);font-style:italic}
-.prof-link{font-size:11px;color:var(--blue);text-decoration:none;margin-left:auto}
-.prof-link:hover{text-decoration:underline}
 .prof-refresh{font-size:10px!important;padding:2px 6px!important}
 .prof-hint{
   display:flex;align-items:center;gap:8px;
   font-size:12px;color:var(--text3);padding:6px 0;flex-wrap:wrap;
 }
 .prof-hint.error svg{flex-shrink:0}
-
-/* ── Sync-from-profile badge on pre-filled modal fields ── */
-.sync-badge{
-  font-size:10px;color:var(--teal);font-weight:500;
-  margin-left:6px;opacity:.85;pointer-events:none;
-  letter-spacing:.02em;
-}
 
 /* ── Tracker favicons ───────────────────────────────────────────────────── */
 .tracker-favicon{
@@ -903,6 +844,9 @@ button.ms-option{font-family:inherit;line-height:inherit;width:100%;text-align:l
   box-shadow:inset 3px 0 0 var(--red);
 }
 
+/* The card's H&R box, while its hit & runs need attention (as the row above). */
+.stat-item.hnr-alert{border-color:color-mix(in srgb,var(--red) 55%,var(--border));background:color-mix(in srgb,var(--red) 8%,var(--surface2))}
+
 /* ── Expanded row event banner ───────────────────────────────────────────── */
 .exp-event-banner{
   display:flex;align-items:center;gap:8px;
@@ -921,9 +865,6 @@ button.ms-option{font-family:inherit;line-height:inherit;width:100%;text-align:l
   display:flex;align-items:center;gap:8px;
   flex-shrink:0;
   /* margin-left:auto removed — timer follows text directly */
-}
-.exp-event-ends-spacer{
-  flex:1; /* pushes end-date to the far right */
 }
 .exp-event-timer{
   font-family:'Geist Mono',monospace;
@@ -1170,8 +1111,6 @@ button.ms-option{font-family:inherit;line-height:inherit;width:100%;text-align:l
   font-size:10px;font-weight:600;color:var(--text3);background:var(--surface3);
   border:1px solid var(--border2);border-radius:4px;padding:1px 5px;margin-left:6px;letter-spacing:.3px;
 }
-.trk-td-url a{font-size:12px;color:var(--text3);font-family:'Geist Mono',monospace;text-decoration:none;max-width:260px;overflow:hidden;text-overflow:ellipsis;display:inline-block;vertical-align:middle}
-.trk-td-url a:hover{color:var(--accent);text-decoration:underline}
 .trk-td-type{font-size:12px;color:var(--text2)}
 .trk-def-badge{
   font-size:11px;font-weight:600;padding:2px 7px;border-radius:20px;
@@ -1240,7 +1179,6 @@ button.ms-option{font-family:inherit;line-height:inherit;width:100%;text-align:l
    is how the wrong one gets clicked. */
 .trk-act-danger{margin-left:14px!important;color:var(--red);border-color:var(--error-border-md)}
 .trk-act-danger:hover{color:var(--red);border-color:var(--red);background:var(--error-bg)}
-.trk-del-btn:hover{color:var(--red);border-color:var(--error-border-md)}
 .trk-del-confirm{font-size:12px;color:var(--red);margin-right:4px}
 .trk-empty{padding:28px 16px!important;text-align:center;color:var(--text3);font-size:13px;white-space:normal!important}
 
@@ -1406,7 +1344,29 @@ button.ms-option{font-family:inherit;line-height:inherit;width:100%;text-align:l
   font-size:11px;padding:2px 5px;border-radius:4px;
 }
 .detail-chart-open:hover{color:var(--accent);background:var(--surface2)}
+.detail-chart-sub{margin-left:6px;font-weight:400;color:var(--text3);cursor:help}
 .detail-chart{min-height:60px}
+
+/* Dashboard filters (views/filterBar.ts): each group a title in the grid
+   controls' label style and its buttons in a frame, like the History ranges. */
+.dash-filters{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;margin:0 0 12px}
+.dash-filters:empty{display:none}
+.df-group{display:flex;align-items:center;gap:8px;min-width:0}
+.df-label{font-size:11px;font-weight:600;color:var(--text3);letter-spacing:.04em;text-transform:uppercase;white-space:nowrap}
+.df-set{display:flex;flex-wrap:wrap;gap:2px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:3px}
+.df-chip{display:inline-flex;align-items:center;gap:6px;border:none;background:transparent;color:var(--text2);font-size:12px;font-weight:600;padding:4px 10px;border-radius:6px;cursor:pointer;white-space:nowrap}
+.df-chip:hover{color:var(--text);background:var(--surface3)}
+.df-chip.active{background:var(--accent);color:var(--btn-primary-text)}
+.df-n{min-width:18px;padding:0 5px;border-radius:999px;background:var(--surface3);color:var(--text3);font-size:10.5px;font-weight:600;line-height:16px;text-align:center;font-variant-numeric:tabular-nums}
+.df-chip:hover .df-n{color:var(--text2)}
+.df-chip.active .df-n{background:rgba(255,255,255,.22);color:inherit}
+.df-summary{margin-left:auto;display:flex;align-items:center;gap:10px;font-size:12px;color:var(--text3);white-space:nowrap}
+.df-clear{border:1px solid var(--border);background:var(--surface2);color:var(--text2);font-size:11.5px;font-weight:600;padding:4px 10px;border-radius:8px;cursor:pointer}
+.df-clear:hover{color:var(--text)}
+.tracker-card--disabled{opacity:.62}
+.tracker-card--disabled:hover,.tracker-card--disabled:focus-within{opacity:.9}
+.card-disabled-msg{font-size:11px;color:var(--text3);padding:6px 10px;border:1px dashed var(--border);border-radius:6px}
+.tracker-table tr.row-disabled > td{opacity:.6}
 .rank-time{display:grid;grid-template-columns:minmax(0,max-content) minmax(40px,1fr) max-content;gap:8px 10px;align-items:center;padding:8px 0 10px;font-size:11.5px}
 .rank-time-row{display:contents;color:var(--text2)}
 .rank-time-row.is-held{color:var(--text);font-weight:600}
@@ -1520,7 +1480,6 @@ button.ms-option{font-family:inherit;line-height:inherit;width:100%;text-align:l
 }
 .pw-eta{font-size:14px;font-weight:700;color:var(--text);font-family:'Geist Mono',monospace}
 .pw-eta-ready{color:var(--green)}
-.pw-unknown-note{font-size:11px;color:var(--text3);font-style:italic}
 .pw-hops{font-size:11px;color:var(--text3);margin-left:auto}
 
 /* Chain of chips */
@@ -1747,7 +1706,6 @@ button.ms-option{font-family:inherit;line-height:inherit;width:100%;text-align:l
 .log-error .log-msg{color:var(--red)}
 
 /* ── Alerts settings tab ─────────────────────────────────────────────────── */
-.alerts-subhead{font-size:13px;font-weight:600;color:var(--text);margin-bottom:4px}
 .alerts-card{
   background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);
   padding:10px 12px;margin-bottom:10px;
@@ -1762,7 +1720,6 @@ button.ms-option{font-family:inherit;line-height:inherit;width:100%;text-align:l
 .seg{display:inline-flex;border:1px solid var(--border);border-radius:var(--radius-sm);overflow:hidden}
 .seg-btn{background:var(--surface);color:var(--text3);border:none;padding:4px 12px;font-size:12px;font-weight:600;cursor:pointer}
 .seg-btn.active{background:var(--accent);color:var(--btn-primary-text)}
-.tracker-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .tracker-chip{
   background:var(--surface);color:var(--text2);
   border:1px solid var(--border);border-radius:20px;
@@ -1819,15 +1776,9 @@ button.ms-option{font-family:inherit;line-height:inherit;width:100%;text-align:l
   background:var(--surface2);border:1px solid var(--border);border-radius:var(--radius-sm);
   padding:7px 12px;margin-bottom:8px;
 }
-.dest-row-name{font-size:13px;font-weight:600;color:var(--text)}
-.dest-row-type{font-size:11px;color:var(--text3);background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:1px 8px;white-space:nowrap}
 
 /* Alerts: collapsed rule rows (scope callout + dry run). Rows wrap at narrow
    widths so the name/scope get a second line instead of being crushed. */
-.alerts-rule-row{flex-wrap:wrap;row-gap:4px}
-.alerts-rule-row .dest-row-name{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:80px;max-width:220px}
-.alerts-rule-row.rule-row-disabled .dest-row-name,
-.alerts-rule-row.rule-row-disabled .rule-row-scope{opacity:.55}
 .rule-row-scope{
   font-size:11px;color:var(--text3);min-width:0;flex:1 1 160px;
   white-space:nowrap;overflow:hidden;text-overflow:ellipsis;

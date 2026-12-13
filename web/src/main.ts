@@ -1,4 +1,4 @@
-// main.ts — application bootstrap and refresh orchestration (v2 API)
+// main.ts — application bootstrap and refresh orchestration
 //
 // Boot flow: loadSettings → loadTrackers → bulk stats → scrape-status →
 // render. A 5-minute timer refreshes stats/history; profile scrapes fire via
@@ -12,7 +12,8 @@ import * as state from './state';
 import { startIconFallback } from './utils/icons';
 import { keepFocus, setSwitch } from './utils/controls';
 import { modalFocusFor } from './utils/dialog';
-import { renderGrid, renderCard, setGridRerender } from './views/grid';
+import { gridFilterStale, renderGrid, renderCard, setGridRerender } from './views/grid';
+import { renderFilterBar, setFilterRerender } from './views/filterBar';
 import { renderAggCards } from './views/aggCards';
 import { renderQuiBars, refreshQuiStats, renderQUIInstanceChecklist } from './components/qui';
 import { initAlertsPanel, refreshAlertCount } from './components/alertsPanel';
@@ -25,16 +26,17 @@ import * as trackersTab from './components/trackersTab';
 import * as logsTab from './components/logs';
 import * as alertsTab from './components/alertsTab';
 import * as tokensTab from './components/tokensTab';
-import { FEATURES } from './config';
+import * as panel from './components/trackerPanel';
+import * as settingsPage from './components/settingsPage';
+import * as detail from './views/detail';
+import * as historyView from './views/history';
+import * as tableView from './views/table';
 import { initPathways, refreshPinned } from './views/pathways';
-import { setCapsOpen } from './components/capabilities';
 import { localStore, sessionStore } from './utils/storage';
-import { refreshStamp } from './utils/freshness';
+import { newestFetchMs, refreshStamp } from './utils/freshness';
+import { idOf, registerActions } from './utils/actions';
+import { clampToLimits } from './utils/elements';
 import type { ColPref, HistoryPoint, ScrapeBlocked, TrackerStatsResponse, ViewMode } from './types';
-
-// modals.ts is loaded dynamically (it's large); store the promise so route
-// handlers can await the module.
-const modalsReady = import('./components/modals');
 
 // ── Column prefs (persisted) ──────────────────────────────────────────────
 let colPrefs: ColPref[] = loadColPrefs();
@@ -44,9 +46,12 @@ let colPrefs: ColPref[] = loadColPrefs();
 // refresh button and Tracker Test bypass these entirely.
 const refreshMs = () =>
   Math.max(15, state.appSettings.refresh_interval_minutes || 30) * 60 * 1000;
+/** How often the page re-reads the stored stats between full cycles (see scheduleRefresh). */
+const STORED_STATS_MS = 60_000;
 const quiRefreshMs = () =>
   Math.max(1, state.appSettings.qui_refresh_seconds || 10) * 1000;
 let refreshTimer: ReturnType<typeof setInterval> | null = null;
+let storedTimer:  ReturnType<typeof setInterval> | null = null;
 let quiTimer:     ReturnType<typeof setInterval> | null = null;
 
 // ── Boot ──────────────────────────────────────────────────────────────────
@@ -65,17 +70,17 @@ async function boot() {
   maybeShowAuthNudge(); // after settings so the persistent opt-out is honoured
   await loadTrackers();
   initAlertsPanel(); // after trackers: the source filter names them
-  initHistoryFeature();       // flag-gated tab; no-op while FEATURES.history is off
+  // The first applyView ran before the trackers loaded: a page opened on
+  // History draws it again now that they are here.
+  if (state.currentView === 'history' && !isSettingsRoute()) applyView('history', false);
   void initPathwaysFeature(); // independent of stats — don't block the refresh
   await refreshAllStats();
-  // Stats refreshes are when rules are evaluated, so the bubble is only ever
-  // stale between polls if it isn't re-read here.
   void refreshAlertCount();
   await loadScrapeStatus();
   await Promise.all([loadHistory(), loadTrackerGroups()]);
   // Tracker groups drive the History view's target reference lines; if the app
   // booted straight into that view, redraw now that the groups have arrived.
-  if (FEATURES.history) void import('./views/history').then(m => m.redrawHistory());
+  historyView.redrawHistory();
   await loadQUIInstances();
   renderQuiBars(state.appSettings, state.quiInstancesMeta);
   await refreshQui();
@@ -130,18 +135,16 @@ async function dontWarnLogin() {
     toast('Login-protection warning hidden. Re-enable it in Settings → General.', 'success');
   }
 }
-(window as any).dismissAuthNudge = dismissAuthNudge;
-(window as any).dontWarnLogin = dontWarnLogin;
 /** Settings → General reversible control for the banner opt-out. show=true
  *  means "warn me" (hide_login_warning=false). Reflects immediately on the
  *  dashboard banner when login is still unconfigured. */
-(window as any).setLoginWarnVisible = async (show: boolean) => {
+async function setLoginWarnVisible(show: boolean) {
   const { ok } = await api.patchSettings({ hide_login_warning: !show });
   if (!ok) return;
   state.setAppSettings({ ...state.appSettings, hide_login_warning: !show });
   sessionStore.remove('yata-nudge-dismissed'); // an explicit choice overrides a session dismiss
   if (show) maybeShowAuthNudge(); else hideAuthNudgeEl();
-};
+}
 
 function showLogin() {
   const ov = document.getElementById('login-overlay');
@@ -182,6 +185,7 @@ function loginGateOpen(): boolean {
  *  handler. boot() re-arms them after a successful sign-in. */
 function stopBackgroundRefresh() {
   if (refreshTimer) { clearInterval(refreshTimer); refreshTimer = null; }
+  if (storedTimer) { clearInterval(storedTimer); storedTimer = null; }
   if (quiTimer) { clearInterval(quiTimer); quiTimer = null; }
 }
 
@@ -236,14 +240,12 @@ async function submitLogin(e: Event) {
     if (data.error === 'totp_invalid' && codeEl) { codeEl.value = ''; codeEl.focus(); }
   }
 }
-(window as any).submitLogin = submitLogin;
 
 /** Log out and re-show the gate (used by Settings → Account). */
 async function doLogout() {
   await api.authLogout();
   showLogin();
 }
-(window as any).doLogout = doLogout;
 
 // A 401 from any protected endpoint (expired session) re-shows the gate.
 api.setUnauthorizedHandler(showLogin);
@@ -352,7 +354,7 @@ async function togglePrivacyQuick() {
   applyPrivateMode(next); // instant feedback
   state.appSettings.private_mode = next;
   // Through the settings form's queue: the open form shows this toggle too.
-  const { ok } = await (await modalsReady).patchSettingsNow({ private_mode: next });
+  const { ok } = await settingsPage.patchSettingsNow({ private_mode: next });
   if (ok) {
     // Queued behind a form save, whose reload may have put the old value back.
     state.appSettings.private_mode = next;
@@ -376,7 +378,7 @@ async function loadScrapeStatus() {
     // views have to redraw here as well.
     renderGridFull();
     renderTable();
-    renderAggCards(state.trackers, state.statsCache, state.historyData, state.appSettings);
+    renderAggCards(state.trackers, state.statsCache, state.historyData);
   }
 }
 
@@ -408,7 +410,6 @@ async function loadTrackers() {
   renderGridFull();
   renderTable();
   renderTrackersTab();
-  updateSummary();
 }
 
 /** Render the Settings → Trackers tab table from current state. */
@@ -428,7 +429,7 @@ async function loadTrackerGroups() {
   }
 }
 
-/** Drag-reorder — persisted locally (the v2 backend has no reorder endpoint).
+/** Drag-reorder, kept in this browser: the server stores no order.
  *  The move itself lives in state.reorderTrackers; see there for why the
  *  destination is resolved after the removal and why direction matters. */
 function handleReorder(srcId: string, dstId: string) {
@@ -444,9 +445,18 @@ function handleReorder(srcId: string, dstId: string) {
 function renderGridFull() {
   keepFocus(() => renderGrid(state.trackers, state.statsCache, handleReorder, state.appSettings, state.groupDefs));
 }
+/** After cards are refilled with new stats: draw the grid again if the filters
+ *  now pick other trackers, and recount the filter bar either way. */
+function syncGridFilter() {
+  if (gridFilterStale(state.trackers, state.statsCache)) renderGridFull();
+  else keepFocus(() => renderFilterBar('grid-filters', state.trackers, state.statsCache, scrapeStatus));
+}
 // The grid's own controls (order / show / even heights) re-render through this
 // rather than reaching into app state themselves.
 setGridRerender(renderGridFull);
+detail.setDetailShowView(setView);
+// A change of filter redraws both views, which share it.
+setFilterRerender(() => { renderGridFull(); renderTable(); });
 
 // ── Stats refresh ─────────────────────────────────────────────────────────
 
@@ -467,51 +477,82 @@ function mergeStatsEntry(id: string, fresh: TrackerStatsResponse) {
   state.setStatsCacheEntry(id, fresh);
 }
 
-/** Ticket for refreshAllStats: only the newest call paints and owns the spinner, so a
- *  slow poll can't overwrite a forced refresh. */
+/** Ticket for refreshAllStats: only the newest call paints, so a slow answer
+ *  can't overwrite one asked for after it. */
 let statsSeq = 0;
+/** Refreshes (fetchNow) in flight. They own the spinner, which goes when the
+ *  last of them settles, whether it painted or was superseded. */
+let refreshesRunning = 0;
+/** Orders stats requests. singleEnd[id] is when that tracker's own refreshes
+ *  last ended, Infinity while one runs: a bulk answer is applied to it only if
+ *  the read began after that, or it could put back older numbers. */
+let statsClock = 0;
+const singleEnd: Record<string, number> = {};
+const singleRunning: Record<string, number> = {};
+/** The last bulk answer applied in full, so a read that finds nothing new repaints nothing. */
+let lastStatsJSON = '';
 
-/** Returns false when a newer refresh superseded this one (nothing painted). */
-async function refreshAllStats(force = false): Promise<boolean> {
+/** Reads the stored stats; with fetchNow, Yata contacts every tracker first (the
+ *  Refresh button, an import). Returns false when a newer call superseded this
+ *  one (nothing painted). */
+async function refreshAllStats(fetchNow = false): Promise<boolean> {
+  // A read during a Refresh could only answer with older numbers.
+  if (!fetchNow && refreshesRunning > 0) return false;
   const seq = ++statsSeq;
+  const startedAt = ++statsClock;
   const icon = document.getElementById('refresh-icon');
   const btn  = document.getElementById('refresh-btn') as HTMLButtonElement;
-  icon?.classList.add('spinning');
-  if (btn) btn.disabled = true;
-  state.trackers.forEach(t => setCardLoading(t.id, true));
+  if (fetchNow) {
+    refreshesRunning++;
+    icon?.classList.add('spinning');
+    if (btn) btn.disabled = true;
+    state.trackers.forEach(t => setCardLoading(t.id, true));
+  }
 
-  const { ok, data } = await api.fetchBulkStats(force);
+  const { ok, data } = fetchNow ? await api.refreshBulkStats() : await api.fetchBulkStats();
+  if (fetchNow && --refreshesRunning === 0) {
+    icon?.classList.remove('spinning');
+    if (btn) btn.disabled = false;
+  }
   if (seq !== statsSeq) return false;
   if (ok && data) {
-    // Merge each entry — never wholesale-replace the cache, so trackers
-    // missing from the response (or errored without fields) keep old data.
-    for (const [id, resp] of Object.entries(data)) mergeStatsEntry(id, resp);
-    state.trackers.forEach(t => {
-      renderCard(t, state.statsCache[t.id], state.appSettings, state.groupDefs);
-    });
-    renderTable();
-    // An open Tracker Detail page re-renders with the fresh stats (no-op otherwise).
-    void import('./views/detail').then(m => m.redrawDetail());
-    lastRefreshAt = Date.now();
+    lastRefreshAt = newestFetchMs(data, Date.now());
+    lastRefreshFailedAt = 0;
+    const json = JSON.stringify(data);
+    if (fetchNow || json !== lastStatsJSON) {
+      // Merge each entry — never wholesale-replace the cache, so trackers
+      // missing from the response (or errored without fields) keep old data.
+      let skipped = false;
+      for (const [id, resp] of Object.entries(data)) {
+        if ((singleEnd[id] ?? 0) > startedAt) { skipped = true; continue; }
+        mergeStatsEntry(id, resp);
+      }
+      // A skipped entry is still to apply, so the next read must not match this one.
+      lastStatsJSON = skipped ? '' : json;
+      state.trackers.forEach(t => {
+        renderCard(t, state.statsCache[t.id], state.appSettings, state.groupDefs);
+      });
+      syncGridFilter();
+      renderTable();
+      // An open Tracker Detail page re-renders with the fresh stats (no-op otherwise).
+      detail.redrawDetail();
+      renderAggCards(state.trackers, state.statsCache, state.historyData);
+    }
   } else {
-    // Server unreachable — keep everything currently displayed, and keep the
-    // stamp on the last refresh that worked rather than calling this fresh.
-    state.trackers.forEach(t => setCardLoading(t.id, false));
+    // Yata unreachable — keep everything currently displayed, and keep the
+    // stamp on the last refresh rather than calling this fresh.
+    if (fetchNow) state.trackers.forEach(t => setCardLoading(t.id, false));
     lastRefreshFailedAt = Date.now();
   }
 
-  icon?.classList.remove('spinning');
-  if (btn) btn.disabled = false;
   renderLastRefresh();
-  updateSummary();
-  renderAggCards(state.trackers, state.statsCache, state.historyData, state.appSettings);
   return true;
 }
 
 // Relative freshness stamp — "Updated 2m ago" reads faster than a clock
 // time; the absolute timestamp lives in the hover title. Re-rendered on a
-// timer so it stays honest between refreshes. Only a refresh that reached
-// Yata moves it; one that didn't is said, not counted as fresh.
+// timer so it stays honest between refreshes. It says when Yata last
+// contacted a tracker; failing to reach Yata is said, not counted as fresh.
 let lastRefreshAt = 0;
 let lastRefreshFailedAt = 0;
 function renderLastRefresh() {
@@ -528,8 +569,11 @@ function renderLastRefresh() {
 setInterval(renderLastRefresh, 15_000);
 
 async function refreshSingle(id: string) {
+  singleRunning[id] = (singleRunning[id] ?? 0) + 1;
+  singleEnd[id] = Infinity;
   setCardLoading(id, true);
-  const { ok, data } = await api.fetchSingleStats(id);
+  const { ok, data } = await api.refreshSingleStats(id);
+  if (--singleRunning[id] === 0) singleEnd[id] = ++statsClock;
   if (ok && data) {
     mergeStatsEntry(id, data);
   }
@@ -537,13 +581,12 @@ async function refreshSingle(id: string) {
   const t = state.trackers.find(x => x.id === id);
   if (t) renderCard(t, state.statsCache[id], state.appSettings, state.groupDefs);
   setCardLoading(id, false);
+  syncGridFilter();
   renderTable();
-  updateSummary();
-  renderAggCards(state.trackers, state.statsCache, state.historyData, state.appSettings);
+  renderAggCards(state.trackers, state.statsCache, state.historyData);
   // An open Tracker Detail page re-renders with the fresh stats (no-op otherwise).
-  void import('./views/detail').then(m => m.redrawDetail());
+  detail.redrawDetail();
 }
-(window as any).refreshSingle = refreshSingle;
 
 /**
  * Record (or clear) the user's own "I logged in" for a tracker.
@@ -567,15 +610,15 @@ async function recordTrackerLogin(id: string, opts: { clear?: boolean; silent?: 
   if (stats.ok && stats.data) mergeStatsEntry(id, stats.data);
   const fresh = state.trackers.find(x => x.id === id);
   if (fresh) renderCard(fresh, state.statsCache[id], state.appSettings, state.groupDefs);
+  syncGridFilter();
   renderTable();
-  void import('./views/detail').then(m => m.redrawDetail());
+  detail.redrawDetail();
   if (!opts.silent) {
     toast(opts.clear
       ? `Cleared the recorded login for ${t?.name ?? 'tracker'}`
       : `Login recorded for ${t?.name ?? 'tracker'}`, 'success');
   }
 }
-(window as any).recordTrackerLogin = recordTrackerLogin;
 
 /**
  * Called from a tracker link's onclick. Records a login when the user has
@@ -598,15 +641,8 @@ function trackerLinkOpened(id: string): void {
   if (src === 'api' || src === 'scrape') return;
   void recordTrackerLogin(id, { silent: true });
 }
-(window as any).trackerLinkOpened = trackerLinkOpened;
 
 // ── Tracker Detail (drill-down page) ──────────────────────────────────────
-(window as any).openTrackerDetail = (id: string) => {
-  void import('./views/detail').then(m => m.openTrackerDetail(id));
-};
-(window as any).closeTrackerDetail = () => {
-  void import('./views/detail').then(m => m.closeTrackerDetail());
-};
 
 // ── History ───────────────────────────────────────────────────────────────
 // Feeds the top aggregate cards + the table's expanded-row sparklines. Reads
@@ -632,8 +668,7 @@ async function loadHistory() {
       }
     }
     state.setHistoryData(flat);
-    renderAggCards(state.trackers, state.statsCache, state.historyData, state.appSettings);
-    renderTable(); // expanded-row sparklines
+    renderAggCards(state.trackers, state.statsCache, state.historyData);
   }
 }
 
@@ -655,11 +690,11 @@ async function scrapeProfile(id: string, silent = false): Promise<void> {
     const old = state.statsCache[id];
     mergeStatsEntry(id, old ? { ...old, fields: res.data.fields } : { ...res.data, fetched_at: 0 });
     if (t) renderCard(t, state.statsCache[id], state.appSettings, state.groupDefs);
+    syncGridFilter();
     renderTable();
-    updateSummary();
-    renderAggCards(state.trackers, state.statsCache, state.historyData, state.appSettings);
+      renderAggCards(state.trackers, state.statsCache, state.historyData);
     // An open Tracker Detail page re-renders with the fresh stats (no-op otherwise).
-    void import('./views/detail').then(m => m.redrawDetail());
+    detail.redrawDetail();
     if (!silent) toast(`${t?.name ?? 'Tracker'} profile scraped`, 'success');
   } else if (res.status === 429) {
     // Rate-limited — keep displaying what we have.
@@ -682,7 +717,6 @@ async function scrapeProfile(id: string, silent = false): Promise<void> {
   await loadScrapeStatus(); // refresh cooldown/limit badges either way
   renderTable();
 }
-(window as any).scrapeProfile = scrapeProfile;
 
 // ── Targets quick-edit popover (the ONE edit that stays on the dashboard) ──
 initTargetsPopover({
@@ -690,9 +724,8 @@ initTargetsPopover({
   groupDefs: () => state.groupDefs,
   loadTrackers,
   toast,
-  afterApply: () => { void import('./views/detail').then(m => m.redrawDetail()); },
+  afterApply: () => { detail.redrawDetail(); },
 });
-(window as any).openTargetsPopover = openTargetsPopover;
 
 /** Fire the profile scrapes the policy currently allows.
  *
@@ -710,15 +743,13 @@ function scrapeWhatIsAllowed() {
 
 // ── Table view ────────────────────────────────────────────────────────────
 function renderTable() {
-  // Minimal stub — full table rendering is in table.ts but imported here
-  // to avoid circular deps; this triggers a re-render via the module.
-  import('./views/table').then(m => keepFocus(() => m.renderTable(
+  keepFocus(() => tableView.renderTable(
     state.trackers, state.statsCache,
-    state.historyData, state.appSettings, state.expandedRows,
+    state.appSettings, state.expandedRows,
     state.sortCol, state.sortDir, colPrefs,
     { onSort: handleSort, onToggleRow: toggleRow },
     state.groupDefs,
-  )));
+  ));
 }
 
 function handleSort(col: string) {
@@ -731,12 +762,9 @@ function toggleRow(id: string) {
   state.toggleExpanded(id);
   renderTable();
 }
-(window as any).toggleRow = toggleRow;
 
 // ── View switching ────────────────────────────────────────────────────────
 function applyView(v: ViewMode, rerender: boolean) {
-  // A persisted 'history' view with the flag off is unreachable — normalize.
-  if (v === 'history' && !FEATURES.history) v = 'grid';
   // Any view switch exits the tracker-detail drill-down.
   const detailDiv = document.getElementById('view-detail');
   if (detailDiv) { detailDiv.style.display = 'none'; detailDiv.innerHTML = ''; }
@@ -758,36 +786,26 @@ function applyView(v: ViewMode, rerender: boolean) {
   btnPw?.classList.toggle('active',    v === 'pathways');
   btnHist?.classList.toggle('active',  v === 'history');
   if (!onSettings && v === 'history') {
-    import('./views/history').then(m => m.renderHistory(state.trackers));
+    historyView.renderHistory(state.trackers);
   }
   // Pins are measured against live stats, which move between visits.
   if (!onSettings && v === 'pathways') void refreshPinned();
-  if (rerender) { renderGridFull(); renderTable(); renderAggCards(state.trackers, state.statsCache, state.historyData, state.appSettings); }
+  if (rerender) { renderGridFull(); renderTable(); renderAggCards(state.trackers, state.statsCache, state.historyData); }
 }
-(window as any).setView = (v: ViewMode) => {
+function setView(v: ViewMode) {
   state.setCurrentView(v);
   localStore.set('u3d-view', v);
   if (isSettingsRoute()) location.hash = '#/'; // leave settings, then show the view
   applyView(v, true);
-};
-
-/** History: flag-gated (HISTORY_VIEW_PLAN.md §7). With the flag off the tab
- *  never renders and the view is unreachable — the app behaves as before. */
-function initHistoryFeature() {
-  if (!FEATURES.history) return;
-  const btn = document.getElementById('btn-history-view');
-  if (btn) btn.style.display = '';
-  // The boot-time applyView ran before trackers loaded; a session landing
-  // straight on History would render empty. Re-enter now that they exist.
-  if (state.currentView === 'history' && !isSettingsRoute()) applyView('history', false);
 }
+
 
 /** Pathways: show the view button only when the backend has route data. */
 async function initPathwaysFeature() {
   const available = await initPathways();
   // A persisted 'pathways' view with the feature off would show an empty
   // page — fall back to the grid in that case.
-  if (!available && state.currentView === 'pathways') (window as any).setView('grid');
+  if (!available && state.currentView === 'pathways') setView('grid');
 }
 
 // ── Settings page routing (#/settings ↔ dashboard, no router lib) ─────────
@@ -808,8 +826,7 @@ window.addEventListener('hashchange', applyRoute);
 /** Populate the settings page form + trackers tab from fresh settings. */
 async function initSettingsPage() {
   await loadSettings();
-  const m = await modalsReady;
-  m.openSettingsPage(state.appSettings, state.quiInstancesMeta, settingsDeps());
+  settingsPage.openSettingsPage(state.appSettings, settingsDeps());
   renderTrackersTab();
 }
 
@@ -850,26 +867,8 @@ function switchSettingsTab(tab: string) {
   // The Integrations tab also hosts the API-token list — refresh it on open.
   if (tab === 'qui') void tokensTab.loadApiTokens();
 }
-(window as any).switchSettingsTab = switchSettingsTab;
-(window as any).createApiTokenFromSettings = () => { void tokensTab.createApiToken(); };
-(window as any).revokeApiToken     = (id: string, btn?: HTMLButtonElement) => { void tokensTab.revokeApiToken(id, btn); };
-(window as any).editApiTokenAccess = tokensTab.editApiTokenAccess;
-(window as any).saveApiTokenAccess = (id: string, btn: HTMLButtonElement) => { void tokensTab.saveApiTokenAccess(id, btn); };
-(window as any).copyNewApiToken    = (btn: HTMLButtonElement) => { void tokensTab.copyNewApiToken(btn); };
-(window as any).dismissNewApiToken = tokensTab.dismissNewApiToken;
-(window as any).exportAlerts     = () => alertsTab.exportAlerts();
-(window as any).importAlertsFile = (input: HTMLInputElement) => { void alertsTab.importAlertsFile(input); };
-(window as any).toggleLogLevel = (lvl: string) => logsTab.toggleLogLevel(lvl);
-(window as any).filterLogs     = () => logsTab.filterLogs();
-(window as any).toggleLogPause = logsTab.toggleLogPause;
-(window as any).clearLogs      = () => { void logsTab.clearLogs(); };
-(window as any).downloadLogs   = logsTab.downloadLogs;
 
-// ── Data: config import/export + history CSV (Settings → General → Data) ────
-// The config export is a POST behind a password re-check, so it is registered
-// with the other modal handlers below. History CSV carries no credentials and
-// stays a plain link.
-(window as any).exportHistoryCsv = () => window.open(api.historyCsvUrl(), '_blank');
+// ── Data: config import (Settings → General → Data) ───────────────────────
 
 /** Import a config file — destructive replace, guarded by a confirm dialog.
  *  The backend backs up the current config first. */
@@ -885,7 +884,7 @@ async function importConfigFile(input: HTMLInputElement) {
     await loadSettings();
     await loadTrackers();
     // The whole cycle: a superseded poll skips its follow-ups, so this one must do them.
-    await fullRefreshCycle(true); // fresh config → force through the guard
+    await fullRefreshCycle(true); // fresh config: contact every tracker now
     renderGridFull();
     renderTable();
     if (isSettingsRoute()) await initSettingsPage();
@@ -893,7 +892,6 @@ async function importConfigFile(input: HTMLInputElement) {
     toast(`Import failed: ${errLabel((data as any)?.error ?? 'invalid config')}`, 'error');
   }
 }
-(window as any).importConfigFile = (input: HTMLInputElement) => { void importConfigFile(input); };
 
 /** Navigate to Settings → Trackers (used by dashboard Edit / Add buttons). */
 function gotoSettingsTrackers() {
@@ -913,42 +911,32 @@ function quiFormOverride(): { url?: string; key?: string } {
 async function loadQuiInstancesForSettings() {
   const btn = document.getElementById('s-qui-refresh-btn') as HTMLButtonElement | null;
   if (btn) btn.disabled = true;
-  const res = await renderQUIInstanceChecklist(state.appSettings, state.quiInstancesMeta, quiFormOverride());
+  const res = await renderQUIInstanceChecklist(state.appSettings, quiFormOverride());
   if (btn) btn.disabled = false;
   if (!res.ok) toast(`Could not reach QUI — ${errLabel(res.error ?? 'connection_error')}`, 'error');
 }
-(window as any).loadQuiInstancesForSettings = loadQuiInstancesForSettings;
 
 /** Debounced silent reload while typing in the QUI url/key fields. */
 let quiInstLoadTimer: ReturnType<typeof setTimeout> | null = null;
 function scheduleQuiInstanceLoad() {
   if (quiInstLoadTimer) clearTimeout(quiInstLoadTimer);
   quiInstLoadTimer = setTimeout(() => {
-    void renderQUIInstanceChecklist(state.appSettings, state.quiInstancesMeta, quiFormOverride());
+    void renderQUIInstanceChecklist(state.appSettings, quiFormOverride());
   }, 700);
 }
-(window as any).scheduleQuiInstanceLoad = scheduleQuiInstanceLoad;
-
-// ── Summary pills ─────────────────────────────────────────────────────────
-// The grid-view summary pills (Trackers/Active/Seeding/Leeching) were removed
-// in the v2.4 UI tweaks — the big agg cards cover these. This function is kept
-// as a safe no-op so all existing call sites keep working; the per-pill DOM
-// writes are gone (their target elements no longer exist).
-function updateSummary() { /* summary pills removed — agg cards cover totals */ }
 
 // ── Refresh scheduling ────────────────────────────────────────────────────
 /** Full refresh cycles running; the poller skips a tick while any are. */
 let cyclesRunning = 0;
 
-async function fullRefreshCycle(force = false) {
+async function fullRefreshCycle(fetchNow = false) {
   cyclesRunning++;
   try {
     // Superseded by a newer cycle: that one does the rest.
-    if (!(await refreshAllStats(force))) return;
-    // A refresh is when rules are evaluated, so it is also when the bubble can
-    // become wrong. Reading it only at boot meant an alert raised while the app
-    // sat open showed no count until the next reload — on the one control whose
-    // whole job is to say that something happened.
+    if (!(await refreshAllStats(fetchNow))) return;
+    // Yata's refreshes evaluate the rules, so an alert can be raised while
+    // the app sits open: the bubble is re-read with the stats, or it would
+    // show no count until the next reload.
     void refreshAlertCount();
     await loadHistory();
     await loadScrapeStatus();
@@ -969,6 +957,14 @@ function scheduleRefresh() {
     if (cyclesRunning > 0) return;
     void fullRefreshCycle();
   }, refreshMs());
+  // Yata refreshes on the same interval, but not in step with the page, so the
+  // stored stats are also read every minute: a pass shows soon after it lands.
+  // The read contacts nothing, and repaints only when something changed.
+  if (storedTimer) clearInterval(storedTimer);
+  storedTimer = setInterval(() => {
+    if (loginGateOpen() || cyclesRunning > 0 || document.hidden) return;
+    void refreshAllStats();
+  }, STORED_STATS_MS);
 }
 
 /** The qui stats request in flight, if any. */
@@ -1009,11 +1005,113 @@ async function loadQUIInstances() {
   if (ok && Array.isArray(data)) state.setQUIInstancesMeta(data);
 }
 
+// ── Actions (utils/actions.ts) ────────────────────────────────────────────────
+// Components register the actions their own markup names. These are the
+// page's own controls in templates/index.html, and the components' actions
+// that need this file's state.
+const isEnter = (e: Event) => (e as KeyboardEvent).key === 'Enter';
+const panelDeps = () => ({ loadTrackers, refreshSingle, loadScrapeStatus, loadTestStatus: trackersTab.loadTestStatus, toast });
+registerActions('click', {
+  // The dashboard
+  setView: el => setView(idOf(el) as ViewMode),
+  dismissAuthNudge: () => dismissAuthNudge(),
+  dontWarnLogin: () => dontWarnLogin(),
+  switchSettingsTab: el => { setTimeout(() => switchSettingsTab(idOf(el)), 50); },
+  openAddModal: () => openAddModal(),
+  openColCustomizer: () => openColCustomizer(colPrefs),
+  toggleColVisible: el => toggleColVisible(idOf(el), el, colPrefs),
+  resetColPrefs: () => { colPrefs = resetColPrefs(); openColCustomizer(colPrefs); },
+  closeColModal: () => closeColModal(),
+  openEditModal: el => openEditModal(idOf(el)),
+  openTargetsPopover: el => openTargetsPopover(idOf(el), el),
+  openTrackerDetail: el => detail.openTrackerDetail(idOf(el)),
+  refreshSingle: el => { void refreshSingle(idOf(el)); },
+  recordTrackerLogin: el => { void recordTrackerLogin(idOf(el), { clear: el.hasAttribute('data-clear') }); },
+  scrapeProfile: el => { void scrapeProfile(idOf(el)); },
+  toggleRow: el => toggleRow(idOf(el)),
+  trackerLinkOpened: el => trackerLinkOpened(idOf(el)),
+  // Settings → General. Exporting the config asks for the password again,
+  // because the file unlocks every tracker the user has added.
+  pickFile: el => document.getElementById(idOf(el))?.click(),
+  openExportConfirm: () => { void settingsPage.openExportConfirm(); },
+  cancelExportConfirm: () => settingsPage.cancelExportConfirm(),
+  confirmExportConfig: () => { void settingsPage.confirmExportConfig(); },
+  exportHistoryCsv: () => { window.open(api.historyCsvUrl(), '_blank'); },
+  backupNow: () => { void settingsPage.backupNow(); },
+  checkForUpdates: () => { void settingsPage.checkForUpdates(); },
+  addAllowedHost: () => { void settingsPage.addAllowedHost(); },
+  // Settings → Trackers, and the tracker panel
+  trkSort: el => trackersTab.trkSort(idOf(el) as trackersTab.SortKey),
+  reloadDefs: () => { void reloadDefs(); },
+  toggleImportConn: el => trackersTab.toggleImportConn(idOf(el) as trackersTab.ImportKey),
+  prowlarrFetch: () => { void trackersTab.fetchImportIndexers('prowlarr'); },
+  prowlarrImport: () => { void trackersTab.importSelected('prowlarr'); },
+  jackettFetch: () => { void trackersTab.fetchImportIndexers('jackett'); },
+  jackettImport: () => { void trackersTab.importSelected('jackett'); },
+  closeModal: () => panel.closeModal(),
+  saveTracker: () => { void panel.saveTracker(panelDeps()); },
+  modalTestTracker: () => { void panel.modalTestTracker(); },
+  detectTrackerType: () => { void panel.detectTrackerType(); },
+  modalAddTargetRow: () => panel.modalAddTargetRow(),
+  modalAddManualRow: () => panel.modalAddManualRow(),
+  toggleEnabled: () => panel.toggleEnabled(),
+  modalToggleApiOnly: () => panel.modalToggleApiOnly(),
+  allowUnapprovedScrape: () => panel.allowUnapprovedScrape(),
+  showDeleteConfirm: () => panel.showDeleteConfirm(),
+  closeDeletePopup: () => panel.closeDeletePopup(),
+  confirmDeletePopup: () => { void panel.confirmDeletePopup(state.trackers, state.statsCache, state.expandedRows, { loadTrackers, loadScrapeStatus, toast }); },
+  openDetailFromPanel: () => {
+    const id = (document.getElementById('modal-tracker-id') as HTMLInputElement | null)?.value;
+    if (!id) return;
+    panel.closeModal();
+    location.hash = '#/';
+    setTimeout(() => detail.openTrackerDetail(id), 80);
+  },
+  // Settings → Integrations, Alerts, Logs and Account
+  loadQuiInstancesForSettings: () => { void loadQuiInstancesForSettings(); },
+  createApiTokenFromSettings: () => { void tokensTab.createApiToken(); },
+  exportAlerts: () => alertsTab.exportAlerts(),
+  toggleLogPause: () => logsTab.toggleLogPause(),
+  clearLogs: () => { void logsTab.clearLogs(); },
+  downloadLogs: () => logsTab.downloadLogs(),
+  doLogout: () => { void doLogout(); },
+});
+registerActions('input', {
+  clamp: el => clampToLimits(el as HTMLInputElement),
+  checkTrackerOptOut: () => panel.checkTrackerOptOut(),
+  checkUrlCredentialHint: () => panel.checkUrlCredentialHint(),
+  onAddTrackerFilter: () => panel.onAddTrackerFilter(),
+  modalValidateInterval: () => { panel.modalValidateInterval(); },
+  modalOnMaxScrapesChange: () => panel.modalOnMaxScrapesChange(),
+  scheduleQuiInstanceLoad: () => scheduleQuiInstanceLoad(),
+  filterLogs: () => logsTab.filterLogs(),
+});
+registerActions('change', {
+  importConfigFile: el => { void importConfigFile(el as HTMLInputElement); },
+  importAlertsFile: el => { void alertsTab.importAlertsFile(el as HTMLInputElement); },
+  toggleAutoUpdate: () => { void settingsPage.toggleAutoUpdate(); },
+  toggleTrustProxy: () => { void settingsPage.toggleTrustProxy(); },
+  onAddTrackerSelect: () => panel.onAddTrackerSelect(),
+  onAddTypeSelect: () => panel.onAddTypeSelect(),
+  modalOnAutoIntervalChange: () => panel.modalOnAutoIntervalChange(),
+  setLoginWarnVisible: el => { void setLoginWarnVisible((el as HTMLInputElement).checked); },
+});
+registerActions('keydown', {
+  createApiTokenOnEnter: (_el, e) => { if (isEnter(e)) { e.preventDefault(); void tokensTab.createApiToken(); } },
+  addAllowedHostOnEnter: (_el, e) => { if (isEnter(e)) { e.preventDefault(); void settingsPage.addAllowedHost(); } },
+});
+registerActions('submit', {
+  submitLogin: (_el, e) => { void submitLogin(e); },
+});
+registerActions('error', {
+  hide: el => { el.style.display = 'none'; },
+});
+
 // ── Global event wiring ───────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('refresh-btn')?.addEventListener('click', async () => {
     scheduleRefresh();
-    await fullRefreshCycle(true); // explicit user action → force, bypass guard
+    await fullRefreshCycle(true); // the Refresh button: contact every tracker now
   });
   // Gear button → full settings page (hash route, not a modal)
   document.getElementById('settings-btn')?.addEventListener('click', () => {
@@ -1028,13 +1126,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Main settings tabs save automatically on modify (qui-style) — only
   // editor-style tabs (Trackers, Alerts) keep explicit actions.
-  void modalsReady.then(m => m.wireSettingsAutoSave());
+  settingsPage.wireSettingsControls();
+  settingsPage.wireSettingsAutoSave();
 
   // Trackers tab buttons
-  document.getElementById('trk-add-btn')?.addEventListener('click', () => (window as any).openAddModal?.());
+  document.getElementById('trk-add-btn')?.addEventListener('click', openAddModal);
   document.getElementById('trk-test-all-btn')?.addEventListener('click', () => { void trackersTab.testAllTrackers(); });
-  document.getElementById('prowlarr-toggle')?.addEventListener('click', () => (window as any).prowlarrToggle?.());
-  document.getElementById('jackett-toggle')?.addEventListener('click', () => (window as any).jackettToggle?.());
+  document.getElementById('prowlarr-toggle')?.addEventListener('click', () => trackersTab.toggleImportSection('prowlarr'));
+  document.getElementById('jackett-toggle')?.addEventListener('click', () => trackersTab.toggleImportSection('jackett'));
 
   // Overlay close — only when BOTH mousedown and mouseup land on the backdrop
   // itself. A click that starts inside the dialog (e.g. selecting text) and
@@ -1042,12 +1141,12 @@ document.addEventListener('DOMContentLoaded', () => {
   wireOverlayClose(document.getElementById('col-modal'), closeColModal);
 
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { (window as any).closeModal?.(); closeColModal(); closeTargetsPopover(); }
+    if (e.key === 'Escape') { panel.closeModal(); closeColModal(); closeTargetsPopover(); }
   });
 
   // Re-render sparklines whenever a theme is applied so they pick up the new CSS variable values
   document.addEventListener('themechange', () => {
-    renderAggCards(state.trackers, state.statsCache, state.historyData, state.appSettings);
+    renderAggCards(state.trackers, state.statsCache, state.historyData);
   });
 
   // Same on resize. A sparkline's viewBox is measured from its box at draw
@@ -1059,7 +1158,7 @@ document.addEventListener('DOMContentLoaded', () => {
   window.addEventListener('resize', () => {
     clearTimeout(resizeTimer);
     resizeTimer = window.setTimeout(() => {
-      renderAggCards(state.trackers, state.statsCache, state.historyData, state.appSettings);
+      renderAggCards(state.trackers, state.statsCache, state.historyData);
     }, 150);
   });
 
@@ -1142,7 +1241,7 @@ const settingsDeps = () => ({
   loadSettings, loadQUIInstances,
   renderQuiBarsWrapper: () => { renderQuiBars(state.appSettings, state.quiInstancesMeta); },
   refreshQuiStatsWrapper: () => refreshQui(),
-  renderQUIInstanceChecklist: async () => { await renderQUIInstanceChecklist(state.appSettings, state.quiInstancesMeta, quiFormOverride()); },
+  renderQUIInstanceChecklist: async () => { await renderQUIInstanceChecklist(state.appSettings, quiFormOverride()); },
   renderTable,
   renderGrid: () => renderGridFull(),
   applyQuiInstances: (ids: number[]) => { state.appSettings.qui_enabled_instances = ids; renderQuiBars(state.appSettings, state.quiInstancesMeta); void refreshQui(); },
@@ -1154,111 +1253,37 @@ const settingsDeps = () => ({
   toast,
 });
 
-// ── Tracker panel / settings wiring (modals.ts, exposed on window) ────────
-modalsReady.then(m => {
-  const editDeps = () => ({
-    loadTrackers, refreshSingle, loadScrapeStatus, loadTestStatus: trackersTab.loadTestStatus, toast,
-    scrapeProfile: (id: string) => scrapeProfile(id),
-    loadSettings, renderTable,
-    renderGrid: () => renderGridFull(),
-    renderAggCards: () => renderAggCards(state.trackers, state.statsCache, state.historyData, state.appSettings),
-    updateSummary,
-  });
-
-  // Edit/Add open the inline panel on the Settings → Trackers tab; navigate
-  // there first when invoked from the dashboard.
-  (window as any).openEditModal   = (id: string) => { gotoSettingsTrackers(); m.openEditModal(id, state.trackers, state.statsCache, state.appSettings, editDeps()); };
-  (window as any).openAddModal    = () => { gotoSettingsTrackers(); void m.openAddModal({ loadTrackers, refreshSingle, loadScrapeStatus, loadTestStatus: trackersTab.loadTestStatus, toast }); };
-  (window as any).closeModal      = m.closeModal;
-  // Config export: a confirmation panel plus a password re-check, because the
-  // exported file unlocks every tracker the user has added.
-  (window as any).openExportConfirm   = () => { void m.openExportConfirm(); };
-  (window as any).cancelExportConfirm = m.cancelExportConfirm;
-  (window as any).confirmExportConfig = () => { void m.confirmExportConfig(); };
-  (window as any).toggleSettingsFavicon   = m.toggleSettingsFavicon;
-  (window as any).toggleSettingsPrivate   = m.toggleSettingsPrivate;
-  (window as any).toggleSettingsQuiBars   = m.toggleSettingsQuiBars;
-  (window as any).toggleSettingsStatSources = m.toggleSettingsStatSources;
-  (window as any).onQuiInstanceToggle     = m.onQuiInstanceToggle;
-  (window as any).saveSettings            = () => m.saveSettings(settingsDeps());
-  // Reload Definitions is a FULL refresh: fresh def_approval (settings table),
-  // a fresh import-picker opt-out cache and list of definition problems, and
-  // fresh group defs — all derive from the def files that were just reloaded,
-  // so a partial refresh would leave stale approval badges / opt-out state /
-  // group data on screen. The reset comes first: loadTrackers' render is what
-  // re-reads the definitions.
-  (window as any).reloadDefs              = async () => {
-    const reloaded = await m.reloadDefs(toast);
-    if (!reloaded) return;
-    trackersTab.resetDefsMeta();
-    await loadTrackers();
-    await loadTrackerGroups();
-  };
-  (window as any).openColCustomizer  = () => { openColCustomizer(colPrefs); };
-  (window as any).closeColModal   = () => { closeColModal(); };
-  (window as any).toggleColVisible = (key: string, el: Element) => { toggleColVisible(key, el, colPrefs); };
-  (window as any).resetColPrefs   = () => { colPrefs = resetColPrefs(); openColCustomizer(colPrefs); };
-  (window as any).saveTracker     = () => m.saveTracker({ loadTrackers, refreshSingle, loadScrapeStatus, loadTestStatus: trackersTab.loadTestStatus, toast });
-  (window as any).modalTestTracker = () => { void m.modalTestTracker(); };
-  (window as any).modalAddTargetRow    = m.modalAddTargetRow;
-  (window as any).modalRemoveTargetRow = m.modalRemoveTargetRow;
-  (window as any).modalAddManualRow    = m.modalAddManualRow;
-  (window as any).modalRemoveManualRow = m.modalRemoveManualRow;
-  (window as any).showDeleteConfirm    = m.showDeleteConfirm;
-  (window as any).closeDeletePopup     = m.closeDeletePopup;
-  (window as any).confirmDeletePopup   = () => m.confirmDeletePopup(state.trackers, state.statsCache, state.expandedRows, { loadTrackers, loadScrapeStatus, toast });
-  (window as any).toggleEnabled        = m.toggleEnabled;
-  (window as any).onAddTrackerSelect   = m.onAddTrackerSelect;
-  (window as any).onAddTrackerFilter   = m.onAddTrackerFilter;
-  (window as any).onAddTypeSelect      = m.onAddTypeSelect;
-  (window as any).modalToggleApiOnly       = m.modalToggleApiOnly;
-  (window as any).allowUnapprovedScrape    = m.allowUnapprovedScrape;
-  (window as any).toggleSettingsQuiAlerts  = m.toggleSettingsQuiAlerts;
-  (window as any).modalValidateInterval    = m.modalValidateInterval;
-  (window as any).modalOnAutoIntervalChange = m.modalOnAutoIntervalChange;
-  (window as any).modalOnMaxScrapesChange  = m.modalOnMaxScrapesChange;
-  (window as any).selectTheme          = m.selectTheme;
-  (window as any).checkTrackerOptOut   = m.checkTrackerOptOut;
-  (window as any).checkUrlCredentialHint = m.checkUrlCredentialHint;
-  (window as any).accountSetup          = () => m.accountSetup();
-  (window as any).accountChangePassword = () => m.accountChangePassword();
-  (window as any).accountDisable        = () => m.accountDisable();
-  (window as any).acctPwMeter           = m.acctPwMeter;
-  (window as any).twoFactorStart        = () => { void m.twoFactorStart(); };
-  (window as any).twoFactorEnable       = () => { void m.twoFactorEnable(); };
-  (window as any).twoFactorDisable      = () => { void m.twoFactorDisable(); };
-  (window as any).twoFactorRegenerate   = () => { void m.twoFactorRegenerate(); };
-  (window as any).copyTOTPSecret        = () => { void m.copyTOTPSecret(); };
-  (window as any).copyRecoveryCodes     = () => { void m.copyRecoveryCodes(); };
-  (window as any).downloadRecoveryCodes = m.downloadRecoveryCodes;
-  (window as any).dismissRecoveryCodes  = m.dismissRecoveryCodes;
-  (window as any).detectTrackerType     = () => { void m.detectTrackerType(); };
-  // <details> fires ontoggle after the user opens/closes it; remember which.
-  (window as any).capsToggled = (el: HTMLDetailsElement) => setCapsOpen(el.open);
-  (window as any).backupNow             = () => m.backupNow();
-  (window as any).checkForUpdates       = () => { void m.checkForUpdates(); };
-  (window as any).toggleAutoUpdate      = () => { void m.toggleAutoUpdate(); };
-  (window as any).toggleTrustProxy      = () => { void m.toggleTrustProxy(); };
-  (window as any).addAllowedHost        = () => { void m.addAllowedHost(); };
-  (window as any).toggleAcctPanel       = (id: string) => m.toggleAcctPanel(id);
+const editDeps = () => ({
+  loadTrackers, refreshSingle, loadScrapeStatus, loadTestStatus: trackersTab.loadTestStatus, toast,
+  scrapeProfile: (id: string) => scrapeProfile(id),
+  loadSettings, renderTable,
+  renderGrid: () => renderGridFull(),
+  renderAggCards: () => renderAggCards(state.trackers, state.statsCache, state.historyData),
 });
 
-// ── Trackers tab wiring (trackersTab.ts, exposed on window) ───────────────
-(window as any).trkToggleEnabled = (id: string) => { void trackersTab.trkToggleEnabled(id); };
-(window as any).trkTest          = (id: string) => { void trackersTab.trkTest(id); };
-(window as any).trkAskDelete     = trackersTab.trkAskDelete;
-(window as any).trkSort          = trackersTab.trkSort;
-(window as any).trkCancelDelete  = trackersTab.trkCancelDelete;
-(window as any).trkConfirmDelete = (id: string) => { void trackersTab.trkConfirmDelete(id); };
-(window as any).prowlarrToggle  = () => trackersTab.toggleImportSection('prowlarr');
-(window as any).prowlarrFetch   = () => { void trackersTab.fetchImportIndexers('prowlarr'); };
-(window as any).prowlarrImport  = () => { void trackersTab.importSelected('prowlarr'); };
-(window as any).jackettToggle   = () => trackersTab.toggleImportSection('jackett');
-(window as any).jackettFetch    = () => { void trackersTab.fetchImportIndexers('jackett'); };
-(window as any).jackettImport   = () => { void trackersTab.importSelected('jackett'); };
-(window as any).updateImportBtn = trackersTab.updateImportBtn;
-(window as any).toggleImportConn = (k: 'prowlarr' | 'jackett') => trackersTab.toggleImportConn(k);
-(window as any).trkFavFailed    = (img: HTMLImageElement) => trackersTab.trkFavFailed(img);
+// Edit/Add open the inline panel on the Settings → Trackers tab; navigate
+// there first when invoked from the dashboard.
+function openEditModal(id: string) {
+  gotoSettingsTrackers();
+  panel.openEditModal(id, state.trackers, state.statsCache, state.appSettings, editDeps());
+}
+function openAddModal() {
+  gotoSettingsTrackers();
+  void panel.openAddModal(panelDeps());
+}
+// Reload Definitions is a FULL refresh: fresh def_approval (settings table),
+// a fresh import-picker opt-out cache and list of definition problems, and
+// fresh group defs — all derive from the def files that were just reloaded,
+// so a partial refresh would leave stale approval badges / opt-out state /
+// group data on screen. The reset comes first: loadTrackers' render is what
+// re-reads the definitions.
+async function reloadDefs() {
+  const reloaded = await panel.reloadDefs();
+  if (!reloaded) return;
+  trackersTab.resetDefsMeta();
+  await loadTrackers();
+  await loadTrackerGroups();
+}
 
 function closeColModal() {
   const modal = document.getElementById('col-modal');

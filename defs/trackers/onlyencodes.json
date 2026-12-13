@@ -441,6 +441,7 @@
     },
     {
       "name": "Torrent Moderator",
+      "track": "Staff allocated",
       "style": {
         "color": "#15B097",
         "icon": "fas fa-badge-check"
@@ -471,6 +472,7 @@
     },
     {
       "name": "ThunderKeeper",
+      "track": "Staff allocated",
       "style": {
         "color": "#DCFF00",
         "icon": "far fa-thunderstorm",
@@ -512,6 +514,7 @@
     },
     {
       "name": "SnowGlober",
+      "track": "Staff allocated",
       "style": {
         "color": "#FFFFFF",
         "icon": "fas fa-globe-snow",
@@ -549,6 +552,7 @@
     },
     {
       "name": "Supplier",
+      "track": "Staff allocated",
       "style": {
         "color": "#2ECC71",
         "icon": "fas fa-parachute-box",
@@ -586,6 +590,7 @@
     },
     {
       "name": "Learner",
+      "track": "Staff allocated",
       "style": {
         "color": "#DAF7A6",
         "icon": "far fa-space-station-moon-alt"
@@ -614,6 +619,7 @@
     },
     {
       "name": "Editor",
+      "track": "Staff allocated",
       "style": {
         "color": "#15B097",
         "icon": "fas fa-user-pen"

@@ -67,6 +67,47 @@ func TestMergedQUISeedsizeModes(t *testing.T) {
 	}
 }
 
+// qui's average seed time is an estimate: used only when switched on, whatever
+// the seed size mode, and only where nothing else has the stat.
+func TestMergedQUISeedTimeEstimate(t *testing.T) {
+	db, err := store.Open(filepath.Join(t.TempDir(), "q.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	e := New(db)
+	on, mode := false, "off"
+	e.QUISeedTime = func() bool { return on }
+	e.QUISeedMode = func() string { return mode }
+	_ = e.SaveQUI("t1", map[string]any{"avg_seed_time": 9e6})
+
+	want := func(what string, src models.Source) {
+		t.Helper()
+		m, err := e.Merged("t1")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := m["avg_seed_time"].Source; got != src {
+			t.Errorf("%s: avg_seed_time came from %q, want %q", what, got, src)
+		}
+		if got := m.Estimated("avg_seed_time"); got != (src == models.SourceQUI) {
+			t.Errorf("%s: estimated = %v", what, got)
+		}
+	}
+	for _, mode = range []string{"off", "missing", "prefer"} {
+		on = false
+		want("off, seed size "+mode, "")
+		on = true
+		want("on, seed size "+mode, models.SourceQUI)
+	}
+	_ = e.SaveManual("t1", map[string]any{"avg_seed_time": "20D"})
+	want("typed in", models.SourceManual)
+	_ = e.SaveScrape("t1", map[string]any{"avg_seed_time": "30D"})
+	want("scraped", models.SourceScrape)
+	_ = e.SaveAPI("t1", map[string]any{"avg_seed_time": 4e6})
+	want("from the API", models.SourceAPI)
+}
+
 func TestGrowthRatesFromDailyRollups(t *testing.T) {
 	db, err := store.Open(filepath.Join(t.TempDir(), "r.db"))
 	if err != nil {
@@ -531,5 +572,33 @@ func TestScrapedZeroStillYields(t *testing.T) {
 	if got := m["seed_size"]; got.Value != "4.00 TiB" || got.Source != models.SourceManual {
 		t.Errorf("seed_size = %v from %s, want the manual value to fill the scrape's zero",
 			got.Value, got.Source)
+	}
+}
+
+// A scraped size of nothing is no answer, however it is written, so it never
+// hides a number another source still has.
+func TestScrapedZeroBytesIsNoAnswer(t *testing.T) {
+	for v, want := range map[string]bool{
+		"0 B": false, "0B": false, "0.00B": false, "0.00 b": false, "0": false,
+		"12B": true, "0.01 B": true, "0 GiB": true, "10B": true,
+	} {
+		if got := meaningful(v); got != want {
+			t.Errorf("meaningful(%q) = %v, want %v", v, got, want)
+		}
+	}
+	db, err := store.Open(filepath.Join(t.TempDir(), "zero.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	now := time.Now()
+	writeLayerAt(t, db, "z", models.SourceAPI, now.AddDate(0, 0, -7), map[string]any{"downloaded": "5 GiB"})
+	writeLayerAt(t, db, "z", models.SourceScrape, now.Add(-time.Minute), map[string]any{"downloaded": "0B"})
+	m, err := New(db).Merged("z")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := m["downloaded"]; got.Value != "5 GiB" || got.Source != models.SourceAPI {
+		t.Errorf("downloaded = %v from %s, want 5 GiB from the API", got.Value, got.Source)
 	}
 }

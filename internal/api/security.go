@@ -17,10 +17,10 @@ func securityHeaders(next http.Handler) http.Handler {
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "SAMEORIGIN")
 		h.Set("Referrer-Policy", "no-referrer")
-		// script-src/style-src are deliberately unrestricted: the frontend relies
-		// on inline scripts, handlers and styles. esc()/jsId()/safeUrl() are the
-		// XSS defence until that's refactored.
-		h.Set("Content-Security-Policy", "object-src 'none'; base-uri 'none'; frame-ancestors 'self'")
+		// Script runs only from Yata's own files: the page has no inline script
+		// or handlers, so markup an escaping bug lets through stays inert.
+		// style-src stays open because the page sets inline styles.
+		h.Set("Content-Security-Policy", "script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'")
 		next.ServeHTTP(w, r)
 	})
 }
@@ -60,10 +60,10 @@ func blockCrossSite(d *Deps) func(http.Handler) http.Handler {
 }
 
 // sameSiteOnly applies the same check to a GET that makes Yata contact
-// trackers or qui (the stats refresh and the qui stats the page polls). Only
-// the page calls these: they take the login session, never an API token. A
-// cross-site navigation carries the Lax session cookie, so without this any
-// page the user visited could make Yata contact them whenever it liked.
+// another service: the qui stats the page polls, which send the stored qui
+// key. Only the page calls it: it takes the login session, never an API
+// token. A cross-site navigation carries the Lax session cookie, so without
+// this any page the user visited could make Yata contact qui whenever it liked.
 //
 // A request with neither Sec-Fetch-Site nor Origin passes (crossSite), so a
 // browser too old to send Sec-Fetch-Site on a navigation is not covered.
