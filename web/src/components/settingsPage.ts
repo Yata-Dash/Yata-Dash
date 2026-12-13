@@ -6,7 +6,8 @@ import type { AppSettings, GroupDef, UpdateStatus } from '../types';
 import { MASKED_KEY } from '../types';
 import * as api from '../api';
 import { eventGlobeSvg } from '../utils/icons';
-import { esc, fmtBytes, fmtEtaDays, fmtTrackerName, jsId, safeColor } from '../utils/format';
+import { esc, fmtBytes, fmtEtaDays, fmtTrackerName, safeColor } from '../utils/format';
+import { idOf, registerActions } from '../utils/actions';
 import { displaySize } from '../utils/units';
 import { renderGroupBadge, renderUsername } from '../utils/group';
 import { parseHosts } from '../utils/hostList';
@@ -67,7 +68,7 @@ function renderThemeGrid(currentThemeId: string) {
           : SWATCH_FALLBACK;
       const active = (t.id === _selectedThemeId || (!_selectedThemeId && t.id === 'default')) ? 'active' : '';
       return `
-        <button type="button" class="theme-option ${active}" aria-pressed="${active ? 'true' : 'false'}" data-theme-id="${esc(t.id)}" onclick="selectTheme('${jsId(t.id)}')">
+        <button type="button" class="theme-option ${active}" aria-pressed="${active ? 'true' : 'false'}" data-theme-id="${esc(t.id)}" data-click="selectTheme" data-id="${esc(t.id)}">
           <span class="theme-swatch" aria-hidden="true" style="background:${esc(swatch(sw[0]))}">
             <span class="theme-swatch-col" style="background:${esc(swatch(sw[1]))}"></span>
             <span class="theme-swatch-col" style="background:${esc(swatch(sw[2]))}"></span>
@@ -908,3 +909,11 @@ async function saveSettingsNow(deps: SettingsDeps) {
     deps.toast((data as { error?: string } | null)?.error ?? 'Failed to save settings', 'error');
   }
 }
+
+// The actions this page's markup names, qui's instance list included (utils/actions.ts).
+registerActions('click', {
+  selectTheme: el => selectTheme(idOf(el)),
+});
+registerActions('change', {
+  onQuiInstanceToggle: () => onQuiInstanceToggle(),
+});

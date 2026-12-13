@@ -4,7 +4,8 @@
 // never changes what is logged to the file/buffer).
 import * as api from '../api';
 import type { LogEntry } from '../types';
-import { jsId, esc } from '../utils/format';
+import { esc } from '../utils/format';
+import { idOf, registerActions } from '../utils/actions';
 import { localStore } from '../utils/storage';
 import type { ToastType } from './toast';
 
@@ -58,7 +59,7 @@ function renderChips(): void {
   const box = document.getElementById('s-log-levels');
   if (!box) return;
   box.innerHTML = LEVELS.map(l =>
-    `<button type="button" class="log-lvl-chip log-lvl-${l}${shown.has(l) ? ' selected' : ''}" onclick="toggleLogLevel('${jsId(l)}')">${l.toUpperCase()}</button>`
+    `<button type="button" class="log-lvl-chip log-lvl-${l}${shown.has(l) ? ' selected' : ''}" data-click="toggleLogLevel" data-id="${esc(l)}">${l.toUpperCase()}</button>`
   ).join('');
 }
 
@@ -151,3 +152,8 @@ export async function clearLogs(): Promise<void> {
 export function downloadLogs(): void {
   window.open(api.logsDownloadUrl(), '_blank');
 }
+
+// The actions this tab's markup names (utils/actions.ts).
+registerActions('click', {
+  toggleLogLevel: el => toggleLogLevel(idOf(el)),
+});

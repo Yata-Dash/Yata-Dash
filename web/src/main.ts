@@ -27,13 +27,11 @@ import * as logsTab from './components/logs';
 import * as alertsTab from './components/alertsTab';
 import * as tokensTab from './components/tokensTab';
 import * as panel from './components/trackerPanel';
-import * as account from './components/accountSettings';
 import * as settingsPage from './components/settingsPage';
 import * as detail from './views/detail';
 import * as historyView from './views/history';
 import * as tableView from './views/table';
 import { initPathways, refreshPinned } from './views/pathways';
-import { setCapsOpen } from './components/capabilities';
 import { localStore, sessionStore } from './utils/storage';
 import { newestFetchMs, refreshStamp } from './utils/freshness';
 import { idOf, registerActions } from './utils/actions';
@@ -141,13 +139,13 @@ async function dontWarnLogin() {
 /** Settings → General reversible control for the banner opt-out. show=true
  *  means "warn me" (hide_login_warning=false). Reflects immediately on the
  *  dashboard banner when login is still unconfigured. */
-(window as any).setLoginWarnVisible = async (show: boolean) => {
+async function setLoginWarnVisible(show: boolean) {
   const { ok } = await api.patchSettings({ hide_login_warning: !show });
   if (!ok) return;
   state.setAppSettings({ ...state.appSettings, hide_login_warning: !show });
   sessionStore.remove('yata-nudge-dismissed'); // an explicit choice overrides a session dismiss
   if (show) maybeShowAuthNudge(); else hideAuthNudgeEl();
-};
+}
 
 function showLogin() {
   const ov = document.getElementById('login-overlay');
@@ -250,7 +248,6 @@ async function doLogout() {
   await api.authLogout();
   showLogin();
 }
-(window as any).doLogout = doLogout;
 
 // A 401 from any protected endpoint (expired session) re-shows the gate.
 api.setUnauthorizedHandler(showLogin);
@@ -887,7 +884,6 @@ function switchSettingsTab(tab: string) {
 (window as any).createApiTokenFromSettings = () => { void tokensTab.createApiToken(); };
 (window as any).exportAlerts     = () => alertsTab.exportAlerts();
 (window as any).importAlertsFile = (input: HTMLInputElement) => { void alertsTab.importAlertsFile(input); };
-(window as any).toggleLogLevel = (lvl: string) => logsTab.toggleLogLevel(lvl);
 (window as any).filterLogs     = () => logsTab.filterLogs();
 (window as any).toggleLogPause = logsTab.toggleLogPause;
 (window as any).clearLogs      = () => { void logsTab.clearLogs(); };
@@ -1043,12 +1039,18 @@ async function loadQUIInstances() {
 registerActions('click', {
   openAddModal: () => openAddModal(),
   openColCustomizer: () => openColCustomizer(colPrefs),
+  toggleColVisible: el => toggleColVisible(idOf(el), el, colPrefs),
   openEditModal: el => openEditModal(idOf(el)),
   openTargetsPopover: el => openTargetsPopover(idOf(el), el),
   openTrackerDetail: el => detail.openTrackerDetail(idOf(el)),
   refreshSingle: el => { void refreshSingle(idOf(el)); },
   toggleRow: el => toggleRow(idOf(el)),
   trackerLinkOpened: el => trackerLinkOpened(idOf(el)),
+  // Settings → Account
+  doLogout: () => { void doLogout(); },
+});
+registerActions('change', {
+  setLoginWarnVisible: el => { void setLoginWarnVisible((el as HTMLInputElement).checked); },
 });
 registerActions('error', {
   hide: el => { el.style.display = 'none'; },
@@ -1227,7 +1229,6 @@ function openAddModal() {
 (window as any).openExportConfirm   = () => { void settingsPage.openExportConfirm(); };
 (window as any).cancelExportConfirm = settingsPage.cancelExportConfirm;
 (window as any).confirmExportConfig = () => { void settingsPage.confirmExportConfig(); };
-(window as any).onQuiInstanceToggle     = settingsPage.onQuiInstanceToggle;
 (window as any).saveSettings            = () => settingsPage.saveSettings(settingsDeps());
 // Reload Definitions is a FULL refresh: fresh def_approval (settings table),
 // a fresh import-picker opt-out cache and list of definition problems, and
@@ -1244,7 +1245,6 @@ function openAddModal() {
 };
 (window as any).openColCustomizer  = () => { openColCustomizer(colPrefs); };
 (window as any).closeColModal   = () => { closeColModal(); };
-(window as any).toggleColVisible = (key: string, el: Element) => { toggleColVisible(key, el, colPrefs); };
 (window as any).resetColPrefs   = () => { colPrefs = resetColPrefs(); openColCustomizer(colPrefs); };
 (window as any).saveTracker     = () => panel.saveTracker({ loadTrackers, refreshSingle, loadScrapeStatus, loadTestStatus: trackersTab.loadTestStatus, toast });
 (window as any).modalTestTracker = () => { void panel.modalTestTracker(); };
@@ -1262,30 +1262,14 @@ function openAddModal() {
 (window as any).modalValidateInterval    = panel.modalValidateInterval;
 (window as any).modalOnAutoIntervalChange = panel.modalOnAutoIntervalChange;
 (window as any).modalOnMaxScrapesChange  = panel.modalOnMaxScrapesChange;
-(window as any).selectTheme          = settingsPage.selectTheme;
 (window as any).checkTrackerOptOut   = panel.checkTrackerOptOut;
 (window as any).checkUrlCredentialHint = panel.checkUrlCredentialHint;
-(window as any).accountSetup          = () => account.accountSetup();
-(window as any).accountChangePassword = () => account.accountChangePassword();
-(window as any).accountDisable        = () => account.accountDisable();
-(window as any).acctPwMeter           = account.acctPwMeter;
-(window as any).twoFactorStart        = () => { void account.twoFactorStart(); };
-(window as any).twoFactorEnable       = () => { void account.twoFactorEnable(); };
-(window as any).twoFactorDisable      = () => { void account.twoFactorDisable(); };
-(window as any).twoFactorRegenerate   = () => { void account.twoFactorRegenerate(); };
-(window as any).copyTOTPSecret        = () => { void account.copyTOTPSecret(); };
-(window as any).copyRecoveryCodes     = () => { void account.copyRecoveryCodes(); };
-(window as any).downloadRecoveryCodes = account.downloadRecoveryCodes;
-(window as any).dismissRecoveryCodes  = account.dismissRecoveryCodes;
 (window as any).detectTrackerType     = () => { void panel.detectTrackerType(); };
-// <details> fires ontoggle after the user opens/closes it; remember which.
-(window as any).capsToggled = (el: HTMLDetailsElement) => setCapsOpen(el.open);
 (window as any).backupNow             = () => settingsPage.backupNow();
 (window as any).checkForUpdates       = () => { void settingsPage.checkForUpdates(); };
 (window as any).toggleAutoUpdate      = () => { void settingsPage.toggleAutoUpdate(); };
 (window as any).toggleTrustProxy      = () => { void settingsPage.toggleTrustProxy(); };
 (window as any).addAllowedHost        = () => { void settingsPage.addAllowedHost(); };
-(window as any).toggleAcctPanel       = (id: string) => account.toggleAcctPanel(id);
 
 // ── Trackers tab wiring (trackersTab.ts, exposed on window) ───────────────
 (window as any).trkSort          = trackersTab.trkSort;
