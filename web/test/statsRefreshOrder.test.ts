@@ -48,6 +48,15 @@ const ratio = () => state.statsCache['t1']?.fields?.['ratio']?.value;
 /** Runs the newest minute read, as its timer would. */
 const minuteRead = () => timers.filter(t => t.ms === 60_000).at(-1)!.fn();
 const tick = () => new Promise(r => setTimeout(r, 20));
+/** Presses Retry for a tracker, through the action its buttons name. */
+function retry(id: string): void {
+  const btn = document.createElement('button');
+  btn.dataset['click'] = 'refreshSingle';
+  btn.dataset['id'] = id;
+  document.body.appendChild(btn);
+  btn.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  btn.remove();
+}
 
 test('a Refresh pressed while the page loads still releases its spinner', async () => {
   await until(() => count('GET /api/settings') === 1, 'the page asking for its settings');
@@ -66,15 +75,15 @@ test('a Refresh pressed while the page loads still releases its spinner', async 
 test("a read that lands after a Retry doesn't put back older numbers", async () => {
   await until(() => count('GET /api/scrape-status') >= 2, "the Refresh's cycle finishing");
   await tick();
-  const retry = hold('POST /api/stats/t1/refresh');
-  const retried = (window as any).refreshSingle('t1') as Promise<void>;
+  const answer = hold('POST /api/stats/t1/refresh');
+  retry('t1');
   await until(() => count('POST /api/stats/t1/refresh') === 1, 'the Retry request');
   const read = hold('GET /api/stats');
   const reads = count('GET /api/stats');
   minuteRead();
   await until(() => count('GET /api/stats') === reads + 1, 'the minute read');
-  retry.answer({ body: entry(3) });
-  await retried;
+  answer.answer({ body: entry(3) });
+  await until(() => ratio() === 3, "the Retry's numbers shown");
   read.answer({ body: { t1: entry(1) } });
   await tick();
   assert.equal(ratio(), 3);
@@ -86,13 +95,13 @@ test("a read that skipped a tracker for a Retry whose answer was lost doesn't hi
   const reads = count('GET /api/stats');
   minuteRead();
   await until(() => count('GET /api/stats') === reads + 1, 'the minute read');
-  const retry = hold('POST /api/stats/t1/refresh');
-  const retried = (window as any).refreshSingle('t1') as Promise<void>;
+  const answer = hold('POST /api/stats/t1/refresh');
+  retry('t1');
   await until(() => count('POST /api/stats/t1/refresh') === 2, 'the Retry request');
   read.answer({ body: { t1: entry(4) } });
   await tick();
-  retry.answer({ status: 500, body: { error: 'lost' } });
-  await retried;
+  answer.answer({ status: 500, body: { error: 'lost' } });
+  await tick();
   assert.equal(ratio(), before, 'the skipped entry is not applied yet');
   stored = { t1: entry(4) };
   minuteRead();

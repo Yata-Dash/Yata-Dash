@@ -588,7 +588,6 @@ async function refreshSingle(id: string) {
   // An open Tracker Detail page re-renders with the fresh stats (no-op otherwise).
   detail.redrawDetail();
 }
-(window as any).refreshSingle = refreshSingle;
 
 /**
  * Record (or clear) the user's own "I logged in" for a tracker.
@@ -621,7 +620,6 @@ async function recordTrackerLogin(id: string, opts: { clear?: boolean; silent?: 
       : `Login recorded for ${t?.name ?? 'tracker'}`, 'success');
   }
 }
-(window as any).recordTrackerLogin = recordTrackerLogin;
 
 /**
  * Called from a tracker link's onclick. Records a login when the user has
@@ -644,14 +642,10 @@ function trackerLinkOpened(id: string): void {
   if (src === 'api' || src === 'scrape') return;
   void recordTrackerLogin(id, { silent: true });
 }
-(window as any).trackerLinkOpened = trackerLinkOpened;
 
 // ── Tracker Detail (drill-down page) ──────────────────────────────────────
 (window as any).openTrackerDetail = (id: string) => {
   detail.openTrackerDetail(id);
-};
-(window as any).closeTrackerDetail = () => {
-  detail.closeTrackerDetail();
 };
 
 // ── History ───────────────────────────────────────────────────────────────
@@ -727,7 +721,6 @@ async function scrapeProfile(id: string, silent = false): Promise<void> {
   await loadScrapeStatus(); // refresh cooldown/limit badges either way
   renderTable();
 }
-(window as any).scrapeProfile = scrapeProfile;
 
 // ── Targets quick-edit popover (the ONE edit that stays on the dashboard) ──
 initTargetsPopover({
@@ -737,7 +730,6 @@ initTargetsPopover({
   toast,
   afterApply: () => { detail.redrawDetail(); },
 });
-(window as any).openTargetsPopover = openTargetsPopover;
 
 /** Fire the profile scrapes the policy currently allows.
  *
@@ -774,7 +766,6 @@ function toggleRow(id: string) {
   state.toggleExpanded(id);
   renderTable();
 }
-(window as any).toggleRow = toggleRow;
 
 // ── View switching ────────────────────────────────────────────────────────
 function applyView(v: ViewMode, rerender: boolean) {
@@ -1044,6 +1035,8 @@ registerActions('click', {
   openTargetsPopover: el => openTargetsPopover(idOf(el), el),
   openTrackerDetail: el => detail.openTrackerDetail(idOf(el)),
   refreshSingle: el => { void refreshSingle(idOf(el)); },
+  recordTrackerLogin: el => { void recordTrackerLogin(idOf(el), { clear: el.hasAttribute('data-clear') }); },
+  scrapeProfile: el => { void scrapeProfile(idOf(el)); },
   toggleRow: el => toggleRow(idOf(el)),
   trackerLinkOpened: el => trackerLinkOpened(idOf(el)),
   // Settings → Account
@@ -1221,8 +1214,6 @@ function openAddModal() {
   gotoSettingsTrackers();
   void panel.openAddModal({ loadTrackers, refreshSingle, loadScrapeStatus, loadTestStatus: trackersTab.loadTestStatus, toast });
 }
-(window as any).openEditModal   = openEditModal;
-(window as any).openAddModal    = openAddModal;
 (window as any).closeModal      = panel.closeModal;
 // Config export: a confirmation panel plus a password re-check, because the
 // exported file unlocks every tracker the user has added.
@@ -1243,7 +1234,6 @@ function openAddModal() {
   await loadTrackers();
   await loadTrackerGroups();
 };
-(window as any).openColCustomizer  = () => { openColCustomizer(colPrefs); };
 (window as any).closeColModal   = () => { closeColModal(); };
 (window as any).resetColPrefs   = () => { colPrefs = resetColPrefs(); openColCustomizer(colPrefs); };
 (window as any).saveTracker     = () => panel.saveTracker({ loadTrackers, refreshSingle, loadScrapeStatus, loadTestStatus: trackersTab.loadTestStatus, toast });

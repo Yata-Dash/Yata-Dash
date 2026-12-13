@@ -3,7 +3,7 @@
 // separate profile cache anymore — API and scraped values arrive pre-merged.
 import type { AppSettings, StatField, Tracker, TrackerStatsResponse } from '../types';
 import { MANUAL_TYPE, usesAPIKey } from '../types';
-import { jsId, esc, fieldLabel, fmtRatio, fmtSeedTime, isEstimate, parseRatio, ratioColor, ratioColorFor, srcDot } from '../utils/format';
+import { esc, fieldLabel, fmtRatio, fmtSeedTime, isEstimate, parseRatio, ratioColor, ratioColorFor, srcDot } from '../utils/format';
 import { parseSeedTime } from '../utils/parse';
 import { displaySize } from '../utils/units';
 import { scrapeStatus } from '../state';
@@ -193,7 +193,7 @@ export function buildScrapeRefreshBtn(tracker: Tracker): string {
     return `<button class="btn btn-ghost btn-sm prof-refresh" disabled data-focus-key="scrape:${esc(tracker.id)}" data-focus-then="expand:${esc(tracker.id)} card-name:${esc(tracker.id)}" title="${esc(tip)}" style="opacity:.45;cursor:not-allowed">↻ ${esc(tip)}</button>`;
   }
   if (!tracker.supports_html_scrape) return '';
-  return `<button class="btn btn-ghost btn-sm prof-refresh" data-focus-key="scrape:${esc(tracker.id)}" data-focus-then="expand:${esc(tracker.id)} card-name:${esc(tracker.id)}" onclick="scrapeProfile('${jsId(tracker.id)}')">↻ Scrape Now</button>`;
+  return `<button class="btn btn-ghost btn-sm prof-refresh" data-focus-key="scrape:${esc(tracker.id)}" data-focus-then="expand:${esc(tracker.id)} card-name:${esc(tracker.id)}" data-click="scrapeProfile" data-id="${esc(tracker.id)}">↻ Scrape Now</button>`;
 }
 
 /**
@@ -210,9 +210,9 @@ export function buildStatsPanel(
   if (!rows.length) {
     let hint: string;
     if (tracker.type === MANUAL_TYPE) {
-      hint = `No stats entered yet. <button class="btn btn-ghost btn-sm" data-focus-key="edit:${esc(tracker.id)}" data-focus-then="expand:${esc(tracker.id)} card-name:${esc(tracker.id)}" onclick="openEditModal('${jsId(tracker.id)}')">Add stats</button>`;
+      hint = `No stats entered yet. <button class="btn btn-ghost btn-sm" data-focus-key="edit:${esc(tracker.id)}" data-focus-then="expand:${esc(tracker.id)} card-name:${esc(tracker.id)}" data-click="openEditModal" data-id="${esc(tracker.id)}">Add stats</button>`;
     } else if (!tracker.has_key && usesAPIKey(tracker)) {
-      hint = `No API key configured. <button class="btn btn-ghost btn-sm" data-focus-key="edit:${esc(tracker.id)}" data-focus-then="expand:${esc(tracker.id)} card-name:${esc(tracker.id)}" onclick="openEditModal('${jsId(tracker.id)}')">Configure</button>`;
+      hint = `No API key configured. <button class="btn btn-ghost btn-sm" data-focus-key="edit:${esc(tracker.id)}" data-focus-then="expand:${esc(tracker.id)} card-name:${esc(tracker.id)}" data-click="openEditModal" data-id="${esc(tracker.id)}">Configure</button>`;
     } else if (!resp) {
       hint = 'Loading…';
     } else {

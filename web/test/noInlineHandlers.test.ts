@@ -10,6 +10,7 @@ const DONE = [
   'src/components/trackersTab.ts', 'src/components/tokensTab.ts', 'src/components/trackerPanel.ts',
   'src/components/accountSettings.ts', 'src/components/settingsPage.ts', 'src/components/qui.ts',
   'src/components/logs.ts', 'src/components/cols.ts', 'src/components/capabilities.ts',
+  'src/views/detail.ts', 'src/views/pathways.ts', 'src/components/profile.ts',
 ];
 
 for (const file of DONE) {

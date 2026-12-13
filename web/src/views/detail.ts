@@ -13,7 +13,8 @@ import { buildStatRows } from '../components/profile';
 import { accountWarningBadges, fmtKeyExpiry, fmtLastLogin, fmtLoginAgo, loginRuleText, statDate } from '../utils/account';
 import { capabilityCard } from '../components/capabilities';
 import { appSettings, fieldOf, groupDefs, numOf, statsCache, strOf, trackers } from '../state';
-import { jsId, connectionEventText, esc, fieldLabel, fmtDay, fmtEtaDays, fmtStamp, safeIconClass, safeUrl, fmtTrackerName, isConnectionKind, outageBands, safeColor, unreadFlagsHtml } from '../utils/format';
+import { connectionEventText, esc, fieldLabel, fmtDay, fmtEtaDays, fmtStamp, safeIconClass, safeUrl, fmtTrackerName, isConnectionKind, outageBands, safeColor, unreadFlagsHtml } from '../utils/format';
+import { registerActions } from '../utils/actions';
 import { coachHtml, resetCoach, wireCoach } from './coach';
 import { presetHistory } from './history';
 import { buildTargets, fmtDateTime } from './grid';
@@ -232,7 +233,7 @@ function render(): void {
   const username = String(stats?.fields?.['username']?.value ?? t.username ?? '');
   const joinDate = String(stats?.fields?.['join_date']?.value ?? '');
   const favicon = t.url
-    ? `<img class="detail-favicon" src="${esc(getFaviconUrl(t.url))}" alt="" onerror="this.style.display='none'">`
+    ? `<img class="detail-favicon" src="${esc(getFaviconUrl(t.url))}" alt="" data-error="hide">`
     : '';
 
   // Unread mail/notification flags — same icons and Display toggles as the
@@ -249,7 +250,7 @@ function render(): void {
   const eventBanner = renderEventBanners(stats);
 
   const header = `<div class="detail-header">
-    <button type="button" class="btn btn-ghost btn-sm" onclick="closeTrackerDetail()" title="Back to the dashboard">
+    <button type="button" class="btn btn-ghost btn-sm" data-click="closeTrackerDetail" title="Back to the dashboard">
       <i class="fas fa-arrow-left" style="margin-right:5px"></i>Back</button>
     ${favicon}
     <div class="detail-title-wrap">
@@ -268,11 +269,11 @@ function render(): void {
     </div>
     <div class="detail-actions">
       ${loginActions(t, stats)}
-      <button type="button" class="btn btn-ghost btn-sm" onclick="refreshSingle('${jsId(t.id)}')" title="Refresh stats now">
+      <button type="button" class="btn btn-ghost btn-sm" data-click="refreshSingle" data-id="${esc(t.id)}" title="Refresh stats now">
         <i class="fas fa-rotate"></i></button>
-      ${safeUrl(t.profile_url) ? `<a class="btn btn-ghost btn-sm" href="${esc(safeUrl(t.profile_url))}" target="_blank" rel="noopener noreferrer" onclick="trackerLinkOpened('${jsId(t.id)}')" title="Open your profile on the tracker">
+      ${safeUrl(t.profile_url) ? `<a class="btn btn-ghost btn-sm" href="${esc(safeUrl(t.profile_url))}" target="_blank" rel="noopener noreferrer" data-click="trackerLinkOpened" data-id="${esc(t.id)}" title="Open your profile on the tracker">
         <i class="fas fa-arrow-up-right-from-square"></i></a>` : ''}
-      <button type="button" class="btn btn-ghost btn-sm" onclick="openEditModal('${jsId(t.id)}')" title="Edit tracker">
+      <button type="button" class="btn btn-ghost btn-sm" data-click="openEditModal" data-id="${esc(t.id)}" title="Edit tracker">
         <i class="fas fa-pen"></i></button>
     </div>
   </div>`;
@@ -549,7 +550,7 @@ function loginActions(t: Tracker, stats: TrackerStatsResponse | undefined): stri
   const trackerReports = src === 'api' || src === 'scrape';
 
   const clear = recorded
-    ? `<button type="button" class="btn btn-ghost btn-sm" onclick="recordTrackerLogin('${jsId(t.id)}', { clear: true })" title="Clear the login you recorded${trackerReports ? ' — this tracker reports its own, so the record is unused' : ' — the countdown falls back to whatever the tracker itself reports, if anything'}">
+    ? `<button type="button" class="btn btn-ghost btn-sm" data-click="recordTrackerLogin" data-id="${esc(t.id)}" data-clear title="Clear the login you recorded${trackerReports ? ' — this tracker reports its own, so the record is unused' : ' — the countdown falls back to whatever the tracker itself reports, if anything'}">
         <i class="fas fa-xmark"></i></button>`
     : '';
   if (trackerReports) return clear;
@@ -559,7 +560,7 @@ function loginActions(t: Tracker, stats: TrackerStatsResponse | undefined): stri
     : t.max_login_gap_days
       ? `Record that you logged in just now (this tracker asks for one every ${t.max_login_gap_days} days)`
       : 'Record that you logged in just now';
-  return `<button type="button" class="btn btn-ghost btn-sm" onclick="recordTrackerLogin('${jsId(t.id)}')" title="${tip}">
+  return `<button type="button" class="btn btn-ghost btn-sm" data-click="recordTrackerLogin" data-id="${esc(t.id)}" title="${tip}">
       <i class="fas fa-right-to-bracket"></i></button>${clear}`;
 }
 
@@ -941,3 +942,9 @@ function wireControls(t: Tracker): void {
     };
   });
 }
+
+// The page's own action (utils/actions.ts); its Refresh, Edit and log-in
+// buttons name main.ts's.
+registerActions('click', {
+  closeTrackerDetail: () => closeTrackerDetail(),
+});
