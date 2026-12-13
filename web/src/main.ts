@@ -26,8 +26,9 @@ import * as trackersTab from './components/trackersTab';
 import * as logsTab from './components/logs';
 import * as alertsTab from './components/alertsTab';
 import * as tokensTab from './components/tokensTab';
-import * as modals from './components/modals';
+import * as panel from './components/trackerPanel';
 import * as account from './components/accountSettings';
+import * as settingsPage from './components/settingsPage';
 import * as detail from './views/detail';
 import * as historyView from './views/history';
 import * as tableView from './views/table';
@@ -357,7 +358,7 @@ async function togglePrivacyQuick() {
   applyPrivateMode(next); // instant feedback
   state.appSettings.private_mode = next;
   // Through the settings form's queue: the open form shows this toggle too.
-  const { ok } = await modals.patchSettingsNow({ private_mode: next });
+  const { ok } = await settingsPage.patchSettingsNow({ private_mode: next });
   if (ok) {
     // Queued behind a form save, whose reload may have put the old value back.
     state.appSettings.private_mode = next;
@@ -840,7 +841,7 @@ window.addEventListener('hashchange', applyRoute);
 /** Populate the settings page form + trackers tab from fresh settings. */
 async function initSettingsPage() {
   await loadSettings();
-  modals.openSettingsPage(state.appSettings, settingsDeps());
+  settingsPage.openSettingsPage(state.appSettings, settingsDeps());
   renderTrackersTab();
 }
 
@@ -1059,8 +1060,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Main settings tabs save automatically on modify (qui-style) — only
   // editor-style tabs (Trackers, Alerts) keep explicit actions.
-  modals.wireSettingsControls();
-  modals.wireSettingsAutoSave();
+  settingsPage.wireSettingsControls();
+  settingsPage.wireSettingsAutoSave();
 
   // Trackers tab buttons
   document.getElementById('trk-add-btn')?.addEventListener('click', () => (window as any).openAddModal?.());
@@ -1186,7 +1187,7 @@ const settingsDeps = () => ({
   toast,
 });
 
-// ── Tracker panel / settings wiring (modals.ts, exposed on window) ────────
+// ── Tracker panel and Settings page wiring, exposed on window ─────────────
 const editDeps = () => ({
   loadTrackers, refreshSingle, loadScrapeStatus, loadTestStatus: trackersTab.loadTestStatus, toast,
   scrapeProfile: (id: string) => scrapeProfile(id),
@@ -1197,16 +1198,16 @@ const editDeps = () => ({
 
 // Edit/Add open the inline panel on the Settings → Trackers tab; navigate
 // there first when invoked from the dashboard.
-(window as any).openEditModal   = (id: string) => { gotoSettingsTrackers(); modals.openEditModal(id, state.trackers, state.statsCache, state.appSettings, editDeps()); };
-(window as any).openAddModal    = () => { gotoSettingsTrackers(); void modals.openAddModal({ loadTrackers, refreshSingle, loadScrapeStatus, loadTestStatus: trackersTab.loadTestStatus, toast }); };
-(window as any).closeModal      = modals.closeModal;
+(window as any).openEditModal   = (id: string) => { gotoSettingsTrackers(); panel.openEditModal(id, state.trackers, state.statsCache, state.appSettings, editDeps()); };
+(window as any).openAddModal    = () => { gotoSettingsTrackers(); void panel.openAddModal({ loadTrackers, refreshSingle, loadScrapeStatus, loadTestStatus: trackersTab.loadTestStatus, toast }); };
+(window as any).closeModal      = panel.closeModal;
 // Config export: a confirmation panel plus a password re-check, because the
 // exported file unlocks every tracker the user has added.
-(window as any).openExportConfirm   = () => { void modals.openExportConfirm(); };
-(window as any).cancelExportConfirm = modals.cancelExportConfirm;
-(window as any).confirmExportConfig = () => { void modals.confirmExportConfig(); };
-(window as any).onQuiInstanceToggle     = modals.onQuiInstanceToggle;
-(window as any).saveSettings            = () => modals.saveSettings(settingsDeps());
+(window as any).openExportConfirm   = () => { void settingsPage.openExportConfirm(); };
+(window as any).cancelExportConfirm = settingsPage.cancelExportConfirm;
+(window as any).confirmExportConfig = () => { void settingsPage.confirmExportConfig(); };
+(window as any).onQuiInstanceToggle     = settingsPage.onQuiInstanceToggle;
+(window as any).saveSettings            = () => settingsPage.saveSettings(settingsDeps());
 // Reload Definitions is a FULL refresh: fresh def_approval (settings table),
 // a fresh import-picker opt-out cache and list of definition problems, and
 // fresh group defs — all derive from the def files that were just reloaded,
@@ -1214,7 +1215,7 @@ const editDeps = () => ({
 // group data on screen. The reset comes first: loadTrackers' render is what
 // re-reads the definitions.
 (window as any).reloadDefs              = async () => {
-  const reloaded = await modals.reloadDefs(toast);
+  const reloaded = await panel.reloadDefs();
   if (!reloaded) return;
   trackersTab.resetDefsMeta();
   await loadTrackers();
@@ -1224,27 +1225,27 @@ const editDeps = () => ({
 (window as any).closeColModal   = () => { closeColModal(); };
 (window as any).toggleColVisible = (key: string, el: Element) => { toggleColVisible(key, el, colPrefs); };
 (window as any).resetColPrefs   = () => { colPrefs = resetColPrefs(); openColCustomizer(colPrefs); };
-(window as any).saveTracker     = () => modals.saveTracker({ loadTrackers, refreshSingle, loadScrapeStatus, loadTestStatus: trackersTab.loadTestStatus, toast });
-(window as any).modalTestTracker = () => { void modals.modalTestTracker(); };
-(window as any).modalAddTargetRow    = modals.modalAddTargetRow;
-(window as any).modalRemoveTargetRow = modals.modalRemoveTargetRow;
-(window as any).modalAddManualRow    = modals.modalAddManualRow;
-(window as any).modalRemoveManualRow = modals.modalRemoveManualRow;
-(window as any).showDeleteConfirm    = modals.showDeleteConfirm;
-(window as any).closeDeletePopup     = modals.closeDeletePopup;
-(window as any).confirmDeletePopup   = () => modals.confirmDeletePopup(state.trackers, state.statsCache, state.expandedRows, { loadTrackers, loadScrapeStatus, toast });
-(window as any).toggleEnabled        = modals.toggleEnabled;
-(window as any).onAddTrackerSelect   = modals.onAddTrackerSelect;
-(window as any).onAddTrackerFilter   = modals.onAddTrackerFilter;
-(window as any).onAddTypeSelect      = modals.onAddTypeSelect;
-(window as any).modalToggleApiOnly       = modals.modalToggleApiOnly;
-(window as any).allowUnapprovedScrape    = modals.allowUnapprovedScrape;
-(window as any).modalValidateInterval    = modals.modalValidateInterval;
-(window as any).modalOnAutoIntervalChange = modals.modalOnAutoIntervalChange;
-(window as any).modalOnMaxScrapesChange  = modals.modalOnMaxScrapesChange;
-(window as any).selectTheme          = modals.selectTheme;
-(window as any).checkTrackerOptOut   = modals.checkTrackerOptOut;
-(window as any).checkUrlCredentialHint = modals.checkUrlCredentialHint;
+(window as any).saveTracker     = () => panel.saveTracker({ loadTrackers, refreshSingle, loadScrapeStatus, loadTestStatus: trackersTab.loadTestStatus, toast });
+(window as any).modalTestTracker = () => { void panel.modalTestTracker(); };
+(window as any).modalAddTargetRow    = panel.modalAddTargetRow;
+(window as any).modalRemoveTargetRow = panel.modalRemoveTargetRow;
+(window as any).modalAddManualRow    = panel.modalAddManualRow;
+(window as any).modalRemoveManualRow = panel.modalRemoveManualRow;
+(window as any).showDeleteConfirm    = panel.showDeleteConfirm;
+(window as any).closeDeletePopup     = panel.closeDeletePopup;
+(window as any).confirmDeletePopup   = () => panel.confirmDeletePopup(state.trackers, state.statsCache, state.expandedRows, { loadTrackers, loadScrapeStatus, toast });
+(window as any).toggleEnabled        = panel.toggleEnabled;
+(window as any).onAddTrackerSelect   = panel.onAddTrackerSelect;
+(window as any).onAddTrackerFilter   = panel.onAddTrackerFilter;
+(window as any).onAddTypeSelect      = panel.onAddTypeSelect;
+(window as any).modalToggleApiOnly       = panel.modalToggleApiOnly;
+(window as any).allowUnapprovedScrape    = panel.allowUnapprovedScrape;
+(window as any).modalValidateInterval    = panel.modalValidateInterval;
+(window as any).modalOnAutoIntervalChange = panel.modalOnAutoIntervalChange;
+(window as any).modalOnMaxScrapesChange  = panel.modalOnMaxScrapesChange;
+(window as any).selectTheme          = settingsPage.selectTheme;
+(window as any).checkTrackerOptOut   = panel.checkTrackerOptOut;
+(window as any).checkUrlCredentialHint = panel.checkUrlCredentialHint;
 (window as any).accountSetup          = () => account.accountSetup();
 (window as any).accountChangePassword = () => account.accountChangePassword();
 (window as any).accountDisable        = () => account.accountDisable();
@@ -1257,14 +1258,14 @@ const editDeps = () => ({
 (window as any).copyRecoveryCodes     = () => { void account.copyRecoveryCodes(); };
 (window as any).downloadRecoveryCodes = account.downloadRecoveryCodes;
 (window as any).dismissRecoveryCodes  = account.dismissRecoveryCodes;
-(window as any).detectTrackerType     = () => { void modals.detectTrackerType(); };
+(window as any).detectTrackerType     = () => { void panel.detectTrackerType(); };
 // <details> fires ontoggle after the user opens/closes it; remember which.
 (window as any).capsToggled = (el: HTMLDetailsElement) => setCapsOpen(el.open);
-(window as any).backupNow             = () => modals.backupNow();
-(window as any).checkForUpdates       = () => { void modals.checkForUpdates(); };
-(window as any).toggleAutoUpdate      = () => { void modals.toggleAutoUpdate(); };
-(window as any).toggleTrustProxy      = () => { void modals.toggleTrustProxy(); };
-(window as any).addAllowedHost        = () => { void modals.addAllowedHost(); };
+(window as any).backupNow             = () => settingsPage.backupNow();
+(window as any).checkForUpdates       = () => { void settingsPage.checkForUpdates(); };
+(window as any).toggleAutoUpdate      = () => { void settingsPage.toggleAutoUpdate(); };
+(window as any).toggleTrustProxy      = () => { void settingsPage.toggleTrustProxy(); };
+(window as any).addAllowedHost        = () => { void settingsPage.addAllowedHost(); };
 (window as any).toggleAcctPanel       = (id: string) => account.toggleAcctPanel(id);
 
 // ── Trackers tab wiring (trackersTab.ts, exposed on window) ───────────────

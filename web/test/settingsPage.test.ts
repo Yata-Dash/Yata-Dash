@@ -20,7 +20,7 @@ const page = openPage(async r => {
   return { body: server.settings };
 });
 const state = await import('../src/state.ts');
-const modals = await import('../src/components/modals.ts');
+const settingsPage = await import('../src/components/settingsPage.ts');
 const { flipSwitch } = await import('../src/utils/controls.ts');
 
 const defaults = structuredClone(state.appSettings);
@@ -38,13 +38,13 @@ const deps = {
 
 const field = (id: string) => page.document.getElementById(id) as HTMLInputElement;
 const patches = () => page.sent.filter(r => r.method === 'PATCH').map(r => r.body);
-const save = () => modals.saveSettings(deps);
+const save = () => settingsPage.saveSettings(deps);
 
 /** Open Settings with these stored. */
 function open(stored: Partial<AppSettings> = {}): void {
   server.settings = { ...structuredClone(defaults), ...stored };
   state.setAppSettings(structuredClone(server.settings));
-  modals.openSettingsPage(state.appSettings, deps);
+  settingsPage.openSettingsPage(state.appSettings, deps);
   page.sent.length = 0;
 }
 beforeEach(() => { server.refuse = ''; toasts.length = 0; });
@@ -78,7 +78,7 @@ test("Save sends only what changed here, not another tab's setting back", async 
 test('a toggle saved at once is not sent again by Save', async () => {
   open();
   field('s-trust-proxy').checked = true;
-  await modals.toggleTrustProxy();
+  await settingsPage.toggleTrustProxy();
   server.settings.trust_proxy_headers = false; // the other tab
   field('s-refresh-interval').value = '45';
   await save();
@@ -89,7 +89,7 @@ test('a toggle that could not be saved goes back', async () => {
   open();
   server.refuse = 'no';
   field('s-trust-proxy').checked = true;
-  await modals.toggleTrustProxy();
+  await settingsPage.toggleTrustProxy();
   assert.equal(field('s-trust-proxy').checked, false);
   assert.match(toasts.join(), /Failed to save/);
 });
@@ -129,7 +129,7 @@ test('a typed qui key is sent with the address the page showed', async () => {
 
 // ── Switches and scrape fields ──────────────────────────────────────────────
 
-modals.wireSettingsControls();
+settingsPage.wireSettingsControls();
 const click = (id: string) => page.document.getElementById(id)!.click();
 const on = (id: string) => page.document.getElementById(id)!.classList.contains('on');
 
@@ -197,7 +197,7 @@ test('Auto spreads the daily cap over the day and locks the interval', () => {
 const names = () => [...page.document.querySelectorAll<HTMLElement>('#s-host-list [data-host]')].map(e => e.dataset.host);
 const remove = (name: string) =>
   page.document.querySelector<HTMLElement>(`#s-host-list [data-host="${name}"] [data-host-remove]`)!.click();
-const add = (text: string) => { field('s-host-input').value = text; return modals.addAllowedHost(); };
+const add = (text: string) => { field('s-host-input').value = text; return settingsPage.addAllowedHost(); };
 
 test("a hostname's × removes it", async () => {
   open({ allowed_hosts: ['yata.example.com', 'box.example.com'] });

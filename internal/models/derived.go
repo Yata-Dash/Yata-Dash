@@ -18,7 +18,7 @@ import (
 // uploaded later moves the ratio with it and nothing stale is ever stored.
 //
 // The frontend previews the same two formulas live in the edit form
-// (manualDerived in modals.ts); keep them in step.
+// (manualDerived in trackerPanel.ts); keep them in step.
 func DerivedManualStats(stats map[string]string) map[string]string {
 	up := parse.SizeToGiB(stats["uploaded"])
 	down := parse.SizeToGiB(stats["downloaded"])
