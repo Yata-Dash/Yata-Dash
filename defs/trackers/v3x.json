@@ -1,0 +1,44 @@
+{
+  "schema_version": 1,
+  "key": "v3x",
+  "name": "V3X",
+  "abbr": "V3X",
+  "url": "https://v3x.club",
+  "type": "custom",
+  "last_updated": "2026-12-13",
+  "notes": "TESTING: built from a member's sample /api/me reply (issue #130), not yet tried on a real account. Its ranks count approved uploads, which the API doesn't report, so no ranks yet.",
+  "api": {
+    "path": "/api/me",
+    "base_url": "https://api.v3x.club",
+    "auth_method": "api_key_header",
+    "field_map": {
+      "username": "username",
+      "createdAt": "join_date",
+      "lastLoginAt": "last_login",
+      "ratio": "ratio",
+      "bonusPoints": "bonus_points",
+      "pointsPerHour": "points_per_hour",
+      "seeding": "seeding",
+      "leeching": "leeching",
+      "seedTimeSeconds": "total_seedtime",
+      "hitAndRun": "hit_and_runs",
+      "freeleechTokens": "fl_tokens",
+      "invitesLeft": "invites",
+      "warnings": "warnings",
+      "level": "level"
+    },
+    "byte_fields": {
+      "uploaded": "uploaded",
+      "downloaded": "downloaded",
+      "downloadedReal": "real_downloaded"
+    },
+    "buffer_from_bytes": true,
+    "api_key_hint": "An API key with the Profil (read) scope"
+  },
+  "scrape": {
+    "disable_scraping": true
+  },
+  "rules": {
+    "min_ratio": 0.5
+  }
+}
