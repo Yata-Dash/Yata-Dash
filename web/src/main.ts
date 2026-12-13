@@ -36,6 +36,7 @@ import { initPathways, refreshPinned } from './views/pathways';
 import { setCapsOpen } from './components/capabilities';
 import { localStore, sessionStore } from './utils/storage';
 import { newestFetchMs, refreshStamp } from './utils/freshness';
+import { registerActions } from './utils/actions';
 import type { ColPref, HistoryPoint, ScrapeBlocked, TrackerStatsResponse, ViewMode } from './types';
 
 // ── Column prefs (persisted) ──────────────────────────────────────────────
@@ -1041,6 +1042,24 @@ async function loadQUIInstances() {
   if (ok && Array.isArray(data)) state.setQUIInstancesMeta(data);
 }
 
+// ── Actions elements name in data-click and data-error (utils/actions.ts) ──
+// The grid and table use these. The rest of the page still calls the window
+// functions until its inline handlers move here too.
+const idOf = (el: HTMLElement) => el.dataset['id'] ?? '';
+registerActions('click', {
+  openAddModal: () => openAddModal(),
+  openColCustomizer: () => openColCustomizer(colPrefs),
+  openEditModal: el => openEditModal(idOf(el)),
+  openTargetsPopover: el => openTargetsPopover(idOf(el), el),
+  openTrackerDetail: el => detail.openTrackerDetail(idOf(el)),
+  refreshSingle: el => { void refreshSingle(idOf(el)); },
+  toggleRow: el => toggleRow(idOf(el)),
+  trackerLinkOpened: el => trackerLinkOpened(idOf(el)),
+});
+registerActions('error', {
+  hide: el => { el.style.display = 'none'; },
+});
+
 // ── Global event wiring ───────────────────────────────────────────────────
 document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('refresh-btn')?.addEventListener('click', async () => {
@@ -1064,7 +1083,7 @@ document.addEventListener('DOMContentLoaded', () => {
   settingsPage.wireSettingsAutoSave();
 
   // Trackers tab buttons
-  document.getElementById('trk-add-btn')?.addEventListener('click', () => (window as any).openAddModal?.());
+  document.getElementById('trk-add-btn')?.addEventListener('click', openAddModal);
   document.getElementById('trk-test-all-btn')?.addEventListener('click', () => { void trackersTab.testAllTrackers(); });
   document.getElementById('prowlarr-toggle')?.addEventListener('click', () => (window as any).prowlarrToggle?.());
   document.getElementById('jackett-toggle')?.addEventListener('click', () => (window as any).jackettToggle?.());
@@ -1198,8 +1217,16 @@ const editDeps = () => ({
 
 // Edit/Add open the inline panel on the Settings → Trackers tab; navigate
 // there first when invoked from the dashboard.
-(window as any).openEditModal   = (id: string) => { gotoSettingsTrackers(); panel.openEditModal(id, state.trackers, state.statsCache, state.appSettings, editDeps()); };
-(window as any).openAddModal    = () => { gotoSettingsTrackers(); void panel.openAddModal({ loadTrackers, refreshSingle, loadScrapeStatus, loadTestStatus: trackersTab.loadTestStatus, toast }); };
+function openEditModal(id: string) {
+  gotoSettingsTrackers();
+  panel.openEditModal(id, state.trackers, state.statsCache, state.appSettings, editDeps());
+}
+function openAddModal() {
+  gotoSettingsTrackers();
+  void panel.openAddModal({ loadTrackers, refreshSingle, loadScrapeStatus, loadTestStatus: trackersTab.loadTestStatus, toast });
+}
+(window as any).openEditModal   = openEditModal;
+(window as any).openAddModal    = openAddModal;
 (window as any).closeModal      = panel.closeModal;
 // Config export: a confirmation panel plus a password re-check, because the
 // exported file unlocks every tracker the user has added.

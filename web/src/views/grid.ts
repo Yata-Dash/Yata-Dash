@@ -5,7 +5,7 @@ import { appSettings, COL_DEFS, fieldOf, numOf, scrapeStatus, strOf } from '../s
 import { getSortedTrackers } from '../utils/sort';
 import type { SortDir } from '../types';
 import { eventGlobeSvg, unavailEyeSvg } from '../utils/icons';
-import { jsId, esc, errLabel, estMark, fieldLabel, fmtAgeDays, fmtBonusPoints, fmtBonusPointsExact, fmtDay, fmtDueDate, fmtEtaDays, fmtGib, fmtGoalRate, fmtRatio, fmtSeedTime, fmtSeedTimeStacked, fmtTrackerName, isEstimate, parseRatio, rateTip, ratioColorFor, safeColor, safeIconClass, safeUrl, srcDot, unreadFlagsHtml } from '../utils/format';
+import { esc, errLabel, estMark, fieldLabel, fmtAgeDays, fmtBonusPoints, fmtBonusPointsExact, fmtDay, fmtDueDate, fmtEtaDays, fmtGib, fmtGoalRate, fmtRatio, fmtSeedTime, fmtSeedTimeStacked, fmtTrackerName, isEstimate, parseRatio, rateTip, ratioColorFor, safeColor, safeIconClass, safeUrl, srcDot, unreadFlagsHtml } from '../utils/format';
 import { getFaviconUrl, memberDays, memberDur, parseAgeDays, parseSize, parseSeedTime } from '../utils/parse';
 import { findGroupDef, groupRequirementsToTargets, renderGroupBadge, renderUsername } from '../utils/group';
 import { computeGoalPacing } from '../utils/pacing';
@@ -128,7 +128,7 @@ export function renderGrid(
       </svg>
       <p style="font-size:16px;font-weight:600;color:var(--text)">Welcome to Yata</p>
       <p style="font-size:13px;margin:6px auto 18px;max-width:420px">Track your ratio, buffer, seed size and promotion paths across all your private trackers — with alerts when something needs attention.</p>
-      <button class="btn btn-primary" onclick="openAddModal()" data-focus-key="add-first">+ Add your first tracker</button>
+      <button class="btn btn-primary" data-click="openAddModal" data-focus-key="add-first">+ Add your first tracker</button>
       <p style="font-size:12px;margin-top:14px">…or import everything at once from <strong>Prowlarr / Jackett</strong> in Settings → Trackers.<br>
       Just exploring? Add the credential-free <strong>Test Tracker</strong> to see the whole UI with demo data.</p>
     </div>`;
@@ -316,7 +316,7 @@ export function renderCard(
 
   // Favicon sits next to the tracker name in the header
   const favicon = settings.show_favicons && tracker.url
-    ? `<img class="tracker-favicon" src="${getFaviconUrl(tracker.url)}" alt="" onerror="this.style.display='none'" style="width:14px;height:14px;flex-shrink:0">`
+    ? `<img class="tracker-favicon" src="${getFaviconUrl(tracker.url)}" alt="" data-error="hide" style="width:14px;height:14px;flex-shrink:0">`
     : '';
 
   const header = `<div class="card-header">
@@ -332,16 +332,16 @@ export function renderCard(
       <div class="card-tracker-name" style="display:flex;align-items:center;gap:5px">
         ${favicon}
         <button type="button" class="tracker-name-link" title="Open tracker detail" data-focus-key="card-name:${esc(tracker.id)}"
-          onclick="event.stopPropagation();openTrackerDetail('${jsId(tracker.id)}')"
+          data-click="openTrackerDetail" data-id="${esc(tracker.id)}" data-stop
           style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(fmtTrackerName(tracker.name, tracker.abbr, settings.tracker_name_mode))}</button><span style="flex-shrink:0">${tracker.type === 'test' ? '<span class="mock-badge">TEST</span>' : ''}${eventBeacon}${unreadFlags}</span>
       </div>
       <div class="card-header-meta">
         <a class="card-tracker-url" href="${esc(safeUrl(tracker.url))}" target="_blank" rel="noopener" data-focus-key="card-url:${esc(tracker.id)}"
-          onclick="event.stopPropagation();trackerLinkOpened('${jsId(tracker.id)}')">${esc(tracker.url)}</a>
+          data-click="trackerLinkOpened" data-id="${esc(tracker.id)}" data-stop>${esc(tracker.url)}</a>
         ${memberBadge}
         ${deadlineBadges}
         ${tracker.profile_url
-          ? `<a class="card-profile-link" href="${esc(safeUrl(tracker.profile_url))}" target="_blank" rel="noopener noreferrer" data-focus-key="card-profile:${esc(tracker.id)}" data-focus-then="card-name:${esc(tracker.id)}" onclick="event.stopPropagation();trackerLinkOpened('${jsId(tracker.id)}')">Open profile&nbsp;&#8599;</a>`
+          ? `<a class="card-profile-link" href="${esc(safeUrl(tracker.profile_url))}" target="_blank" rel="noopener noreferrer" data-focus-key="card-profile:${esc(tracker.id)}" data-focus-then="card-name:${esc(tracker.id)}" data-click="trackerLinkOpened" data-id="${esc(tracker.id)}" data-stop>Open profile&nbsp;&#8599;</a>`
           : ''}
       </div>
     </div>
@@ -358,7 +358,7 @@ export function renderCard(
         <path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
       </svg>
       <p>No stats entered yet</p>
-      <button class="btn btn-ghost btn-sm" data-focus-key="card-edit:${esc(tracker.id)}" data-focus-then="card-name:${esc(tracker.id)}" onclick="openEditModal('${jsId(tracker.id)}')">Add stats</button>
+      <button class="btn btn-ghost btn-sm" data-focus-key="card-edit:${esc(tracker.id)}" data-focus-then="card-name:${esc(tracker.id)}" data-click="openEditModal" data-id="${esc(tracker.id)}">Add stats</button>
     </div></div>`;
   } else if (!stats && !tracker.has_key && usesAPIKey(tracker)) {
     body = `<div class="card-body"><div class="card-no-key">
@@ -366,7 +366,7 @@ export function renderCard(
         <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/>
       </svg>
       <p>No API key configured</p>
-      <button class="btn btn-ghost btn-sm" data-focus-key="card-edit:${esc(tracker.id)}" data-focus-then="card-name:${esc(tracker.id)}" onclick="openEditModal('${jsId(tracker.id)}')">Configure API Key</button>
+      <button class="btn btn-ghost btn-sm" data-focus-key="card-edit:${esc(tracker.id)}" data-focus-then="card-name:${esc(tracker.id)}" data-click="openEditModal" data-id="${esc(tracker.id)}">Configure API Key</button>
     </div></div>`;
   } else if (!stats) {
     body = `<div class="card-body">${skelStats()}</div>`;
@@ -377,7 +377,7 @@ export function renderCard(
     el.classList.add('error-state');
     body = `<div class="card-body">
       <div class="card-error-msg">${esc(errLabel(stats.error_kind || stats.error || 'error'))}</div>
-      <button class="btn btn-ghost btn-sm" style="align-self:flex-start" data-focus-key="card-retry:${esc(tracker.id)}" data-focus-then="card-name:${esc(tracker.id)}" onclick="refreshSingle('${jsId(tracker.id)}')">Retry</button>
+      <button class="btn btn-ghost btn-sm" style="align-self:flex-start" data-focus-key="card-retry:${esc(tracker.id)}" data-focus-then="card-name:${esc(tracker.id)}" data-click="refreshSingle" data-id="${esc(tracker.id)}">Retry</button>
     </div>`;
   } else {
     // STALE DATA RULE: render fields exactly like fresh data even when
@@ -417,7 +417,7 @@ export function renderCard(
       : !stats.ok
       ? `<div class="card-error-msg" style="padding:6px 10px;font-size:11px">
           ${esc(errLabel(stats.error_kind || stats.error || 'error'))} — showing last known stats
-          <button class="btn btn-ghost btn-sm" style="margin-left:auto" data-focus-key="card-retry:${esc(tracker.id)}" data-focus-then="card-name:${esc(tracker.id)}" onclick="event.stopPropagation();refreshSingle('${jsId(tracker.id)}')">Retry</button>
+          <button class="btn btn-ghost btn-sm" style="margin-left:auto" data-focus-key="card-retry:${esc(tracker.id)}" data-focus-then="card-name:${esc(tracker.id)}" data-click="refreshSingle" data-id="${esc(tracker.id)}" data-stop>Retry</button>
         </div>`
       : '';
     if (!stats.ok && !disabled) el.classList.add('error-state');
@@ -990,7 +990,7 @@ export function buildTargets(
   const pencil = hasGroups
     ? `<button type="button" class="btn btn-ghost btn-icon btn-sm targets-edit-btn" title="Edit targets"
         data-focus-key="targets:${esc(tracker.id)}" data-focus-then="expand:${esc(tracker.id)} card-name:${esc(tracker.id)}"
-        onclick="event.stopPropagation();openTargetsPopover('${jsId(tracker.id)}', this)">
+        data-click="openTargetsPopover" data-id="${esc(tracker.id)}" data-stop>
         <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
           <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/>
           <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/>
