@@ -9,7 +9,8 @@ import * as api from '../api';
 import { approvalIcon, approvalWarns, scrapeSanctioned } from '../utils/approval';
 import { capabilityRow } from './capabilities';
 import { STAT_ROW_DEFS } from './profile';
-import { jsId, esc, fieldLabel, safeColor, safeIconClass } from '../utils/format';
+import { esc, fieldLabel, safeColor, safeIconClass } from '../utils/format';
+import { idOf, registerActions } from '../utils/actions';
 import { parseSize } from '../utils/parse';
 import { buildAvailableTargetSpecs, targetDisplayValue, targetSpecFor } from '../utils/targets';
 import type { TargetSpec } from '../utils/targets';
@@ -710,7 +711,7 @@ function manualRowHtml(key: string, value: string, editing = false): string {
   return chipItemHtml({
     kind: 'manual', key, label: manualStatLabel(key), value,
     placeholder: manualPlaceholder(key), noun: 'stat',
-    removeCall: `modalRemoveManualRow('${jsId(key)}')`,
+    removeAction: 'modalRemoveManualRow',
     editing,
   });
 }
@@ -949,7 +950,7 @@ function chipItemHtml(o: {
   value: string;
   placeholder: string;
   noun: string;              // "target" / "stat", for the button labels
-  removeCall: string;        // the global the × and trash call
+  removeAction: string;      // what the × and trash name in data-click
   chipExtraHtml?: string;    // trailing chip content (a goal date)
   editExtraHtml?: string;    // extra control in the fields row (the date picker)
   editing: boolean;
@@ -965,7 +966,7 @@ function chipItemHtml(o: {
       ${o.chipExtraHtml ?? ''}
       <span class="chip-item-acts">
         <button type="button" class="trk-act trk-act-xs" data-chip-edit title="Edit this ${esc(o.noun)}" aria-label="Edit ${esc(label)}"><i class="fas fa-pen-to-square"></i></button>
-        <button type="button" class="trk-act trk-act-xs trk-act-danger" title="Remove this ${esc(o.noun)}" aria-label="Remove ${esc(label)}" onclick="${o.removeCall}"><i class="fas fa-trash"></i></button>
+        <button type="button" class="trk-act trk-act-xs trk-act-danger" title="Remove this ${esc(o.noun)}" aria-label="Remove ${esc(label)}" data-click="${o.removeAction}" data-id="${esc(key)}"><i class="fas fa-trash"></i></button>
       </span>
     </div>
     <div class="chip-item-edit"${editing ? '' : ' hidden'}>
@@ -973,7 +974,7 @@ function chipItemHtml(o: {
       <input class="form-input" type="text" data-${kind}-input data-chip-input placeholder="${esc(o.placeholder)}" value="${esc(value)}"/>
       ${o.editExtraHtml ?? ''}
       <button type="button" class="btn btn-ghost btn-sm" data-chip-done title="Done editing">Done</button>
-      <button type="button" class="btn btn-ghost btn-icon btn-sm target-edit-remove" title="Remove ${esc(o.noun)}" onclick="${o.removeCall}">&times;</button>
+      <button type="button" class="btn btn-ghost btn-icon btn-sm target-edit-remove" title="Remove ${esc(o.noun)}" data-click="${o.removeAction}" data-id="${esc(key)}">&times;</button>
       <span class="chip-item-err" data-chip-err hidden></span>
     </div>
   </div>`;
@@ -999,7 +1000,7 @@ function targetRowHtml(key: string, value: string, deadline: string, editing = f
   return chipItemHtml({
     kind: 'target', key, label: spec.label, hint: spec.hint, value,
     placeholder: spec.placeholder, noun: 'target',
-    removeCall: `modalRemoveTargetRow('${jsId(key)}')`,
+    removeAction: 'modalRemoveTargetRow',
     chipExtraHtml: `<span class="chip-item-by" data-chip-date${dateLabel ? '' : ' hidden'}>${esc(dateLabel)}</span>`,
     editExtraHtml: goalDateControlHtml(key, deadline),
     editing,
@@ -2136,3 +2137,9 @@ function renderGroupHint(trackerKey: string, groupName: string): void {
   hintEl.style.display = '';
   wireGoalDateUI(hintEl);
 }
+
+// The actions this panel's markup names (utils/actions.ts).
+registerActions('click', {
+  modalRemoveManualRow: el => modalRemoveManualRow(idOf(el)),
+  modalRemoveTargetRow: el => modalRemoveTargetRow(idOf(el)),
+});

@@ -9,8 +9,14 @@
 // so an element marked data-stop can keep the click from the listeners that
 // close a menu on an outside click, as `event.stopPropagation()` in an inline
 // handler did. It also sees events that don't bubble, such as an image's error.
+//
+// A component registers the actions its own markup names, next to that
+// markup; main.ts registers the ones that need the page's shared state.
 
 export type Action = (el: HTMLElement, e: Event) => void;
+
+/** The data-id an action's element carries, or '' without one. */
+export const idOf = (el: HTMLElement): string => el.dataset['id'] ?? '';
 
 const tables = new Map<string, Map<string, Action>>();
 

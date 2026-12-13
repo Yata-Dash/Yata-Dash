@@ -3,9 +3,10 @@
 // may do / revoke. docs/API.md lists what a token can be allowed.
 import * as api from '../api';
 import type { ApiTokenInfo } from '../types';
-import { jsId, esc } from '../utils/format';
+import { esc } from '../utils/format';
 import { toast } from './toast';
 import { OneAtATime } from '../utils/inflight';
+import { idOf, registerActions } from '../utils/actions';
 
 function el(id: string): HTMLElement | null { return document.getElementById(id); }
 
@@ -77,10 +78,10 @@ function renderList(tokens: ApiTokenInfo[]) {
         <code class="token-row-prefix">${esc(t.prefix)}</code>
       </div>
       <span class="token-row-meta">created ${esc(fmtDate(t.created_at))} · ${esc(fmtLastUsed(t.last_used_at))}</span>
-      <button type="button" class="btn btn-ghost btn-sm" data-token-edit aria-expanded="${t.id === _editing}" onclick="editApiTokenAccess('${jsId(t.id)}')">Change access</button>
-      <button type="button" class="btn btn-danger btn-sm" onclick="revokeApiToken('${jsId(t.id)}', this)">Revoke</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-token-edit aria-expanded="${t.id === _editing}" data-click="editApiTokenAccess" data-id="${esc(t.id)}">Change access</button>
+      <button type="button" class="btn btn-danger btn-sm" data-click="revokeApiToken" data-id="${esc(t.id)}">Revoke</button>
       <div class="token-row-access">${t.id === _editing
-        ? `${accessBoxes(t.access)}<button type="button" class="btn btn-primary btn-sm" onclick="saveApiTokenAccess('${jsId(t.id)}', this)">Save</button>`
+        ? `${accessBoxes(t.access)}<button type="button" class="btn btn-primary btn-sm" data-click="saveApiTokenAccess" data-id="${esc(t.id)}">Save</button>`
         : `Can use: ${esc(ACCESS.filter(a => t.access.includes(a.key)).map(a => a.label).join(', '))}`}</div>
     </div>`).join('');
 }
@@ -152,11 +153,11 @@ function showNewToken(token: string, name: string) {
       <div class="token-new-head">
         <i class="fas fa-key" style="color:var(--amber)"></i>
         <span>Token for <strong>${esc(name)}</strong> — copy it now, it won't be shown again.</span>
-        <button type="button" class="modal-close" style="margin-left:auto" aria-label="Dismiss" onclick="dismissNewApiToken()">&times;</button>
+        <button type="button" class="modal-close" style="margin-left:auto" aria-label="Dismiss" data-click="dismissNewApiToken">&times;</button>
       </div>
       <div class="token-new-value">
         <code id="s-token-new-value">${esc(token)}</code>
-        <button type="button" class="btn btn-primary btn-sm" onclick="copyNewApiToken(this)">Copy</button>
+        <button type="button" class="btn btn-primary btn-sm" data-click="copyNewApiToken">Copy</button>
       </div>
     </div>`;
 }
@@ -232,3 +233,12 @@ export async function revokeApiToken(id: string, btn?: HTMLButtonElement): Promi
   toast('Token revoked', 'success');
   await loadApiTokens();
 }
+
+// The actions this tab's markup names (utils/actions.ts).
+registerActions('click', {
+  copyNewApiToken: el => { void copyNewApiToken(el as HTMLButtonElement); },
+  dismissNewApiToken: () => dismissNewApiToken(),
+  editApiTokenAccess: el => editApiTokenAccess(idOf(el)),
+  revokeApiToken: el => { void revokeApiToken(idOf(el), el as HTMLButtonElement); },
+  saveApiTokenAccess: el => { void saveApiTokenAccess(idOf(el), el as HTMLButtonElement); },
+});

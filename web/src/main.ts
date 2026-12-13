@@ -36,7 +36,7 @@ import { initPathways, refreshPinned } from './views/pathways';
 import { setCapsOpen } from './components/capabilities';
 import { localStore, sessionStore } from './utils/storage';
 import { newestFetchMs, refreshStamp } from './utils/freshness';
-import { registerActions } from './utils/actions';
+import { idOf, registerActions } from './utils/actions';
 import type { ColPref, HistoryPoint, ScrapeBlocked, TrackerStatsResponse, ViewMode } from './types';
 
 // ── Column prefs (persisted) ──────────────────────────────────────────────
@@ -885,11 +885,6 @@ function switchSettingsTab(tab: string) {
 }
 (window as any).switchSettingsTab = switchSettingsTab;
 (window as any).createApiTokenFromSettings = () => { void tokensTab.createApiToken(); };
-(window as any).revokeApiToken     = (id: string, btn?: HTMLButtonElement) => { void tokensTab.revokeApiToken(id, btn); };
-(window as any).editApiTokenAccess = tokensTab.editApiTokenAccess;
-(window as any).saveApiTokenAccess = (id: string, btn: HTMLButtonElement) => { void tokensTab.saveApiTokenAccess(id, btn); };
-(window as any).copyNewApiToken    = (btn: HTMLButtonElement) => { void tokensTab.copyNewApiToken(btn); };
-(window as any).dismissNewApiToken = tokensTab.dismissNewApiToken;
 (window as any).exportAlerts     = () => alertsTab.exportAlerts();
 (window as any).importAlertsFile = (input: HTMLInputElement) => { void alertsTab.importAlertsFile(input); };
 (window as any).toggleLogLevel = (lvl: string) => logsTab.toggleLogLevel(lvl);
@@ -1042,10 +1037,9 @@ async function loadQUIInstances() {
   if (ok && Array.isArray(data)) state.setQUIInstancesMeta(data);
 }
 
-// ── Actions elements name in data-click and data-error (utils/actions.ts) ──
-// The grid and table use these. The rest of the page still calls the window
-// functions until its inline handlers move here too.
-const idOf = (el: HTMLElement) => el.dataset['id'] ?? '';
+// ── Actions the dashboard's markup names (utils/actions.ts) ─────────────────
+// Components register their own; the parts of the page not yet converted
+// still call the window functions.
 registerActions('click', {
   openAddModal: () => openAddModal(),
   openColCustomizer: () => openColCustomizer(colPrefs),
@@ -1255,9 +1249,7 @@ function openAddModal() {
 (window as any).saveTracker     = () => panel.saveTracker({ loadTrackers, refreshSingle, loadScrapeStatus, loadTestStatus: trackersTab.loadTestStatus, toast });
 (window as any).modalTestTracker = () => { void panel.modalTestTracker(); };
 (window as any).modalAddTargetRow    = panel.modalAddTargetRow;
-(window as any).modalRemoveTargetRow = panel.modalRemoveTargetRow;
 (window as any).modalAddManualRow    = panel.modalAddManualRow;
-(window as any).modalRemoveManualRow = panel.modalRemoveManualRow;
 (window as any).showDeleteConfirm    = panel.showDeleteConfirm;
 (window as any).closeDeletePopup     = panel.closeDeletePopup;
 (window as any).confirmDeletePopup   = () => panel.confirmDeletePopup(state.trackers, state.statsCache, state.expandedRows, { loadTrackers, loadScrapeStatus, toast });
@@ -1296,21 +1288,14 @@ function openAddModal() {
 (window as any).toggleAcctPanel       = (id: string) => account.toggleAcctPanel(id);
 
 // ── Trackers tab wiring (trackersTab.ts, exposed on window) ───────────────
-(window as any).trkToggleEnabled = (id: string) => { void trackersTab.trkToggleEnabled(id); };
-(window as any).trkTest          = (id: string) => { void trackersTab.trkTest(id); };
-(window as any).trkAskDelete     = trackersTab.trkAskDelete;
 (window as any).trkSort          = trackersTab.trkSort;
-(window as any).trkCancelDelete  = trackersTab.trkCancelDelete;
-(window as any).trkConfirmDelete = (id: string) => { void trackersTab.trkConfirmDelete(id); };
 (window as any).prowlarrToggle  = () => trackersTab.toggleImportSection('prowlarr');
 (window as any).prowlarrFetch   = () => { void trackersTab.fetchImportIndexers('prowlarr'); };
 (window as any).prowlarrImport  = () => { void trackersTab.importSelected('prowlarr'); };
 (window as any).jackettToggle   = () => trackersTab.toggleImportSection('jackett');
 (window as any).jackettFetch    = () => { void trackersTab.fetchImportIndexers('jackett'); };
 (window as any).jackettImport   = () => { void trackersTab.importSelected('jackett'); };
-(window as any).updateImportBtn = trackersTab.updateImportBtn;
 (window as any).toggleImportConn = (k: 'prowlarr' | 'jackett') => trackersTab.toggleImportConn(k);
-(window as any).trkFavFailed    = (img: HTMLImageElement) => trackersTab.trkFavFailed(img);
 
 function closeColModal() {
   const modal = document.getElementById('col-modal');
