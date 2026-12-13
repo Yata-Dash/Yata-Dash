@@ -19,3 +19,10 @@ test('the page loads script only from files', () => {
   const inline = [...page.text.matchAll(/<script\b([^>]*)>/gi)].filter(m => !/\bsrc=/.test(m[1]));
   assert.deepEqual(inline.map(m => m[0]), []);
 });
+
+test('no source calls a function through window', () => {
+  // main.ts puts nothing on window any more, so a call like this throws.
+  const found = sources.flatMap(({ file, text }) =>
+    [...text.matchAll(/\(window as [^;\n]*?\)\s*\.\s*\w+\s*(?:\?\.)?\(/g)].map(m => `${file}:${text.slice(0, m.index).split('\n').length} ${m[0]}`));
+  assert.deepEqual(found, []);
+});

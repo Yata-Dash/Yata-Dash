@@ -25,7 +25,7 @@ import {
   fmtSignedDelta, HISTORY_METRICS, metricLabel, metricUnit, recentRatePerDay, rollingRate, targetRefLinesFor,
 } from '../utils/series';
 import type { HistoryRangeKey } from '../utils/series';
-import type { ActiveEvent, HistorySeriesResponse, PathwayStep, RankStint, Tracker, TrackerStatsResponse } from '../types';
+import type { ActiveEvent, HistorySeriesResponse, PathwayStep, RankStint, Tracker, TrackerStatsResponse, ViewMode } from '../types';
 import { isPinned, pinTitle, togglePin } from '../utils/pins';
 import { localStore } from '../utils/storage';
 import { dataStamp, LastGood } from '../utils/freshness';
@@ -134,6 +134,12 @@ function chartMetrics(t: Tracker): string[] {
 
 // ── Entry / exit ────────────────────────────────────────────────────────────
 
+/** Shows a dashboard view, set by main.ts (its setView), so leaving the page
+ *  doesn't reach back into app state. */
+let showView: (v: ViewMode) => void = () => {};
+
+export function setDetailShowView(fn: (v: ViewMode) => void): void { showView = fn; }
+
 export function openTrackerDetail(id: string): void {
   if (id !== trackerId) resetCoach();
   trackerId = id;
@@ -157,9 +163,8 @@ export function closeTrackerDetail(): void {
   trackerId = null;
   const root = document.getElementById('view-detail');
   if (root) { root.style.display = 'none'; root.innerHTML = ''; }
-  // Restore the persisted dashboard view.
-  (window as unknown as { setView: (v: string) => void }).setView(
-    localStore.get('u3d-view') || 'grid');
+  // Back to the dashboard view last chosen.
+  showView((localStore.get('u3d-view') || 'grid') as ViewMode);
 }
 
 /** Called from main.ts after tracker/stat reloads so an open page stays live.
@@ -938,7 +943,7 @@ function wireControls(t: Tracker): void {
       trackerId = null;
       const root = document.getElementById('view-detail');
       if (root) { root.style.display = 'none'; root.innerHTML = ''; }
-      (window as unknown as { setView: (v: string) => void }).setView('history');
+      showView('history');
     };
   });
 }
