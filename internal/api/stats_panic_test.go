@@ -75,7 +75,7 @@ func TestRefreshCyclePanicIsContainedPerTracker(t *testing.T) {
 func TestBulkStatsPanicIsContainedPerTracker(t *testing.T) {
 	d, pt := panicDeps(t, "bulk")
 	rec := httptest.NewRecorder()
-	bulkStats(d)(rec, httptest.NewRequest(http.MethodGet, "/api/stats?force=1", nil))
+	bulkRefresh(d)(rec, httptest.NewRequest(http.MethodPost, "/api/stats/refresh", nil))
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status %d", rec.Code)
 	}

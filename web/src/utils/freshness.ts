@@ -10,14 +10,24 @@ function fmtSpanAgo(ms: number): string {
     : `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m ago`;
 }
 
-/** The dashboard's "Updated …" stamp (all times in ms). okAt is the last
- *  refresh that reached Yata, failedAt the last that didn't; 0 = none. A
- *  failure must not read as fresh data: the stamp keeps the last success and
- *  says the refresh since failed. null = nothing to say yet. */
+/** The dashboard's "Updated …" stamp (all times in ms). okAt is when Yata
+ *  last refreshed (newestFetchMs), failedAt when the page last failed to reach
+ *  Yata; 0 = none. A failure must not read as fresh data: the stamp keeps the
+ *  last success and says the read since failed. null = nothing to say yet. */
 export function refreshStamp(okAt: number, failedAt: number, now: number): { text: string; failed: boolean } | null {
   const failed = failedAt > okAt;
   if (!okAt) return failed ? { text: 'Refresh failed', failed } : null;
   return { text: `Updated ${fmtSpanAgo(now - okAt)}${failed ? ' — last refresh failed' : ''}`, failed };
+}
+
+/** When Yata last contacted a tracker (ms), from a stats answer read at
+ *  readAt, for the "Updated …" stamp. readAt when it has contacted none (all
+ *  typed in, say): the answer is then as fresh as the read. Never later than
+ *  readAt, so a server clock ahead of this one can't say "in 2m". */
+export function newestFetchMs(stats: Record<string, { fetched_at?: number } | undefined>, readAt: number): number {
+  let newest = 0;
+  for (const s of Object.values(stats)) newest = Math.max(newest, s?.fetched_at ?? 0);
+  return newest ? Math.min(newest * 1000, readAt) : readAt;
 }
 
 interface StampStats {

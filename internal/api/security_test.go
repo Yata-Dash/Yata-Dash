@@ -250,26 +250,26 @@ func TestLimiterEviction(t *testing.T) {
 	resetTestLimiter()
 }
 
-// The GETs that can make Yata contact trackers are refused cross-site, so a
-// page the user visits can't trigger them with the Lax session cookie; the
-// page's own requests, an address-bar visit and non-browser clients pass.
-// Scraping is POST only, which the cross-site check already covers.
-func TestTrackerContactingGETsRefuseCrossSite(t *testing.T) {
+// What makes Yata contact trackers is a POST, refused cross-site, so a page
+// the user visits can't trigger it with the Lax session cookie; the page's own
+// requests and non-browser clients pass. The stats GETs contact nothing
+// (TestStatsGETContactsNoTracker), and a GET can't start a scrape.
+func TestTrackerContactingRequestsRefuseCrossSite(t *testing.T) {
 	d := testDeps(t)
 	router := NewRouter(d)
-	for _, path := range []string{"/api/stats", "/api/stats?force=1", "/api/stats/nope"} {
+	for _, path := range []string{"/api/stats/refresh", "/api/stats/nope/refresh"} {
 		for _, c := range []struct {
 			site string
 			want bool // refused
-		}{{"cross-site", true}, {"same-origin", false}, {"none", false}, {"", false}} {
-			req := httptest.NewRequest(http.MethodGet, path, nil)
+		}{{"cross-site", true}, {"same-origin", false}, {"", false}} {
+			req := httptest.NewRequest(http.MethodPost, path, nil)
 			if c.site != "" {
 				req.Header.Set("Sec-Fetch-Site", c.site)
 			}
 			rec := httptest.NewRecorder()
 			router.ServeHTTP(rec, req)
 			if refused := rec.Code == http.StatusForbidden; refused != c.want {
-				t.Errorf("GET %s with Sec-Fetch-Site %q: status %d, refused=%v, want %v", path, c.site, rec.Code, refused, c.want)
+				t.Errorf("POST %s with Sec-Fetch-Site %q: status %d, refused=%v, want %v", path, c.site, rec.Code, refused, c.want)
 			}
 		}
 	}

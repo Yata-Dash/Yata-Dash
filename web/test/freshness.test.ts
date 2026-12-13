@@ -1,7 +1,7 @@
 // Run with `npm test` in web/.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { dataStamp, LastGood, refreshStamp } from '../src/utils/freshness.ts';
+import { dataStamp, LastGood, newestFetchMs, refreshStamp } from '../src/utils/freshness.ts';
 
 const MIN = 60_000;
 
@@ -69,4 +69,11 @@ test('asking another question drops the old answer while the new one loads', () 
   v.take('t1|1y', false, null, 2000);
   v.ask('t1|30d');                // the failure was the other range's
   assert.equal(v.failed, false);
+});
+
+test('newestFetchMs: the latest fetch, else the read; never after the read', () => {
+  const readAt = 1_000_000_000;
+  assert.equal(newestFetchMs({ a: { fetched_at: 900_000 }, b: { fetched_at: 950_000 }, c: {} }, readAt), 950_000_000);
+  assert.equal(newestFetchMs({ typed: { fetched_at: 0 }, gone: undefined }, readAt), readAt);
+  assert.equal(newestFetchMs({ ahead: { fetched_at: 1_000_060 } }, readAt), readAt);
 });

@@ -33,7 +33,7 @@ import * as tableView from './views/table';
 import { initPathways, refreshPinned } from './views/pathways';
 import { setCapsOpen } from './components/capabilities';
 import { localStore, sessionStore } from './utils/storage';
-import { refreshStamp } from './utils/freshness';
+import { newestFetchMs, refreshStamp } from './utils/freshness';
 import type { ColPref, HistoryPoint, ScrapeBlocked, TrackerStatsResponse, ViewMode } from './types';
 
 // ── Column prefs (persisted) ──────────────────────────────────────────────
@@ -44,9 +44,12 @@ let colPrefs: ColPref[] = loadColPrefs();
 // refresh button and Tracker Test bypass these entirely.
 const refreshMs = () =>
   Math.max(15, state.appSettings.refresh_interval_minutes || 30) * 60 * 1000;
+/** How often the page re-reads the stored stats between full cycles (see scheduleRefresh). */
+const STORED_STATS_MS = 60_000;
 const quiRefreshMs = () =>
   Math.max(1, state.appSettings.qui_refresh_seconds || 10) * 1000;
 let refreshTimer: ReturnType<typeof setInterval> | null = null;
+let storedTimer:  ReturnType<typeof setInterval> | null = null;
 let quiTimer:     ReturnType<typeof setInterval> | null = null;
 
 // ── Boot ──────────────────────────────────────────────────────────────────
@@ -70,8 +73,6 @@ async function boot() {
   if (state.currentView === 'history' && !isSettingsRoute()) applyView('history', false);
   void initPathwaysFeature(); // independent of stats — don't block the refresh
   await refreshAllStats();
-  // Stats refreshes are when rules are evaluated, so the bubble is only ever
-  // stale between polls if it isn't re-read here.
   void refreshAlertCount();
   await loadScrapeStatus();
   await Promise.all([loadHistory(), loadTrackerGroups()]);
@@ -184,6 +185,7 @@ function loginGateOpen(): boolean {
  *  handler. boot() re-arms them after a successful sign-in. */
 function stopBackgroundRefresh() {
   if (refreshTimer) { clearInterval(refreshTimer); refreshTimer = null; }
+  if (storedTimer) { clearInterval(storedTimer); storedTimer = null; }
   if (quiTimer) { clearInterval(quiTimer); quiTimer = null; }
 }
 
@@ -477,50 +479,70 @@ function mergeStatsEntry(id: string, fresh: TrackerStatsResponse) {
 }
 
 /** Ticket for refreshAllStats: only the newest call paints and owns the spinner, so a
- *  slow poll can't overwrite a forced refresh. */
+ *  slow read can't overwrite a refresh started after it. */
 let statsSeq = 0;
+/** Orders stats requests. singleAt[id] is when that tracker's own refresh last
+ *  started, so a bulk answer begun before it can't overwrite what it brought. */
+let statsClock = 0;
+const singleAt: Record<string, number> = {};
+/** The last bulk answer, so a read that finds nothing new repaints nothing. */
+let lastStatsJSON = '';
 
-/** Returns false when a newer refresh superseded this one (nothing painted). */
-async function refreshAllStats(force = false): Promise<boolean> {
+/** Reads the stored stats; with fetchNow, Yata contacts every tracker first (the
+ *  Refresh button, an import). Returns false when a newer call superseded this
+ *  one (nothing painted). */
+async function refreshAllStats(fetchNow = false): Promise<boolean> {
   const seq = ++statsSeq;
+  const startedAt = ++statsClock;
   const icon = document.getElementById('refresh-icon');
   const btn  = document.getElementById('refresh-btn') as HTMLButtonElement;
-  icon?.classList.add('spinning');
-  if (btn) btn.disabled = true;
-  state.trackers.forEach(t => setCardLoading(t.id, true));
+  if (fetchNow) {
+    icon?.classList.add('spinning');
+    if (btn) btn.disabled = true;
+    state.trackers.forEach(t => setCardLoading(t.id, true));
+  }
 
-  const { ok, data } = await api.fetchBulkStats(force);
+  const { ok, data } = fetchNow ? await api.refreshBulkStats() : await api.fetchBulkStats();
   if (seq !== statsSeq) return false;
   if (ok && data) {
-    // Merge each entry — never wholesale-replace the cache, so trackers
-    // missing from the response (or errored without fields) keep old data.
-    for (const [id, resp] of Object.entries(data)) mergeStatsEntry(id, resp);
-    state.trackers.forEach(t => {
-      renderCard(t, state.statsCache[t.id], state.appSettings, state.groupDefs);
-    });
-    syncGridFilter();
-    renderTable();
-    // An open Tracker Detail page re-renders with the fresh stats (no-op otherwise).
-    detail.redrawDetail();
-    lastRefreshAt = Date.now();
+    lastRefreshAt = newestFetchMs(data, Date.now());
+    lastRefreshFailedAt = 0;
+    const json = JSON.stringify(data);
+    if (fetchNow || json !== lastStatsJSON) {
+      lastStatsJSON = json;
+      // Merge each entry — never wholesale-replace the cache, so trackers
+      // missing from the response (or errored without fields) keep old data.
+      for (const [id, resp] of Object.entries(data)) {
+        if ((singleAt[id] ?? 0) < startedAt) mergeStatsEntry(id, resp);
+      }
+      state.trackers.forEach(t => {
+        renderCard(t, state.statsCache[t.id], state.appSettings, state.groupDefs);
+      });
+      syncGridFilter();
+      renderTable();
+      // An open Tracker Detail page re-renders with the fresh stats (no-op otherwise).
+      detail.redrawDetail();
+      renderAggCards(state.trackers, state.statsCache, state.historyData);
+    }
   } else {
-    // Server unreachable — keep everything currently displayed, and keep the
-    // stamp on the last refresh that worked rather than calling this fresh.
-    state.trackers.forEach(t => setCardLoading(t.id, false));
+    // Yata unreachable — keep everything currently displayed, and keep the
+    // stamp on the last refresh rather than calling this fresh.
+    if (fetchNow) state.trackers.forEach(t => setCardLoading(t.id, false));
     lastRefreshFailedAt = Date.now();
   }
 
-  icon?.classList.remove('spinning');
-  if (btn) btn.disabled = false;
+  if (fetchNow) {
+    icon?.classList.remove('spinning');
+    if (btn) btn.disabled = false;
+  }
   renderLastRefresh();
-  renderAggCards(state.trackers, state.statsCache, state.historyData);
   return true;
 }
 
 // Relative freshness stamp — "Updated 2m ago" reads faster than a clock
 // time; the absolute timestamp lives in the hover title. Re-rendered on a
-// timer so it stays honest between refreshes. Only a refresh that reached
-// Yata moves it; one that didn't is said, not counted as fresh.
+// timer so it stays honest between refreshes. It says when Yata last
+// contacted a tracker; failing to reach Yata is said, not counted as fresh.
 let lastRefreshAt = 0;
 let lastRefreshFailedAt = 0;
 function renderLastRefresh() {
@@ -537,8 +559,9 @@ function renderLastRefresh() {
 setInterval(renderLastRefresh, 15_000);
 
 async function refreshSingle(id: string) {
+  singleAt[id] = ++statsClock;
   setCardLoading(id, true);
-  const { ok, data } = await api.fetchSingleStats(id);
+  const { ok, data } = await api.refreshSingleStats(id);
   if (ok && data) {
     mergeStatsEntry(id, data);
   }
@@ -879,7 +902,7 @@ async function importConfigFile(input: HTMLInputElement) {
     await loadSettings();
     await loadTrackers();
     // The whole cycle: a superseded poll skips its follow-ups, so this one must do them.
-    await fullRefreshCycle(true); // fresh config → force through the guard
+    await fullRefreshCycle(true); // fresh config: contact every tracker now
     renderGridFull();
     renderTable();
     if (isSettingsRoute()) await initSettingsPage();
@@ -927,15 +950,14 @@ function scheduleQuiInstanceLoad() {
 /** Full refresh cycles running; the poller skips a tick while any are. */
 let cyclesRunning = 0;
 
-async function fullRefreshCycle(force = false) {
+async function fullRefreshCycle(fetchNow = false) {
   cyclesRunning++;
   try {
     // Superseded by a newer cycle: that one does the rest.
-    if (!(await refreshAllStats(force))) return;
-    // A refresh is when rules are evaluated, so it is also when the bubble can
-    // become wrong. Reading it only at boot meant an alert raised while the app
-    // sat open showed no count until the next reload — on the one control whose
-    // whole job is to say that something happened.
+    if (!(await refreshAllStats(fetchNow))) return;
+    // Yata's refreshes evaluate the rules, so an alert can be raised while
+    // the app sits open: the bubble is re-read with the stats, or it would
+    // show no count until the next reload.
     void refreshAlertCount();
     await loadHistory();
     await loadScrapeStatus();
@@ -956,6 +978,14 @@ function scheduleRefresh() {
     if (cyclesRunning > 0) return;
     void fullRefreshCycle();
   }, refreshMs());
+  // Yata refreshes on the same interval, but not in step with the page, so the
+  // stored stats are also read every minute: a pass shows soon after it lands.
+  // The read contacts nothing, and repaints only when something changed.
+  if (storedTimer) clearInterval(storedTimer);
+  storedTimer = setInterval(() => {
+    if (loginGateOpen() || cyclesRunning > 0 || document.hidden) return;
+    void refreshAllStats();
+  }, STORED_STATS_MS);
 }
 
 /** The qui stats request in flight, if any. */
@@ -1000,7 +1030,7 @@ async function loadQUIInstances() {
 document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('refresh-btn')?.addEventListener('click', async () => {
     scheduleRefresh();
-    await fullRefreshCycle(true); // explicit user action → force, bypass guard
+    await fullRefreshCycle(true); // the Refresh button: contact every tracker now
   });
   // Gear button → full settings page (hash route, not a modal)
   document.getElementById('settings-btn')?.addEventListener('click', () => {

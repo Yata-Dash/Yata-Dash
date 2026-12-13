@@ -1,9 +1,15 @@
 package api
 
 import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -708,5 +714,81 @@ func TestRefreshInterval(t *testing.T) {
 		if got := RefreshInterval(models.Settings{RefreshIntervalMinutes: c.set}); got != time.Duration(c.want)*time.Minute {
 			t.Errorf("RefreshInterval(%d) = %v, want %d minutes", c.set, got, c.want)
 		}
+	}
+}
+
+// The stats GETs answer from what is stored and contact no tracker; only the
+// refresh POSTs do. The outcome of the last contact is the stored check, so
+// the GET reports a failure the way the refresh did, and still does after a
+// restart.
+func TestStatsGETContactsNoTracker(t *testing.T) {
+	var hits atomic.Int32
+	var fail atomic.Bool
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/user" {
+			http.NotFound(w, r)
+			return
+		}
+		hits.Add(1)
+		if fail.Load() {
+			http.Error(w, "down", http.StatusInternalServerError)
+			return
+		}
+		fmt.Fprint(w, `{"username":"alice","group":"User","uploaded":400,"downloaded":100,"ratio":4}`)
+	}))
+	defer ts.Close()
+
+	d := testDeps(t)
+	laddered(t, d, ts.URL)
+	tr := models.Tracker{ID: "stored-get", Name: "Ladder", URL: ts.URL, Type: "unit3d", APIKey: "k", Enabled: true}
+	if err := d.Cfg.AddTracker(tr); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { lastFetchAt.Delete(tr.ID) })
+	router := NewRouter(d)
+	send := func(method, path string) map[string]models.TrackerStatsResponse {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(method, path, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s %s = %d: %s", method, path, rec.Code, rec.Body.String())
+		}
+		out := map[string]models.TrackerStatsResponse{}
+		if strings.HasPrefix(path, "/api/stats/"+tr.ID) {
+			var one models.TrackerStatsResponse
+			if err := json.Unmarshal(rec.Body.Bytes(), &one); err != nil {
+				t.Fatal(err)
+			}
+			out[tr.ID] = one
+		} else if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+
+	if got := send(http.MethodGet, "/api/stats")[tr.ID]; !got.OK || got.FetchedAt != 0 || hits.Load() != 0 {
+		t.Fatalf("before any contact: %+v, %d hits; want ok, no fetch time and no hit", got, hits.Load())
+	}
+	if got := send(http.MethodPost, "/api/stats/refresh")[tr.ID]; !got.OK || hits.Load() != 1 {
+		t.Fatalf("bulk refresh: %+v, %d hits; want ok and 1 hit", got, hits.Load())
+	}
+	got := send(http.MethodGet, "/api/stats")[tr.ID]
+	if !got.OK || got.FetchedAt == 0 || got.Fields["username"].Value != "alice" || hits.Load() != 1 {
+		t.Fatalf("after the refresh: %+v, %d hits; want the stored stats with a fetch time, no new hit", got, hits.Load())
+	}
+
+	fail.Store(true)
+	if got := send(http.MethodPost, "/api/stats/"+tr.ID+"/refresh")[tr.ID]; got.OK || hits.Load() != 2 {
+		t.Fatalf("single refresh: %+v, %d hits; want a failure and 2 hits", got, hits.Load())
+	}
+	lastFetchAt.Delete(tr.ID) // as after a restart
+	for _, path := range []string{"/api/stats", "/api/stats/" + tr.ID} {
+		got := send(http.MethodGet, path)[tr.ID]
+		if got.OK || got.ErrorKind != "http_500" || got.Fields["username"].Value != "alice" {
+			t.Errorf("GET %s after the failure: %+v; want http_500 with the stored stats", path, got)
+		}
+	}
+	if n := hits.Load(); n != 2 {
+		t.Errorf("the GETs reached the tracker: %d hits, want 2", n)
 	}
 }
