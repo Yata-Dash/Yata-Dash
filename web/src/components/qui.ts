@@ -3,6 +3,18 @@ import type { AppSettings, QUIInstanceMeta } from '../types';
 import { esc, fmtBytes, fmtSpeed, ratioColor } from '../utils/format';
 import * as api from '../api';
 
+// qui answers 401 to a key it doesn't know, and 403 to one without the
+// permission a route needs (Settings → API keys, qui 1.36 on).
+const BAR_PROBLEM: Record<string, string> = {
+  connection_error: 'Not reachable',
+  http_401: 'API key not accepted',
+  http_403: 'API key lacks a permission',
+};
+const LIST_PROBLEM: Record<string, string> = {
+  http_401: "qui didn't accept this API key",
+  http_403: 'qui refused this API key the instance list: give it Instances and Torrents at read',
+};
+
 /** Build the scaffold HTML for one QUI instance bar */
 export function buildQuiBarHTML(instId: number, instName: string): string {
   const n = esc(instName || `Instance ${instId}`);
@@ -122,7 +134,8 @@ export function updateQuiBar(bar: Element, data: Record<string, unknown>): void 
   if (!data || data['error']) {
     const dot = bar.querySelector('.qi-dot');
     if (dot) dot.className = 'sdot red';
-    set('.qi-conn-label', data?.['error'] === 'connection_error' ? 'Not reachable' : (data?.['error'] ?? '—'));
+    const err = String(data?.['error'] ?? '');
+    set('.qi-conn-label', BAR_PROBLEM[err] ?? (err || '—'));
     ['.qi-dl-speed', '.qi-ul-speed', '.qi-free-space', '.qi-global-ratio',
      '.qi-seeding', '.qi-downloading', '.qi-checking', '.qi-paused', '.qi-error',
      '.qi-unregistered', '.qi-need', '.qi-total-torrents', '.qi-total-size'].forEach(c => set(c, '—'));
@@ -228,7 +241,8 @@ export async function renderQUIInstanceChecklist(
 
   if (!ok || !Array.isArray(data)) {
     const err = (data as unknown as { error?: string })?.error ?? 'connection_error';
-    listEl.innerHTML = '<span style="font-size:12px;color:var(--red)">Could not reach qui — check the address and API key</span>';
+    const problem = LIST_PROBLEM[err] ?? 'Could not reach qui — check the address and API key';
+    listEl.innerHTML = `<span style="font-size:12px;color:var(--red)">${esc(problem)}</span>`;
     return { ok: false, error: err };
   }
 
