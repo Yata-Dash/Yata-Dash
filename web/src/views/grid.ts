@@ -457,7 +457,7 @@ export function renderCard(
         ${stat('Warnings',      'warnings',        warnings !== null && warnings > 0 ? 'red' : 'text3', warnings !== null ? String(warnings) : '—')}
         <div class="stat-item${hnr.attention ? ' hnr-alert' : ''}"${hnr.tip ? ` title="${esc(hnr.tip)}"` : ''}><div class="stat-label">H&amp;Rs</div><div class="stat-value ${hnr.color}">${esc(hnrText(hnr))}${srcDot(fieldOf(stats, 'hit_and_runs'), settings)}</div></div>
       </div>
-      ${cardExtras(targetsHtml, moreHtml)}
+      ${cardExtras(tracker.id, targetsHtml, moreHtml)}
       ${buildRulesLine(tracker, stats, settings)}
     </div>
     <div class="card-footer">
@@ -532,7 +532,7 @@ export function renderCard(
  * would give most of them a large empty area instead. Expanding one card grows
  * only its row, and nothing is hidden that a click doesn't reach.
  */
-function cardExtras(targetsHtml: string, moreHtml: string): string {
+function cardExtras(trackerId: string, targetsHtml: string, moreHtml: string): string {
   const sections =
     (targetsHtml ? `<div class="card-section-wrap">${targetsHtml}</div>` : '') +
     (moreHtml ? `<div class="card-section-wrap">
@@ -542,7 +542,7 @@ function cardExtras(targetsHtml: string, moreHtml: string): string {
   if (!sections || !gridUI.evenHeights) return sections;
   const label = [targetsHtml ? 'Targets' : '', moreHtml ? 'More Stats' : ''].filter(Boolean).join(' & ');
   return `<div class="card-extra" data-open="0">
-    <button type="button" class="card-extra-toggle" title="Show this card's ${esc(label)}">${esc(label)} <span class="card-extra-caret">▾</span></button>
+    <button type="button" class="card-extra-toggle" title="Show this card's ${esc(label)}" data-focus-key="card-extra:${esc(trackerId)}" data-focus-then="card-name:${esc(trackerId)}">${esc(label)} <span class="card-extra-caret">▾</span></button>
     <div class="card-extra-body">${sections}</div>
   </div>`;
 }
