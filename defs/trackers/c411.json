@@ -6,7 +6,7 @@
   "url": "https://c411.org",
   "type": "custom",
   "last_updated": "2026-12-13",
-  "notes": "TESTING: built from a member's sample /api/user/profile reply (issue #129), not yet tried on a real account. Its classes are chosen and quest-based, so no ranks yet.",
+  "notes": "API tried on a real account 2026-12-13: every mapped field reads. Its classes are chosen and quest-based, so no ranks yet.",
   "api": {
     "path": "/api/user/profile",
     "auth_method": "api_key_header",
