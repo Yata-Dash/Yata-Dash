@@ -454,6 +454,7 @@ function syncGridFilter() {
 // The grid's own controls (order / show / even heights) re-render through this
 // rather than reaching into app state themselves.
 setGridRerender(renderGridFull);
+detail.setDetailShowView(setView);
 // A change of filter redraws both views, which share it.
 setFilterRerender(() => { renderGridFull(); renderTable(); });
 

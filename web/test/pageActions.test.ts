@@ -115,6 +115,18 @@ test("Detail's buttons refresh, record a login, and go back", async () => {
   await until(() => posts().includes('/api/trackers/t1/logged-in'), 'the recorded login');
   click(detail().querySelector('[data-click="closeTrackerDetail"]'));
   assert.equal(detail().style.display, 'none');
+  const shown = ['view-grid', 'view-table'].filter(id => document.getElementById(id)!.style.display !== 'none');
+  assert.equal(shown.length, 1, 'Back shows the dashboard view last chosen');
+});
+
+test("a Detail chart's button opens it in History", async () => {
+  const detail = () => document.getElementById('view-detail')!;
+  click(document.querySelector('[data-click="openTrackerDetail"][data-id="t1"]'));
+  await until(() => detail().querySelector('.detail-chart-open') !== null, 'the charts');
+  click(detail().querySelector('.detail-chart-open'));
+  assert.equal(detail().style.display, 'none');
+  assert.notEqual(document.getElementById('view-history')!.style.display, 'none', 'History is shown');
+  click(document.querySelector('[data-click="setView"][data-id="grid"]'));
 });
 
 test("an expanded row's profile button scrapes that tracker", async () => {
