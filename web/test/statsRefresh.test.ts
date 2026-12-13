@@ -10,10 +10,14 @@ const now = () => Math.floor(Date.now() / 1000);
 const entry = (fetchedAt: number) =>
   ({ tracker_id: 't1', ok: true, fields: { ratio: { value: 2, source: 'api', updated_at: fetchedAt } }, fetched_at: fetchedAt });
 const { document, sent } = openPage(r => {
-  if (r.path === '/api/stats') return { body: { t1: entry(now() - 300) } };
+  if (r.path === '/api/stats') return { body: { t1: entry(now() - 300), t2: { tracker_id: 't2', ok: false, error_kind: 'http_500', fields: {}, fetched_at: now() - 300 } } };
   if (r.path === '/api/stats/refresh' && r.method === 'POST') return { body: { t1: entry(now()) } };
   if (r.path === '/api/stats/t1/refresh' && r.method === 'POST') return { body: entry(now()) };
-  if (r.path === '/api/trackers') return { body: [{ id: 't1', name: 'Alice', url: 'https://example.com', type: 'unit3d', enabled: true }] };
+  if (r.path === '/api/stats/t2/refresh' && r.method === 'POST') return { body: { ...entry(now()), tracker_id: 't2' } };
+  if (r.path === '/api/trackers') return { body: [
+    { id: 't1', name: 'Alice', url: 'https://example.com', type: 'unit3d', enabled: true },
+    { id: 't2', name: 'Bob', url: 'https://bob.example.com', type: 'unit3d', enabled: true },
+  ] };
   if (r.path === '/api/settings') return { body: {} };
   if (r.path === '/api/auth/status') return { body: { configured: false, authenticated: true } };
   return undefined;
@@ -49,4 +53,24 @@ test('a Retry asks Yata to contact that tracker', async () => {
   await (window as any).refreshSingle('t1');
   assert.deepEqual(sent.slice(before).filter(r => r.path.startsWith('/api/stats')).map(r => `${r.method} ${r.path}`),
     ['POST /api/stats/t1/refresh']);
+});
+
+test("a failed card's Retry button asks Yata to contact that tracker", async () => {
+  const retry = () => document.querySelector<HTMLElement>('#card-t2 [data-click="refreshSingle"], [data-click="refreshSingle"][data-id="t2"]');
+  await until(() => retry() !== null, "the failed card's Retry button");
+  const before = sent.length;
+  retry()!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  await until(() => sent.slice(before).some(r => r.path === '/api/stats/t2/refresh'), 'the Retry request');
+  assert.equal(sent.slice(before).find(r => r.path === '/api/stats/t2/refresh')!.method, 'POST');
+});
+
+test('a table row expands on a click, and its name opens Detail without collapsing it', async () => {
+  const state = await import('../src/state.ts');
+  const row = () => document.getElementById('trow-t1');
+  await until(() => row() !== null, 'the table row');
+  row()!.querySelector('td')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  assert.ok(state.expandedRows.has('t1'), 'the row expands');
+  row()!.querySelector('[data-click="openTrackerDetail"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  assert.ok(state.expandedRows.has('t1'), 'the name click did not reach the row');
+  assert.notEqual(document.getElementById('view-detail')?.style.display, 'none', 'Detail is showing');
 });
