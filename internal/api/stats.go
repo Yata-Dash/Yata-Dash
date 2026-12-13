@@ -902,7 +902,10 @@ const bulkRefreshConcurrency = 8
 // API contact, keyed by tracker ID. Contacts nothing: the page polls it.
 func storedBulkStats(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
-		checks := storedChecks(d)
+		checks, ok := storedChecks(d, w)
+		if !ok {
+			return
+		}
 		trackers := d.Cfg.Trackers()
 		out := make(map[string]models.TrackerStatsResponse, len(trackers))
 		for _, t := range trackers {
@@ -920,18 +923,25 @@ func storedSingleStats(d *Deps) http.HandlerFunc {
 			jsonError(w, "tracker not found", http.StatusNotFound)
 			return
 		}
-		jsonOK(w, storedTrackerStats(d, t, storedChecks(d)[t.ID]))
+		checks, ok := storedChecks(d, w)
+		if !ok {
+			return
+		}
+		jsonOK(w, storedTrackerStats(d, t, checks[t.ID]))
 	}
 }
 
-// storedChecks is every tracker's last outcome per channel; empty if it can't
-// be read, when the entries report no outcome rather than fail.
-func storedChecks(d *Deps) map[string]map[string]store.Check {
+// storedChecks is every tracker's last outcome per channel. When they can't be
+// read it answers 500 and reports false: an answer without them would say
+// every tracker was never contacted, clearing a failure the page is showing.
+func storedChecks(d *Deps, w http.ResponseWriter) (map[string]map[string]store.Check, bool) {
 	checks, err := d.DB.Checks()
 	if err != nil {
-		d.logWarnf("stats: could not read the last refresh outcomes: %v", err)
+		d.logErrorf("stats: could not read the last refresh outcomes: %v", err)
+		jsonError(w, "store_error", http.StatusInternalServerError)
+		return nil, false
 	}
-	return checks
+	return checks, true
 }
 
 // storedTrackerStats is a tracker's entry in GET /api/stats: what a refresh

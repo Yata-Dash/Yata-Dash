@@ -314,3 +314,26 @@ func TestRefreshThatCannotStoreShowsInTheTable(t *testing.T) {
 		t.Errorf("the table shows %+v, want ok/store_error", api)
 	}
 }
+
+// When the last outcomes can't be read, the stats GETs fail rather than
+// answer without them, which would report a failing tracker as fine.
+func TestStatsGETFailsWhenOutcomesCannotBeRead(t *testing.T) {
+	d, tr, raw := storeFailureFixture(t, "unreadable")
+	if err := d.DB.RecordCheck(store.Check{TrackerID: tr.ID, Channel: "api", Status: "fail", Detail: "http_500"}); err != nil {
+		t.Fatal(err)
+	}
+	router := NewRouter(d)
+	if got := getJSON(t, d, "/api/stats/"+tr.ID); !strings.Contains(got, `"error_kind":"http_500"`) {
+		t.Fatalf("before: %s, want the failure", got)
+	}
+	if _, err := raw.Exec(`ALTER TABLE tracker_checks RENAME TO tracker_checks_gone`); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/api/stats", "/api/stats/" + tr.ID} {
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusInternalServerError || !strings.Contains(rec.Body.String(), "store_error") {
+			t.Errorf("GET %s with the outcomes unreadable = %d %s, want 500 store_error", path, rec.Code, rec.Body.String())
+		}
+	}
+}

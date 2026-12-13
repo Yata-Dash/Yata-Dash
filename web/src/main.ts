@@ -478,43 +478,58 @@ function mergeStatsEntry(id: string, fresh: TrackerStatsResponse) {
   state.setStatsCacheEntry(id, fresh);
 }
 
-/** Ticket for refreshAllStats: only the newest call paints and owns the spinner, so a
- *  slow read can't overwrite a refresh started after it. */
+/** Ticket for refreshAllStats: only the newest call paints, so a slow answer
+ *  can't overwrite one asked for after it. */
 let statsSeq = 0;
-/** Orders stats requests. singleAt[id] is when that tracker's own refresh last
- *  started, so a bulk answer begun before it can't overwrite what it brought. */
+/** Refreshes (fetchNow) in flight. They own the spinner, which goes when the
+ *  last of them settles, whether it painted or was superseded. */
+let refreshesRunning = 0;
+/** Orders stats requests. singleEnd[id] is when that tracker's own refreshes
+ *  last ended, Infinity while one runs: a bulk answer is applied to it only if
+ *  the read began after that, or it could put back older numbers. */
 let statsClock = 0;
-const singleAt: Record<string, number> = {};
-/** The last bulk answer, so a read that finds nothing new repaints nothing. */
+const singleEnd: Record<string, number> = {};
+const singleRunning: Record<string, number> = {};
+/** The last bulk answer applied in full, so a read that finds nothing new repaints nothing. */
 let lastStatsJSON = '';
 
 /** Reads the stored stats; with fetchNow, Yata contacts every tracker first (the
  *  Refresh button, an import). Returns false when a newer call superseded this
  *  one (nothing painted). */
 async function refreshAllStats(fetchNow = false): Promise<boolean> {
+  // A read during a Refresh could only answer with older numbers.
+  if (!fetchNow && refreshesRunning > 0) return false;
   const seq = ++statsSeq;
   const startedAt = ++statsClock;
   const icon = document.getElementById('refresh-icon');
   const btn  = document.getElementById('refresh-btn') as HTMLButtonElement;
   if (fetchNow) {
+    refreshesRunning++;
     icon?.classList.add('spinning');
     if (btn) btn.disabled = true;
     state.trackers.forEach(t => setCardLoading(t.id, true));
   }
 
   const { ok, data } = fetchNow ? await api.refreshBulkStats() : await api.fetchBulkStats();
+  if (fetchNow && --refreshesRunning === 0) {
+    icon?.classList.remove('spinning');
+    if (btn) btn.disabled = false;
+  }
   if (seq !== statsSeq) return false;
   if (ok && data) {
     lastRefreshAt = newestFetchMs(data, Date.now());
     lastRefreshFailedAt = 0;
     const json = JSON.stringify(data);
     if (fetchNow || json !== lastStatsJSON) {
-      lastStatsJSON = json;
       // Merge each entry — never wholesale-replace the cache, so trackers
       // missing from the response (or errored without fields) keep old data.
+      let skipped = false;
       for (const [id, resp] of Object.entries(data)) {
-        if ((singleAt[id] ?? 0) < startedAt) mergeStatsEntry(id, resp);
+        if ((singleEnd[id] ?? 0) > startedAt) { skipped = true; continue; }
+        mergeStatsEntry(id, resp);
       }
+      // A skipped entry is still to apply, so the next read must not match this one.
+      lastStatsJSON = skipped ? '' : json;
       state.trackers.forEach(t => {
         renderCard(t, state.statsCache[t.id], state.appSettings, state.groupDefs);
       });
@@ -531,10 +546,6 @@ async function refreshAllStats(fetchNow = false): Promise<boolean> {
     lastRefreshFailedAt = Date.now();
   }
 
-  if (fetchNow) {
-    icon?.classList.remove('spinning');
-    if (btn) btn.disabled = false;
-  }
   renderLastRefresh();
   return true;
 }
@@ -559,9 +570,11 @@ function renderLastRefresh() {
 setInterval(renderLastRefresh, 15_000);
 
 async function refreshSingle(id: string) {
-  singleAt[id] = ++statsClock;
+  singleRunning[id] = (singleRunning[id] ?? 0) + 1;
+  singleEnd[id] = Infinity;
   setCardLoading(id, true);
   const { ok, data } = await api.refreshSingleStats(id);
+  if (--singleRunning[id] === 0) singleEnd[id] = ++statsClock;
   if (ok && data) {
     mergeStatsEntry(id, data);
   }
