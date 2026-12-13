@@ -62,12 +62,15 @@ flowchart LR
 
 The server-side loop in `cmd/yata/main.go` calls `api.RunRefreshCycle` every
 refresh interval (default 30 minutes, floor 15), whether or not a browser is
-open. The UI's refresh buttons hit the same code through `GET /api/stats`. For
-each enabled tracker, `refreshTracker` (`internal/api/stats.go`):
+open. The UI's Refresh and Retry buttons run the same code at once through
+`POST /api/stats/refresh` and `POST /api/stats/{id}/refresh`. Otherwise the page
+reads `GET /api/stats`, which answers from what is stored and contacts nothing:
+it reads it on load, every minute and every refresh interval. For each enabled
+tracker, `refreshTracker` (`internal/api/stats.go`):
 
 1. **Gates.** Opted-out, retired (shut-down) and manual-entry trackers are
-   never contacted; their stored stats are returned as they are. A min-age
-   guard skips a fetch that happened moments ago unless the caller forces it.
+   never contacted; their stored stats are returned as they are. The loop's
+   min-age guard skips a tracker that a Refresh fetched moments ago.
 2. **Fetches.** `fetch.Client.Fetch` resolves the tracker's def and type,
    picks the fetcher for `api.kind`, then applies the def's `api_drop_fields`
    and `api_field_map` and normalises values. Lists and objects are dropped,

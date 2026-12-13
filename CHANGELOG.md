@@ -17,6 +17,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 ### Changed
 
+- **The dashboard opens on the stats Yata already has** instead of waiting on every tracker, and shows each of Yata's own refreshes within a minute; Refresh still fetches at once. For scripts: `GET /api/stats` no longer contacts trackers, `POST /api/stats/refresh` does.
 - **Hit and runs are highlighted only while they need attention**: while any are active, or for 7 days after a new one where a tracker keeps only a lifetime count (Settings → Display). The count stays red.
 - **The progression coach lists staff-allocated ranks apart** from the ones you can work toward.
 - **Blutopia**: its ranks show their perks, with the missing ranks and minimum ratios added.
