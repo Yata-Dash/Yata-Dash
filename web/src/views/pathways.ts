@@ -137,7 +137,7 @@ function renderPinCard(r: PinResult, idx: number): string {
     } else if (hi === r.start_index && !isLast) {
       const favUrl = start?.url ? getFaviconUrl(start.url) : '';
       chips.push(`<span class="pw-chip pw-chip-start${r.start_disabled ? ' pw-chip-start--disabled' : ''}" title="Your tracker — progress is measured from here">
-        ${favUrl ? `<img class="pw-chip-favicon" src="${esc(favUrl)}" alt="" onerror="this.style.display='none'">` : ''}
+        ${favUrl ? `<img class="pw-chip-favicon" src="${esc(favUrl)}" alt="" data-error="hide">` : ''}
         ${esc(start?.name || name)}${r.start_disabled ? '<span class="pw-chip-disabled-tag">Disabled</span>' : ''}
       </span>`);
     } else if (r.broken_hop >= 0 && hi >= r.broken_hop) {
@@ -534,7 +534,7 @@ function renderPathCard(p: PathwayPath, idx: number): string {
           title="${disabled
             ? 'This tracker is disabled — its routes are still listed, but no stats are available so progress and timing can\'t be estimated'
             : 'Your tracker'}">
-      ${favUrl ? `<img class="pw-chip-favicon" src="${esc(favUrl)}" alt="" onerror="this.style.display='none'">` : ''}
+      ${favUrl ? `<img class="pw-chip-favicon" src="${esc(favUrl)}" alt="" data-error="hide">` : ''}
       ${esc(startLabel)}
       ${disabled ? '<span class="pw-chip-disabled-tag">Disabled</span>' : ''}
     </span>`];

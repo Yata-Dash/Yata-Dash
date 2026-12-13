@@ -1,7 +1,7 @@
 // components/cols.ts — column visibility & order customizer
 import type { ColPref } from '../types';
 import { COL_DEFS, saveColPrefs } from '../state';
-import { jsId, esc } from '../utils/format';
+import { esc } from '../utils/format';
 import { setSwitch } from '../utils/controls';
 import { modalFocusFor } from '../utils/dialog';
 
@@ -33,7 +33,7 @@ export function openColCustomizer(colPrefs: ColPref[]): void {
       <span class="col-item-label">${esc(def.label)}</span>
       <button type="button" class="col-item-toggle ${pref.visible ? 'on' : ''}" data-key="${pref.key}"
         role="switch" aria-checked="${pref.visible}" aria-label="Show the ${esc(def.label)} column"
-        onclick="toggleColVisible('${jsId(pref.key)}', this)"
+        data-click="toggleColVisible" data-id="${esc(pref.key)}"
         ${def.always ? 'disabled' : ''}></button>`;
 
     // Drag-and-drop reorder

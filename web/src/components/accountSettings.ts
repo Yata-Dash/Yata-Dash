@@ -2,6 +2,7 @@
 // account and its password) and two-factor authentication.
 import * as api from '../api';
 import { esc } from '../utils/format';
+import { idOf, registerActions } from '../utils/actions';
 import { toast } from './toast';
 import { appSettings } from '../state';
 
@@ -57,7 +58,7 @@ export function acctPwMeter(inputId: string, meterId: string): void {
 
 function pwField(id: string, placeholder: string): string {
   return `<input class="form-input" type="password" id="${id}" placeholder="${esc(placeholder)}"
-            autocomplete="new-password" oninput="acctPwMeter('${id}','${id}-meter')"/>
+            autocomplete="new-password" data-input="acctPwMeter"/>
           <div class="pw-meter" id="${id}-meter"></div>`;
 }
 
@@ -82,9 +83,9 @@ export async function renderAccountSection(): Promise<void> {
         <input class="form-input" type="password" id="s-acct-password2" placeholder="Confirm password" autocomplete="new-password"/>
       </div>
       ${errBox}
-      <button type="button" class="btn btn-primary btn-sm" style="margin-top:12px" onclick="accountSetup()">Enable login protection</button>
+      <button type="button" class="btn btn-primary btn-sm" style="margin-top:12px" data-click="accountSetup">Enable login protection</button>
       <label style="display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12px;color:var(--text3);margin-top:16px">
-        <input type="checkbox" id="s-login-warn" ${appSettings.hide_login_warning ? '' : 'checked'} onchange="setLoginWarnVisible(this.checked)" style="accent-color:var(--accent)"/>
+        <input type="checkbox" id="s-login-warn" ${appSettings.hide_login_warning ? '' : 'checked'} data-change="setLoginWarnVisible" style="accent-color:var(--accent)"/>
         Warn me on the dashboard while login protection is off
       </label>`;
     return;
@@ -111,22 +112,22 @@ export async function renderAccountSection(): Promise<void> {
     </div>
     ${errBox}
     <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
-      <button type="button" class="btn btn-primary btn-sm" onclick="accountChangePassword()">Change password</button>
-      <button type="button" class="btn btn-ghost btn-sm" onclick="doLogout()">Log out</button>
+      <button type="button" class="btn btn-primary btn-sm" data-click="accountChangePassword">Change password</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-click="doLogout">Log out</button>
     </div>
 
     <div style="font-size:13px;font-weight:600;color:var(--text);margin:20px 0 6px">Two-factor authentication</div>
     <div id="s-2fa-section"></div>
 
     <div class="acct-danger-row">
-      <button type="button" class="btn btn-ghost btn-sm acct-danger-btn" onclick="toggleAcctPanel('s-acct-disable')">Disable login protection</button>
+      <button type="button" class="btn btn-ghost btn-sm acct-danger-btn" data-click="toggleAcctPanel" data-id="s-acct-disable">Disable login protection</button>
       <span class="form-hint">Removes the account and turns login off.</span>
     </div>
     <div class="acct-panel" id="s-acct-disable" hidden>
       <input class="form-input" type="password" id="s-acct-disablepw" placeholder="Current password" autocomplete="current-password" style="max-width:220px"/>
       ${data.totp_enabled ? `<input class="form-input" type="text" id="s-acct-disablecode" placeholder="Code" inputmode="numeric" autocomplete="one-time-code" maxlength="16" style="max-width:120px"/>` : ''}
-      <button type="button" class="btn btn-danger btn-sm" onclick="accountDisable()">Confirm &mdash; turn login off</button>
-      <button type="button" class="btn btn-ghost btn-sm" onclick="toggleAcctPanel('s-acct-disable')">Cancel</button>
+      <button type="button" class="btn btn-danger btn-sm" data-click="accountDisable">Confirm &mdash; turn login off</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-click="toggleAcctPanel" data-id="s-acct-disable">Cancel</button>
     </div>`;
 
   render2FASection(data.totp_enabled === true, data.recovery_codes_left);
@@ -142,11 +143,11 @@ function render2FASection(enabled: boolean, codesLeft?: number): void {
   if (!enabled) {
     box.innerHTML = `
       <div style="font-size:12px;color:var(--text3);margin-bottom:10px">A code from your phone on top of your password. Worth turning on if Yata is reachable from outside your network — a password alone is one leak away from someone else's hands. Works with any authenticator app.</div>
-      <button type="button" class="btn btn-primary btn-sm" onclick="toggleAcctPanel('s-2fa-setup')">Set up two-factor</button>
+      <button type="button" class="btn btn-primary btn-sm" data-click="toggleAcctPanel" data-id="s-2fa-setup">Set up two-factor</button>
       <div class="acct-panel" id="s-2fa-setup" hidden>
         <input class="form-input" type="password" id="s-2fa-pw" placeholder="Current password" autocomplete="current-password" style="max-width:220px"/>
-        <button type="button" class="btn btn-primary btn-sm" onclick="twoFactorStart()">Continue</button>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="toggleAcctPanel('s-2fa-setup')">Cancel</button>
+        <button type="button" class="btn btn-primary btn-sm" data-click="twoFactorStart">Continue</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-click="toggleAcctPanel" data-id="s-2fa-setup">Cancel</button>
       </div>
       <div id="s-2fa-error" class="login-error" style="display:none;margin-top:10px"></div>
       <div id="s-2fa-enrol"></div>`;
@@ -160,19 +161,19 @@ function render2FASection(enabled: boolean, codesLeft?: number): void {
       ${codesLeft ?? 0} recovery code${codesLeft === 1 ? '' : 's'} remaining${low ? ' — generate a new set before you run out, or losing your phone locks you out.' : '.'}
     </div>
     <div class="acct-danger-row">
-      <button type="button" class="btn btn-ghost btn-sm" onclick="toggleAcctPanel('s-2fa-regen')">New recovery codes</button>
-      <button type="button" class="btn btn-ghost btn-sm acct-danger-btn" onclick="toggleAcctPanel('s-2fa-off')">Turn two-factor off</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-click="toggleAcctPanel" data-id="s-2fa-regen">New recovery codes</button>
+      <button type="button" class="btn btn-ghost btn-sm acct-danger-btn" data-click="toggleAcctPanel" data-id="s-2fa-off">Turn two-factor off</button>
     </div>
     <div class="acct-panel" id="s-2fa-regen" hidden>
       <input class="form-input" type="password" id="s-2fa-pw" placeholder="Current password" autocomplete="current-password" style="max-width:200px"/>
-      <button type="button" class="btn btn-primary btn-sm" onclick="twoFactorRegenerate()">Generate new codes</button>
-      <button type="button" class="btn btn-ghost btn-sm" onclick="toggleAcctPanel('s-2fa-regen')">Cancel</button>
+      <button type="button" class="btn btn-primary btn-sm" data-click="twoFactorRegenerate">Generate new codes</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-click="toggleAcctPanel" data-id="s-2fa-regen">Cancel</button>
     </div>
     <div class="acct-panel" id="s-2fa-off" hidden>
       <input class="form-input" type="password" id="s-2fa-offpw" placeholder="Current password" autocomplete="current-password" style="max-width:180px"/>
       <input class="form-input" type="text" id="s-2fa-code" placeholder="Code" inputmode="numeric" autocomplete="one-time-code" maxlength="16" style="max-width:120px"/>
-      <button type="button" class="btn btn-danger btn-sm" onclick="twoFactorDisable()">Confirm &mdash; turn off</button>
-      <button type="button" class="btn btn-ghost btn-sm" onclick="toggleAcctPanel('s-2fa-off')">Cancel</button>
+      <button type="button" class="btn btn-danger btn-sm" data-click="twoFactorDisable">Confirm &mdash; turn off</button>
+      <button type="button" class="btn btn-ghost btn-sm" data-click="toggleAcctPanel" data-id="s-2fa-off">Cancel</button>
     </div>
     <div id="s-2fa-error" class="login-error" style="display:none;margin-top:10px"></div>
     <div id="s-2fa-enrol"></div>`;
@@ -226,12 +227,12 @@ export async function twoFactorStart(): Promise<void> {
         <div style="font-weight:600;color:var(--text);margin:14px 0 6px">Can't scan it?</div>
         <div style="font-size:11px;color:var(--text3);margin-bottom:6px">Add an account manually and type this key in:</div>
         <code class="totp-secret" id="s-2fa-secret">${esc(data.secret)}</code>
-        <button type="button" class="btn btn-ghost btn-sm" style="margin-top:6px" onclick="copyTOTPSecret()">Copy key</button>
+        <button type="button" class="btn btn-ghost btn-sm" style="margin-top:6px" data-click="copyTOTPSecret">Copy key</button>
         <div style="font-weight:600;color:var(--text);margin:16px 0 6px">2. Enter the code it shows</div>
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
           <input class="form-input" type="text" id="s-2fa-verify" placeholder="6-digit code" inputmode="numeric"
                  autocomplete="one-time-code" maxlength="6" style="max-width:140px"/>
-          <button type="button" class="btn btn-primary btn-sm" onclick="twoFactorEnable()">Verify &amp; turn on</button>
+          <button type="button" class="btn btn-primary btn-sm" data-click="twoFactorEnable">Verify &amp; turn on</button>
         </div>
         <div style="font-size:11px;color:var(--text3);margin-top:8px">Nothing changes until this code checks out — so a mistyped key can't lock you out.</div>
       </div>
@@ -327,9 +328,9 @@ function showRecoveryCodes(codes: string[]): void {
       <div style="font-size:11px;color:var(--text3);margin-bottom:10px">Each works once, in place of a code from your app — this is how you get back in if you lose your phone. They are shown now and never again.</div>
       <div class="recovery-code-grid">${codes.map(c => `<code>${esc(c)}</code>`).join('')}</div>
       <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap">
-        <button type="button" class="btn btn-ghost btn-sm" onclick="copyRecoveryCodes()">Copy all</button>
-        <button type="button" class="btn btn-ghost btn-sm" onclick="downloadRecoveryCodes()">Download</button>
-        <button type="button" class="btn btn-primary btn-sm" onclick="dismissRecoveryCodes()">I've saved them</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-click="copyRecoveryCodes">Copy all</button>
+        <button type="button" class="btn btn-ghost btn-sm" data-click="downloadRecoveryCodes">Download</button>
+        <button type="button" class="btn btn-primary btn-sm" data-click="dismissRecoveryCodes">I've saved them</button>
       </div>
     </div>`;
   _recoveryCodes = codes;
@@ -429,3 +430,23 @@ export async function accountDisable(): Promise<void> {
       : 'Could not disable login protection.');
   }
 }
+
+// The actions this section's markup names (utils/actions.ts); logging out
+// and the login warning's checkbox are main.ts's.
+registerActions('click', {
+  accountChangePassword: () => { void accountChangePassword(); },
+  accountDisable: () => { void accountDisable(); },
+  accountSetup: () => { void accountSetup(); },
+  copyRecoveryCodes: () => { void copyRecoveryCodes(); },
+  copyTOTPSecret: () => { void copyTOTPSecret(); },
+  dismissRecoveryCodes: () => dismissRecoveryCodes(),
+  downloadRecoveryCodes: () => downloadRecoveryCodes(),
+  toggleAcctPanel: el => toggleAcctPanel(idOf(el)),
+  twoFactorDisable: () => { void twoFactorDisable(); },
+  twoFactorEnable: () => { void twoFactorEnable(); },
+  twoFactorRegenerate: () => { void twoFactorRegenerate(); },
+  twoFactorStart: () => { void twoFactorStart(); },
+});
+registerActions('input', {
+  acctPwMeter: el => acctPwMeter(el.id, `${el.id}-meter`),
+});

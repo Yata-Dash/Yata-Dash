@@ -9,6 +9,8 @@ import { openPage, until } from './page.ts';
 /** The stored settings, what saves are refused with, and how slow the next one is. */
 const server = { settings: {} as AppSettings, refuse: '', slow: 0 };
 const page = openPage(async r => {
+  if (r.path === '/api/qui/instances') return { body: [{ id: 1, name: 'Alice', connected: true, host: 'qui.example.com' }, { id: 2, name: 'Bob', connected: true, host: 'qui.example.com' }] };
+  if (r.path === '/api/themes') return { body: [{ id: 'default', name: 'Default' }, { id: 'paper', name: 'Paper' }] };
   if (r.method !== 'PATCH' || r.path !== '/api/settings') return undefined;
   const wait = server.slow;
   server.slow = 0;
@@ -25,13 +27,14 @@ const { flipSwitch } = await import('../src/utils/controls.ts');
 
 const defaults = structuredClone(state.appSettings);
 const toasts: string[] = [];
+const applied: number[][] = [];
 const nothing = () => {};
 const later = async () => {};
 const deps = {
   loadSettings: async () => state.setAppSettings(structuredClone(server.settings)),
   toast: (msg: string) => { toasts.push(msg); },
   loadQUIInstances: later, refreshQuiStatsWrapper: later, renderQUIInstanceChecklist: later,
-  renderQuiBarsWrapper: nothing, renderTable: nothing, renderGrid: nothing, applyQuiInstances: nothing,
+  renderQuiBarsWrapper: nothing, renderTable: nothing, renderGrid: nothing, applyQuiInstances: (ids: number[]) => { applied.push(ids); },
   applyFavicon: nothing, applyNameMode: nothing, applyQuiBarsVisible: nothing, applyStatSources: nothing,
   rescheduleTimers: nothing,
 };
@@ -117,6 +120,17 @@ test('qui instances drawn after the form opened are not a change until one is ti
   page.document.querySelector<HTMLInputElement>('.qui-inst-toggle[value="3"]')!.checked = true;
   await save();
   assert.deepEqual(patches(), [{ qui_enabled_instances: [1, 2, 3] }]);
+  page.document.getElementById('s-qui-instance-list')!.innerHTML = '';
+});
+
+test('ticking a qui instance applies the ticked ones at once', async () => {
+  open({ qui_url: 'http://qui.example.com', qui_api_key: 'stored', qui_enabled_instances: [1] });
+  const { renderQUIInstanceChecklist } = await import('../src/components/qui.ts');
+  await renderQUIInstanceChecklist(state.appSettings);
+  const bob = page.document.querySelector<HTMLInputElement>('.qui-inst-toggle[value="2"]')!;
+  bob.checked = true;
+  bob.dispatchEvent(new Event('change', { bubbles: true }));
+  assert.deepEqual(applied.at(-1), [1, 2]);
   page.document.getElementById('s-qui-instance-list')!.innerHTML = '';
 });
 
@@ -234,4 +248,14 @@ test('a refused hostname stays in the box, with the reason', async () => {
   assert.equal(field('s-host-input').value, 'not/one');
   assert.deepEqual(names(), ['yata.example.com']);
   assert.deepEqual(toasts, ['that is not a hostname']);
+});
+
+test('a theme is picked by clicking it, and Save sends it', async () => {
+  open();
+  const paper = () => page.document.querySelector<HTMLElement>('.theme-option[data-theme-id="paper"]');
+  await until(() => paper() !== null, 'the theme grid');
+  paper()!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  assert.equal(paper()!.getAttribute('aria-pressed'), 'true');
+  await save();
+  assert.equal(patches().at(-1)?.theme, 'paper');
 });

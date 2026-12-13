@@ -48,12 +48,6 @@ test('the Refresh button asks Yata to contact the trackers', async () => {
   assert.ok(!sent.slice(before).some(r => r.path.includes('force')), 'no ?force left');
 });
 
-test('a Retry asks Yata to contact that tracker', async () => {
-  const before = sent.length;
-  await (window as any).refreshSingle('t1');
-  assert.deepEqual(sent.slice(before).filter(r => r.path.startsWith('/api/stats')).map(r => `${r.method} ${r.path}`),
-    ['POST /api/stats/t1/refresh']);
-});
 
 test("a failed card's Retry button asks Yata to contact that tracker", async () => {
   const retry = () => document.querySelector<HTMLElement>('#card-t2 [data-click="refreshSingle"], [data-click="refreshSingle"][data-id="t2"]');
@@ -61,7 +55,8 @@ test("a failed card's Retry button asks Yata to contact that tracker", async () 
   const before = sent.length;
   retry()!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
   await until(() => sent.slice(before).some(r => r.path === '/api/stats/t2/refresh'), 'the Retry request');
-  assert.equal(sent.slice(before).find(r => r.path === '/api/stats/t2/refresh')!.method, 'POST');
+  assert.deepEqual(sent.slice(before).filter(r => r.path.startsWith('/api/stats')).map(r => `${r.method} ${r.path}`),
+    ['POST /api/stats/t2/refresh']);
 });
 
 test('a table row expands on a click, and its name opens Detail without collapsing it', async () => {
