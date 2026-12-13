@@ -20,7 +20,7 @@ const BUCKET_SEC = 1800;
 export interface AggSeries {
   up: number[];      // sum of uploaded (GiB)
   down: number[];    // sum of downloaded (GiB)
-  buffer: number[];  // up − down, as the Total Buffer card's number is
+  buffer: number[];  // up − down
   ratio: number[];   // average ratio
   avgSeed: number[]; // average avg_seed_time (sec)
 }
@@ -35,8 +35,10 @@ export function buildAggSeries(points: HistoryPoint[]): AggSeries {
   const empty: AggSeries = { up: [], down: [], buffer: [], ratio: [], avgSeed: [] };
   if (!points.length) return empty;
 
-  // Shared bucket axis across all fields we aggregate.
-  const FIELDS = ['uploaded', 'downloaded', 'ratio', 'avg_seed_time'];
+  // Shared bucket axis across all fields we aggregate. 'buffer' is optional —
+  // included when present so it doesn't shift the axis for older data that
+  // never recorded it (derived below instead).
+  const FIELDS = ['uploaded', 'downloaded', 'buffer', 'ratio', 'avg_seed_time'];
   const bucketSet = new Set<number>();
   for (const p of points) {
     if (FIELDS.includes(p.field)) bucketSet.add(Math.floor(p.recorded_at / BUCKET_SEC));
@@ -49,10 +51,12 @@ export function buildAggSeries(points: HistoryPoint[]): AggSeries {
 
   const up   = sumSeries('uploaded');
   const down = sumSeries('downloaded');
-  // Not the trackers' reported buffers, which mean different things: UNIT3D's
-  // is upload ÷ minimum ratio − download. The card's number is upload −
-  // download.
-  const buffer = up.map((v, i) => v - (down[i] ?? 0));
+  // Each tracker's buffer as it reports it (UNIT3D's is upload ÷ minimum
+  // ratio − download), falling back to up − down for data recorded before
+  // buffers were. Deliberately not the card's number, which is Σup − Σdown:
+  // that is an overview, not the sum of the trackers' buffers.
+  const hasBuffer = points.some(p => p.field === 'buffer');
+  const buffer = hasBuffer ? sumSeries('buffer') : up.map((v, i) => v - (down[i] ?? 0));
   return {
     up, down, buffer,
     ratio:   avgSeries('ratio'),
@@ -85,12 +89,14 @@ export function fieldDelta(points: HistoryPoint[], field: string): number | null
   return any ? sum : null;
 }
 
-/** Per-tracker window changes for the aggregate cards. Buffer is
- *  uploaded − downloaded, as in buildAggSeries. */
+/** Per-tracker window changes for the aggregate cards. Buffer falls back to
+ *  uploaded − downloaded when none is recorded, as in buildAggSeries. */
 export function aggDeltas(points: HistoryPoint[]): { up: number | null; down: number | null; buffer: number | null } {
   const up = fieldDelta(points, 'uploaded');
   const down = fieldDelta(points, 'downloaded');
-  const buffer = up === null && down === null ? null : (up ?? 0) - (down ?? 0);
+  const buffer = points.some(p => p.field === 'buffer')
+    ? fieldDelta(points, 'buffer')
+    : (up === null && down === null ? null : (up ?? 0) - (down ?? 0));
   return { up, down, buffer };
 }
 
