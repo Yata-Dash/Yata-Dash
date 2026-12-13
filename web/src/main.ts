@@ -1249,9 +1249,7 @@ function openAddModal() {
 (window as any).saveTracker     = () => panel.saveTracker({ loadTrackers, refreshSingle, loadScrapeStatus, loadTestStatus: trackersTab.loadTestStatus, toast });
 (window as any).modalTestTracker = () => { void panel.modalTestTracker(); };
 (window as any).modalAddTargetRow    = panel.modalAddTargetRow;
-(window as any).modalRemoveTargetRow = panel.modalRemoveTargetRow;
 (window as any).modalAddManualRow    = panel.modalAddManualRow;
-(window as any).modalRemoveManualRow = panel.modalRemoveManualRow;
 (window as any).showDeleteConfirm    = panel.showDeleteConfirm;
 (window as any).closeDeletePopup     = panel.closeDeletePopup;
 (window as any).confirmDeletePopup   = () => panel.confirmDeletePopup(state.trackers, state.statsCache, state.expandedRows, { loadTrackers, loadScrapeStatus, toast });

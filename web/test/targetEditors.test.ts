@@ -47,6 +47,7 @@ const editors = {
     picker: '#targets-popover-add-select',
     open() { popover.openTargetsPopover('t1', page.document.body as HTMLElement); },
     add() { ($('#targets-popover-add-btn') as HTMLButtonElement).click(); },
+    remove: (key: string) => $(`#targets-popover-rows [data-remove="${key}"]`),
     async save() { ($('#targets-popover-apply') as HTMLButtonElement).click(); await new Promise(r => setTimeout(r, 20)); },
   },
   panel: {
@@ -54,6 +55,7 @@ const editors = {
     picker: '#modal-target-add-select',
     open() { panel.openEditModal('t1', state.trackers, state.statsCache, state.appSettings, editDeps); },
     add() { panel.modalAddTargetRow(); },
+    remove: (key: string) => $(`#modal-target-rows [data-target-key="${key}"] .chip-item-view [data-click="modalRemoveTargetRow"]`),
     async save() { await panel.saveTracker(editDeps); },
   },
 };
@@ -87,6 +89,17 @@ for (const [name, ed] of Object.entries(editors)) {
     assert.equal(sent.targets.bonus_points, '25000');
     assert.equal(sent.targets.ratio, '1.5');
     assert.deepEqual(sent.target_deadlines, { ratio: '2027-03-01', bonus_points: '2027-06-01' });
+  });
+
+  test(`${name}: a removed target is offered again, and not sent`, async () => {
+    ed.open();
+    const btn = ed.remove('ratio');
+    assert.ok(btn, 'the remove button');
+    btn!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    assert.equal(row('ratio'), null);
+    assert.ok(offered().includes('ratio'));
+    await ed.save();
+    assert.deepEqual(puts().at(-1).targets, { days: '365' });
   });
 
   test(`${name}: an empty goal date is filled from the account age target when first opened`, () => {
