@@ -214,6 +214,9 @@ type TrackerView struct {
 	LoginImmuneFromGroup string `json:"login_immune_from_group,omitempty"`
 	// RuleNote is concise fine print supplied by the tracker definition.
 	RuleNote string `json:"rule_note,omitempty"`
+	// SecondRank is the def's second rank (defs.SecondRank): which stat holds
+	// it and how its values are shown. Absent when the def has none.
+	SecondRank any `json:"second_rank,omitempty"`
 	// DefApproval is the def's staff-approval status (approved | informal |
 	// pending | unknown). Manual trackers (no def) report "unknown" — the UI
 	// warns for anything but "approved". Who/when details are never exposed.

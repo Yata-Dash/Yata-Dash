@@ -18,7 +18,7 @@ import { registerActions } from '../utils/actions';
 import { coachHtml, resetCoach, wireCoach } from './coach';
 import { presetHistory } from './history';
 import { buildTargets, fmtDateTime } from './grid';
-import { findGroupDef, groupChangeDirection, renderGroupBadge, renderUsername } from '../utils/group';
+import { findGroupDef, groupChangeDirection, hideSecondRankRow, renderGroupBadge, renderSecondRank, renderUsername, withSecondRank } from '../utils/group';
 import { eventGlobeSvg } from '../utils/icons';
 import { getFaviconUrl, memberDur } from '../utils/parse';
 import {
@@ -260,7 +260,8 @@ function render(): void {
     ${favicon}
     <div class="detail-title-wrap">
       <div class="detail-title">${esc(fmtTrackerName(t.name, t.abbr ?? '', appSettings.tracker_name_mode))}
-        ${liveGroup ? renderGroupBadge(gDef, liveGroup, appSettings, 'badge-group') : ''}
+        ${withSecondRank(t, liveGroup ? renderGroupBadge(gDef, liveGroup, appSettings, 'badge-group') : '',
+          renderSecondRank(t, stats, appSettings))}
         ${deadlineBadges}
         ${unreadFlags}
       </div>
@@ -455,7 +456,7 @@ function renderStats(t: Tracker): void {
   const el = document.getElementById('detail-stats');
   if (!el) return;
   // Settings passed so hit_and_runs honours the highlight_hnr display toggle.
-  const rows = buildStatRows(statsCache[t.id], undefined, t.min_ratio, appSettings);
+  const rows = buildStatRows(statsCache[t.id], hideSecondRankRow(t), t.min_ratio, appSettings);
   el.innerHTML = `<div class="exp-section-title">Stats</div>
     <div class="exp-stat-list">${rows.map(r => `<div class="exp-stat">
       <span class="exp-stat-label">${esc(r.label)}</span>

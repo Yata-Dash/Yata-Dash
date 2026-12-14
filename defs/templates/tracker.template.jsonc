@@ -387,6 +387,22 @@
     "note": "Some invite threads additionally require VIP."
   },
 
+  // [OPTIONAL] A rank held at the same time as the group, such as a class the
+  // member chose or an upload group: a second badge beside the rank's on the
+  // card, the table row and Detail. Display only: no targets, promotion events
+  // or pathways. Its stat is not listed again among the stats.
+  "second_rank": {
+    "field": "class",            // the stat that holds it, as the api mapping names it
+    "label": "Class",            // names it in the badge's hover text
+    "before_rank": false,        // true puts its badge before the rank's
+    // Names and styles for reported values, matched ignoring case. A value not
+    // listed shows as reported, a lowercase slug made readable
+    // (night_owl → Night Owl).
+    "values": [
+      { "match": "night_owl", "name": "Night Owl", "style": { "color": "#3b82f6", "icon": "fas fa-moon" } }
+    ]
+  },
+
   // [OPTIONAL] User groups/classes in ASCENDING rank order (lowest first).
   // Powers styled badges, perk display, and "Load from Group" targets.
   "groups": [

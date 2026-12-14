@@ -251,6 +251,49 @@ func TestUnknownRequiredFieldsAreWarned(t *testing.T) {
 	}
 }
 
+// A second rank that can never show is warned about; the def still loads.
+func TestSecondRankMistakesAreWarned(t *testing.T) {
+	tracker := func(sr string) string {
+		return `{"schema_version":1,"key":"t","name":"T","url":"https://t.example","type":"plain","second_rank":` + sr + `}`
+	}
+	r, err := Load(writeDefs(t, []string{"types", "trackers"}, map[string]string{
+		"types/plain.json": plainType,
+		"trackers/t.json":  tracker(`{"field":" ","values":[{"match":"ok"},{"match":"","name":"Lost"}]}`),
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := r.Tracker("t"); !ok {
+		t.Fatalf("the tracker def was skipped: %+v", r.Issues())
+	}
+	for _, msg := range []string{"second_rank.field is empty", "second_rank.values[1].match is empty"} {
+		if !hasWarning(r, "t.json", msg) {
+			t.Errorf("no warning with %q in %+v", msg, r.Issues())
+		}
+	}
+	if hasWarning(r, "t.json", "values[0]") {
+		t.Errorf("a value with a match was warned about: %+v", r.Issues())
+	}
+
+	r, err = Load(writeDefs(t, []string{"types", "trackers"}, map[string]string{
+		"types/plain.json": plainType,
+		"trackers/t.json": tracker(`{"field":"class","label":"Class","before_rank":true,
+			"values":[{"match":"night_owl","name":"Night Owl","style":{"color":"#3b82f6","icon":"fas fa-moon"}}]}`),
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if issues := r.Issues(); len(issues) > 0 {
+		t.Errorf("issues for a clean second rank: %+v", issues)
+	}
+	td, _ := r.Tracker("t")
+	sr := td.SecondRank
+	if sr == nil || sr.Field != "class" || sr.Label != "Class" || !sr.BeforeRank || len(sr.Values) != 1 ||
+		sr.Values[0].Name != "Night Owl" || sr.Values[0].Style.Icon != "fas fa-moon" {
+		t.Errorf("second_rank read as %+v", sr)
+	}
+}
+
 func hasWarning(r *Registry, file, msg string) bool {
 	for _, is := range r.Issues() {
 		if is.File == file && is.Warning && strings.Contains(is.Error, msg) {

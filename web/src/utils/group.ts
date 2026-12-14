@@ -1,6 +1,6 @@
 // utils/group.ts — helper functions for group styling and target resolution
 
-import type { GroupDef, GroupRequirements, TrackerGroupMap, AppSettings } from '../types';
+import type { GroupDef, GroupRequirements, TrackerGroupMap, AppSettings, Tracker, TrackerStatsResponse } from '../types';
 import { parseAgeDays, parseSeedTime } from './parse';
 import { esc, safeColor, safeIconClass } from './format';
 
@@ -103,11 +103,13 @@ export function renderGroupBadge(
   groupDef: GroupDef | undefined,
   groupName: string,
   settings: AppSettings,
-  classes = ''
+  classes = '',
+  title = ''
 ): string {
+  const titleAttr = title ? ` title="${esc(title)}"` : '';
   const styled = (settings.group_name_style || 'plain') === 'styled';
   if (!styled || !groupDef) {
-    return `<span class="${classes}">${escHtml(groupName)}</span>`;
+    return `<span class="${classes}"${titleAttr}>${escHtml(groupName)}</span>`;
   }
   const { sparkle } = groupDef.style;
   // Tracker/def-supplied — validated, not trusted.
@@ -116,7 +118,40 @@ export function renderGroupBadge(
   const colorStyle = color ? ` style="color:${esc(color)}"` : '';
   const iconHtml = icon ? `<i class="${esc(icon)}" aria-hidden="true"></i> ` : '';
   const sparkleClass = sparkle ? ' group-sparkle' : '';
-  return `<span class="badge-group-styled ${classes}${sparkleClass}"${colorStyle}>${iconHtml}${escHtml(groupName)}</span>`;
+  return `<span class="badge-group-styled ${classes}${sparkleClass}"${colorStyle}${titleAttr}>${iconHtml}${escHtml(groupName)}</span>`;
+}
+
+/** A lowercase slug made readable ("swarm_keeper" → "Swarm Keeper"). Any
+ *  other value is the tracker's own spelling and is kept as it is. */
+export function readableValue(raw: string): string {
+  if (!/^[a-z0-9]+([_-][a-z0-9]+)*$/.test(raw)) return raw;
+  return raw.split(/[_-]/).map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+}
+
+/** The tracker's second rank (its def's second_rank) as a badge, or '' when
+ *  it has none or hasn't reported it. */
+export function renderSecondRank(t: Tracker, stats: TrackerStatsResponse | undefined, settings: AppSettings): string {
+  const sr = t.second_rank;
+  if (!sr?.field) return '';
+  const raw = String(stats?.fields?.[sr.field]?.value ?? '').trim();
+  if (!raw) return '';
+  const lc = raw.toLowerCase();
+  const v = sr.values?.find(x => (x.match ?? '').toLowerCase() === lc);
+  const name = v?.name || readableValue(raw);
+  const def: GroupDef = { name, style: v?.style ?? {}, requirements: {} };
+  return renderGroupBadge(def, name, settings, 'badge-group badge-second-rank', sr.label ? `${sr.label}: ${name}` : '');
+}
+
+/** The rank's badge (with its perk icons) and the second rank's, in the
+ *  order the def gives. */
+export function withSecondRank(t: Tracker, rankHtml: string, secondHtml: string): string {
+  return t.second_rank?.before_rank ? secondHtml + rankHtml : rankHtml + secondHtml;
+}
+
+/** The stats not to list as rows, plus the second rank's: its badge shows it. */
+export function hideSecondRankRow(t: Tracker, exclude?: Set<string>): Set<string> | undefined {
+  const f = t.second_rank?.field;
+  return f ? new Set([...(exclude ?? []), f]) : exclude;
 }
 
 function escHtml(s: string): string {
