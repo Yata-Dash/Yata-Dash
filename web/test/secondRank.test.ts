@@ -82,20 +82,23 @@ test('card and table: beside the rank, before it when the def says so', () => {
   grid.renderGrid([tracker(classRank)], s, () => {}, plain, {});
   assert.deepEqual(badgeNames('.card-user'), ['Member', 'Night Owl']);
   renderTable([tracker(classRank)], s, plain, new Set(), '', 'asc', cols, { onSort() {} } as never);
-  assert.deepEqual(badgeNames('.td-group-wrap'), ['Member', 'Night Owl']);
+  assert.deepEqual(badgeNames('.td-rank-badges'), ['Member', 'Night Owl']);
 
   const first = { ...classRank, before_rank: true };
   grid.renderGrid([tracker(first)], s, () => {}, plain, {});
   assert.deepEqual(badgeNames('.card-user'), ['Night Owl', 'Member']);
   renderTable([tracker(first)], s, plain, new Set(), '', 'asc', cols, { onSort() {} } as never);
-  assert.deepEqual(badgeNames('.td-group-wrap'), ['Night Owl', 'Member']);
+  assert.deepEqual(badgeNames('.td-rank-badges'), ['Night Owl', 'Member']);
+  // The rank's perks show on hovering its own wrapper, which holds only it.
+  assert.deepEqual(badgeNames('.td-group-wrap'), ['Member']);
 
   // A tracker with no rank at all still shows its class.
   const noRank = { alpha: stats({ class: 'night_owl' }) };
   grid.renderGrid([tracker(classRank)], noRank, () => {}, plain, {});
   assert.deepEqual(badgeNames('.card-user'), ['Night Owl']);
   renderTable([tracker(classRank)], noRank, plain, new Set(), '', 'asc', cols, { onSort() {} } as never);
-  assert.deepEqual(badgeNames('.td-group-wrap'), ['Night Owl']);
+  assert.deepEqual(badgeNames('.td-rank-badges'), ['Night Owl']);
+  assert.equal($$('.td-group-wrap').length, 0);
 });
 
 test('its stat is not listed again as a row; without a second rank it is', () => {
