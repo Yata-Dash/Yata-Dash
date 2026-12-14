@@ -213,6 +213,7 @@ If you are a tracker on this list and wish to approve or ask to opt out entirely
 | Unwalled | UNIT3D | Yes | 3/5 (4 scraped) | 180min |  |
 | Upload.cx | UNIT3D | No | 3/6 | API only |  |
 | V3X | Custom API | No | 18 stats | API only |  |
+| YemaPT | Custom API | No | 9 stats | API only |  |
 | YUSCENE | UNIT3D | Yes | 3/5 (4 scraped) | 180min |  |
 | Zenith | UNIT3D | Yes | 6/6 | API only | API reworked: extended stats and events, proposed upstream |
 <!-- END GENERATED TRACKER TABLE -->

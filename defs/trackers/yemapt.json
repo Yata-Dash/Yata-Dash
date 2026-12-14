@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "key": "yemapt",
+  "name": "YemaPT",
+  "abbr": "YemaPT",
+  "url": "https://www.yemapt.org",
+  "type": "custom",
+  "api": {
+    "path": "/openApi/user/fetchBasicInfo.json",
+    "auth_method": "api_key_raw_post",
+    "success_field": "success",
+    "success_value": "true",
+    "field_map": {
+      "data.name": "username",
+      "data.registerTime": "join_date",
+      "data.bonus": "bonus_points",
+      "data.level": "level",
+      "data.availableInviteNum": "invites"
+    },
+    "byte_fields": {
+      "data.promotionUploadSize": "uploaded",
+      "data.promotionDownloadSize": "downloaded"
+    },
+    "ratio_from_bytes": true,
+    "buffer_from_bytes": true,
+    "api_key_hint": "User Center > Security > API Auth Key (no Bearer prefix)"
+  },
+  "scrape": { "disable_scraping": true }
+}

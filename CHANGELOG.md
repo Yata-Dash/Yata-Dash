@@ -8,6 +8,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 ### Added
 
+- **YemaPT** now shows account statistics using your AuthKey.
 - **C411 shows the class you chose** as a badge on its card, table row and Detail page.
 
 ## [Beta-20261214]

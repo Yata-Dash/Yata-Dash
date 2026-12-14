@@ -296,7 +296,7 @@ func validateType(td TypeDef) error {
 
 // AuthMethods are the values auth_method takes; applyCustomAuth in the fetch
 // package handles each.
-var AuthMethods = []string{"session_cookie", "api_key_query", "api_key_header", "api_key_json_rpc"}
+var AuthMethods = []string{"session_cookie", "api_key_query", "api_key_header", "api_key_raw_post", "api_key_json_rpc"}
 
 // validateCustomAPI checks the auth settings of a custom API block. complete
 // means the block is what a fetch will use, so what an auth method depends on

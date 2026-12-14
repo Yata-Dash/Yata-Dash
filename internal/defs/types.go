@@ -590,7 +590,7 @@ type CustomAPI struct {
 	// BaseURL overrides the tracker's canonical URL when its API uses a
 	// dedicated host. Empty means use the tracker URL.
 	BaseURL string `json:"base_url,omitempty"`
-	// AuthMethod: "session_cookie" | "api_key_query" | "api_key_header" |
+	// AuthMethod: "session_cookie" | "api_key_query" | "api_key_header" | "api_key_raw_post" |
 	// "api_key_json_rpc". JSON-RPC sends the key as the first positional param.
 	AuthMethod string `json:"auth_method"`
 	// JSONRPCMethod is required for auth_method "api_key_json_rpc".
