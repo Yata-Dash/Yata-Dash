@@ -7,6 +7,8 @@ import (
 	"math"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -147,6 +149,59 @@ func strp(s string) *string { return &s }
 // as an answer, and an unrecognised field is kept as typed — the canonical set
 // grows, and refusing a value merely because this list hasn't caught up would
 // lose the user's data.
+// The page draws the second badge from the def's second_rank, so the tracker
+// list carries it; a def without one sends no key at all, not null.
+func TestToViewCarriesSecondRank(t *testing.T) {
+	d := testDeps(t)
+	dir := t.TempDir()
+	files := map[string]string{
+		"types/fam.json": `{"schema_version":1,"key":"fam","label":"Family","api":{"kind":"unit3d"}}`,
+		"trackers/two.json": `{"schema_version":1,"key":"two","name":"Two","url":"https://two.example","type":"fam",
+			"second_rank":{"field":"class","label":"Class","before_rank":true,"values":[{"match":"night_owl","name":"Night Owl"}]}}`,
+		"trackers/one.json":   `{"schema_version":1,"key":"one","name":"One","url":"https://one.example","type":"fam"}`,
+		"trackers/blank.json": `{"schema_version":1,"key":"blank","name":"Blank","url":"https://blank.example","type":"fam","second_rank":{"field":""}}`,
+	}
+	for name, body := range files {
+		p := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reg, err := defs.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d.Reg = reg
+
+	body, err := json.Marshal(toView(d, models.Tracker{URL: "https://two.example"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		SecondRank *defs.SecondRank `json:"second_rank"`
+	}
+	if err := json.Unmarshal(body, &got); err != nil {
+		t.Fatal(err)
+	}
+	if sr := got.SecondRank; sr == nil || sr.Field != "class" || sr.Label != "Class" || !sr.BeforeRank ||
+		len(sr.Values) != 1 || sr.Values[0].Name != "Night Owl" {
+		t.Errorf("second_rank = %+v in %s", got.SecondRank, body)
+	}
+
+	for _, url := range []string{"https://one.example", "https://blank.example", "https://nodef.example"} {
+		body, err := json.Marshal(toView(d, models.Tracker{URL: url}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if strings.Contains(string(body), "second_rank") {
+			t.Errorf("%s: second_rank sent: %s", url, body)
+		}
+	}
+}
+
 func TestValidatePayloadSanitizesManualStats(t *testing.T) {
 	stats := map[string]string{
 		"uploaded":        " 5.5 tb ",    // size → 2dp, trimmed, unit cased

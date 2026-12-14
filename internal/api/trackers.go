@@ -140,6 +140,11 @@ func toView(d *Deps, t models.Tracker) models.TrackerView {
 			v.LoginImmuneFromGroup = td.Rules.LoginImmuneFromGroup
 			v.RuleNote = td.Rules.Note
 		}
+		// Assigned only when set: a nil pointer in an interface is not nil,
+		// and would reach the page as "second_rank": null.
+		if td.SecondRank != nil && strings.TrimSpace(td.SecondRank.Field) != "" {
+			v.SecondRank = td.SecondRank
+		}
 	}
 	// The effective API description: the tracker def's own block over its
 	// type's shared one, so a family member inherits the endpoint and field

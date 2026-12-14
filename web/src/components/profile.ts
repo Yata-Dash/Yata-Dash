@@ -3,6 +3,7 @@
 // separate profile cache anymore — API and scraped values arrive pre-merged.
 import type { AppSettings, StatField, Tracker, TrackerStatsResponse } from '../types';
 import { MANUAL_TYPE, usesAPIKey } from '../types';
+import { hideSecondRankRow } from '../utils/group';
 import { esc, fieldLabel, fmtRatio, fmtSeedTime, isEstimate, parseRatio, ratioColor, ratioColorFor, srcDot } from '../utils/format';
 import { parseSeedTime } from '../utils/parse';
 import { displaySize } from '../utils/units';
@@ -205,7 +206,7 @@ export function buildStatsPanel(
   resp: TrackerStatsResponse | undefined,
   settings: AppSettings,
 ): string {
-  const rows = buildStatRows(resp, undefined, tracker.min_ratio, settings);
+  const rows = buildStatRows(resp, hideSecondRankRow(tracker), tracker.min_ratio, settings);
 
   if (!rows.length) {
     let hint: string;

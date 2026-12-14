@@ -6,7 +6,7 @@ import { getFaviconUrl, memberDur, parseSeedTime } from '../utils/parse';
 import { displaySize } from '../utils/units';
 import { getSortedTrackers } from '../utils/sort';
 import { fieldOf, getVisibleCols, numOf, scrapeStatus, strOf } from '../state';
-import { findGroupDef, renderGroupBadge, renderUsername } from '../utils/group';
+import { findGroupDef, renderGroupBadge, renderSecondRank, renderUsername, withSecondRank } from '../utils/group';
 import { buildStatsPanel } from '../components/profile';
 import { buildTargets, fmtDateTime, makeSdot } from './grid';
 import { eventGlobeSvg } from '../utils/icons';
@@ -248,9 +248,13 @@ function buildCell(
         return icons ? `<span class="card-perk-icons td-perk-icons">${icons}</span>` : '';
       })();
 
-      const groupEl = groupName
-        ? `<span class="td-group-wrap" style="margin-top:2px">${renderGroupBadge(userGroupDef, groupName, settings, 'badge-group')}${perkPopover}</span>`
+      // The rank keeps a wrapper of its own: hovering it shows its perks,
+      // placed under it, and the second rank's badge must not do either.
+      const rankEl = groupName
+        ? `<span class="td-group-wrap">${renderGroupBadge(userGroupDef, groupName, settings, 'badge-group')}${perkPopover}</span>`
         : '';
+      const badges = withSecondRank(t, rankEl, renderSecondRank(t, s, settings));
+      const groupEl = badges ? `<span class="td-rank-badges">${badges}</span>` : '';
       return `<td>
         <div class="td-user-wrap">
           ${usernameEl}

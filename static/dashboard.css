@@ -389,6 +389,7 @@ html{overflow-x:clip}
   white-space:nowrap;
 }
 .td-group-wrap:hover .td-perk-icons{opacity:1;pointer-events:auto}
+.td-rank-badges{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:2px}
 /* ── Event beacon amber tooltip ─────────────────────────────────────────── */
 .event-beacon-tip{position:relative}
 .event-tip{

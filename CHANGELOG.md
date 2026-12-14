@@ -4,6 +4,12 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 `Beta-YYYYMMDD[letter]`.
 
 
+## [Unreleased]
+
+### Added
+
+- **C411 shows the class you chose** as a badge on its card, table row and Detail page.
+
 ## [Beta-20261214]
 
 ### Added

@@ -52,6 +52,8 @@ export interface Tracker {
   api_key_hint?: string;
   /** Direct link to the user's profile page ("" / absent when unknown). */
   profile_url?: string;
+  /** A second rank shown beside the group, from the def (absent = none). */
+  second_rank?: SecondRank;
   /** Extra config fields this tracker's type needs (e.g. gazelle: ["username"]). */
   required_fields?: string[];
   /** What this tracker can report, resolved from its def (absent for a
@@ -565,6 +567,26 @@ export interface GroupStyle {
   color?: string;
   icon?: string;     // Font Awesome class, e.g. "fas fa-chess-rook"
   sparkle?: boolean; // top-tier groups get a shimmering animation
+}
+
+/** A rank held beside the main one, such as a class the member chose: shown
+ *  as a second badge, display only (the def's second_rank). */
+export interface SecondRank {
+  /** The stat that holds it. */
+  field: string;
+  /** Names it in the badge's hover text ("Class"). */
+  label?: string;
+  /** Its badge goes before the rank's rather than after. */
+  before_rank?: boolean;
+  /** Names and styles for reported values; one not listed shows as reported. */
+  values?: SecondRankValue[];
+}
+
+export interface SecondRankValue {
+  /** The value as the tracker reports it, compared ignoring case. */
+  match: string;
+  name?: string;
+  style?: GroupStyle;
 }
 
 export interface GroupPerk {

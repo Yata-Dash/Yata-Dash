@@ -7,7 +7,7 @@ import type { SortDir } from '../types';
 import { eventGlobeSvg, unavailEyeSvg } from '../utils/icons';
 import { esc, errLabel, estMark, fieldLabel, fmtAgeDays, fmtBonusPoints, fmtBonusPointsExact, fmtDay, fmtDueDate, fmtEtaDays, fmtGib, fmtGoalRate, fmtRatio, fmtSeedTime, fmtSeedTimeStacked, fmtTrackerName, isEstimate, parseRatio, rateTip, ratioColorFor, safeColor, safeIconClass, safeUrl, srcDot, unreadFlagsHtml } from '../utils/format';
 import { getFaviconUrl, memberDays, memberDur, parseAgeDays, parseSize, parseSeedTime } from '../utils/parse';
-import { findGroupDef, groupRequirementsToTargets, renderGroupBadge, renderUsername } from '../utils/group';
+import { findGroupDef, groupRequirementsToTargets, hideSecondRankRow, renderGroupBadge, renderSecondRank, renderUsername, withSecondRank } from '../utils/group';
 import { computeGoalPacing } from '../utils/pacing';
 import { displaySize } from '../utils/units';
 import { accountWarningBadges, loginRuleText } from '../utils/account';
@@ -440,8 +440,7 @@ export function renderCard(
       ${offlineBanner}
       <div class="card-user">
         ${usernameHtml}
-        ${groupHtml}
-        ${perksIconHtml}
+        ${withSecondRank(tracker, groupHtml + perksIconHtml, renderSecondRank(tracker, stats, settings))}
       </div>
       <div class="stats-grid">
         ${stat('Uploaded',      'uploaded',        'green',  esc(displaySize(strOf(stats, 'uploaded'))   || '—'), rTip('uploaded'))}
@@ -590,7 +589,7 @@ function buildMoreStatsBoxes(
   stats: TrackerStatsResponse,
   settings: AppSettings,
 ): string {
-  const rows = buildStatRows(stats, CARD_CORE_FIELDS);
+  const rows = buildStatRows(stats, hideSecondRankRow(tracker, CARD_CORE_FIELDS));
 
   if (!rows.length) {
     const refresh = buildScrapeRefreshBtn(tracker);

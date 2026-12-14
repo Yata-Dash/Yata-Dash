@@ -285,6 +285,11 @@ type TrackerDef struct {
 	// Groups lists user ranks in ascending order (lowest first).
 	Groups []GroupDef `json:"groups,omitempty"`
 
+	// SecondRank is a rank the account holds at the same time as its group,
+	// such as a class it chose. It shows as a badge beside the rank's and is
+	// display only: no targets, promotion events or pathways.
+	SecondRank *SecondRank `json:"second_rank,omitempty"`
+
 	// InviteRequirements captures site-wide rules for USING the invite system
 	// when they are NOT tied to a user class (e.g. MAM: Power User class PLUS
 	// 1 TB upload, 2.0 ratio, 6 months account age). They AUGMENT the
@@ -650,6 +655,28 @@ type CustomAPI struct {
 
 	// APIKeyHint overrides the hint under the API key field in the UI.
 	APIKeyHint string `json:"api_key_hint,omitempty"`
+}
+
+// SecondRank is a rank shown beside the group (see TrackerDef.SecondRank).
+type SecondRank struct {
+	// Field is the stat that holds it, as the API mapping names it.
+	Field string `json:"field"`
+	// Label names it in the badge's hover text ("Class").
+	Label string `json:"label,omitempty"`
+	// BeforeRank puts its badge before the rank's rather than after.
+	BeforeRank bool `json:"before_rank,omitempty"`
+	// Values give reported values a name and a style. One not listed shows
+	// as reported, with a lowercase slug made readable (swarm_keeper →
+	// Swarm Keeper).
+	Values []SecondRankValue `json:"values,omitempty"`
+}
+
+// SecondRankValue is one value of a second rank.
+type SecondRankValue struct {
+	// Match is the value as the tracker reports it, compared ignoring case.
+	Match string     `json:"match"`
+	Name  string     `json:"name,omitempty"`
+	Style GroupStyle `json:"style"`
 }
 
 // GroupDef describes one user rank/class on a tracker.

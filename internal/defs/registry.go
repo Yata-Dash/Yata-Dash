@@ -363,7 +363,25 @@ func trackerWarnings(td TrackerDef) []string {
 	if td.API != nil {
 		out = appendRequiredFieldsWarning(out, "api.required_fields", td.API.RequiredFields)
 	}
+	out = appendSecondRankWarnings(out, td.SecondRank)
 	return appendIdentifyWarning(out, td.Scrape.Identify)
+}
+
+// appendSecondRankWarnings: a second rank with no field never shows, and a
+// value with no match never applies.
+func appendSecondRankWarnings(out []string, sr *SecondRank) []string {
+	if sr == nil {
+		return out
+	}
+	if strings.TrimSpace(sr.Field) == "" {
+		out = append(out, "second_rank.field is empty, so no second badge shows")
+	}
+	for i, v := range sr.Values {
+		if strings.TrimSpace(v.Match) == "" {
+			out = append(out, fmt.Sprintf("second_rank.values[%d].match is empty, so it never applies", i))
+		}
+	}
+	return out
 }
 
 // SchemaVersion is the def format this build reads.

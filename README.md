@@ -182,7 +182,7 @@ If you are a tracker on this list and wish to approve or ask to opt out entirely
 | Anthelion | Gazelle (ANT/NEB) | Yes | 6/6 | API only | Expanded API stats added 2026-07, shared with Nebulance |
 | Blutopia | UNIT3D | No | 3/5 | API only |  |
 | BroadcastTheNet | Custom API | No | 5/6 | API only | JSON-RPC userInfo; 150 API calls per hour |
-| C411 | Custom API | No | 10 stats | API only |  |
+| C411 | Custom API | No | 11 stats | API only |  |
 | CapybaraBR | UNIT3D | No | 3/5 | API only |  |
 | DarkPeers | UNIT3D | Yes | 3/6 (4 scraped) | 180min |  |
 | DreadVault | UNIT3D | No | 3/6 (4 scraped) | Default |  |
