@@ -134,5 +134,10 @@
     // Traffic identification default for this software ("ua" | "header" |
     // "none") — see tracker.template.jsonc for details. Tracker defs override.
     "identify": "ua"
-  }
+  },
+
+  // [OPTIONAL] A rank every tracker of this type holds beside its group, such
+  // as the platform's upload group: same shape as second_rank in
+  // tracker.template.jsonc. A tracker def's own second_rank replaces it whole.
+  "second_rank": { "field": "upload_group", "label": "Upload group" }
 }

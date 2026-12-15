@@ -121,6 +121,7 @@ func toView(d *Deps, t models.Tracker) models.TrackerView {
 	typeKey := t.Type
 	v.DefApproval = defs.ApprovalUnknown // manual trackers: nobody signed off
 	var customAPI *defs.CustomAPI        // def's custom API, for requiredFieldsFor
+	ownSecondRank := false               // the def names one, even a blank one
 	if td, ok := d.Reg.TrackerByURL(t.URL); ok {
 		v.DefKey = td.Key
 		v.Abbr = td.Abbr
@@ -142,7 +143,8 @@ func toView(d *Deps, t models.Tracker) models.TrackerView {
 		}
 		// Assigned only when set: a nil pointer in an interface is not nil,
 		// and would reach the page as "second_rank": null.
-		if td.SecondRank != nil && strings.TrimSpace(td.SecondRank.Field) != "" {
+		ownSecondRank = td.SecondRank != nil
+		if ownSecondRank && strings.TrimSpace(td.SecondRank.Field) != "" {
 			v.SecondRank = td.SecondRank
 		}
 	}
@@ -152,6 +154,12 @@ func toView(d *Deps, t models.Tracker) models.TrackerView {
 	customAPI = d.Reg.ResolveCustomAPI(t.URL, t.Type)
 	if tt, ok := d.Reg.Type(typeKey); ok {
 		v.TypeLabel = tt.Label
+		// A type's second rank, for its trackers whose def names none (or
+		// that have no def at all). A def's own replaces it whole, so a blank
+		// one turns the badge off.
+		if !ownSecondRank && tt.SecondRank != nil && strings.TrimSpace(tt.SecondRank.Field) != "" {
+			v.SecondRank = tt.SecondRank
+		}
 		// Fields the def's API already provides aren't required from the user
 		// (e.g. HUNO's member_since → join_date).
 		v.RequiredFields = requiredFieldsFor(tt.API.RequiredFields, customAPI)

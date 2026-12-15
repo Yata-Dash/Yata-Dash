@@ -61,6 +61,11 @@ type TypeDef struct {
 	// replacing the hand-written `groups` array in its def. See GroupAPISpec.
 	GroupAPI *GroupAPISpec `json:"group_api,omitempty"`
 
+	// SecondRank is a rank every tracker of this type holds beside its group,
+	// such as a platform's upload group (see TrackerDef.SecondRank). A
+	// tracker def's own second_rank replaces it whole.
+	SecondRank *SecondRank `json:"second_rank,omitempty"`
+
 	// Scrape holds type-level scrape behaviour and defaults.
 	Scrape ScrapeSpec `json:"scrape"`
 }
@@ -689,14 +694,19 @@ type SecondRank struct {
 	// as reported, with a lowercase slug made readable (swarm_keeper →
 	// Swarm Keeper).
 	Values []SecondRankValue `json:"values,omitempty"`
+	// Style is the badge's style for a value Values doesn't style, such as
+	// a ladder whose ranks all look the same.
+	Style *GroupStyle `json:"style,omitempty"`
 }
 
 // SecondRankValue is one value of a second rank.
 type SecondRankValue struct {
 	// Match is the value as the tracker reports it, compared ignoring case.
-	Match string     `json:"match"`
-	Name  string     `json:"name,omitempty"`
-	Style GroupStyle `json:"style"`
+	Match string `json:"match"`
+	Name  string `json:"name,omitempty"`
+	// Style is nil when the def gives none, so the page falls back to the
+	// second rank's own style rather than an empty one.
+	Style *GroupStyle `json:"style,omitempty"`
 }
 
 // GroupDef describes one user rank/class on a tracker.

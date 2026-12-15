@@ -430,7 +430,11 @@
     // (night_owl → Night Owl).
     "values": [
       { "match": "night_owl", "name": "Night Owl", "style": { "color": "#3b82f6", "icon": "fas fa-moon" } }
-    ]
+    ],
+    // The style of a value "values" doesn't style, such as a ladder whose
+    // ranks all look the same. A type can set a second_rank for all its
+    // trackers; one set here replaces the type's whole.
+    "style": { "color": "#00c957", "icon": "fa-solid fa-upload" }
   },
 
   // [OPTIONAL] User groups/classes in ASCENDING rank order (lowest first).

@@ -580,6 +580,8 @@ export interface SecondRank {
   before_rank?: boolean;
   /** Names and styles for reported values; one not listed shows as reported. */
   values?: SecondRankValue[];
+  /** The style of a value that values doesn't style. */
+  style?: GroupStyle;
 }
 
 export interface SecondRankValue {

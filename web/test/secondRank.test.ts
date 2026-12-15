@@ -67,6 +67,20 @@ test('nothing shows without a second rank or its stat', () => {
   assert.equal(renderSecondRank(tracker(classRank), undefined, styled), '');
 });
 
+test('the second rank\'s own style dresses a value its values don\'t style', () => {
+  const ladder: SecondRank = {
+    field: 'upload_group', label: 'Upload group', style: { color: '#00c957', icon: 'fa-solid fa-upload' },
+    values: [{ match: 'Master Uploader', style: { color: '#d3af37' } }],
+  };
+  const unlisted = renderSecondRank(tracker(ladder), stats({ upload_group: 'Trainee Uploader' }), styled);
+  assert.match(unlisted, />.*Trainee Uploader<\/span>$/);
+  assert.match(unlisted, /color:#00c957/);
+  assert.match(unlisted, /fa-solid fa-upload/);
+  const listed = renderSecondRank(tracker(ladder), stats({ upload_group: 'Master Uploader' }), styled);
+  assert.match(listed, /color:#d3af37/);
+  assert.doesNotMatch(listed, /#00c957/);
+});
+
 test('a def value\'s style is checked like a rank\'s', () => {
   const hostile: SecondRank = { field: 'class', values: [{ match: 'x', style: { color: 'red;background:url(//evil.example)', icon: 'fa"><script>' } }] };
   const badge = renderSecondRank(tracker(hostile), stats({ class: 'x' }), styled);
