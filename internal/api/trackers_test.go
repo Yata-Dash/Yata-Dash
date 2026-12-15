@@ -160,6 +160,12 @@ func TestToViewCarriesSecondRank(t *testing.T) {
 			"second_rank":{"field":"class","label":"Class","before_rank":true,"values":[{"match":"night_owl","name":"Night Owl"}]}}`,
 		"trackers/one.json":   `{"schema_version":1,"key":"one","name":"One","url":"https://one.example","type":"fam"}`,
 		"trackers/blank.json": `{"schema_version":1,"key":"blank","name":"Blank","url":"https://blank.example","type":"fam","second_rank":{"field":""}}`,
+		// A type's second rank reaches its trackers that name none.
+		"types/plat.json": `{"schema_version":1,"key":"plat","label":"Platform","api":{"kind":"unit3d"},
+			"second_rank":{"field":"upload_group","label":"Upload group"}}`,
+		"trackers/inherits.json": `{"schema_version":1,"key":"inherits","name":"Inherits","url":"https://inherits.example","type":"plat"}`,
+		"trackers/styled.json": `{"schema_version":1,"key":"styled","name":"Styled","url":"https://styled.example","type":"plat",
+			"second_rank":{"field":"upload_group","label":"Uploads","style":{"color":"#00c957"}}}`,
 	}
 	for name, body := range files {
 		p := filepath.Join(dir, filepath.FromSlash(name))
@@ -189,6 +195,31 @@ func TestToViewCarriesSecondRank(t *testing.T) {
 	if sr := got.SecondRank; sr == nil || sr.Field != "class" || sr.Label != "Class" || !sr.BeforeRank ||
 		len(sr.Values) != 1 || sr.Values[0].Name != "Night Owl" {
 		t.Errorf("second_rank = %+v in %s", got.SecondRank, body)
+	}
+
+	for _, tc := range []struct {
+		tracker models.Tracker
+		label   string
+		styled  bool
+	}{
+		{models.Tracker{URL: "https://inherits.example"}, "Upload group", false},
+		{models.Tracker{URL: "https://nodef.example", Type: "plat"}, "Upload group", false}, // no def at all
+		{models.Tracker{URL: "https://styled.example"}, "Uploads", true},                    // its own wins
+	} {
+		body, err := json.Marshal(toView(d, tc.tracker))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got struct {
+			SecondRank *defs.SecondRank `json:"second_rank"`
+		}
+		if err := json.Unmarshal(body, &got); err != nil {
+			t.Fatal(err)
+		}
+		sr := got.SecondRank
+		if sr == nil || sr.Field != "upload_group" || sr.Label != tc.label || (sr.Style != nil) != tc.styled {
+			t.Errorf("%s: second_rank = %+v in %s", tc.tracker.URL, sr, body)
+		}
 	}
 
 	for _, url := range []string{"https://one.example", "https://blank.example", "https://nodef.example"} {

@@ -138,7 +138,7 @@ export function renderSecondRank(t: Tracker, stats: TrackerStatsResponse | undef
   const lc = raw.toLowerCase();
   const v = sr.values?.find(x => (x.match ?? '').toLowerCase() === lc);
   const name = v?.name || readableValue(raw);
-  const def: GroupDef = { name, style: v?.style ?? {}, requirements: {} };
+  const def: GroupDef = { name, style: v?.style ?? sr.style ?? {}, requirements: {} };
   return renderGroupBadge(def, name, settings, 'badge-group badge-second-rank', sr.label ? `${sr.label}: ${name}` : '');
 }
 

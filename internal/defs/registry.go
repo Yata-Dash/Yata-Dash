@@ -342,6 +342,7 @@ func typeWarnings(td TypeDef) []string {
 		out = appendRequiredFieldsWarning(out, "custom_api.required_fields", td.CustomAPI.RequiredFields)
 		out = appendClassPercentWarnings(out, "custom_api", td.CustomAPI)
 	}
+	out = appendSecondRankWarnings(out, td.SecondRank)
 	return appendIdentifyWarning(out, td.Scrape.Identify)
 }
 

@@ -152,6 +152,11 @@ func toView(d *Deps, t models.Tracker) models.TrackerView {
 	customAPI = d.Reg.ResolveCustomAPI(t.URL, t.Type)
 	if tt, ok := d.Reg.Type(typeKey); ok {
 		v.TypeLabel = tt.Label
+		// A type's second rank, for its trackers whose def names none (or
+		// that have no def at all).
+		if v.SecondRank == nil && tt.SecondRank != nil && strings.TrimSpace(tt.SecondRank.Field) != "" {
+			v.SecondRank = tt.SecondRank
+		}
 		// Fields the def's API already provides aren't required from the user
 		// (e.g. HUNO's member_since → join_date).
 		v.RequiredFields = requiredFieldsFor(tt.API.RequiredFields, customAPI)
