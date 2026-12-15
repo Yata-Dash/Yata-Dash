@@ -2958,10 +2958,16 @@ func TestRawHeaderProfile(t *testing.T) {
 			switch r.Header.Get("Authorization") {
 			case "sample":
 				fmt.Fprint(w, `{"success":true,"data":{"name":"demo","up":42,"down":21}}`)
-			case "expired":
+			case "k-expired":
 				fmt.Fprint(w, `{"success":false,"errorMessage":"key expired","data":{"name":"ignored"}}`)
 			case "quiet":
 				fmt.Fprint(w, `{"success":false}`)
+			case "flagged":
+				fmt.Fprint(w, `{"error":true,"success":false,"errorMessage":"key expired"}`)
+			case "sk-echo-123":
+				fmt.Fprint(w, `{"success":false,"errorMessage":"invalid key sk-echo-123"}`)
+			case "sk-echo-456":
+				fmt.Fprint(w, `{"error":"invalid key sk-echo-456"}`)
 			default:
 				t.Errorf("unexpected authorization header %q", r.Header.Get("Authorization"))
 			}
@@ -2995,9 +3001,15 @@ func TestRawHeaderProfile(t *testing.T) {
 		if failure != nil || data["username"] != "demo" || fmt.Sprint(data["ratio"]) != "2" {
 			t.Fatalf("%s profile: %v %v", want, data, failure)
 		}
-		for key, reason := range map[string]string{"": "no_key", "expired": "key expired", "quiet": "unexpected success value"} {
+		// The tracker's own message wins over a bare "error": true, and a
+		// message quoting the key back never carries it into the error.
+		for key, reason := range map[string]string{
+			"": "no_key", "k-expired": "key expired", "quiet": "unexpected success value", "flagged": "key expired",
+			"sk-echo-123": "invalid key [redacted]", "sk-echo-456": "invalid key [redacted]",
+		} {
 			tracker.APIKey = key
-			if _, failure = c.Fetch(tracker); failure == nil || !strings.Contains(failure.Error(), reason) {
+			_, failure = c.Fetch(tracker)
+			if failure == nil || !strings.Contains(failure.Error(), reason) || (strings.HasPrefix(key, "sk-") && strings.Contains(failure.Error(), key)) {
 				t.Errorf("%s with key %q: got %v, want %q", want, key, failure, reason)
 			}
 		}

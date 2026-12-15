@@ -797,6 +797,20 @@ func applyNamedZone(parsed time.Time, raw string) time.Time {
 // Only a TRUTHY value counts: a string with content, a non-empty error object,
 // or boolean true. Empty strings, false, null, 0 and a missing field are all
 // "no error" — the shapes APIs use when they include the field unconditionally.
+// trackerMessage is text a tracker sent about a failure, trimmed and with
+// the tracker's own credentials masked. It goes to the log and the UI, and a
+// message that quotes the key back ("invalid key …") would carry it there;
+// redact.Error masks only URLs.
+func trackerMessage(msg string, t models.Tracker) string {
+	msg = strings.TrimSpace(msg)
+	for _, secret := range []string{t.APIKey, t.SessionCookie} {
+		if s := strings.TrimSpace(secret); s != "" {
+			msg = strings.ReplaceAll(msg, s, "[redacted]")
+		}
+	}
+	return msg
+}
+
 func apiErrorMessage(v any) (string, bool) {
 	const fallback = "API error"
 	switch value := v.(type) {
@@ -1224,21 +1238,28 @@ func (c *Client) fetchCustom(t models.Tracker) (map[string]any, *Error) {
 	if err := json.Unmarshal(body, &raw); err != nil {
 		return nil, errf("parse_error", err)
 	}
+	// The tracker's own words, where the def says where to find them, say
+	// what a generic message can't: an expired key reads as one.
+	own := ""
+	if api.ErrorMessageField != "" {
+		if msg, ok := nested(raw, api.ErrorMessageField).(string); ok {
+			own = trackerMessage(msg, t)
+		}
+	}
 	// An "error" key only means failure when it actually carries one. Plenty
 	// of APIs include the field on EVERY response and leave it empty on
 	// success ("", false, null, 0), so treating its mere presence as a failure
 	// would reject perfectly good payloads — with a useless "API error" at
 	// that, since there is no message to report.
 	if msg, failed := apiErrorMessage(raw["error"]); failed {
-		return nil, errf("api_error", fmt.Errorf("%s", msg))
+		if own != "" {
+			msg = own
+		}
+		return nil, errf("api_error", fmt.Errorf("%s", trackerMessage(msg, t)))
 	}
 	if api.SuccessField != "" && fmt.Sprint(nested(raw, api.SuccessField)) != api.SuccessValue {
-		// The tracker's own words, where it gives them, say what a generic
-		// message can't: an expired key reads as one.
-		if api.ErrorMessageField != "" {
-			if msg, ok := nested(raw, api.ErrorMessageField).(string); ok && strings.TrimSpace(msg) != "" {
-				return nil, errf("api_error", fmt.Errorf("%s", strings.TrimSpace(msg)))
-			}
+		if own != "" {
+			return nil, errf("api_error", fmt.Errorf("%s", own))
 		}
 		return nil, errf("api_error", fmt.Errorf("unexpected %s value", api.SuccessField))
 	}
