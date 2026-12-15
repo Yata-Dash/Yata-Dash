@@ -166,6 +166,8 @@ func TestToViewCarriesSecondRank(t *testing.T) {
 		"trackers/inherits.json": `{"schema_version":1,"key":"inherits","name":"Inherits","url":"https://inherits.example","type":"plat"}`,
 		"trackers/styled.json": `{"schema_version":1,"key":"styled","name":"Styled","url":"https://styled.example","type":"plat",
 			"second_rank":{"field":"upload_group","label":"Uploads","style":{"color":"#00c957"}}}`,
+		// A blank one of its own turns the type's off.
+		"trackers/optout.json": `{"schema_version":1,"key":"optout","name":"Optout","url":"https://optout.example","type":"plat","second_rank":{"field":""}}`,
 	}
 	for name, body := range files {
 		p := filepath.Join(dir, filepath.FromSlash(name))
@@ -196,6 +198,10 @@ func TestToViewCarriesSecondRank(t *testing.T) {
 		len(sr.Values) != 1 || sr.Values[0].Name != "Night Owl" {
 		t.Errorf("second_rank = %+v in %s", got.SecondRank, body)
 	}
+	// A value with no style sends none: an empty one would hide the shared style.
+	if strings.Contains(string(body), `"style"`) {
+		t.Errorf("a value with no style sent one: %s", body)
+	}
 
 	for _, tc := range []struct {
 		tracker models.Tracker
@@ -222,7 +228,7 @@ func TestToViewCarriesSecondRank(t *testing.T) {
 		}
 	}
 
-	for _, url := range []string{"https://one.example", "https://blank.example", "https://nodef.example"} {
+	for _, url := range []string{"https://one.example", "https://blank.example", "https://nodef.example", "https://optout.example"} {
 		body, err := json.Marshal(toView(d, models.Tracker{URL: url}))
 		if err != nil {
 			t.Fatal(err)

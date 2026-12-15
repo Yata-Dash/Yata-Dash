@@ -692,9 +692,11 @@ type SecondRank struct {
 // SecondRankValue is one value of a second rank.
 type SecondRankValue struct {
 	// Match is the value as the tracker reports it, compared ignoring case.
-	Match string     `json:"match"`
-	Name  string     `json:"name,omitempty"`
-	Style GroupStyle `json:"style"`
+	Match string `json:"match"`
+	Name  string `json:"name,omitempty"`
+	// Style is nil when the def gives none, so the page falls back to the
+	// second rank's own style rather than an empty one.
+	Style *GroupStyle `json:"style,omitempty"`
 }
 
 // GroupDef describes one user rank/class on a tracker.

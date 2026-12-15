@@ -272,14 +272,14 @@ func TestSecondRankMistakesAreWarned(t *testing.T) {
 		}
 	}
 	// A type's second rank is checked the same way.
-	r, err = Load(writeDefs(t, []string{"types", "trackers"}, map[string]string{
+	rt, err := Load(writeDefs(t, []string{"types", "trackers"}, map[string]string{
 		"types/plat.json": `{"schema_version":1,"key":"plat","label":"Plat","api":{"kind":"unit3d"},"second_rank":{"field":""}}`,
 	}))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !hasWarning(r, "plat.json", "second_rank.field is empty") {
-		t.Errorf("no warning for the type's empty field: %+v", r.Issues())
+	if !hasWarning(rt, "plat.json", "second_rank.field is empty") {
+		t.Errorf("no warning for the type's empty field: %+v", rt.Issues())
 	}
 	if hasWarning(r, "t.json", "values[0]") {
 		t.Errorf("a value with a match was warned about: %+v", r.Issues())
