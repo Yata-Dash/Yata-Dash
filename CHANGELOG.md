@@ -8,7 +8,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 ### Added
 
-- **YemaPT** now shows account statistics using your AuthKey.
+- **YemaPT**: API only.
 - **C411 shows the class you chose** as a badge on its card, table row and Detail page.
 - **C411's grades are its ranks**, Bronze I to Gold 411, with the share of your challenge tree done as the target.
 

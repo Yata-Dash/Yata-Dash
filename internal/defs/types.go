@@ -590,9 +590,16 @@ type CustomAPI struct {
 	// BaseURL overrides the tracker's canonical URL when its API uses a
 	// dedicated host. Empty means use the tracker URL.
 	BaseURL string `json:"base_url,omitempty"`
-	// AuthMethod: "session_cookie" | "api_key_query" | "api_key_header" | "api_key_raw_post" |
-	// "api_key_json_rpc". JSON-RPC sends the key as the first positional param.
+	// AuthMethod: "session_cookie" | "api_key_query" | "api_key_header" |
+	// "api_key_header_raw" | "api_key_json_rpc". api_key_header sends
+	// "Bearer <key>", api_key_header_raw the key alone. JSON-RPC sends the key
+	// as the first positional param.
 	AuthMethod string `json:"auth_method"`
+	// Method is the stats request's HTTP method: "GET" (the default) or
+	// "POST", sent with an empty body. Apart from auth_method, so any way of
+	// sending a key works with either. JSON-RPC always POSTs; the group-ladder
+	// request is always a GET.
+	Method string `json:"method,omitempty"`
 	// JSONRPCMethod is required for auth_method "api_key_json_rpc".
 	JSONRPCMethod string `json:"json_rpc_method,omitempty"`
 	// CookieName for auth_method "session_cookie".
@@ -603,6 +610,9 @@ type CustomAPI struct {
 	// field to equal a specific value before mappings are processed.
 	SuccessField string `json:"success_field,omitempty"`
 	SuccessValue string `json:"success_value,omitempty"`
+	// ErrorMessageField is the path to the tracker's own message, reported
+	// instead of a generic one when success_field doesn't match.
+	ErrorMessageField string `json:"error_message_field,omitempty"`
 
 	// FieldMap maps JSON response paths (dot notation) → canonical field names.
 	FieldMap map[string]string `json:"field_map,omitempty"`

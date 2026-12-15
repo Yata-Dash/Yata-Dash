@@ -34,7 +34,7 @@ func applyCustomAuth(req *http.Request, api *defs.CustomAPI, t models.Tracker) *
 		}
 		q.Set(param, t.APIKey)
 		req.URL.RawQuery = q.Encode()
-	case "api_key_header", "api_key_raw_post":
+	case "api_key_header", "api_key_header_raw":
 		if strings.TrimSpace(t.APIKey) == "" {
 			return errf("no_key", nil)
 		}

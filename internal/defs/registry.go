@@ -296,7 +296,7 @@ func validateType(td TypeDef) error {
 
 // AuthMethods are the values auth_method takes; applyCustomAuth in the fetch
 // package handles each.
-var AuthMethods = []string{"session_cookie", "api_key_query", "api_key_header", "api_key_raw_post", "api_key_json_rpc"}
+var AuthMethods = []string{"session_cookie", "api_key_query", "api_key_header", "api_key_header_raw", "api_key_json_rpc"}
 
 // validateCustomAPI checks the auth settings of a custom API block. complete
 // means the block is what a fetch will use, so what an auth method depends on
@@ -308,6 +308,9 @@ var AuthMethods = []string{"session_cookie", "api_key_query", "api_key_header", 
 func validateCustomAPI(field string, api *CustomAPI, complete bool) error {
 	if api.AuthMethod != "" && !slices.Contains(AuthMethods, api.AuthMethod) {
 		return fmt.Errorf("%s.auth_method must be one of %s, got %q", field, strings.Join(AuthMethods, "|"), api.AuthMethod)
+	}
+	if api.Method != "" && api.Method != "GET" && api.Method != "POST" {
+		return fmt.Errorf("%s.method must be GET or POST, got %q", field, api.Method)
 	}
 	if !complete {
 		return nil

@@ -1154,7 +1154,7 @@ func (c *Client) fetchCustom(t models.Tracker) (map[string]any, *Error) {
 		path = strings.ReplaceAll(path, "{username}", url.QueryEscape(strings.TrimSpace(t.Username)))
 	}
 	method := http.MethodGet
-	if api.AuthMethod == "api_key_raw_post" {
+	if api.Method == http.MethodPost {
 		method = http.MethodPost
 	}
 	var requestBody io.Reader
@@ -1233,6 +1233,13 @@ func (c *Client) fetchCustom(t models.Tracker) (map[string]any, *Error) {
 		return nil, errf("api_error", fmt.Errorf("%s", msg))
 	}
 	if api.SuccessField != "" && fmt.Sprint(nested(raw, api.SuccessField)) != api.SuccessValue {
+		// The tracker's own words, where it gives them, say what a generic
+		// message can't: an expired key reads as one.
+		if api.ErrorMessageField != "" {
+			if msg, ok := nested(raw, api.ErrorMessageField).(string); ok && strings.TrimSpace(msg) != "" {
+				return nil, errf("api_error", fmt.Errorf("%s", strings.TrimSpace(msg)))
+			}
+		}
 		return nil, errf("api_error", fmt.Errorf("unexpected %s value", api.SuccessField))
 	}
 

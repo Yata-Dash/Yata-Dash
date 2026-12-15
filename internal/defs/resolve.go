@@ -223,11 +223,13 @@ func mergeCustomAPI(dst *CustomAPI, over *CustomAPI) {
 	setStr(&dst.Path, over.Path)
 	setStr(&dst.BaseURL, over.BaseURL)
 	setStr(&dst.AuthMethod, over.AuthMethod)
+	setStr(&dst.Method, over.Method)
 	setStr(&dst.JSONRPCMethod, over.JSONRPCMethod)
 	setStr(&dst.CookieName, over.CookieName)
 	setStr(&dst.APIKeyParam, over.APIKeyParam)
 	setStr(&dst.SuccessField, over.SuccessField)
 	setStr(&dst.SuccessValue, over.SuccessValue)
+	setStr(&dst.ErrorMessageField, over.ErrorMessageField)
 	setStr(&dst.APIKeyHint, over.APIKeyHint)
 	// Booleans only ever turn ON here: a family that computes ratio from bytes
 	// does so for every member, and there is no "false" to distinguish from

@@ -2942,50 +2942,65 @@ func TestEventNamePrefixesTypeWhenItAddsMeaning(t *testing.T) {
 	}
 }
 
-func TestRawPostProfile(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method != http.MethodPost || r.URL.RequestURI() != "/profile" {
-			t.Error("unexpected profile request")
+// TestRawHeaderProfile: api_key_header_raw sends the key as the whole
+// Authorization value, method chooses the verb apart from it, and
+// error_message_field reports the tracker's own reason for a refusal.
+func TestRawHeaderProfile(t *testing.T) {
+	for _, method := range []string{"", http.MethodPost} {
+		want := method
+		if want == "" {
+			want = http.MethodGet
 		}
-		switch r.Header.Get("Authorization") {
-		case "sample":
-			fmt.Fprint(w, `{"success":true,"data":{"name":"demo","up":42,"down":21}}`)
-		case "expired":
-			fmt.Fprint(w, `{"success":false,"data":{"name":"ignored"}}`)
-		default:
-			t.Error("unexpected authorization header")
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != want || r.URL.RequestURI() != "/profile" {
+				t.Errorf("got %s %s, want %s /profile", r.Method, r.URL.RequestURI(), want)
+			}
+			switch r.Header.Get("Authorization") {
+			case "sample":
+				fmt.Fprint(w, `{"success":true,"data":{"name":"demo","up":42,"down":21}}`)
+			case "expired":
+				fmt.Fprint(w, `{"success":false,"errorMessage":"key expired","data":{"name":"ignored"}}`)
+			case "quiet":
+				fmt.Fprint(w, `{"success":false}`)
+			default:
+				t.Errorf("unexpected authorization header %q", r.Header.Get("Authorization"))
+			}
+		}))
+		verb := ""
+		if method != "" {
+			verb = fmt.Sprintf(`"method":%q,`, method)
 		}
-	}))
-	defer server.Close()
-	dir := t.TempDir()
-	for name, body := range map[string]string{
-		"types/custom.json": `{"schema_version":1,"key":"custom","label":"Custom API","api":{"kind":"custom","required_fields":["username"]}}`,
-		"trackers/demo.json": fmt.Sprintf(`{"schema_version":1,"name":"Demo","key":"demo","abbr":"DM","url":%q,"type":"custom",
- "api":{"path":"/profile","auth_method":"api_key_raw_post","success_field":"success","success_value":"true",
- "field_map":{"data.name":"username"},"byte_fields":{"data.up":"uploaded","data.down":"downloaded"},"ratio_from_bytes":true}}`, server.URL),
-	} {
-		path := filepath.Join(dir, name)
-		if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+		dir := t.TempDir()
+		for name, body := range map[string]string{
+			"types/custom.json": `{"schema_version":1,"key":"custom","label":"Custom API","api":{"kind":"custom","required_fields":["username"]}}`,
+			"trackers/demo.json": fmt.Sprintf(`{"schema_version":1,"name":"Demo","key":"demo","abbr":"DM","url":%q,"type":"custom",
+ "api":{"path":"/profile","auth_method":"api_key_header_raw",%s"success_field":"success","success_value":"true","error_message_field":"errorMessage",
+ "field_map":{"data.name":"username"},"byte_fields":{"data.up":"uploaded","data.down":"downloaded"},"ratio_from_bytes":true}}`, server.URL, verb),
+		} {
+			path := filepath.Join(dir, name)
+			if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(body), 0644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		reg, err := defs.Load(dir)
+		if err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(path, []byte(body), 0644); err != nil {
-			t.Fatal(err)
+		c := NewClient(reg, "")
+		tracker := models.Tracker{URL: server.URL, Type: "custom", APIKey: " sample "}
+		data, failure := c.Fetch(tracker)
+		if failure != nil || data["username"] != "demo" || fmt.Sprint(data["ratio"]) != "2" {
+			t.Fatalf("%s profile: %v %v", want, data, failure)
 		}
-	}
-	reg, err := defs.Load(dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	c := NewClient(reg, "")
-	tracker := models.Tracker{URL: server.URL, Type: "custom", APIKey: "sample"}
-	data, failure := c.Fetch(tracker)
-	if failure != nil || data["username"] != "demo" || fmt.Sprint(data["ratio"]) != "2" {
-		t.Fatalf("profile: %v %v", data, failure)
-	}
-	for _, key := range []string{"", "expired"} {
-		tracker.APIKey = key
-		if _, failure = c.Fetch(tracker); failure == nil {
-			t.Error("accepted missing or expired API key")
+		for key, reason := range map[string]string{"": "no_key", "expired": "key expired", "quiet": "unexpected success value"} {
+			tracker.APIKey = key
+			if _, failure = c.Fetch(tracker); failure == nil || !strings.Contains(failure.Error(), reason) {
+				t.Errorf("%s with key %q: got %v, want %q", want, key, failure, reason)
+			}
 		}
+		server.Close()
 	}
 }

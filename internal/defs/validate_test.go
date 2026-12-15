@@ -100,11 +100,13 @@ func TestCustomAPIAuthIsCheckedAsResolved(t *testing.T) {
 		"trackers/norpc.json":     tracker("norpc", "whole", `{"auth_method":"api_key_json_rpc"}`),
 		"trackers/novalue.json":   tracker("novalue", "fam", `{"path":"/u","auth_method":"api_key_header","success_field":"ok"}`),
 		"trackers/plaintypo.json": tracker("plaintypo", "plain", `{"auth_method":"cookie"}`),
+		"trackers/badverb.json":   tracker("badverb", "fam", `{"path":"/u","auth_method":"api_key_header_raw","method":"PUT"}`),
 		// Loaded:
 		"trackers/member.json":   tracker("member", "fam", `{"path":"/u","auth_method":"api_key_query"}`),
 		"trackers/inherits.json": tracker("inherits", "whole", ""),
 		"trackers/rpc.json":      tracker("rpc", "whole", `{"auth_method":"api_key_json_rpc","json_rpc_method":"user.get"}`),
 		"trackers/hinted.json":   tracker("hinted", "plain", `{"api_key_hint":"Settings → API"}`),
+		"trackers/posted.json":   tracker("posted", "fam", `{"path":"/u","auth_method":"api_key_header_raw","method":"POST"}`),
 	}
 	r, err := Load(writeDefs(t, []string{"types", "trackers"}, files))
 	if err != nil {
@@ -117,6 +119,7 @@ func TestCustomAPIAuthIsCheckedAsResolved(t *testing.T) {
 		"norpc":     "api.json_rpc_method is required",
 		"novalue":   "api.success_value is required",
 		"plaintypo": "api.auth_method must be one of",
+		"badverb":   "api.method must be GET or POST",
 	}
 	for key, want := range refused {
 		if _, ok := r.Tracker(key); ok {
@@ -126,7 +129,7 @@ func TestCustomAPIAuthIsCheckedAsResolved(t *testing.T) {
 			t.Errorf("%s: no load issue with %q: %+v", key, want, r.Issues())
 		}
 	}
-	for _, key := range []string{"member", "inherits", "rpc", "hinted"} {
+	for _, key := range []string{"member", "inherits", "rpc", "hinted", "posted"} {
 		if _, ok := r.Tracker(key); !ok {
 			t.Errorf("%s was skipped: %+v", key, r.Issues())
 		}
