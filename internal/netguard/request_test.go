@@ -285,6 +285,41 @@ func TestCredentialOriginAllowsOnlyAPlainHTTPSUpgrade(t *testing.T) {
 	}
 }
 
+// net/http keeps Authorization and Cookie on a same-host redirect whatever
+// the scheme; the hook drops them on any http hop after https, whatever the
+// policy. Tested on the hook: httptest can't serve http and https on one host.
+func TestAuthorizationAndCookieNeverFollowADowngrade(t *testing.T) {
+	for _, tc := range []struct {
+		chain []string
+		keep  bool
+	}{
+		{[]string{"https://t.example/a", "https://t.example/b"}, true},
+		{[]string{"http://t.example/a", "https://t.example/a"}, true}, // upgrade
+		{[]string{"http://t.example/a", "http://t.example/b"}, true},  // never https
+		{[]string{"https://t.example/a", "http://t.example/a"}, false},
+		{[]string{"https://t.example/a", "http://t.example:8080/a"}, false},
+		{[]string{"http://t.example/a", "https://t.example/a", "http://t.example/b"}, false},
+	} {
+		for name, p := range map[string]Policy{"trackerLike": trackerLike, "lan": lan} {
+			var via []*http.Request
+			for _, u := range tc.chain[:len(tc.chain)-1] {
+				r, _ := http.NewRequest(http.MethodGet, u, nil)
+				via = append(via, r)
+			}
+			next, _ := http.NewRequest(http.MethodGet, tc.chain[len(tc.chain)-1], nil)
+			next.Header.Set("Authorization", "Bearer sekrit")
+			next.Header.Set("Cookie", "session=sekrit")
+			if err := checkRedirect(p)(next, via); err != nil {
+				t.Fatalf("%s %v: %v", name, tc.chain, err)
+			}
+			auth, cookie := next.Header.Get("Authorization") != "", next.Header.Get("Cookie") != ""
+			if auth != tc.keep || cookie != tc.keep {
+				t.Errorf("%s %v: Authorization kept %v, Cookie kept %v, want %v", name, tc.chain, auth, cookie, tc.keep)
+			}
+		}
+	}
+}
+
 func TestRedirectLeavesHeadersAloneWithoutCredentialHeaders(t *testing.T) {
 	first, _ := http.NewRequest(http.MethodGet, "https://a.example/", nil)
 	next := &http.Request{Method: http.MethodGet, URL: &url.URL{Scheme: "https", Host: "b.example"}, Header: http.Header{}}

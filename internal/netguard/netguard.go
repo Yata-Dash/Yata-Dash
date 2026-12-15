@@ -339,6 +339,14 @@ func checkRedirect(p Policy) func(*http.Request, []*http.Request) error {
 		if p.PinOrigin && len(via) > 0 && !SameOrigin(req.URL, via[0].URL) {
 			return fmt.Errorf("%w: redirect to a different origin (%s)", ErrBlocked, req.URL.Host)
 		}
+		// Security: net/http keeps Authorization and Cookie on a redirect to
+		// the same host whatever the scheme, so an https request redirected to
+		// http would send them in clear. Once the chain has used https, they
+		// never go out without it, under any policy.
+		if !strings.EqualFold(req.URL.Scheme, "https") && usedHTTPS(via) {
+			req.Header.Del("Authorization")
+			req.Header.Del("Cookie")
+		}
 		if len(via) > 0 && (p.PinBodyOrigin || len(p.CredentialHeaders) > 0) {
 			// Security: compare every hop with the first request; once the
 			// chain has left that origin, credentials are never sent again.
@@ -357,6 +365,16 @@ func checkRedirect(p Policy) func(*http.Request, []*http.Request) error {
 		}
 		return nil
 	}
+}
+
+// usedHTTPS reports whether any request in a redirect chain went over https.
+func usedHTTPS(via []*http.Request) bool {
+	for _, r := range via {
+		if strings.EqualFold(r.URL.Scheme, "https") {
+			return true
+		}
+	}
+	return false
 }
 
 // sameCredentialOrigin reports whether a redirect from orig to dest may keep
