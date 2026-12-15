@@ -1,0 +1,127 @@
+{
+  "schema_version": 1,
+  "key": "yemapt",
+  "name": "YemaPT",
+  "abbr": "YemaPT",
+  "url": "https://www.yemapt.org",
+  "notes": "API only. Ranks, their targets and perks are from PT-depiler's YemaPT definition (December 2026), not yet checked on the site.",
+  "type": "custom",
+  "last_updated": "2026-12-16",
+  "api": {
+    "path": "/openApi/user/fetchBasicInfo.json",
+    "auth_method": "api_key_header_raw",
+    "method": "POST",
+    "success_field": "success",
+    "success_value": "true",
+    "error_message_field": "errorMessage",
+    "field_map": {
+      "data.id": "user_id",
+      "data.name": "username",
+      "data.registerTime": "join_date",
+      "data.bonus": "bonus_points",
+      "data.availableInviteNum": "invites"
+    },
+    "byte_fields": {
+      "data.promotionUploadSize": "uploaded",
+      "data.promotionDownloadSize": "downloaded"
+    },
+    "ratio_from_bytes": true,
+    "buffer_from_bytes": true,
+    "class_field": "data.level",
+    "class_map": {
+      "0": "乱民",
+      "1": "小卒",
+      "2": "教谕",
+      "3": "登仕郎",
+      "4": "修职郎",
+      "5": "文林郎",
+      "6": "忠武校尉",
+      "7": "承信将军",
+      "8": "武毅将军",
+      "9": "武节将军",
+      "10": "显威将军",
+      "11": "宣武将军"
+    },
+    "api_key_hint": "User Center > Security > API Auth Key (no Bearer prefix)"
+  },
+  "scrape": { "disable_scraping": true },
+  "groups": [
+    {
+      "name": "乱民",
+      "requirements": { "min_ratio": 0.3 }
+    },
+    {
+      "name": "小卒",
+      "requirements": { "min_ratio": 0.5 }
+    },
+    {
+      "name": "教谕",
+      "requirements": { "min_ratio": 0.6 },
+      "perks": [
+        { "icon": "fas fa-chart-line", "label": "View site statistics" }
+      ]
+    },
+    {
+      "name": "登仕郎",
+      "requirements": { "min_downloaded": "100 GiB", "min_ratio": 1 },
+      "perks": [
+        { "icon": "fas fa-trophy", "label": "View the top 10 torrents" }
+      ]
+    },
+    {
+      "name": "修职郎",
+      "requirements": { "min_age": "4W", "min_downloaded": "200 GiB", "min_ratio": 2 },
+      "perks": [
+        { "icon": "fas fa-trophy", "label": "View the top 250 torrents" },
+        { "icon": "fas fa-trophy", "label": "View the top 10 users" }
+      ]
+    },
+    {
+      "name": "文林郎",
+      "requirements": { "min_age": "8W", "min_downloaded": "400 GiB", "min_ratio": 3 },
+      "perks": [
+        { "icon": "fas fa-trophy", "label": "View the top 250 users" },
+        { "icon": "fas fa-user-secret", "label": "Post anonymously" }
+      ]
+    },
+    {
+      "name": "忠武校尉",
+      "requirements": { "min_age": "12W", "min_downloaded": "500 GiB", "min_ratio": 4 },
+      "perks": [
+        { "icon": "fas fa-upload", "label": "Publish torrents without the candidate stage" }
+      ]
+    },
+    {
+      "name": "承信将军",
+      "requirements": { "min_age": "16W", "min_downloaded": "800 GiB", "min_ratio": 5 },
+      "perks": [
+        { "icon": "fas fa-comment-slash", "label": "Turn off comments on your posts" }
+      ]
+    },
+    {
+      "name": "武毅将军",
+      "requirements": { "min_age": "20W", "min_downloaded": "1 TiB", "min_ratio": 6 }
+    },
+    {
+      "name": "武节将军",
+      "requirements": { "min_age": "24W", "min_downloaded": "2 TiB", "min_ratio": 7 },
+      "perks": [
+        { "icon": "fas fa-shield", "label": "Account kept permanently" }
+      ]
+    },
+    {
+      "name": "显威将军",
+      "requirements": { "min_age": "28W", "min_downloaded": "2.5 TiB", "min_ratio": 8 },
+      "perks": [
+        { "icon": "fas fa-shield", "label": "Account kept permanently" }
+      ]
+    },
+    {
+      "name": "宣武将军",
+      "requirements": { "min_age": "32W", "min_downloaded": "3 TiB", "min_ratio": 9 },
+      "perks": [
+        { "icon": "fas fa-shield", "label": "Account kept permanently" }
+      ]
+    }
+  ]
+}

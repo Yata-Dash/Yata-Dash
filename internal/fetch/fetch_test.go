@@ -2941,3 +2941,78 @@ func TestEventNamePrefixesTypeWhenItAddsMeaning(t *testing.T) {
 		}
 	}
 }
+
+// TestRawHeaderProfile: api_key_header_raw sends the key as the whole
+// Authorization value, method chooses the verb apart from it, and
+// error_message_field reports the tracker's own reason for a refusal.
+func TestRawHeaderProfile(t *testing.T) {
+	for _, method := range []string{"", http.MethodPost} {
+		want := method
+		if want == "" {
+			want = http.MethodGet
+		}
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != want || r.URL.RequestURI() != "/profile" {
+				t.Errorf("got %s %s, want %s /profile", r.Method, r.URL.RequestURI(), want)
+			}
+			switch r.Header.Get("Authorization") {
+			case "sample":
+				fmt.Fprint(w, `{"success":true,"data":{"name":"demo","up":42,"down":21}}`)
+			case "k-expired":
+				fmt.Fprint(w, `{"success":false,"errorMessage":"key expired","data":{"name":"ignored"}}`)
+			case "quiet":
+				fmt.Fprint(w, `{"success":false}`)
+			case "flagged":
+				fmt.Fprint(w, `{"error":true,"success":false,"errorMessage":"key expired"}`)
+			case "sk-echo-123":
+				fmt.Fprint(w, `{"success":false,"errorMessage":"invalid key sk-echo-123"}`)
+			case "sk-echo-456":
+				fmt.Fprint(w, `{"error":"invalid key sk-echo-456"}`)
+			default:
+				t.Errorf("unexpected authorization header %q", r.Header.Get("Authorization"))
+			}
+		}))
+		verb := ""
+		if method != "" {
+			verb = fmt.Sprintf(`"method":%q,`, method)
+		}
+		dir := t.TempDir()
+		for name, body := range map[string]string{
+			"types/custom.json": `{"schema_version":1,"key":"custom","label":"Custom API","api":{"kind":"custom","required_fields":["username"]}}`,
+			"trackers/demo.json": fmt.Sprintf(`{"schema_version":1,"name":"Demo","key":"demo","abbr":"DM","url":%q,"type":"custom",
+ "api":{"path":"/profile","auth_method":"api_key_header_raw",%s"success_field":"success","success_value":"true","error_message_field":"errorMessage",
+ "field_map":{"data.name":"username"},"byte_fields":{"data.up":"uploaded","data.down":"downloaded"},"ratio_from_bytes":true}}`, server.URL, verb),
+		} {
+			path := filepath.Join(dir, name)
+			if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(body), 0644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		reg, err := defs.Load(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := NewClient(reg, "")
+		tracker := models.Tracker{URL: server.URL, Type: "custom", APIKey: " sample "}
+		data, failure := c.Fetch(tracker)
+		if failure != nil || data["username"] != "demo" || fmt.Sprint(data["ratio"]) != "2" {
+			t.Fatalf("%s profile: %v %v", want, data, failure)
+		}
+		// The tracker's own message wins over a bare "error": true, and a
+		// message quoting the key back never carries it into the error.
+		for key, reason := range map[string]string{
+			"": "no_key", "k-expired": "key expired", "quiet": "unexpected success value", "flagged": "key expired",
+			"sk-echo-123": "invalid key [redacted]", "sk-echo-456": "invalid key [redacted]",
+		} {
+			tracker.APIKey = key
+			_, failure = c.Fetch(tracker)
+			if failure == nil || !strings.Contains(failure.Error(), reason) || (strings.HasPrefix(key, "sk-") && strings.Contains(failure.Error(), key)) {
+				t.Errorf("%s with key %q: got %v, want %q", want, key, failure, reason)
+			}
+		}
+		server.Close()
+	}
+}

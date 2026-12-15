@@ -226,12 +226,17 @@
     // nothing.
     "base_url": "https://api.tracker.example",
 
-    // One of: "session_cookie", "api_key_query", "api_key_header", "api_key_json_rpc"
+    // One of: "session_cookie", "api_key_query", "api_key_header", "api_key_header_raw", "api_key_json_rpc"
     //   session_cookie — sends "Cookie: <cookie_name>=<user's session cookie>"
     //   api_key_query  — appends "?<api_key_param>=<user's API key>"
     //   api_key_header — sends "Authorization: Bearer <user's API key>"
+    //   api_key_header_raw — sends "Authorization: <user's API key>", with no prefix
     //   api_key_json_rpc — POSTs JSON-RPC 2.0 with the API key as params[0]
     "auth_method": "api_key_query",
+    // [OPTIONAL] The stats request's method: "GET" (the default) or "POST",
+    // sent with an empty body. It works with any auth_method; JSON-RPC always
+    // POSTs, and the group-ladder request is always a GET.
+    "method": "GET",
     // json_rpc_method is required with api_key_json_rpc, cookie_name with
     // session_cookie; a def missing either is skipped when it loads.
     "json_rpc_method": "userInfo",
@@ -243,6 +248,9 @@
     // Set both or neither.
     "success_field": "status",
     "success_value": "success",
+    // [OPTIONAL] With success_field: the path to the tracker's own message,
+    // shown instead of a generic error when the response is refused.
+    "error_message_field": "message",
 
     // Map JSON response paths (dot notation for nesting) → canonical fields.
     // Several paths may name the same field: the first one present, in
