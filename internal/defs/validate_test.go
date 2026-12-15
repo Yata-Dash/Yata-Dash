@@ -294,6 +294,47 @@ func TestSecondRankMistakesAreWarned(t *testing.T) {
 	}
 }
 
+func TestClassFieldsAndPercentFieldsAreChecked(t *testing.T) {
+	const custom = `{"schema_version":1,"key":"custom","label":"Custom API","api":{"kind":"custom"}}`
+	tracker := func(api string) string {
+		return `{"schema_version":1,"key":"t","name":"T","url":"https://t.example","type":"custom",
+			"api":{"path":"/api/me","auth_method":"api_key_header",` + api + `}}`
+	}
+	r, err := Load(writeDefs(t, []string{"types", "trackers"}, map[string]string{
+		"types/custom.json": custom,
+		"trackers/t.json": tracker(`"class_field":"rank","class_fields":["grade.tier","grade.level"],
+			"class_map":{"copper 1":"Copper I"},"percent_fields":{"share":["quests.done"]}`),
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := r.Tracker("t"); !ok {
+		t.Fatalf("the tracker def was skipped: %+v", r.Issues())
+	}
+	for _, msg := range []string{"api.class_field is ignored", "api.percent_fields.share has 1 paths"} {
+		if !hasWarning(r, "t.json", msg) {
+			t.Errorf("no warning with %q in %+v", msg, r.Issues())
+		}
+	}
+
+	r, err = Load(writeDefs(t, []string{"types", "trackers"}, map[string]string{
+		"types/custom.json": custom,
+		"trackers/t.json": tracker(`"class_fields":["grade.tier","grade.level"],
+			"class_map":{"copper 1":"Copper I"},"percent_fields":{"share":["quests.done","quests.total"]}`),
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if issues := r.Issues(); len(issues) > 0 {
+		t.Errorf("issues for clean class_fields and percent_fields: %+v", issues)
+	}
+	td, _ := r.Tracker("t")
+	got := strings.Join(canonicalFieldsOf(td.API), ",")
+	if !strings.Contains(got, "group") || !strings.Contains(got, "share") {
+		t.Errorf("reported fields %q lack group or share", got)
+	}
+}
+
 func hasWarning(r *Registry, file, msg string) bool {
 	for _, is := range r.Issues() {
 		if is.File == file && is.Warning && strings.Contains(is.Error, msg) {

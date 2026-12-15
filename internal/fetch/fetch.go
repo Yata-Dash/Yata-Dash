@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math/big"
 	"net/http"
 	"net/url"
 	"slices"
@@ -1274,16 +1275,74 @@ func (c *Client) fetchCustom(t models.Tracker) (map[string]any, *Error) {
 		}
 	}
 
+	// A part as a whole-number percent of its whole, rounded down so a rank's
+	// threshold on it is never met early.
+	for canonical, paths := range api.PercentFields {
+		if len(paths) != 2 {
+			continue
+		}
+		part, whole := nested(raw, paths[0]), nested(raw, paths[1])
+		if part == nil || whole == nil {
+			continue
+		}
+		if pct, ok := percentOf(parse.AnyFloat(part), parse.AnyFloat(whole)); ok {
+			out[canonical] = pct
+		}
+	}
+
 	// Membership class id/name → a group NAME from the def's groups. Some APIs
-	// report the rank as a numeric class ("class": 3) rather than its name.
-	if api.ClassField != "" && len(api.ClassMap) > 0 {
-		if v := nested(raw, api.ClassField); v != nil {
-			if name, ok := api.ClassMap[classKey(v)]; ok {
+	// report the rank as a numeric class ("class": 3) rather than its name,
+	// or in parts (a tier and a level).
+	if len(api.ClassMap) > 0 {
+		if key, ok := classLookupKey(raw, api); ok {
+			if name, ok := api.ClassMap[key]; ok {
 				out["group"] = name
 			}
 		}
 	}
 	return out, nil
+}
+
+// percentOf is part as a whole-number percent of whole, rounded down, or
+// false for a whole that isn't positive. It works on the numbers' shortest
+// decimal forms, as the API most likely sent them: 0.29 of 1 is 29, where
+// 0.29 × 100 in floating point is 28.999… and would floor to 28.
+func percentOf(part, whole float64) (int, bool) {
+	p, okP := new(big.Rat).SetString(strconv.FormatFloat(part, 'g', -1, 64))
+	w, okW := new(big.Rat).SetString(strconv.FormatFloat(whole, 'g', -1, 64))
+	if !okP || !okW || w.Sign() <= 0 {
+		return 0, false
+	}
+	q := new(big.Rat).Quo(new(big.Rat).Mul(p, big.NewRat(100, 1)), w)
+	// A Rat's denominator is positive, so Div (Euclidean) is the floor.
+	n := new(big.Int).Div(q.Num(), q.Denom())
+	if !n.IsInt64() {
+		return 0, false
+	}
+	return int(n.Int64()), true
+}
+
+// classLookupKey is the ClassMap key for a response: class_fields' values
+// joined by a space ("bronze", 1 → "bronze 1"), all of them present, or else
+// class_field's value.
+func classLookupKey(raw map[string]any, api *defs.CustomAPI) (string, bool) {
+	if len(api.ClassFields) > 0 {
+		parts := make([]string, 0, len(api.ClassFields))
+		for _, p := range api.ClassFields {
+			v := nested(raw, p)
+			if v == nil {
+				return "", false
+			}
+			parts = append(parts, classKey(v))
+		}
+		return strings.Join(parts, " "), true
+	}
+	if api.ClassField != "" {
+		if v := nested(raw, api.ClassField); v != nil {
+			return classKey(v), true
+		}
+	}
+	return "", false
 }
 
 // mapPaths reads a def's path mappings out of a JSON response: field_map,

@@ -652,6 +652,16 @@ type CustomAPI struct {
 	// groups). For APIs that report the rank as an id rather than its name.
 	ClassField string            `json:"class_field,omitempty"`
 	ClassMap   map[string]string `json:"class_map,omitempty"`
+	// ClassFields, instead of ClassField, builds the ClassMap key from
+	// several JSON paths, their values joined by a space: a tier and a level
+	// ("bronze", 1) give "bronze 1". All of them must be present.
+	ClassFields []string `json:"class_fields,omitempty"`
+
+	// PercentFields maps a canonical field → two JSON paths, a part and its
+	// whole: the part as a whole-number percent of the whole, rounded down so
+	// a rank's threshold on it is never met early. A share of a quest tree,
+	// say. Nothing when either is missing or the whole is 0.
+	PercentFields map[string][]string `json:"percent_fields,omitempty"`
 
 	// APIKeyHint overrides the hint under the API key field in the UI.
 	APIKeyHint string `json:"api_key_hint,omitempty"`
