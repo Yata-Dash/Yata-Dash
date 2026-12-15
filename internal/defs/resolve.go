@@ -244,6 +244,10 @@ func mergeCustomAPI(dst *CustomAPI, over *CustomAPI) {
 	dst.ClassMap = mergeStrMap(dst.ClassMap, over.ClassMap)
 	dst.SumFields = mergeSliceMap(dst.SumFields, over.SumFields)
 	dst.SumBytesFields = mergeSliceMap(dst.SumBytesFields, over.SumBytesFields)
+	dst.PercentFields = mergeSliceMap(dst.PercentFields, over.PercentFields)
+	if len(over.ClassFields) > 0 {
+		dst.ClassFields = append([]string{}, over.ClassFields...)
+	}
 	if len(over.RequiredFields) > 0 {
 		dst.RequiredFields = append(append([]string{}, dst.RequiredFields...), over.RequiredFields...)
 	}
@@ -399,7 +403,10 @@ func canonicalFieldsOf(api *CustomAPI) []string {
 	for canonical := range api.SumBytesFields {
 		set[canonical] = true
 	}
-	if api.ClassField != "" {
+	for canonical := range api.PercentFields {
+		set[canonical] = true
+	}
+	if api.ClassField != "" || len(api.ClassFields) > 0 {
 		set["group"] = true
 	}
 	// event_list names the path to a site-events array, so a def declaring one

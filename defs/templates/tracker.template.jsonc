@@ -315,6 +315,28 @@
     // countdown every other tracker's events use.
     "event_list": "events.global",
 
+    // [OPTIONAL] The rank, for an API that reports it as an id or in parts
+    // rather than by name. class_field is the path to its value; class_map
+    // turns that value into a group NAME from "groups" below (a number is
+    // matched as its integer form: 3.0 → "3"). A value not in the map gives
+    // no rank.
+    "class_field": "class",
+    // class_fields, instead of class_field, builds the key from several
+    // paths, their values joined by a space: a tier and a level ("silver", 2)
+    // give "silver 2". All of them must be present.
+    "class_fields": ["grade.tier", "grade.level"],
+    "class_map": {
+      "silver 2": "Silver II"
+    },
+
+    // [OPTIONAL] A part as a whole-number percent of its whole: field →
+    // [part path, whole path], rounded down so a rank's threshold on it is
+    // never met early. Nothing when either is missing or the whole is 0. A
+    // group can then require it with min_counts.
+    "percent_fields": {
+      "tree_percent": ["quests.done", "quests.total"]
+    },
+
     // Hint shown under the API key field in the tracker edit modal —
     // tell users where to find their token.
     "api_key_hint": "Preferences > Security > Create Session"

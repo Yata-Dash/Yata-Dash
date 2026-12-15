@@ -340,6 +340,7 @@ func typeWarnings(td TypeDef) []string {
 	out = appendRequiredFieldsWarning(out, "api.required_fields", td.API.RequiredFields)
 	if td.CustomAPI != nil {
 		out = appendRequiredFieldsWarning(out, "custom_api.required_fields", td.CustomAPI.RequiredFields)
+		out = appendClassPercentWarnings(out, "custom_api", td.CustomAPI)
 	}
 	return appendIdentifyWarning(out, td.Scrape.Identify)
 }
@@ -362,9 +363,30 @@ func trackerWarnings(td TrackerDef) []string {
 	}
 	if td.API != nil {
 		out = appendRequiredFieldsWarning(out, "api.required_fields", td.API.RequiredFields)
+		out = appendClassPercentWarnings(out, "api", td.API)
 	}
 	out = appendSecondRankWarnings(out, td.SecondRank)
 	return appendIdentifyWarning(out, td.Scrape.Identify)
+}
+
+// appendClassPercentWarnings: class_fields wins over class_field, so a def
+// setting both has one that is never read; a percent field needs exactly a
+// part and a whole.
+func appendClassPercentWarnings(out []string, where string, api *CustomAPI) []string {
+	if api.ClassField != "" && len(api.ClassFields) > 0 {
+		out = append(out, where+".class_field is ignored: class_fields is set")
+	}
+	names := make([]string, 0, len(api.PercentFields))
+	for canonical := range api.PercentFields {
+		names = append(names, canonical)
+	}
+	sort.Strings(names)
+	for _, canonical := range names {
+		if n := len(api.PercentFields[canonical]); n != 2 {
+			out = append(out, fmt.Sprintf("%s.percent_fields.%s has %d paths, not a part and a whole, so it gives nothing", where, canonical, n))
+		}
+	}
+	return out
 }
 
 // appendSecondRankWarnings: a second rank with no field never shows, and a

@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"net/http"
 	"net/url"
 	"slices"
@@ -1274,16 +1275,55 @@ func (c *Client) fetchCustom(t models.Tracker) (map[string]any, *Error) {
 		}
 	}
 
+	// A part as a whole-number percent of its whole, rounded down so a rank's
+	// threshold on it is never met early.
+	for canonical, paths := range api.PercentFields {
+		if len(paths) != 2 {
+			continue
+		}
+		part, whole := nested(raw, paths[0]), nested(raw, paths[1])
+		if part == nil || whole == nil {
+			continue
+		}
+		if w := parse.AnyFloat(whole); w > 0 {
+			out[canonical] = int(math.Floor(parse.AnyFloat(part) * 100 / w))
+		}
+	}
+
 	// Membership class id/name → a group NAME from the def's groups. Some APIs
-	// report the rank as a numeric class ("class": 3) rather than its name.
-	if api.ClassField != "" && len(api.ClassMap) > 0 {
-		if v := nested(raw, api.ClassField); v != nil {
-			if name, ok := api.ClassMap[classKey(v)]; ok {
+	// report the rank as a numeric class ("class": 3) rather than its name,
+	// or in parts (a tier and a level).
+	if len(api.ClassMap) > 0 {
+		if key, ok := classLookupKey(raw, api); ok {
+			if name, ok := api.ClassMap[key]; ok {
 				out["group"] = name
 			}
 		}
 	}
 	return out, nil
+}
+
+// classLookupKey is the ClassMap key for a response: class_fields' values
+// joined by a space ("bronze", 1 → "bronze 1"), all of them present, or else
+// class_field's value.
+func classLookupKey(raw map[string]any, api *defs.CustomAPI) (string, bool) {
+	if len(api.ClassFields) > 0 {
+		parts := make([]string, 0, len(api.ClassFields))
+		for _, p := range api.ClassFields {
+			v := nested(raw, p)
+			if v == nil {
+				return "", false
+			}
+			parts = append(parts, classKey(v))
+		}
+		return strings.Join(parts, " "), true
+	}
+	if api.ClassField != "" {
+		if v := nested(raw, api.ClassField); v != nil {
+			return classKey(v), true
+		}
+	}
+	return "", false
 }
 
 // mapPaths reads a def's path mappings out of a JSON response: field_map,
