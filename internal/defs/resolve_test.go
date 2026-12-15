@@ -68,6 +68,33 @@ func TestResolveCustomAPISharedType(t *testing.T) {
 // TestResolveCustomAPIMerge covers the merge rules directly: a tracker block
 // overrides scalars it sets, adds to maps rather than replacing them, and
 // leaves everything it omits alone.
+func TestResolveCustomAPIMergeClassSelector(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		base, over CustomAPI
+		wantField  string
+		wantFields []string
+	}{
+		{"a tracker's class_field replaces its type's class_fields",
+			CustomAPI{ClassFields: []string{"grade.tier", "grade.level"}}, CustomAPI{ClassField: "rank"},
+			"rank", nil},
+		{"a tracker's class_fields replaces its type's class_field",
+			CustomAPI{ClassField: "rank"}, CustomAPI{ClassFields: []string{"grade.tier", "grade.level"}},
+			"", []string{"grade.tier", "grade.level"}},
+		{"a tracker that names neither keeps its type's",
+			CustomAPI{ClassField: "rank"}, CustomAPI{Path: "/me"},
+			"rank", nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			merged := tc.base
+			mergeCustomAPI(&merged, &tc.over)
+			if merged.ClassField != tc.wantField || strings.Join(merged.ClassFields, ",") != strings.Join(tc.wantFields, ",") {
+				t.Errorf("class_field %q, class_fields %v; want %q, %v", merged.ClassField, merged.ClassFields, tc.wantField, tc.wantFields)
+			}
+		})
+	}
+}
+
 func TestResolveCustomAPIMerge(t *testing.T) {
 	base := &CustomAPI{
 		Path:            "/type/path",
