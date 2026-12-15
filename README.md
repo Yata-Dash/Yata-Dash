@@ -233,9 +233,13 @@ Trackers with no API that don't welcome scraping (TorrentLeech, IPTorrents, the 
 
 This is a beta: expect rough edges and report anything odd — especially stats that parse wrong, group ladders that have drifted from the def, promotion or pathway estimates that disagree with reality, and anything a tracker operator wants changed about how their site is handled. [What to include in a report](docs/CONTRIBUTING.md#reporting-a-problem).
 
+## The name
+
+Yata is named for two things from Japanese myth: Yatagarasu, the three-legged crow who guided Emperor Jimmu, and Yata no Kagami, the sacred mirror said to reveal the truth. Both suit the app: it guides you on your trackers, and shows you the truth of where you stand, in your stats. That's why the logo is a three-legged crow.
+
 ## Support Yata
 
-Yata is free and always will be. If it's useful to you and you'd like to help keep it going, you can buy me a coffee:
+Yata is free and always will be. If it's useful to you and you'd like to help keep it going, you can buy me a boba tea:
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/K4P02AO50X)
 
