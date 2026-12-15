@@ -1154,6 +1154,9 @@ func (c *Client) fetchCustom(t models.Tracker) (map[string]any, *Error) {
 		path = strings.ReplaceAll(path, "{username}", url.QueryEscape(strings.TrimSpace(t.Username)))
 	}
 	method := http.MethodGet
+	if api.AuthMethod == "api_key_raw_post" {
+		method = http.MethodPost
+	}
 	var requestBody io.Reader
 	if api.AuthMethod == "api_key_json_rpc" {
 		if strings.TrimSpace(t.APIKey) == "" {

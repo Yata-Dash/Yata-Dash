@@ -226,9 +226,10 @@
     // nothing.
     "base_url": "https://api.tracker.example",
 
-    // One of: "session_cookie", "api_key_query", "api_key_header", "api_key_json_rpc"
+    // One of: "session_cookie", "api_key_query", "api_key_header", "api_key_raw_post", "api_key_json_rpc"
     //   session_cookie — sends "Cookie: <cookie_name>=<user's session cookie>"
     //   api_key_query  — appends "?<api_key_param>=<user's API key>"
+    //   api_key_raw_post — empty POST with the API key as the entire Authorization value
     //   api_key_header — sends "Authorization: Bearer <user's API key>"
     //   api_key_json_rpc — POSTs JSON-RPC 2.0 with the API key as params[0]
     "auth_method": "api_key_query",
