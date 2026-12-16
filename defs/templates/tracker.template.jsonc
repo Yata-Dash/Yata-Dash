@@ -127,7 +127,9 @@
   // that software, so most defs need NOTHING here — say only how you differ:
   //
   //   "api_stats_add":  fields your fork returns on top of the stock set
-  //   "api_stats_omit": stock fields your API does NOT return
+  //   "api_stats_omit": stock fields your API does NOT return (on a
+  //                     gazelle_json tracker, omitting seed_size also saves the
+  //                     community_stats request it comes from)
   //   "api_stats":      the complete set, replacing the type baseline
   //                     (rarely needed — prefer the deltas)
   //   "scrape_stats":   override what the profile page yields; by default
@@ -207,8 +209,8 @@
   // [OPTIONAL — REQUIRED for type "custom"] Describes a non-standard API
   // entirely as data. Omit for unit3d/gazelle_json/gazelle_games/test
   // trackers, or set only what differs (api_key_hint, required_fields; on a
-  // unit3d tracker also field mappings): without a "path" the type's own
-  // fetcher is kept.
+  // unit3d or gazelle_json tracker also field mappings): without a "path" the
+  // type's own fetcher is kept.
   "api": {
     // Endpoint path appended to the base URL. Use {username} when an API
     // needs the configured tracker username in its query; Yata URL-encodes
@@ -251,6 +253,16 @@
     // [OPTIONAL] With success_field: the path to the tracker's own message,
     // shown instead of a generic error when the response is refused.
     "error_message_field": "message",
+
+    // [OPTIONAL, gazelle_json only] Further ajax.php actions to request, for
+    // what a fork reports beside the stock answers: plain names, no parameters.
+    // field_map, sum_fields, sum_bytes_fields, unix_fields, byte_fields and
+    // bool_fields below then work without a "path", and read every answer. Each
+    // path starts with its action ("index" and "user" are always there):
+    // "index.userstats.tokens", "class_progress.actual". They fill only what
+    // Yata doesn't already read from those two. List the fields they give under
+    // capabilities.api_stats_add.
+    "ajax_actions": ["class_progress"],
 
     // Map JSON response paths (dot notation for nesting) → canonical fields.
     // Several paths may name the same field: the first one present, in

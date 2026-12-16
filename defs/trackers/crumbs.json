@@ -1,0 +1,175 @@
+{
+  "schema_version": 1,
+  "key": "crumbs",
+  "name": "Crumbs",
+  "abbr": "Crumbs",
+  "url": "https://crumbs.wtf",
+  "type": "gazelle_json",
+  "last_updated": "2026-12-16",
+  "api": {
+    "api_key_hint": "Settings → Access Settings → API Keys.",
+    "ajax_actions": ["class_progress"],
+    "field_map": {
+      "index.userstats.bonusPoints": "bonus_points",
+      "index.userstats.tokens": "fl_tokens",
+      "class_progress.hnr.warnings": "hit_and_runs"
+    },
+    "byte_fields": {
+      "class_progress.actual": "real_uploaded"
+    },
+    "bool_fields": {
+      "index.notifications.messages": "unread_mail",
+      "index.notifications.notifications": "unread_notifications"
+    }
+  },
+  "capabilities": {
+    "api_stats_add": ["bonus_points", "hit_and_runs", "real_uploaded", "unread_mail", "unread_notifications"],
+    "api_stats_omit": ["seed_size"]
+  },
+  "scrape": {
+    "disable_scraping": true
+  },
+  "notes": "API only, probed 2026-12-16; scraping is not approved. Ranks count actual upload (class_progress.actual), not bought or starting credit, which the uploaded total includes. There is no community_stats action, so no seed size.",
+  "rules": {
+    "min_ratio": 0.6,
+    "min_seed_days": 14,
+    "hit_and_runs_are_current": true,
+    "note": "Required ratio is 0.00–0.60, rising with data downloaded and falling with recent seeding; from 100 GiB downloaded it is always 0.60. Below it, a two-week ratio watch starts. The seed time is cumulative and applies from 10% downloaded, whatever the ratio; 5 unresolved H&Rs can suspend downloading. Log in regularly: inactive accounts are disabled, with no published limit."
+  },
+  "groups": [
+    {
+      "name": "Crumb",
+      "style": { "color": "#b6bdc9" },
+      "requirements": {
+        "description": "Starting class for all new members."
+      },
+      "perks": [
+        { "icon": "fas fa-magnifying-glass", "label": "Advanced search and Top 10" },
+        { "icon": "fas fa-thumbs-up", "label": "Vote on releases" },
+        { "icon": "fas fa-book", "label": "Contribute to the wiki" },
+        { "icon": "fas fa-music", "label": "Add artists to releases" }
+      ]
+    },
+    {
+      "name": "Power User",
+      "style": { "color": "#63d6a5" },
+      "requirements": {
+        "min_age": "2W",
+        "min_real_uploaded": "250 GiB",
+        "min_ratio": 1.05,
+        "note": "Bought upload credit doesn't count."
+      },
+      "perks": [
+        { "icon": "fas fa-hands-helping", "label": "Create requests" },
+        { "icon": "fas fa-layer-group", "label": "Create, manage and subscribe to collages" },
+        { "icon": "fas fa-folder-open", "label": "Personal collages" },
+        { "icon": "fas fa-bell", "label": "Torrent notifications" },
+        { "icon": "fas fa-bookmark", "label": "Bookmark releases" },
+        { "icon": "fas fa-square-poll-horizontal", "label": "Create forum polls" },
+        { "icon": "fas fa-file-zipper", "label": "ZIP torrent downloads" }
+      ]
+    },
+    {
+      "name": "Elite",
+      "style": { "color": "#78b9ff" },
+      "requirements": {
+        "min_age": "4W",
+        "min_real_uploaded": "500 GiB",
+        "min_ratio": 1.05,
+        "note": "Bought upload credit doesn't count."
+      },
+      "perks": [
+        { "icon": "fas fa-chart-line", "label": "Advanced Top 10 statistics" },
+        { "icon": "fas fa-pen-to-square", "label": "Edit release information, unknown releases included" },
+        { "icon": "fas fa-folder-open", "label": "Rename personal collages" },
+        { "icon": "fas fa-tags", "label": "Remove incorrect tags" }
+      ]
+    },
+    {
+      "name": "Super User",
+      "style": { "color": "#c0a1ff" },
+      "requirements": {
+        "min_age": "8W",
+        "min_real_uploaded": "1 TiB",
+        "min_ratio": 1.05,
+        "note": "Bought upload credit doesn't count."
+      }
+    },
+    {
+      "name": "Veteran",
+      "style": { "color": "#ffb875" },
+      "requirements": {
+        "min_age": "15W",
+        "min_real_uploaded": "2.5 TiB",
+        "min_ratio": 1.1,
+        "note": "Bought upload credit doesn't count."
+      }
+    },
+    {
+      "name": "Legend",
+      "style": { "color": "#ff839a" },
+      "requirements": {
+        "min_age": "30W",
+        "min_real_uploaded": "5 TiB",
+        "min_ratio": 1.15,
+        "note": "Bought upload credit doesn't count."
+      }
+    },
+    {
+      "name": "Donor",
+      "track": "Staff allocated",
+      "style": {},
+      "requirements": {
+        "description": "Separate from the standard ladder."
+      }
+    },
+    {
+      "name": "VIP",
+      "track": "Staff allocated",
+      "style": { "color": "#e5c46b" },
+      "requirements": {
+        "description": "Separate from the standard ladder."
+      }
+    },
+    {
+      "name": "Forum Moderator",
+      "track": "Staff allocated",
+      "style": { "color": "#e8b47e" },
+      "requirements": {
+        "description": "Staff class."
+      }
+    },
+    {
+      "name": "Moderator",
+      "track": "Staff allocated",
+      "style": { "color": "#f5a46b" },
+      "requirements": {
+        "description": "Staff class."
+      }
+    },
+    {
+      "name": "Developer",
+      "track": "Staff allocated",
+      "style": { "color": "#66d2d4" },
+      "requirements": {
+        "description": "Staff class."
+      }
+    },
+    {
+      "name": "Administrator",
+      "track": "Staff allocated",
+      "style": { "color": "#ff756e" },
+      "requirements": {
+        "description": "Staff class."
+      }
+    },
+    {
+      "name": "Sysop",
+      "track": "Staff allocated",
+      "style": { "color": "#ff5b62" },
+      "requirements": {
+        "description": "Staff class."
+      }
+    }
+  ]
+}

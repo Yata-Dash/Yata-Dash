@@ -158,7 +158,7 @@ should mean deleting one file.
 |---|---|---|
 | `unit3d` | UNIT3D trackers | `/api/user`; byte counts converted; forks covered by def field maps. |
 | `custom` | Custom APIs, Gazelle forks with tokens (`gazelle_antneb`), NexusPHP, Traxary | Path, auth, field map, byte fields, success check, all from the def. |
-| `gazelle_json`, `gazelle_games` | Gazelle `ajax.php` sites, GazelleGames | Dedicated fetchers for those response shapes. |
+| `gazelle_json`, `gazelle_games` | Gazelle `ajax.php` sites, GazelleGames | Dedicated fetchers for those response shapes; an `ajax.php` def can add actions (`api.ajax_actions`) and map their fields. |
 | `demo` | `test` type | Serves `test_data.json`; no network. |
 | `none` | `manual`, `scrape_only`, `unknown` | No API request is made. |
 
