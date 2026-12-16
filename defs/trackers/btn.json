@@ -59,6 +59,7 @@
     },
     {
       "name": "Member",
+      "bought": true,
       "style": {},
       "requirements": {
         "min_total_transfer": "100 GB",
@@ -72,6 +73,7 @@
     },
     {
       "name": "Power User",
+      "bought": true,
       "style": {},
       "requirements": {
         "min_total_transfer": "250 GB",
@@ -91,6 +93,7 @@
     },
     {
       "name": "Extreme User",
+      "bought": true,
       "style": {},
       "requirements": {
         "min_total_transfer": "500 GB",
@@ -107,6 +110,7 @@
     },
     {
       "name": "Elite",
+      "bought": true,
       "style": {},
       "requirements": {
         "min_total_transfer": "1 TB",
@@ -126,6 +130,7 @@
     },
     {
       "name": "Guru",
+      "bought": true,
       "style": {},
       "requirements": {
         "min_total_transfer": "2.5 TB",
@@ -142,6 +147,7 @@
     },
     {
       "name": "Master",
+      "bought": true,
       "style": {},
       "requirements": {
         "min_total_transfer": "7.5 TB",
@@ -158,6 +164,7 @@
     },
     {
       "name": "Overlord",
+      "bought": true,
       "style": {},
       "requirements": {
         "min_total_transfer": "100 TB",

@@ -16,7 +16,8 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 ### Changed
 
-- **Invite routes ask for the rank that opens the invite forum**, on whichever track you climb: Aither, AnimeBytes, Blutopia, BTN, DarkPeers, GazelleGames, Homie Help Desk, Luminarr, ReelFliX and upload.cx.
+- **Invite routes ask for the rank that opens the invite forum**, on whichever track you climb: Aither, AnimeBytes, Blutopia, BTN, DarkPeers, GazelleGames, Homie Help Desk, Luminarr, Orpheus, ReelFliX and upload.cx.
+- **Invite routes count the rank you hold**, even if your stats have dropped since. A rank you buy, as on BTN, counts once you hold it, not when you can afford it.
 - **Shorter rule details**: one line for each tracker, without what the rows above it already say.
 - **A tracker that opts out of Yata is no longer shown**, its old history included, even if you added it by hand: only a row to delete it stays in Settings → Trackers.
 - **A tracker that has shut down counts as disabled**: out of the totals, pathways and digest, and shown under the Disabled filter. `GET /api/summary` totals leave out disabled trackers too, as the dashboard's do.

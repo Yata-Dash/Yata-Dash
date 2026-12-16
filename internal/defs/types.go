@@ -323,6 +323,28 @@ func LadderIndex(groups []GroupDef, name string) int {
 	return -1
 }
 
+// HoldsRank reports whether an account whose tracker says it holds one rank has
+// reached another: the same one, or a lower one on the same track. known is
+// false when the held rank can't tell, because it isn't in the ladder, is on
+// another track, or is above want without targets of its own (a rank staff give
+// says nothing about the ones members climb).
+func HoldsRank(groups []GroupDef, held, want string) (holds, known bool) {
+	hi, wi := LadderIndex(groups, held), LadderIndex(groups, want)
+	switch {
+	case hi < 0 || wi < 0:
+		return false, false
+	case hi == wi:
+		return true, true
+	case groups[hi].Track != groups[wi].Track:
+		return false, false
+	case hi < wi:
+		return false, true
+	}
+	targets := map[string]bool{}
+	requirementStats(groups[hi].Requirements, targets)
+	return len(targets) > 0, len(targets) > 0
+}
+
 // InviteReqs are a tracker's site-wide invite-system requirements (see
 // TrackerDef.InviteRequirements). The embedded GroupRequirements fields
 // (min_uploaded, min_ratio, min_age, …) carry the stat thresholds.
@@ -726,7 +748,11 @@ type GroupDef struct {
 	// where a tracker has one beside its main ladder, or sets apart the ranks
 	// staff give ("Staff allocated"). Empty = the main ladder.
 	// What comes after a rank is the next one on the same track.
-	Track        string            `json:"track,omitempty"`
+	Track string `json:"track,omitempty"`
+	// Bought marks a rank members buy, with bonus points for example. Meeting
+	// its targets then only means it can be bought, so an invite route asks
+	// for the rank itself.
+	Bought       bool              `json:"bought,omitempty"`
 	Style        GroupStyle        `json:"style"`
 	Requirements GroupRequirements `json:"requirements"`
 	Perks        []GroupPerk       `json:"perks,omitempty"`

@@ -80,6 +80,10 @@ func TestNumberStatsCount(t *testing.T) {
 	if got := statsFromMerged(m).Counts["seeding"]; got != 19 {
 		t.Errorf("pathways seeding count = %v, want 19", got)
 	}
+	m["group"] = statField("Power User")
+	if got := statsFromMerged(m).Group; got != "Power User" {
+		t.Errorf("pathways rank = %q, want Power User", got)
+	}
 	if got := statsFromMerged(m).AvgSeedSec; got != 864000 {
 		t.Errorf("pathways avg seed time = %v, want 864000", got)
 	}

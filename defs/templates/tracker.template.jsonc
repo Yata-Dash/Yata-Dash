@@ -467,6 +467,11 @@
       // follows a rank is the next one on its own.
       "track": "",
 
+      // [OPTIONAL] true for a rank members buy, with bonus points for example.
+      // Reaching its targets then only means it can be bought, so invite routes
+      // wait until the tracker reports the rank itself.
+      "bought": false,
+
       // Visual style for the badge and styled-username rendering.
       "style": {
         "color": "#3b82f6",          // hex colour; omit for theme default
