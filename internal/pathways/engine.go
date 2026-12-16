@@ -839,7 +839,7 @@ func heldClass(ce ClassEval, g defs.GroupDef, u UserTracker, groups []defs.Group
 	holds, known := defs.HoldsRank(groups, u.Stats.Group, g.Name)
 	switch {
 	case holds && !ce.Met:
-		return ClassEval{Name: ce.Name, Met: true, Held: true}
+		return ClassEval{Name: ce.Name, Met: true, Held: true, Reqs: []ReqProgress{}}
 	case known && !holds && ce.Met && g.Bought:
 		ce.Met, ce.Buy, ce.HasUnknown = false, true, true
 	}
@@ -855,7 +855,7 @@ func evalGroupReqs(req defs.GroupRequirements, u UserTracker) ([]ReqProgress, fl
 			Note: "not stat-based — check this one on the tracker",
 		}}, 0, true
 	}
-	var rows []ReqProgress
+	rows := []ReqProgress{} // never nil: the page lists it as it comes
 	var eta float64
 	unknown := false
 	// The numeric ETA is driven ONLY by account age — the one stat a user

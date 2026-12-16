@@ -1,6 +1,8 @@
 package pathways
 
 import (
+	"encoding/json"
+	"strings"
 	"testing"
 
 	"github.com/Yata-Dash/Yata-Dash/internal/defs"
@@ -69,6 +71,23 @@ func TestHeldRankDecidesARoute(t *testing.T) {
 		}
 		if got := ReadyTargets(d, []UserTracker{u}, shopGroups(tc.bought), invite)["Forum"]; got != tc.ready {
 			t.Errorf("%s: in the ready targets = %v, want %v", tc.name, got, tc.ready)
+		}
+	}
+}
+
+// The page lists a rank's rows as they come, so there is always a list: when the
+// rank is held, and when it has no targets to list.
+func TestRankRowsAreNeverNull(t *testing.T) {
+	d := &Data{Routes: []Route{{From: "Shop", To: "Held", Reqs: "Silver", Active: true}, {From: "Shop", To: "Bare", Reqs: "Member", Active: true}}}
+	d.index()
+	u := UserTracker{PathwayName: "Shop", Stats: Stats{Group: "Silver", BonusPoints: 5, AgeDays: -1}}
+	for _, s := range DirectRoutesFrom(d, u, nil, shopGroups(true), noInviteReqs) {
+		b, err := json.Marshal(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(b), `"reqs":[]`) || strings.Contains(string(b), "null") {
+			t.Errorf("%s: %s", s.To, b)
 		}
 	}
 }

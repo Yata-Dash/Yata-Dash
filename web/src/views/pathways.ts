@@ -496,13 +496,20 @@ function pathHasUnknownAge(p: PathwayPath): boolean {
   return p.steps.some(s => rowsUnknownAge(s.reqs ?? []));
 }
 
-function pathEtaLabel(p: PathwayPath): string {
+/** All that's left on a path is a rank the account can already afford. */
+function onlyARankToBuy(p: PathwayPath): boolean {
+  const left = p.steps.flatMap(s => s.reqs ?? []).filter(q => !q.met);
+  return left.length > 0 && left.every(q => q.classes?.some(ce => ce.buy));
+}
+
+export function pathEtaLabel(p: PathwayPath): string {
   // A disabled tracker has no stats at all — not even a "0D+ only stats left"
   // reading is honest, and a no-requirement route would otherwise say
   // "Ready now" off the back of nothing.
   if (p.start_disabled) return 'Timeline unknown';
   if (p.total_eta_days === 0 && !p.has_unknown) return 'Ready now';
   if (p.total_eta_days === 0 && p.has_unknown) {
+    if (onlyARankToBuy(p)) return '0D+ - Only a rank to buy';
     // Can't compute the age floor (join date unknown) vs. age met, only
     // controllable stat targets left.
     return pathHasUnknownAge(p) ? 'Timeline unknown' : '0D+ - Only stats left';
