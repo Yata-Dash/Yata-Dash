@@ -292,7 +292,7 @@ func currentTestStatus(d *Deps) map[string]TrackerTestResult {
 		d.logWarnf("test-status: %v", err)
 	}
 	out := map[string]TrackerTestResult{}
-	for _, t := range d.Cfg.Trackers() {
+	for _, t := range shownTrackers(d) {
 		api, okAPI := resolveCheck(stored[t.ID]["api"], func() (CheckResult, bool) { return apiStatic(d, t) })
 		scr, okScr := resolveCheck(lastScrapeCheck(d, t.ID, stored[t.ID]["scrape"]), func() (CheckResult, bool) { return scrapeStatic(d, t) })
 		if !okAPI && !okScr {

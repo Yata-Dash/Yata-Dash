@@ -32,7 +32,7 @@ func recordLoginBySite(d *Deps) http.HandlerFunc {
 		var found []models.Tracker
 		switch {
 		case body.TrackerID != "":
-			if t, ok := d.Cfg.Tracker(body.TrackerID); ok {
+			if t, ok := shownTracker(d, body.TrackerID); ok {
 				found = append(found, t)
 			}
 		case body.URL != "":
@@ -71,7 +71,7 @@ func trackersAt(d *Deps, page string) []models.Tracker {
 		return nil
 	}
 	var same, under []models.Tracker
-	for _, t := range d.Cfg.Trackers() {
+	for _, t := range shownTrackers(d) {
 		match := ""
 		for _, site := range trackerSiteHosts(d, t.URL) {
 			if host == site {

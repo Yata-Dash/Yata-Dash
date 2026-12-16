@@ -176,7 +176,6 @@ export function buildScrapeRefreshBtn(tracker: Tracker): string {
     }
     let tip: string;
     switch (ss.reason) {
-      case 'opted_out':         tip = 'Operator opted out — Yata no longer contacts this tracker'; break;
       case 'retired':           tip = 'Tracker has shut down — your history is kept'; break;
       case 'api_only':          tip = 'API only mode — scraping disabled'; break;
       case 'scrape_disabled':   tip = 'Scrape disabled by tracker operator'; break;

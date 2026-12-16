@@ -275,7 +275,8 @@ func csvParam(r *http.Request, key string) []string {
 // Returns per-tracker per-field series over the requested window. The server
 // picks the table: fine points (5-min cadence, 14-day retention) for short
 // ranges, daily rollups beyond — so payloads stay bounded however long the
-// range. Omitted trackers/fields = no filter (all recorded).
+// range. Omitted trackers/fields = no filter (all recorded). An opted-out
+// tracker's history is never returned, asked for or not.
 func getHistorySeries(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		rangeKey := r.URL.Query().Get("range")
@@ -302,6 +303,8 @@ func getHistorySeries(d *Deps) http.HandlerFunc {
 
 		trackers := csvParam(r, "trackers")
 		fields := csvParam(r, "fields")
+		hiddenList := hiddenIDs(d)
+		hidden := func(trackerID string) bool { return slices.Contains(hiddenList, trackerID) }
 
 		var points []store.HistoryPoint
 		var err error
@@ -323,7 +326,7 @@ func getHistorySeries(d *Deps) http.HandlerFunc {
 			// Guards against +Inf/NaN rows written before the NumericSnapshot
 			// sanitization existed (a downloaded=0 ratio) — undecodable by
 			// json.Encode, so a single old row would 500 the whole response.
-			if math.IsInf(p.Value, 0) || math.IsNaN(p.Value) {
+			if math.IsInf(p.Value, 0) || math.IsNaN(p.Value) || hidden(p.TrackerID) {
 				continue
 			}
 			k := [2]string{p.TrackerID, p.Field}
@@ -347,13 +350,16 @@ func getHistorySeries(d *Deps) http.HandlerFunc {
 
 		// Connection uptime rides along only when named — see uptimeField.
 		if slices.Contains(fields, uptimeField) {
-			series = append(series, uptimeSeries(d, trackers, since)...)
+			uptime := uptimeSeries(d, trackers, since)
+			series = append(series, slices.DeleteFunc(uptime, func(s *historySeries) bool { return hidden(s.TrackerID) })...)
 		}
 
 		// Point-in-time events (group changes, connection up/down) for the same
 		// trackers/window — the History view draws these as timeline markers and
 		// the Detail page lists them.
 		events, _ := d.DB.EventsSince(trackers, since)
+		outages := seriesOutages(d, trackers, events, since, now)
+		events = slices.DeleteFunc(events, func(e store.TrackerEvent) bool { return hidden(e.TrackerID) })
 		if events == nil {
 			events = []store.TrackerEvent{}
 		}
@@ -366,10 +372,10 @@ func getHistorySeries(d *Deps) http.HandlerFunc {
 			},
 			"series":  series,
 			"events":  events,
-			"outages": seriesOutages(d, trackers, events, since, now),
+			"outages": slices.DeleteFunc(outages, func(o seriesOutage) bool { return hidden(o.TrackerID) }),
 		}
 		if slices.Contains(fields, rankField) {
-			resp["ranks"] = rankStints(d, trackers, now)
+			resp["ranks"] = slices.DeleteFunc(rankStints(d, trackers, now), func(s rankStint) bool { return hidden(s.TrackerID) })
 		}
 		jsonOK(w, resp)
 	}

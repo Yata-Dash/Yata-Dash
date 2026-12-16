@@ -225,14 +225,16 @@ type TrackerView struct {
 
 	// OptedOut is true when this already-configured tracker's host is now on
 	// defs/optout.json — the operator has asked not to be supported. Yata
-	// stops all API + scrape traffic to it; the UI flags the row so the user
-	// knows why it went quiet. OptOutNote carries the public note, if any.
+	// stops all API + scrape traffic to it and shows nothing of it, so only
+	// this, ID and Name are set: Settings → Trackers keeps a bare row to say
+	// why it went and to delete it. OptOutNote carries the public note, if any.
 	OptedOut   bool   `json:"opted_out,omitempty"`
 	OptOutNote string `json:"opted_out_note,omitempty"`
 
 	// Retired is set when this tracker's def records that the site has shut
 	// down. Distinct from OptedOut: nobody asked Yata to stop, there is simply
-	// nothing left to ask. Stats already collected stay visible.
+	// nothing left to ask. Stats already collected stay visible, and it counts
+	// as disabled.
 	Retired     bool   `json:"retired,omitempty"`
 	RetiredDate string `json:"retired_date,omitempty"`
 	RetiredNote string `json:"retired_note,omitempty"`

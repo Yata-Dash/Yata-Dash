@@ -115,11 +115,14 @@ one-liners, and health.
 }
 ```
 
+A tracker whose operator has asked not to be supported isn't listed or counted,
+here or in any other endpoint.
+
 Field notes:
 
 | Field | Meaning |
 |---|---|
-| `status` | `ok` \| `error` \| `disabled` \| `opted_out` \| `retired` \| `no_api` \| `unknown`. Reports on the API only. `retired` = the tracker has shut down (stored stats are kept, nothing is fetched, and it counts as disabled). `no_api` = the tracker's type has no API: scrape-only, hand-entered, or not yet given a type. `unknown` = not refreshed since Yata started; stats are still the stored last-known values. |
+| `status` | `ok` \| `error` \| `disabled` \| `retired` \| `no_api` \| `unknown`. Reports on the API only. `retired` = the tracker has shut down (stored stats are kept, nothing is fetched, and it counts as disabled). `no_api` = the tracker's type has no API: scrape-only, hand-entered, or not yet given a type. `unknown` = not refreshed since Yata started; stats are still the stored last-known values. |
 | `totals` | Covers enabled trackers; one that is disabled or has shut down counts only in `trackers`. |
 | `totals.ok` / `totals.issues` / `totals.no_api` | Enabled trackers whose `status` is `ok` / `error` / `no_api`. `ok` can be below `enabled` with nothing wrong: compare `ok + no_api` with `enabled`. |
 | `error_kind` | Present when `status` is `error`: `http_401`, `http_403`, `http_NNN`, `connection_error`, `timeout`, `parse_error`, `api_error`, `no_key`, … the same kinds the Trackers table shows. |

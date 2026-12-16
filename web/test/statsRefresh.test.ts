@@ -18,6 +18,7 @@ const { document, sent } = openPage(r => {
   if (r.path === '/api/trackers') return { body: [
     { id: 't1', name: 'Alice', url: 'https://example.com', type: 'unit3d', enabled: true },
     { id: 't2', name: 'Bob', url: 'https://bob.example.com', type: 'unit3d', enabled: true },
+    { id: 't3', name: 'Carol', url: '', type: '', enabled: false, targets: null, opted_out: true },
   ] };
   if (r.path === '/api/settings') return { body: {} };
   if (r.path === '/api/auth/status') return { body: { configured: false, authenticated: true } };
@@ -33,6 +34,14 @@ test('the first read is a GET of the stored stats', async () => {
   await until(() => sent.some(r => r.path.startsWith('/api/stats')), 'a stats request');
   const first = sent.find(r => r.path.startsWith('/api/stats'))!;
   assert.deepEqual([first.method, first.path], ['GET', '/api/stats']);
+});
+
+test('an opted-out tracker is only a row in Settings → Trackers', async () => {
+  await until(() => document.getElementById('card-t1') !== null && document.getElementById('trk-row-t1') !== null, 'the trackers');
+  assert.ok(document.getElementById('trk-row-t3'), 'its row');
+  assert.equal(document.getElementById('card-t3'), null);
+  assert.equal(document.getElementById('trow-t3'), null);
+  assert.doesNotMatch(document.getElementById('grid-filters')?.textContent ?? '', /Disabled/);
 });
 
 test('"Updated" says when Yata last fetched, not when the page read it', async () => {

@@ -95,12 +95,14 @@ function populateAddSelect(defs: DefsPayload, filter = '') {
   const match = (td: DefInfo) =>
     !q || td.name.toLowerCase().includes(q) || (td.abbr ?? '').toLowerCase().includes(q) || td.key.toLowerCase().includes(q);
 
+  // A retired tracker's def exists so EXISTING users keep their history
+  // readable, not so a new one can add a site that has shut down. One that has
+  // opted out can't be added either.
+  const addable = (td: DefInfo) => !td.retired && !findOptOut(defs.opt_outs, td.url);
+
   const byType = new Map<string, DefInfo[]>();
   for (const td of defs.trackers) {
-    // A retired tracker's def exists so EXISTING users keep their history
-    // readable, not so a new one can add a site that has shut down.
-    if (td.retired) continue;
-    if (!match(td)) continue;
+    if (!addable(td) || !match(td)) continue;
     if (!byType.has(td.type)) byType.set(td.type, []);
     byType.get(td.type)!.push(td);
   }
@@ -109,10 +111,9 @@ function populateAddSelect(defs: DefsPayload, filter = '') {
     (typeLabels.get(a) ?? a).localeCompare(typeLabels.get(b) ?? b)
   );
 
-  // Retired defs are excluded from the list above, so they must not be counted
-  // here either — searching a shut-down tracker otherwise reported a match and
-  // then showed nothing to select.
-  const matched = defs.trackers.filter(td => !td.retired && match(td)).length;
+  // Counted as listed: searching a shut-down tracker otherwise reported a match
+  // and then showed nothing to select.
+  const matched = defs.trackers.filter(td => addable(td) && match(td)).length;
   let html = `<option value="">${q ? `— ${matched} match${matched === 1 ? '' : 'es'} —` : '— Choose a tracker —'}</option>`;
   html += `<optgroup label="Manual"><option value="__manual__">Add Manually…</option></optgroup>`;
   for (const typeKey of sortedTypes) {

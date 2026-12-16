@@ -50,9 +50,9 @@ func refreshTracker(d *Deps, t models.Tracker, force bool) models.TrackerStatsRe
 
 // storedStats fills resp from what is already stored, without contacting the
 // tracker: the merged fields, when the API layer was last written, and the
-// growth rates if withRates. A tracker that is shut down or opted out gets no
-// rates, which would give ETAs for numbers that no longer move. It reports
-// whether the fields could be read.
+// growth rates if withRates. A tracker that has shut down gets no rates, which
+// would give ETAs for numbers that no longer move. It reports whether the
+// fields could be read.
 func storedStats(d *Deps, trackerID string, resp *models.TrackerStatsResponse, withRates bool) bool {
 	resp.APIUpdatedAt = d.Stats.LayerUpdatedAt(trackerID, models.SourceAPI)
 	merged, err := d.Stats.Merged(trackerID)
@@ -71,17 +71,16 @@ func storedStats(d *Deps, trackerID string, resp *models.TrackerStatsResponse, w
 // uncontactedStats fills resp for a tracker Yata never contacts, and reports
 // whether t is one:
 //   - opted out: its operator asked not to be supported, so no fetch and no
-//     scrape. The stored fields stay, so the page can say why they stopped.
+//     scrape, and nothing stored is returned (see optedOut).
 //   - shut down: there is nothing to refresh, and no failure is recorded,
 //     since a site that is gone is not an outage. Nothing was contacted, so
 //     there is no fetch time; the API layer's time says how old the data is.
 //
-// Neither gets growth rates, which would give ETAs for numbers that no
+// The second gets no growth rates, which would give ETAs for numbers that no
 // longer move.
 func uncontactedStats(d *Deps, t models.Tracker, resp *models.TrackerStatsResponse) bool {
-	if _, opted := d.Reg.OptOut(t.URL); opted {
+	if optedOut(d, t) {
 		resp.ErrorKind, resp.Error = "opted_out", "opted_out"
-		storedStats(d, t.ID, resp, false)
 		return true
 	}
 	if spec, retired := d.Reg.Retired(t.URL); retired {
@@ -105,8 +104,7 @@ func refreshTrackerInCycle(d *Deps, t models.Tracker, force bool, cyc *refreshCy
 	// Checked on every refresh, not only when the tracker is added: a tracker
 	// can be opted out or shut down after it was configured. Neither gets an
 	// alert evaluation, so neither ever fires a "tracker down" alert.
-	_, opted := d.Reg.OptOut(t.URL)
-	logOptOutTransition(d, t, opted)
+	logOptOutTransition(d, t, optedOut(d, t))
 	if uncontactedStats(d, t, &resp) {
 		return resp
 	}
@@ -495,9 +493,10 @@ func evaluateTrackerPins(d *Deps, t models.Tracker, merged models.MergedStats, r
 	}
 	users := cyc.pinUsers(d, t, merged, rates)
 	groupsFor, inviteReqsFor := defLookups(d)
+	paths := pathData(d)
 	rows := make([]notify.PinRow, 0, len(pins))
 	for _, pin := range pins {
-		r := pathways.EvalPin(d.Paths, pin.Hops, users, groupsFor, inviteReqsFor)
+		r := pathways.EvalPin(paths, pin.Hops, users, groupsFor, inviteReqsFor)
 		if r.State != pathways.PinOK || len(r.Steps) == 0 {
 			continue
 		}
@@ -898,15 +897,15 @@ func fillLastStored(d *Deps, resp *models.TrackerStatsResponse) {
 // is about total load, not per-host politeness (that's the rate limiter's job).
 const bulkRefreshConcurrency = 8
 
-// GET /api/stats — every tracker's stored stats and the outcome of its last
-// API contact, keyed by tracker ID. Contacts nothing: the page polls it.
+// GET /api/stats — every shown tracker's stored stats and the outcome of its
+// last API contact, keyed by tracker ID. Contacts nothing: the page polls it.
 func storedBulkStats(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
 		checks, ok := storedChecks(d, w)
 		if !ok {
 			return
 		}
-		trackers := d.Cfg.Trackers()
+		trackers := shownTrackers(d)
 		out := make(map[string]models.TrackerStatsResponse, len(trackers))
 		for _, t := range trackers {
 			out[t.ID] = storedTrackerStats(d, t, checks[t.ID])
@@ -918,7 +917,7 @@ func storedBulkStats(d *Deps) http.HandlerFunc {
 // GET /api/stats/{id} — one tracker's entry from GET /api/stats.
 func storedSingleStats(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		t, ok := d.Cfg.Tracker(chi.URLParam(r, "id"))
+		t, ok := shownTracker(d, chi.URLParam(r, "id"))
 		if !ok {
 			jsonError(w, "tracker not found", http.StatusNotFound)
 			return
@@ -978,7 +977,7 @@ func storedTrackerStats(d *Deps, t models.Tracker, checks map[string]store.Check
 // call it.
 func bulkRefresh(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
-		trackers := d.Cfg.Trackers()
+		trackers := shownTrackers(d)
 		cyc := &refreshCycle{}
 		results := make(map[string]models.TrackerStatsResponse, len(trackers))
 		var mu sync.Mutex
@@ -1008,8 +1007,8 @@ func bulkRefresh(d *Deps) http.HandlerFunc {
 }
 
 // disabledStats is a disabled tracker's entry: nothing is contacted, but its
-// stored stats come back, as for an opted-out tracker, so the dashboard's
-// Disabled filter can show what Yata last had.
+// stored stats come back, so the dashboard's Disabled filter can show what
+// Yata last had.
 func disabledStats(d *Deps, t models.Tracker) models.TrackerStatsResponse {
 	resp := models.TrackerStatsResponse{TrackerID: t.ID, ErrorKind: "disabled", Error: "disabled"}
 	if merged, err := d.Stats.Merged(t.ID); err == nil {
@@ -1025,8 +1024,7 @@ func disabledStats(d *Deps, t models.Tracker) models.TrackerStatsResponse {
 // per-tracker refresh, or a saved tracker.
 func singleRefresh(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id := chi.URLParam(r, "id")
-		t, ok := d.Cfg.Tracker(id)
+		t, ok := shownTracker(d, chi.URLParam(r, "id"))
 		if !ok {
 			jsonError(w, "tracker not found", http.StatusNotFound)
 			return

@@ -138,7 +138,7 @@ func highlightPathways(d *Deps) []pathways.TargetSummary {
 		owned[u.PathwayName] = true
 	}
 	groupsFor, inviteReqsFor := defLookups(d)
-	all := pathways.TargetSummaries(d.Paths, users, owned, groupsFor, inviteReqsFor)
+	all := pathways.TargetSummaries(pathData(d), users, owned, groupsFor, inviteReqsFor)
 
 	skip := notInterestedSet(d)
 	if len(skip) == 0 {
