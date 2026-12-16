@@ -16,6 +16,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -797,20 +798,6 @@ func applyNamedZone(parsed time.Time, raw string) time.Time {
 // Only a TRUTHY value counts: a string with content, a non-empty error object,
 // or boolean true. Empty strings, false, null, 0 and a missing field are all
 // "no error" — the shapes APIs use when they include the field unconditionally.
-// trackerMessage is text a tracker sent about a failure, trimmed and with
-// the tracker's own credentials masked. It goes to the log and the UI, and a
-// message that quotes the key back ("invalid key …") would carry it there;
-// redact.Error masks only URLs.
-func trackerMessage(msg string, t models.Tracker) string {
-	msg = strings.TrimSpace(msg)
-	for _, secret := range []string{t.APIKey, t.SessionCookie} {
-		if s := strings.TrimSpace(secret); s != "" {
-			msg = strings.ReplaceAll(msg, s, "[redacted]")
-		}
-	}
-	return msg
-}
-
 func apiErrorMessage(v any) (string, bool) {
 	const fallback = "API error"
 	switch value := v.(type) {
@@ -837,6 +824,46 @@ func apiErrorMessage(v any) (string, bool) {
 		return fallback, len(value) > 0
 	}
 	return fallback, true // unknown non-nil shape — safer to surface it
+}
+
+// trackerMessage is text a tracker sent about a failure, trimmed and with
+// the tracker's own credentials masked, URL-escaped or not. It goes to the log
+// and the UI, and a message that quotes the key back ("invalid key …") would
+// carry it there; redact.Error masks only URLs.
+func trackerMessage(msg string, t models.Tracker) string {
+	msg = strings.TrimSpace(msg)
+	for _, secret := range []string{t.APIKey, t.SessionCookie} {
+		s := strings.TrimSpace(secret)
+		if s == "" {
+			continue
+		}
+		msg = strings.ReplaceAll(msg, s, "[redacted]")
+		// Servers refuse longer headers, and a long pattern is slow to build.
+		if len(s) <= 16<<10 {
+			msg = credentialPattern(s).ReplaceAllLiteralString(msg, "[redacted]")
+		}
+	}
+	return msg
+}
+
+// credentialPattern matches a credential with any of its characters
+// URL-escaped. Escapers differ in which ones they escape, and in the case of
+// the hex, so no one escaped form is enough.
+func credentialPattern(secret string) *regexp.Regexp {
+	var b strings.Builder
+	for _, r := range secret {
+		c := string(r)
+		fmt.Fprintf(&b, "(?:%s|(?i:", regexp.QuoteMeta(c))
+		for _, x := range []byte(c) {
+			fmt.Fprintf(&b, "%%%02X", x)
+		}
+		b.WriteString(")")
+		if r == ' ' {
+			b.WriteString(`|\+`)
+		}
+		b.WriteString(")")
+	}
+	return regexp.MustCompile(b.String())
 }
 
 // mergeExtended folds an extended-stats response into the core /api/user map.
@@ -926,7 +953,7 @@ type gazelleJSONCommunityStats struct {
 	SeedingSize any `json:"seedingsize"`
 }
 
-func (c *Client) getGazelleJSON(url string, headers map[string]string, identify string, out any) *Error {
+func (c *Client) getGazelleJSON(t models.Tracker, url string, headers map[string]string, identify string, out any) *Error {
 	body, ferr := c.getBody(url, headers, identify)
 	if ferr != nil {
 		return ferr
@@ -944,7 +971,7 @@ func (c *Client) getGazelleJSON(url string, headers map[string]string, identify 
 		if message == "" {
 			message = "api_error"
 		}
-		return errf("api_error", fmt.Errorf("%s", message))
+		return errf("api_error", fmt.Errorf("%s", trackerMessage(message, t)))
 	}
 	if err := json.Unmarshal(env.Response, out); err != nil {
 		return errf("parse_error", err)
@@ -964,7 +991,7 @@ func (c *Client) fetchGazelleJSON(t models.Tracker) (map[string]any, *Error) {
 	base := strings.TrimRight(t.URL, "/") + "/ajax.php?action="
 
 	var index gazelleJSONIndex
-	if ferr := c.getGazelleJSON(base+"index", headers, identify, &index); ferr != nil {
+	if ferr := c.getGazelleJSON(t, base+"index", headers, identify, &index); ferr != nil {
 		return nil, ferr
 	}
 	if index.ID <= 0 {
@@ -972,7 +999,7 @@ func (c *Client) fetchGazelleJSON(t models.Tracker) (map[string]any, *Error) {
 	}
 
 	var user gazelleJSONUser
-	if ferr := c.getGazelleJSON(fmt.Sprintf("%suser&id=%d", base, index.ID), headers, identify, &user); ferr != nil {
+	if ferr := c.getGazelleJSON(t, fmt.Sprintf("%suser&id=%d", base, index.ID), headers, identify, &user); ferr != nil {
 		return nil, ferr
 	}
 	// community_stats is supplementary (its only live use below is seed_size —
@@ -980,7 +1007,7 @@ func (c *Client) fetchGazelleJSON(t models.Tracker) (map[string]any, *Error) {
 	// Gazelle fork supports it (verified failing on Orpheus). A failure here
 	// must not discard the index+user data that already succeeded.
 	var community gazelleJSONCommunityStats
-	_ = c.getGazelleJSON(fmt.Sprintf("%scommunity_stats&userid=%d", base, index.ID), headers, identify, &community)
+	_ = c.getGazelleJSON(t, fmt.Sprintf("%scommunity_stats&userid=%d", base, index.ID), headers, identify, &community)
 
 	joinDate := user.Stats.JoinedDate
 	if len(joinDate) >= 10 {
@@ -1077,21 +1104,21 @@ func (c *Client) fetchGazelleGames(t models.Tracker) (map[string]any, *Error) {
 	headers := map[string]string{"Accept": "application/json", "X-API-Key": key}
 
 	var quick gazelleGamesQuickUser
-	if ferr := c.getGazelleJSON(base+"quick_user", headers, identify, &quick); ferr != nil {
+	if ferr := c.getGazelleJSON(t, base+"quick_user", headers, identify, &quick); ferr != nil {
 		return nil, ferr
 	}
 	if quick.ID <= 0 {
 		return nil, errf("api_error", fmt.Errorf("quick_user response missing user id"))
 	}
 	var ratio gazelleGamesRatio
-	if ferr := c.getGazelleJSON(base+"user_stats_ratio", headers, identify, &ratio); ferr != nil {
+	if ferr := c.getGazelleJSON(t, base+"user_stats_ratio", headers, identify, &ratio); ferr != nil {
 		return nil, ferr
 	}
 	// user is supplementary (join date, gold/share score, achievements,
 	// HNRs/invites) — the core uploaded/downloaded/ratio/buffer numbers above
 	// already succeeded, so a failure here must not discard them.
 	var user gazelleGamesUser
-	_ = c.getGazelleJSON(fmt.Sprintf("%suser&id=%d", base, quick.ID), headers, identify, &user)
+	_ = c.getGazelleJSON(t, fmt.Sprintf("%suser&id=%d", base, quick.ID), headers, identify, &user)
 
 	joinDate := user.Stats.JoinedDate
 	if len(joinDate) >= 10 {
