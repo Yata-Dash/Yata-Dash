@@ -9,6 +9,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 ### Added
 
 - **YemaPT**: API only.
+- **Crumbs**: API only. Its ranks count actual upload, not credit.
 - **C411 shows the class you chose** as a badge on its card, table row and Detail page.
 - **C411's grades are its ranks**, Bronze I to Gold 411, with the share of your challenge tree done as the target.
 - **Traxary sites show your upload group** beside your rank, PeerGarden's in its own green.
@@ -28,6 +29,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 - **No made-up ratio or buffer**: a tracker whose answer leaves out the download count no longer shows ∞ and its whole upload as buffer.
 - **An older refresh can't overwrite a newer one** when you refresh the same tracker twice.
+- **Gazelle sites no longer show 0 for what they don't report**: the buffer is worked out, missing tokens are left out, and having downloaded nothing is a ratio of ∞.
 - **No "Updated just now"** when Yata hasn't contacted any tracker.
 - **The totals' 7-day changes and trends leave out disabled trackers**, as the totals do.
 

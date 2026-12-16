@@ -254,6 +254,9 @@ func mergeCustomAPI(dst *CustomAPI, over *CustomAPI) {
 		dst.ClassField = over.ClassField
 		dst.ClassFields = append([]string(nil), over.ClassFields...)
 	}
+	if len(over.AjaxActions) > 0 {
+		dst.AjaxActions = append(append([]string{}, dst.AjaxActions...), over.AjaxActions...)
+	}
 	if len(over.RequiredFields) > 0 {
 		dst.RequiredFields = append(append([]string{}, dst.RequiredFields...), over.RequiredFields...)
 	}

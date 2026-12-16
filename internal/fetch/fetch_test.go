@@ -492,6 +492,102 @@ func TestFetchGazelleJSONCommunityStatsFailureIsNotFatal(t *testing.T) {
 	}
 }
 
+// forkFetch fetches from a made-up Gazelle fork whose def adds defExtra, with
+// the given stats in its user answer. It returns the stats and how often each
+// action was asked for.
+func forkFetch(t *testing.T, defExtra, userStats string) (map[string]any, map[string]int) {
+	t.Helper()
+	seen := map[string]int{}
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		action := r.URL.Query().Get("action")
+		seen[action]++
+		switch action {
+		case "index":
+			fmt.Fprint(w, `{"status":"success","response":{"username":"alice","id":42,"passkey":"hush",
+				"notifications":{"messages":2,"notifications":0},
+				"userstats":{"ratio":-1,"bonusPoints":12.5,"tokens":3,"class":"Crust"}}}`)
+		case "user":
+			fmt.Fprintf(w, `{"status":"success","response":{"username":"alice","stats":{%s},
+				"personal":{"class":"Crust"},"community":{"seeding":1}}}`, userStats)
+		case "rank_progress":
+			fmt.Fprint(w, `{"status":"success","response":{"actual":1073741824,"seeding":99,"hnr":{"open":1}}}`)
+		default:
+			fmt.Fprint(w, `{"status":"failure","error":"failure","response":[]}`)
+		}
+	}))
+	t.Cleanup(ts.Close)
+	dir := t.TempDir()
+	for name, body := range map[string]string{
+		"types/gazelle_json.json": `{"schema_version":1,"key":"gazelle_json","label":"Gazelle","api":{"kind":"gazelle_json"}}`,
+		"trackers/bakery.json": fmt.Sprintf(`{"schema_version":1,"key":"bakery","name":"Bakery","abbr":"BK",
+			"url":%q,"type":"gazelle_json"%s}`, ts.URL, defExtra),
+	} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reg, err := defs.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, ferr := NewClient(reg, "").Fetch(models.Tracker{URL: ts.URL, Type: "gazelle_json", APIKey: "sekrit"})
+	if ferr != nil {
+		t.Fatalf("Fetch: %v", ferr)
+	}
+	return data, seen
+}
+
+// TestFetchGazelleJSONDefMappings: a def can ask for more of ajax.php's actions
+// and map values out of any answer, without replacing what the fetcher reads.
+func TestFetchGazelleJSONDefMappings(t *testing.T) {
+	data, seen := forkFetch(t, `,
+		"api":{"ajax_actions":["rank_progress","not_there"],
+			"field_map":{"index.userstats.bonusPoints":"bonus_points","index.userstats.tokens":"fl_tokens",
+				"rank_progress.hnr.open":"hit_and_runs","rank_progress.seeding":"seeding","not_there.x":"invites"},
+			"byte_fields":{"rank_progress.actual":"real_uploaded"},
+			"bool_fields":{"index.notifications.messages":"unread_mail","index.notifications.notifications":"unread_notifications"}},
+		"capabilities":{"api_stats_omit":["seed_size"]}`,
+		`"uploaded":3221225472,"downloaded":1073741824,"ratio":3`)
+	for key, want := range map[string]any{
+		"bonus_points": 12.5, "fl_tokens": 3.0, "hit_and_runs": 1, "real_uploaded": "1.00 GiB",
+		"unread_mail": "true", "unread_notifications": "false", "seeding": 1, "uploaded": "3.00 GiB",
+	} {
+		if data[key] != want {
+			t.Errorf("%s = %#v, want %#v", key, data[key], want)
+		}
+	}
+	for _, key := range []string{"invites", "passkey", "seed_size"} {
+		if v, ok := data[key]; ok {
+			t.Errorf("%s = %#v, want it left out", key, v)
+		}
+	}
+	if seen["rank_progress"] != 1 || seen["community_stats"] != 0 {
+		t.Errorf("requests = %v, want one rank_progress, and no community_stats for a def without a seed size", seen)
+	}
+}
+
+// TestFetchGazelleJSONUnreportedStats: a stat the fork doesn't report isn't
+// shown as 0, and having downloaded nothing is an infinite ratio, not none.
+func TestFetchGazelleJSONUnreportedStats(t *testing.T) {
+	data, seen := forkFetch(t, "", `"uploaded":3221225472,"downloaded":0,"ratio":0`)
+	if data["ratio"] != "Infinity" || data["buffer"] != "3.00 GiB" {
+		t.Errorf("ratio = %#v, buffer = %#v, want Infinity and 3.00 GiB", data["ratio"], data["buffer"])
+	}
+	if v, ok := data["fl_tokens"]; ok {
+		t.Errorf("fl_tokens = %#v, want it left out", v)
+	}
+	if seen["community_stats"] != 1 {
+		t.Errorf("requests = %v, want community_stats tried once", seen)
+	}
+	data, _ = forkFetch(t, "", `"uploaded":0,"downloaded":0,"ratio":0`)
+	if v, ok := data["ratio"]; ok {
+		t.Errorf("ratio with no traffic = %#v, want none", v)
+	}
+}
+
 // TestFetchGazelleJSONToleratesStringRatio covers a fork whose
 // user.stats.ratio comes back as a JSON string ("38.17869") where
 // every other observed gazelle_json fork sends a number, which would

@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -302,6 +303,10 @@ func validateType(td TypeDef) error {
 // package handles each.
 var AuthMethods = []string{"session_cookie", "api_key_query", "api_key_header", "api_key_header_raw", "api_key_json_rpc"}
 
+// ajaxAction is an ajax.php action's name alone: it goes into the request as
+// written, so nothing that could add to the query.
+var ajaxAction = regexp.MustCompile(`^[a-z0-9_]+$`)
+
 // validateCustomAPI checks the auth settings of a custom API block. complete
 // means the block is what a fetch will use, so what an auth method depends on
 // must be there too; a partial block only needs what it sets to be valid.
@@ -315,6 +320,11 @@ func validateCustomAPI(field string, api *CustomAPI, complete bool) error {
 	}
 	if api.Method != "" && api.Method != "GET" && api.Method != "POST" {
 		return fmt.Errorf("%s.method must be GET or POST, got %q", field, api.Method)
+	}
+	for _, a := range api.AjaxActions {
+		if !ajaxAction.MatchString(a) {
+			return fmt.Errorf("%s.ajax_actions must be plain action names such as \"class_progress\", got %q", field, a)
+		}
 	}
 	if !complete {
 		return nil

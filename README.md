@@ -184,6 +184,7 @@ If you are a tracker on this list and wish to approve or ask to opt out entirely
 | BroadcastTheNet | Custom API | No | 5/6 | API only | JSON-RPC userInfo; 150 API calls per hour |
 | C411 | Custom API | No | 1/1 | API only |  |
 | CapybaraBR | UNIT3D | No | 3/5 | API only |  |
+| Crumbs | Gazelle (ajax.php) | No | 3/3 | API only | Ranks count actual upload, not credit |
 | DarkPeers | UNIT3D | Yes | 3/6 (4 scraped) | 180min |  |
 | DreadVault | UNIT3D | No | 3/6 (4 scraped) | Default |  |
 | GazelleGames | GazelleGames | No | 1/1 | API only |  |

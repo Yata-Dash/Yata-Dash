@@ -621,6 +621,13 @@ type CustomAPI struct {
 	// instead of a generic one when success_field doesn't match.
 	ErrorMessageField string `json:"error_message_field,omitempty"`
 
+	// AjaxActions are further ajax.php actions to request on a gazelle_json
+	// tracker, for what a fork reports beside the stock answers. The mappings
+	// below then read every answer, each path starting with its action:
+	// "index.userstats.tokens", "class_progress.actual". Best-effort: one that
+	// fails leaves its fields out.
+	AjaxActions []string `json:"ajax_actions,omitempty"`
+
 	// FieldMap maps JSON response paths (dot notation) → canonical field names.
 	FieldMap map[string]string `json:"field_map,omitempty"`
 	// SumFields maps canonical field → JSON paths summed as integers.

@@ -911,10 +911,11 @@ type gazelleJSONEnvelope struct {
 }
 
 type gazelleJSONIndex struct {
-	Username    string  `json:"username"`
-	ID          int     `json:"id"`
-	GiftTokens  float64 `json:"giftTokens"`
-	MeritTokens float64 `json:"meritTokens"`
+	Username string `json:"username"`
+	ID       int    `json:"id"`
+	// nil on a fork that doesn't report them, which isn't a count of 0.
+	GiftTokens  *float64 `json:"giftTokens"`
+	MeritTokens *float64 `json:"meritTokens"`
 }
 
 type gazelleJSONUser struct {
@@ -925,9 +926,9 @@ type gazelleJSONUser struct {
 		Downloaded int64  `json:"downloaded"`
 		// Ratio and requiredRatio are numbers on Redacted and Orpheus, but some
 		// forks send them as JSON strings ("38.17869") — accept either.
-		Ratio         any   `json:"ratio"`
-		Buffer        int64 `json:"buffer"`
-		RequiredRatio any   `json:"requiredRatio"`
+		Ratio         any    `json:"ratio"`
+		Buffer        *int64 `json:"buffer"` // nil on a fork that doesn't report it
+		RequiredRatio any    `json:"requiredRatio"`
 	} `json:"stats"`
 	Personal struct {
 		Class   string `json:"class"`
@@ -991,8 +992,28 @@ func (c *Client) fetchGazelleJSON(t models.Tracker) (map[string]any, *Error) {
 	}
 	base := strings.TrimRight(t.URL, "/") + "/ajax.php?action="
 
+	// Every answer as sent, under its action, for the def's own mappings.
+	answers := map[string]any{}
+	get := func(action, params string, out any) *Error {
+		var raw json.RawMessage
+		if ferr := c.getGazelleJSON(t, base+action+params, headers, identify, &raw); ferr != nil {
+			return ferr
+		}
+		var answer map[string]any
+		if json.Unmarshal(raw, &answer) == nil {
+			answers[action] = answer
+		}
+		if out == nil {
+			return nil
+		}
+		if err := json.Unmarshal(raw, out); err != nil {
+			return errf("parse_error", err)
+		}
+		return nil
+	}
+
 	var index gazelleJSONIndex
-	if ferr := c.getGazelleJSON(t, base+"index", headers, identify, &index); ferr != nil {
+	if ferr := get("index", "", &index); ferr != nil {
 		return nil, ferr
 	}
 	if index.ID <= 0 {
@@ -1000,15 +1021,19 @@ func (c *Client) fetchGazelleJSON(t models.Tracker) (map[string]any, *Error) {
 	}
 
 	var user gazelleJSONUser
-	if ferr := c.getGazelleJSON(t, fmt.Sprintf("%suser&id=%d", base, index.ID), headers, identify, &user); ferr != nil {
+	if ferr := get("user", fmt.Sprintf("&id=%d", index.ID), &user); ferr != nil {
 		return nil, ferr
 	}
 	// community_stats is supplementary (its only live use below is seed_size —
 	// leeching/seeding/snatched already come from `user` above), and not every
 	// Gazelle fork supports it (verified failing on Orpheus). A failure here
-	// must not discard the index+user data that already succeeded.
+	// must not discard the index+user data that already succeeded. A def that
+	// says its tracker has no seed size saves the request.
 	var community gazelleJSONCommunityStats
-	_ = c.getGazelleJSON(t, fmt.Sprintf("%scommunity_stats&userid=%d", base, index.ID), headers, identify, &community)
+	if td, ok := c.Registry.TrackerByURL(t.URL); !ok || td.Capabilities == nil ||
+		!slices.Contains(td.Capabilities.APIStatsOmit, "seed_size") {
+		_ = get("community_stats", fmt.Sprintf("&userid=%d", index.ID), &community)
+	}
 
 	joinDate := user.Stats.JoinedDate
 	if len(joinDate) >= 10 {
@@ -1020,7 +1045,7 @@ func (c *Client) fetchGazelleJSON(t models.Tracker) (map[string]any, *Error) {
 		"group":            user.Personal.Class,
 		"uploaded":         parse.BytesToSize(user.Stats.Uploaded),
 		"downloaded":       parse.BytesToSize(user.Stats.Downloaded),
-		"buffer":           parse.BytesToSize(user.Stats.Buffer),
+		"buffer":           parse.BytesToSize(max(user.Stats.Uploaded-user.Stats.Downloaded, 0)),
 		"ratio":            parse.AnyFloat(user.Stats.Ratio),
 		"required_ratio":   parse.AnyFloat(user.Stats.RequiredRatio),
 		"join_date":        joinDate,
@@ -1034,13 +1059,51 @@ func (c *Client) fetchGazelleJSON(t models.Tracker) (map[string]any, *Error) {
 		"forum_posts":      user.Community.Posts,
 		"groups_uploaded":  user.Community.Groups,
 		"perfect_flacs":    user.Community.PerfectFLACs,
-		"fl_tokens":        index.GiftTokens + index.MeritTokens,
+	}
+	if user.Stats.Buffer != nil {
+		out["buffer"] = parse.BytesToSize(*user.Stats.Buffer)
+	}
+	// Nothing downloaded yet: forks answer 0 or -1, which would read as the
+	// worst ratio there is.
+	if user.Stats.Downloaded == 0 {
+		delete(out, "ratio")
+		if user.Stats.Uploaded > 0 {
+			out["ratio"] = "Infinity"
+		}
+	}
+	if index.GiftTokens != nil || index.MeritTokens != nil {
+		tokens := 0.0
+		for _, n := range []*float64{index.GiftTokens, index.MeritTokens} {
+			if n != nil {
+				tokens += *n
+			}
+		}
+		out["fl_tokens"] = tokens
 	}
 	if user.Personal.Warned {
 		out["warnings"] = 1
 	}
 	if size, ok := community.SeedingSize.(string); ok && strings.TrimSpace(size) != "" {
 		out["seed_size"] = size
+	}
+
+	// The def's own mappings, over every answer. They fill gaps only, as on a
+	// UNIT3D tracker.
+	if api := c.Registry.ResolveCustomAPI(t.URL, t.Type); api != nil {
+		for _, action := range api.AjaxActions {
+			_ = get(action, "", nil)
+		}
+		mapped, _ := mapPaths(answers, api)
+		for jsonPath, canonical := range api.BoolFields {
+			if v := nested(answers, jsonPath); v != nil {
+				mapped[canonical] = strconv.FormatBool(anyTruthy(v))
+			}
+		}
+		for k, v := range mapped {
+			if _, ok := out[k]; !ok {
+				out[k] = v
+			}
+		}
 	}
 	return out, nil
 }
