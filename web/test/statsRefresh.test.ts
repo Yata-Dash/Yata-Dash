@@ -9,9 +9,10 @@ import { openPage, until } from './page.ts';
 const now = () => Math.floor(Date.now() / 1000);
 const entry = (fetchedAt: number) =>
   ({ tracker_id: 't1', ok: true, fields: { ratio: { value: 2, source: 'api', updated_at: fetchedAt } }, fetched_at: fetchedAt });
+let contacted = true;
 const { document, sent } = openPage(r => {
   if (r.path === '/api/stats') return { body: { t1: entry(now() - 300), t2: { tracker_id: 't2', ok: false, error_kind: 'http_500', fields: {}, fetched_at: now() - 300 } } };
-  if (r.path === '/api/stats/refresh' && r.method === 'POST') return { body: { t1: entry(now()) } };
+  if (r.path === '/api/stats/refresh' && r.method === 'POST') return { body: { t1: entry(contacted ? now() : 0) } };
   if (r.path === '/api/stats/t1/refresh' && r.method === 'POST') return { body: entry(now()) };
   if (r.path === '/api/stats/t2/refresh' && r.method === 'POST') return { body: { ...entry(now()), tracker_id: 't2' } };
   if (r.path === '/api/trackers') return { body: [
@@ -68,4 +69,15 @@ test('a table row expands on a click, and its name opens Detail without collapsi
   row()!.querySelector('[data-click="openTrackerDetail"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
   assert.ok(state.expandedRows.has('t1'), 'the name click did not reach the row');
   assert.notEqual(document.getElementById('view-detail')?.style.display, 'none', 'Detail is showing');
+});
+
+test("with no tracker ever contacted, nothing is said to be updated", async () => {
+  contacted = false;
+  const btn = document.getElementById('refresh-btn') as HTMLButtonElement;
+  await until(() => !btn.disabled, 'the button enabled');
+  const before = sent.length;
+  btn.dispatchEvent(new Event('click'));
+  await until(() => sent.slice(before).some(r => r.path === '/api/stats/refresh') && !btn.disabled, 'the Refresh answered');
+  const stamp = document.getElementById('last-refresh')!;
+  assert.deepEqual([stamp.textContent, stamp.title], ['', '']);
 });
