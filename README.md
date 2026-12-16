@@ -153,7 +153,7 @@ Reaching Yata by a **domain or Tailscale name** (rather than an IP or `localhost
 
 - **API** — `/api/summary` for Homepage, Homarr, Uptime Kuma or your own scripts, and `/api/history/series` for Grafana. You choose what each token may use; none can change settings or see credentials. See the **[API reference](docs/API.md)**.
 - **qui** — live qBittorrent seed-size bars and per-tracker problem counts (unregistered, tracker down/error) for alert rules.
-- **Prowlarr / Jackett** — import your indexer list, credentials included, so trackers arrive ready to go.
+- **Prowlarr / Jackett** — import your indexer list, credentials included, so trackers arrive ready to go. (Prowlarr hides the API keys of some trackers: enter those yourself.)
 - **Webhooks** — Discord, Telegram, Gotify or any JSON endpoint, for alerts and the weekly digest.
 
 ## For tracker staff
