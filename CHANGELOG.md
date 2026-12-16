@@ -17,7 +17,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 ### Changed
 
-- **Invite routes ask for the rank that opens the invite forum**, on whichever track you climb: Aither, AnimeBytes, Blutopia, BTN, DarkPeers, GazelleGames, Homie Help Desk, Luminarr, Orpheus, ReelFliX and upload.cx.
+- **Invite routes ask for the rank that opens the invite forum**, on whichever track you climb: Aither, AnimeBytes, Blutopia, BTN, DarkPeers, GazelleGames, Homie Help Desk, Luminarr, Orpheus, ReelFliX, upload.cx and Zenith.
 - **Invite routes count the rank you hold**, even if your stats have dropped since. A rank you buy, as on BTN, counts once you hold it, not when you can afford it.
 - **Prowlarr import**: paste a key Prowlarr hides right into the list. Usenet indexers are no longer listed.
 - **Zenith's new ranks**: after Explorer, a seed size path and an upload path, with no ratio to keep.
