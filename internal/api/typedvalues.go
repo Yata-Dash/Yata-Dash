@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"strconv"
@@ -179,11 +180,25 @@ func ageDays(s string) (int, bool) {
 	return int(math.Ceil(*secs / 86400)), true
 }
 
+// isRedacted reports whether a secret is only asterisks, like the "********"
+// Prowlarr sends for a key it hides.
+func isRedacted(secret string) bool {
+	secret = strings.TrimSpace(secret)
+	return secret != "" && strings.Trim(secret, "*") == ""
+}
+
 // validateTrackerPayload is the shape check for everything typed. It runs
 // before applyPayload so a bad value is refused as a 400 naming the field
 // and nothing is written — a config half-updated by a rejected request would
 // be worse than either outcome.
 func validateTrackerPayload(p *trackerPayload) error {
+	// Refused rather than dropped: on an edit, "" would clear the stored one.
+	if p.APIKey != nil && isRedacted(*p.APIKey) {
+		return errors.New("the API key is only asterisks, a placeholder for a hidden key; enter the real one")
+	}
+	if p.SessionCookie != nil && isRedacted(*p.SessionCookie) {
+		return errors.New("the session cookie is only asterisks, a placeholder for a hidden cookie; enter the real one")
+	}
 	if p.ManualStats != nil {
 		clean, err := sanitizeManualStats(*p.ManualStats)
 		if err != nil {
