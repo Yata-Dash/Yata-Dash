@@ -381,6 +381,7 @@ const IMPORT_SOURCES: Record<ImportKey, ImportSource> = {
 };
 
 const _importLists: Record<ImportKey, ProwlarrIndexer[]> = { prowlarr: [], jackett: [] };
+const _importing = new Set<ImportKey>(); // a second import meanwhile would add its trackers twice
 let _optOuts: OptOutEntry[] = [];
 let _typeLabels: Record<string, string> = {}; // type key → human label
 let _defsMetaLoaded = false;
@@ -537,39 +538,62 @@ export async function fetchImportIndexers(key: ImportKey): Promise<void> {
 
   _importLists[key] = data;
   if (!data.length) {
-    results.innerHTML = `<span style="font-size:12px;color:var(--text3)">${src.label} returned no indexers</span>`;
+    results.innerHTML = `<span style="font-size:12px;color:var(--text3)">${src.label} returned no torrent indexers</span>`;
     return;
   }
   renderImportResults(key, results);
   updateImportBtn(key);
 }
 
-function renderImportResults(key: ImportKey, results: HTMLElement): void {
+/** Draws the list. A freshly fetched one ticks the private trackers it has a
+ *  credential for; after an import, `ticked` is what the user had ticked. */
+function renderImportResults(key: ImportKey, results: HTMLElement, ticked?: ProwlarrIndexer[]): void {
   results.innerHTML = _importLists[key].map((ix, i) => {
     const optedOut = !!findOptOut(_optOuts, ix.base_url);
     const disabled = ix.already_added || optedOut;
-    const checked = !disabled && ix.privacy === 'private' && (ix.has_api_key || !!ix.session_cookie);
+    const askKey = !disabled && !!ix.api_key_masked;
+    const checked = !disabled && (ticked ? ticked.includes(ix)
+      : ix.privacy === 'private' && (ix.has_api_key || !!ix.session_cookie));
     const badges: string[] = [];
     if (ix.def_key)        badges.push(`<span class="prowlarr-badge def">✓ ${esc(ix.def_key)} def</span>`);
     if (ix.def_key && approvalWarns(ix.def_approval))
       badges.push(`<span class="prowlarr-badge approval" title="${esc(approvalTitle(ix.def_approval))}">⚠ not approved</span>`);
     if (ix.has_api_key)    badges.push(`<span class="prowlarr-badge key">has API key</span>`);
     if (ix.api_key_masked)
-      badges.push(`<span class="prowlarr-badge masked" title="Prowlarr doesn't share this key. Add it via Edit after importing.">key masked by Prowlarr</span>`);
+      badges.push(`<span class="prowlarr-badge masked" title="Prowlarr doesn't share this key. ${askKey ? 'Paste it here, or add it via Edit after importing.' : 'Add it via Edit.'}">key masked by Prowlarr</span>`);
     if (ix.session_cookie) badges.push(`<span class="prowlarr-badge key">has cookie</span>`);
     // Public and private are the difference between a tracker worth watching
     // and one anybody can reach, so they should not look identical.
     if (ix.privacy)        badges.push(`<span class="prowlarr-badge privacy privacy-${esc(ix.privacy)}">${esc(ix.privacy)}</span>`);
     if (ix.already_added)  badges.push(`<span class="prowlarr-badge added">✓ added</span>`);
     if (optedOut)          badges.push(`<span class="prowlarr-badge optout">opted out</span>`);
-    return `<label class="prowlarr-row${disabled ? ' disabled' : ''}">
+    const row = `<label class="prowlarr-row${disabled ? ' disabled' : ''}">
       <input type="checkbox" class="prowlarr-check" value="${i}" ${checked ? 'checked' : ''} ${disabled ? 'disabled' : ''}
         data-change="updateImportBtn" data-id="${esc(key)}">
       <span class="prowlarr-name">${esc(ix.name)}</span>
       <span class="prowlarr-url">${esc(ix.base_url)}</span>
       <span class="prowlarr-badges">${badges.join('')}</span>
     </label>`;
+    if (!askKey) return row;
+    return `<div class="prowlarr-ask">${row}
+      <input type="password" class="form-input prowlarr-ask-key" value="${esc(ix.api_key ?? '')}" autocomplete="new-password"
+        placeholder="Paste its API key" aria-label="API key for ${esc(ix.name)}"
+        data-input="importKeyTyped" data-id="${esc(key)}" data-index="${i}">
+    </div>`;
   }).join('');
+}
+
+/** A key Prowlarr hides, typed into its row. It is kept with the indexer, so it
+ *  is imported like any other and is still there if the import fails, and it
+ *  ticks the row: nobody pastes a key for a tracker they don't want. */
+function importKeyTyped(el: HTMLInputElement): void {
+  const key = idOf(el) as ImportKey;
+  const ix = _importLists[key][Number(el.dataset['index'])];
+  if (!ix) return;
+  ix.api_key = el.value.trim();
+  const box = el.parentElement?.querySelector<HTMLInputElement>('.prowlarr-check');
+  if (box) box.checked = ix.api_key !== '';
+  updateImportBtn(key);
 }
 
 export function updateImportBtn(key: ImportKey): void {
@@ -577,12 +601,13 @@ export function updateImportBtn(key: ImportKey): void {
   const results = document.getElementById(`${key}-results`);
   if (!btn || !results) return;
   const n = results.querySelectorAll<HTMLInputElement>('.prowlarr-check:checked').length;
+  if (_importing.has(key)) return;
   btn.textContent = `Import ${n} selected`;
   btn.disabled = n === 0;
 }
 
 export async function importSelected(key: ImportKey): Promise<void> {
-  if (!_deps) return;
+  if (!_deps || _importing.has(key)) return;
   const results = document.getElementById(`${key}-results`);
   if (!results) return;
   const checks = [...results.querySelectorAll<HTMLInputElement>('.prowlarr-check:checked')];
@@ -593,7 +618,23 @@ export async function importSelected(key: ImportKey): Promise<void> {
 
   const btn = document.getElementById(`${key}-import-btn`) as HTMLButtonElement | null;
   if (btn) { btn.disabled = true; btn.textContent = 'Importing…'; }
+  // The list is what is being sent, so it can't be changed or fetched again
+  // until that is done. Drawing it again turns its inputs back on.
+  _importing.add(key);
+  const fetchBtn = document.getElementById(`${key}-fetch-btn`) as HTMLButtonElement | null;
+  if (fetchBtn) fetchBtn.disabled = true;
+  results.querySelectorAll<HTMLInputElement>('input').forEach(i => { i.disabled = true; });
+  try {
+    await importAll(selected, _deps);
+  } finally {
+    _importing.delete(key);
+    if (fetchBtn) fetchBtn.disabled = false;
+    renderImportResults(key, results, selected); // "already added" rows disabled
+    updateImportBtn(key);
+  }
+}
 
+async function importAll(selected: ProwlarrIndexer[], deps: TabDeps): Promise<void> {
   let imported = 0, failed = 0;
   for (const ix of selected) {
     // Type comes from the def match server-side; manual ones default unit3d.
@@ -609,14 +650,12 @@ export async function importSelected(key: ImportKey): Promise<void> {
     else failed++;
   }
 
-  _deps.toast(
+  deps.toast(
     failed ? `${imported} imported, ${failed} failed` : `${imported} imported`,
     failed ? 'error' : 'success',
   );
-  await _deps.loadTrackers(); // refreshes trackers table + dashboard state
-  await _deps.loadScrapeStatus(); // newly-imported trackers' scrape badges start correct, not stale
-  renderImportResults(key, results); // re-render with "already added" rows disabled
-  updateImportBtn(key);
+  await deps.loadTrackers(); // refreshes trackers table + dashboard state
+  await deps.loadScrapeStatus(); // newly-imported trackers' scrape badges start correct, not stale
 }
 
 // The actions this tab's markup names (utils/actions.ts).
@@ -626,6 +665,9 @@ registerActions('click', {
   trkConfirmDelete: el => { void trkConfirmDelete(idOf(el)); },
   trkTest: el => { void trkTest(idOf(el)); },
   trkToggleEnabled: el => { void trkToggleEnabled(idOf(el)); },
+});
+registerActions('input', {
+  importKeyTyped: el => importKeyTyped(el as HTMLInputElement),
 });
 registerActions('change', {
   updateImportBtn: el => updateImportBtn(idOf(el) as ImportKey),

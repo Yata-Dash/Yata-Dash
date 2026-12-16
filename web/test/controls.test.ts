@@ -120,6 +120,7 @@ const REBUILT = ['web/src/views/table.ts', 'web/src/views/grid.ts',
   'web/src/components/trackersTab.ts', 'web/src/components/profile.ts'];
 const NOT_REBUILT: { file: string; cls: string; why: string }[] = [
   { file: 'web/src/components/trackersTab.ts', cls: 'prowlarr-check', why: 'the import list, rebuilt only when it is fetched again' },
+  { file: 'web/src/components/trackersTab.ts', cls: 'prowlarr-ask-key', why: 'in the same list' },
 ];
 
 test('every control a refresh rebuilds can be found again by keepFocus', () => {
