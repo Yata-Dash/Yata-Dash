@@ -147,3 +147,31 @@ test('a key pasted for a masked indexer ticks it, is imported, and is kept if th
   assert.deepEqual(added().at(-1), ['Dave', 'dave-key']);
   assert.equal(boxes().length, 0, 'an added one asks no more');
 });
+
+test('a running import cannot be changed or started again, and leaves an unticked row unticked', async () => {
+  (page.document.getElementById('prowlarr-url') as HTMLInputElement).value = 'http://192.0.2.1:8080';
+  (page.document.getElementById('prowlarr-key') as HTMLInputElement).value = 'k';
+  await tab.fetchImportIndexers('prowlarr');
+  const inputs = () => [...page.document.querySelectorAll<HTMLInputElement>('#prowlarr-results input')];
+  const checks = () => [...page.document.querySelectorAll<HTMLInputElement>('#prowlarr-results .prowlarr-check')];
+  const key = () => page.document.querySelector<HTMLInputElement>('#prowlarr-results .prowlarr-ask-key')!;
+  const btn = $('#prowlarr-import-btn') as HTMLButtonElement;
+  const fetchBtn = $('#prowlarr-fetch-btn') as HTMLButtonElement;
+  key().value = 'dave-key';
+  key().dispatchEvent(new Event('input', { bubbles: true }));
+  checks()[2]!.checked = false; // Dave, left out after all
+  checks()[0]!.checked = true;  // Alice, without a key
+
+  page.sent.length = 0;
+  const running = tab.importSelected('prowlarr');
+  assert.ok(inputs().every(i => i.disabled) && fetchBtn.disabled, 'the list is locked');
+  key().dispatchEvent(new Event('input', { bubbles: true }));
+  assert.equal(btn.disabled, true);
+  assert.equal(btn.textContent, 'Importing…');
+  await tab.importSelected('prowlarr');
+  await running;
+  assert.deepEqual(page.sent.filter(r => r.method === 'POST').map(r => r.body.name), ['Alice', 'Erin'], 'each added once');
+  assert.deepEqual(checks().map(c => c.checked), [false, false, false, false]);
+  assert.equal(key().value, 'dave-key');
+  assert.ok(!key().disabled && !fetchBtn.disabled, 'and unlocked after');
+});

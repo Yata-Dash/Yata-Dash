@@ -381,6 +381,7 @@ const IMPORT_SOURCES: Record<ImportKey, ImportSource> = {
 };
 
 const _importLists: Record<ImportKey, ProwlarrIndexer[]> = { prowlarr: [], jackett: [] };
+const _importing = new Set<ImportKey>(); // a second import meanwhile would add its trackers twice
 let _optOuts: OptOutEntry[] = [];
 let _typeLabels: Record<string, string> = {}; // type key → human label
 let _defsMetaLoaded = false;
@@ -544,13 +545,15 @@ export async function fetchImportIndexers(key: ImportKey): Promise<void> {
   updateImportBtn(key);
 }
 
-function renderImportResults(key: ImportKey, results: HTMLElement): void {
+/** Draws the list. A freshly fetched one ticks the private trackers it has a
+ *  credential for; after an import, `ticked` is what the user had ticked. */
+function renderImportResults(key: ImportKey, results: HTMLElement, ticked?: ProwlarrIndexer[]): void {
   results.innerHTML = _importLists[key].map((ix, i) => {
     const optedOut = !!findOptOut(_optOuts, ix.base_url);
     const disabled = ix.already_added || optedOut;
     const askKey = !disabled && !!ix.api_key_masked;
-    const checked = !disabled && ((askKey && !!ix.api_key) // typed into the list
-      || (ix.privacy === 'private' && (ix.has_api_key || !!ix.session_cookie)));
+    const checked = !disabled && (ticked ? ticked.includes(ix)
+      : ix.privacy === 'private' && (ix.has_api_key || !!ix.session_cookie));
     const badges: string[] = [];
     if (ix.def_key)        badges.push(`<span class="prowlarr-badge def">✓ ${esc(ix.def_key)} def</span>`);
     if (ix.def_key && approvalWarns(ix.def_approval))
@@ -598,12 +601,13 @@ export function updateImportBtn(key: ImportKey): void {
   const results = document.getElementById(`${key}-results`);
   if (!btn || !results) return;
   const n = results.querySelectorAll<HTMLInputElement>('.prowlarr-check:checked').length;
+  if (_importing.has(key)) return;
   btn.textContent = `Import ${n} selected`;
   btn.disabled = n === 0;
 }
 
 export async function importSelected(key: ImportKey): Promise<void> {
-  if (!_deps) return;
+  if (!_deps || _importing.has(key)) return;
   const results = document.getElementById(`${key}-results`);
   if (!results) return;
   const checks = [...results.querySelectorAll<HTMLInputElement>('.prowlarr-check:checked')];
@@ -614,7 +618,23 @@ export async function importSelected(key: ImportKey): Promise<void> {
 
   const btn = document.getElementById(`${key}-import-btn`) as HTMLButtonElement | null;
   if (btn) { btn.disabled = true; btn.textContent = 'Importing…'; }
+  // The list is what is being sent, so it can't be changed or fetched again
+  // until that is done. Drawing it again turns its inputs back on.
+  _importing.add(key);
+  const fetchBtn = document.getElementById(`${key}-fetch-btn`) as HTMLButtonElement | null;
+  if (fetchBtn) fetchBtn.disabled = true;
+  results.querySelectorAll<HTMLInputElement>('input').forEach(i => { i.disabled = true; });
+  try {
+    await importAll(selected, _deps);
+  } finally {
+    _importing.delete(key);
+    if (fetchBtn) fetchBtn.disabled = false;
+    renderImportResults(key, results, selected); // "already added" rows disabled
+    updateImportBtn(key);
+  }
+}
 
+async function importAll(selected: ProwlarrIndexer[], deps: TabDeps): Promise<void> {
   let imported = 0, failed = 0;
   for (const ix of selected) {
     // Type comes from the def match server-side; manual ones default unit3d.
@@ -630,14 +650,12 @@ export async function importSelected(key: ImportKey): Promise<void> {
     else failed++;
   }
 
-  _deps.toast(
+  deps.toast(
     failed ? `${imported} imported, ${failed} failed` : `${imported} imported`,
     failed ? 'error' : 'success',
   );
-  await _deps.loadTrackers(); // refreshes trackers table + dashboard state
-  await _deps.loadScrapeStatus(); // newly-imported trackers' scrape badges start correct, not stale
-  renderImportResults(key, results); // re-render with "already added" rows disabled
-  updateImportBtn(key);
+  await deps.loadTrackers(); // refreshes trackers table + dashboard state
+  await deps.loadScrapeStatus(); // newly-imported trackers' scrape badges start correct, not stale
 }
 
 // The actions this tab's markup names (utils/actions.ts).
