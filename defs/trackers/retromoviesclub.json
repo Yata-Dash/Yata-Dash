@@ -5,10 +5,10 @@
   "abbr": "RMC",
   "url": "https://retro-movies.club",
   "type": "unit3d",
-  "last_updated": "2026-12-16",
+  "last_updated": "2026-12-17",
   "approved_by": {
     "name": "Hitchcock",
-    "role": "Staff",
+    "role": "Owner",
     "date": "2026-12-16",
     "note": "API only. Staff extended /api/user for Yata."
   },
