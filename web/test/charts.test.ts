@@ -93,6 +93,16 @@ test('a first day of history is drawn, and a rank held under a day since it bega
   assert.deepEqual(rankRows(), ['Leech: 12h+ so far']);
 });
 
+test('the least time a rank has been held is never rounded up', async () => {
+  for (const [sec, want] of [[90 * 60, '1h+'], [119, '1m+'], [60, '1m+'], [30, '30s+'], [0, '0s+']] as const) {
+    answer({ ranks: [{ ...stint('Leech', 0, 0, { at_least: true }), from: now - sec }] });
+    await openDetail(['rank_time']);
+    assert.deepEqual(rankRows(), [`Leech: ${want} so far`]);
+    assert.doesNotMatch($('.rank-time-bar > span').getAttribute('style')!, /NaN/);
+    detail.closeTrackerDetail();
+  }
+});
+
 test('a tracker with no rank recorded says so', async () => {
   answer({ ranks: [] });
   await openDetail(['rank_time']);
