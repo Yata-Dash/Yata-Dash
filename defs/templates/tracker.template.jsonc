@@ -410,9 +410,9 @@
     // Leave out for a lifetime count. A tracker that reports both maps the
     // open ones to active_hit_and_runs instead.
     "hit_and_runs_are_current": true,
-    // Concise fine print for rules that do not fit fixed thresholds, such as
-    // size-based seed times, caps, partial-download thresholds, or H&R grace.
-    "note": "Seed time increases with torrent size; see the tracker rules."
+    // One short line, shown as "Details" under the rows the fields above make:
+    // only what they can't say, not the tracker's whole rules page.
+    "note": "Inactivity is measured as 90 days ~OR~ seed 1+ torrent"
   },
 
   // [OPTIONAL] Site-wide requirements to USE the invite system when they are
