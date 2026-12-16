@@ -223,7 +223,8 @@ func matchDef(reg *defs.Registry, p *pathways.Data, name string) (defs.TrackerDe
 // mapUserTrackers converts the user's trackers into pathway inputs:
 // pathway-name mapping + current stats + growth rates from 7-day history.
 // Disabled trackers are included only when Settings.PathwaysIncludeDisabled
-// is on, and then always as stats-unknown (see below).
+// is on, and then always as stats-unknown (see below). A tracker that has shut
+// down is never included: nobody can be invited from it.
 func mapUserTrackers(d *Deps) []pathways.UserTracker {
 	var out []pathways.UserTracker
 	nameIndex := map[string]string{} // lowercase def name/key/abbr → pathway name
@@ -236,7 +237,7 @@ func mapUserTrackers(d *Deps) []pathways.UserTracker {
 	includeDisabled := d.Cfg.Settings().PathwaysIncludeDisabled
 
 	for _, t := range d.Cfg.Trackers() {
-		if !t.Enabled && !includeDisabled {
+		if _, retired := d.Reg.Retired(t.URL); retired || (!t.Enabled && !includeDisabled) {
 			continue
 		}
 		pname := pathwayNameFor(d, t, nameIndex)

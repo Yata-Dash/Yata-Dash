@@ -12,7 +12,7 @@ import { buildTargets, fmtDateTime, makeSdot } from './grid';
 import { eventGlobeSvg } from '../utils/icons';
 import { accountWarningBadges, fmtKeyExpiry, fmtLastLogin, loginRuleText } from '../utils/account';
 import { hnrText, hnrView } from '../utils/hnr';
-import { filterTrackers } from '../utils/filters';
+import { filterTrackers, isOff, offMessage } from '../utils/filters';
 import { dashFilter, emptyMessage, renderFilterBar } from './filterBar';
 
 interface TableCallbacks {
@@ -174,7 +174,7 @@ function buildTableRow(
   // A click anywhere on the row expands it; the chevron is the same action as
   // a button, so the keyboard and a screen reader have it too. Its click
   // bubbles to the row's handler.
-  const mainTr = `<tr class="tr-main${hnr.attention ? ' hnr-row' : ''}${t.enabled === false ? ' row-disabled' : ''}" id="trow-${esc(t.id)}" data-click="toggleRow" data-id="${esc(t.id)}">
+  const mainTr = `<tr class="tr-main${hnr.attention ? ' hnr-row' : ''}${isOff(t) ? ' row-disabled' : ''}" id="trow-${esc(t.id)}" data-click="toggleRow" data-id="${esc(t.id)}">
     <td style="text-align:center;padding-left:10px">
       <button type="button" class="row-expand" aria-expanded="${isExp}" data-focus-key="expand:${esc(t.id)}"
         aria-label="${isExp ? 'Hide' : 'Show'} details for ${esc(t.name)}">
@@ -461,8 +461,8 @@ function buildExpanded(
 
   // STALE DATA RULE: on error show an inline banner but render everything else
   // from the last stored fields — never hide previously displayed stats.
-  const errorBanner = tracker.enabled === false
-    ? `<div class="card-disabled-msg" style="margin-bottom:10px">Disabled: what Yata last had. Enable it in Settings → Trackers.</div>`
+  const errorBanner = isOff(tracker)
+    ? `<div class="card-disabled-msg" style="margin-bottom:10px">${offMessage(tracker, hasFields)}</div>`
     : !stats.ok
     ? `<div style="padding:6px 0 10px;display:flex;align-items:center;gap:10px">`
     + `<span style="color:var(--red);font-size:13px">${esc(errLabel(stats.error_kind || stats.error || 'error'))}${hasFields ? ' — showing last known stats' : ''}</span>`

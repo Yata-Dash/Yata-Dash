@@ -16,7 +16,7 @@ import { buildStatRows, buildScrapeRefreshBtn } from '../components/profile';
 import { localStore } from '../utils/storage';
 import { keepFocus } from '../utils/controls';
 import { hnrText, hnrView } from '../utils/hnr';
-import { filterTrackers } from '../utils/filters';
+import { filterTrackers, isOff, offMessage } from '../utils/filters';
 import { dashFilter, emptyMessage, renderFilterBar } from './filterBar';
 
 type ReorderFn = (srcId: string, dstId: string) => void;
@@ -281,8 +281,9 @@ export function renderCard(
   const el = document.getElementById(`card-${tracker.id}`);
   if (!el) return;
   el.classList.remove('loading', 'error-state');
-  // A disabled tracker is a record: dimmed, never refreshed, never "offline".
-  const disabled = tracker.enabled === false;
+  // A disabled tracker, or one that has shut down, is a record: dimmed, never
+  // refreshed, never "offline".
+  const disabled = isOff(tracker);
   el.classList.toggle('tracker-card--disabled', disabled);
 
   // def_key comes from the server-side defs registry (URL + alias match) —
@@ -371,7 +372,7 @@ export function renderCard(
   } else if (!stats) {
     body = `<div class="card-body">${skelStats()}</div>`;
   } else if (!hasFields && disabled) {
-    body = `<div class="card-body"><div class="card-disabled-msg">Disabled, with nothing recorded. Enable it in Settings → Trackers.</div></div>`;
+    body = `<div class="card-body"><div class="card-disabled-msg">${offMessage(tracker, false)}</div></div>`;
   } else if (!hasFields && !stats.ok) {
     // Error and nothing stored yet — only here may we show an error-only body.
     el.classList.add('error-state');
@@ -413,7 +414,7 @@ export function renderCard(
     const moreHtml    = buildMoreStatsBoxes(tracker, stats, settings);
 
     const offlineBanner = disabled
-      ? '<div class="card-disabled-msg">Disabled: what Yata last had. Enable it in Settings → Trackers.</div>'
+      ? `<div class="card-disabled-msg">${offMessage(tracker, true)}</div>`
       : !stats.ok
       ? `<div class="card-error-msg" style="padding:6px 10px;font-size:11px">
           ${esc(errLabel(stats.error_kind || stats.error || 'error'))} — showing last known stats
@@ -484,8 +485,7 @@ export function renderCard(
         if (ss.allowed) return '';
         let tip: string;
         let setup = false; // setup states (missing credentials) — muted, not amber
-        if (ss.reason === 'retired')                tip = 'Retired';
-        else if (ss.reason === 'opted_out')         tip = 'Operator opted out';
+        if (ss.reason === 'opted_out')              tip = 'Operator opted out';
         // api_only / no_scrape_support / scrape_disabled differ only in CAUSE
         // (user toggle vs type can't scrape vs operator forbids) — to the user
         // they all mean the same thing here: stats come from the API alone.
@@ -1086,7 +1086,7 @@ export function buildTargets(
  *  STALE DATA RULE: an ok=false response with stored fields gets a dimmed
  *  offline dot (with error tooltip) — the stats themselves stay rendered. */
 export function makeSdot(tracker: Tracker, stats: TrackerStatsResponse | undefined): string {
-  if (!tracker.enabled) return `<div class="sdot amber" title="Disabled"></div>`;
+  if (isOff(tracker)) return `<div class="sdot amber" title="${tracker.retired ? 'Shut down' : 'Disabled'}"></div>`;
   // A manual tracker is healthy once it has numbers and waiting before that.
   // It can never be "missing a key", and the amber no-key dot below would
   // otherwise mark a perfectly complete tracker as needing attention forever.

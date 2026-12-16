@@ -13,6 +13,7 @@ import type { HistoryRangeKey, SeriesUnit } from '../utils/series';
 import { connectionEventText, esc, fmtStamp, fmtTrackerName, isConnectionKind, outageBands } from '../utils/format';
 import type { HistorySeriesResponse, Tracker } from '../types';
 import { appSettings, groupDefs, statsCache } from '../state';
+import { isOff } from '../utils/filters';
 import { localStore } from '../utils/storage';
 import { groupChangeDirection } from '../utils/group';
 import { LastGood } from '../utils/freshness';
@@ -88,7 +89,7 @@ let resizeWired = false;
 // ── Entry point (called by main.ts when the view becomes active) ────────────
 
 export function renderHistory(trackers: Tracker[]): void {
-  allTrackers = trackers.filter(t => t.enabled !== false);
+  allTrackers = trackers.filter(t => !isOff(t));
   const root = document.getElementById('view-history');
   if (!root) return;
 

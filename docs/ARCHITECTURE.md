@@ -144,7 +144,8 @@ should mean deleting one file.
   tracker → user config. Rate limits combine conservatively: the longest
   interval and the smallest daily cap win, and any disable flag wins.
 - `defs/optout.json` lists trackers whose operators asked not to be supported.
-  `retired` marks a shut-down tracker: kept for its history, never contacted.
+  `retired` marks a shut-down tracker: kept for its history, never contacted,
+  and counted as disabled (`inUse` in `internal/api/inuse.go`).
 - Templates documenting every field: `defs/templates/tracker.template.jsonc`
   and `type.template.jsonc`.
 

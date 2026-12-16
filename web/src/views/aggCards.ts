@@ -7,15 +7,19 @@ import type { SeriesUnit } from '../utils/series';
 import { parseSize, parseSeedTime } from '../utils/parse';
 import { renderSparkline } from '../components/sparkline';
 import { aggDeltas, buildAggSeries } from '../utils/history';
+import { isOff } from '../utils/filters';
 
 export function renderAggCards(
   trackers: Tracker[],
   statsCache: StatsMap,
   historyData: HistoryPoint[],
 ): void {
-  // Disabled trackers aren't refreshed, so their stored stats would inflate
-  // the totals and count as health issues.
-  trackers = trackers.filter(t => t.enabled !== false);
+  // Disabled trackers, and those that have shut down, aren't refreshed, so
+  // their stored stats would inflate the totals and count as health issues.
+  trackers = trackers.filter(t => !isOff(t));
+  // The trends and 7-day changes cover the same trackers as the numbers.
+  const counted = new Set(trackers.map(t => t.id));
+  historyData = historyData.filter(p => counted.has(p.tracker_id));
 
   let totalUpGiB = 0, totalDownGiB = 0;
   let weightedSeedSec = 0, totalSeeding = 0;
