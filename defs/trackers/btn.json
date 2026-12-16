@@ -44,8 +44,7 @@
     "note": "Ratioless: seed time ~OR~ 1:1 ratio within 2 weeks. Over 15 H&Rs disables the account"
   },
   "invite_requirements": {
-    "min_class": "Elite",
-    "note": "Elite members can send invites purchased from the Lumens Store."
+    "min_class": "Power User"
   },
   "groups": [
     {

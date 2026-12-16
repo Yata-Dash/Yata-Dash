@@ -44,7 +44,7 @@
     "note": "+5 hours per GiB over 10 GiB, up to 21 days ~OR~ ratio 1.0"
   },
   "invite_requirements": {
-    "min_class": "User"
+    "min_class": "Power User"
   },
   "groups": [
     {
