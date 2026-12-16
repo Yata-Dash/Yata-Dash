@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/Yata-Dash/Yata-Dash/internal/models"
@@ -114,6 +115,29 @@ func TestProwlarrImportLeavesOutMaskedKeys(t *testing.T) {
 					got[0].APIKey, got[0].HasAPIKey, got[0].APIKeyMasked, c.wantKey, c.wantKey != "", c.wantMasked)
 			}
 		})
+	}
+}
+
+// Usenet indexers are no trackers, so the import doesn't list them.
+func TestProwlarrImportLeavesOutUsenet(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `[
+			{"name":"news","protocol":"usenet","indexerUrls":["https://news.example.com"]},
+			{"name":"tracker","protocol":"torrent","indexerUrls":["https://tracker.example.com"]},
+			{"name":"unsaid","indexerUrls":["https://unsaid.example.com"]}]`)
+	}))
+	defer srv.Close()
+	rec := postJSON(t, NewRouter(testDeps(t)), "/api/prowlarr/indexers", fmt.Sprintf(`{"url":%q,"api_key":"p-invented"}`, srv.URL))
+	var got []prowlarrIndexer
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("%d %s: %v", rec.Code, rec.Body.String(), err)
+	}
+	var names []string
+	for _, ix := range got {
+		names = append(names, ix.Name)
+	}
+	if strings.Join(names, " ") != "tracker unsaid" {
+		t.Errorf("listed %q, want tracker and unsaid", names)
 	}
 }
 

@@ -537,7 +537,7 @@ export async function fetchImportIndexers(key: ImportKey): Promise<void> {
 
   _importLists[key] = data;
   if (!data.length) {
-    results.innerHTML = `<span style="font-size:12px;color:var(--text3)">${src.label} returned no indexers</span>`;
+    results.innerHTML = `<span style="font-size:12px;color:var(--text3)">${src.label} returned no torrent indexers</span>`;
     return;
   }
   renderImportResults(key, results);
@@ -548,28 +548,49 @@ function renderImportResults(key: ImportKey, results: HTMLElement): void {
   results.innerHTML = _importLists[key].map((ix, i) => {
     const optedOut = !!findOptOut(_optOuts, ix.base_url);
     const disabled = ix.already_added || optedOut;
-    const checked = !disabled && ix.privacy === 'private' && (ix.has_api_key || !!ix.session_cookie);
+    const askKey = !disabled && !!ix.api_key_masked;
+    const checked = !disabled && ((askKey && !!ix.api_key) // typed into the list
+      || (ix.privacy === 'private' && (ix.has_api_key || !!ix.session_cookie)));
     const badges: string[] = [];
     if (ix.def_key)        badges.push(`<span class="prowlarr-badge def">✓ ${esc(ix.def_key)} def</span>`);
     if (ix.def_key && approvalWarns(ix.def_approval))
       badges.push(`<span class="prowlarr-badge approval" title="${esc(approvalTitle(ix.def_approval))}">⚠ not approved</span>`);
     if (ix.has_api_key)    badges.push(`<span class="prowlarr-badge key">has API key</span>`);
     if (ix.api_key_masked)
-      badges.push(`<span class="prowlarr-badge masked" title="Prowlarr doesn't share this key. Add it via Edit after importing.">key masked by Prowlarr</span>`);
+      badges.push(`<span class="prowlarr-badge masked" title="Prowlarr doesn't share this key. ${askKey ? 'Paste it here, or add it via Edit after importing.' : 'Add it via Edit.'}">key masked by Prowlarr</span>`);
     if (ix.session_cookie) badges.push(`<span class="prowlarr-badge key">has cookie</span>`);
     // Public and private are the difference between a tracker worth watching
     // and one anybody can reach, so they should not look identical.
     if (ix.privacy)        badges.push(`<span class="prowlarr-badge privacy privacy-${esc(ix.privacy)}">${esc(ix.privacy)}</span>`);
     if (ix.already_added)  badges.push(`<span class="prowlarr-badge added">✓ added</span>`);
     if (optedOut)          badges.push(`<span class="prowlarr-badge optout">opted out</span>`);
-    return `<label class="prowlarr-row${disabled ? ' disabled' : ''}">
+    const row = `<label class="prowlarr-row${disabled ? ' disabled' : ''}">
       <input type="checkbox" class="prowlarr-check" value="${i}" ${checked ? 'checked' : ''} ${disabled ? 'disabled' : ''}
         data-change="updateImportBtn" data-id="${esc(key)}">
       <span class="prowlarr-name">${esc(ix.name)}</span>
       <span class="prowlarr-url">${esc(ix.base_url)}</span>
       <span class="prowlarr-badges">${badges.join('')}</span>
     </label>`;
+    if (!askKey) return row;
+    return `<div class="prowlarr-ask">${row}
+      <input type="password" class="form-input prowlarr-ask-key" value="${esc(ix.api_key ?? '')}" autocomplete="new-password"
+        placeholder="Paste its API key" aria-label="API key for ${esc(ix.name)}"
+        data-input="importKeyTyped" data-id="${esc(key)}" data-index="${i}">
+    </div>`;
   }).join('');
+}
+
+/** A key Prowlarr hides, typed into its row. It is kept with the indexer, so it
+ *  is imported like any other and is still there if the import fails, and it
+ *  ticks the row: nobody pastes a key for a tracker they don't want. */
+function importKeyTyped(el: HTMLInputElement): void {
+  const key = idOf(el) as ImportKey;
+  const ix = _importLists[key][Number(el.dataset['index'])];
+  if (!ix) return;
+  ix.api_key = el.value.trim();
+  const box = el.parentElement?.querySelector<HTMLInputElement>('.prowlarr-check');
+  if (box) box.checked = ix.api_key !== '';
+  updateImportBtn(key);
 }
 
 export function updateImportBtn(key: ImportKey): void {
@@ -626,6 +647,9 @@ registerActions('click', {
   trkConfirmDelete: el => { void trkConfirmDelete(idOf(el)); },
   trkTest: el => { void trkTest(idOf(el)); },
   trkToggleEnabled: el => { void trkToggleEnabled(idOf(el)); },
+});
+registerActions('input', {
+  importKeyTyped: el => importKeyTyped(el as HTMLInputElement),
 });
 registerActions('change', {
   updateImportBtn: el => updateImportBtn(idOf(el) as ImportKey),

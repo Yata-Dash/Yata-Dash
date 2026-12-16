@@ -1259,6 +1259,8 @@ button.ms-option{font-family:inherit;line-height:inherit;width:100%;text-align:l
 .prowlarr-row.disabled:hover{border-color:var(--border)}
 .prowlarr-row input[type=checkbox]{width:14px;height:14px;flex-shrink:0;cursor:pointer;accent-color:var(--accent)}
 .prowlarr-row.disabled input[type=checkbox]{cursor:default}
+.prowlarr-ask{display:flex;flex-direction:column;gap:6px}
+.prowlarr-ask-key{margin-left:24px;width:auto}
 .prowlarr-name{font-size:13px;font-weight:600;color:var(--text)}
 .prowlarr-url{font-size:11px;color:var(--text3);font-family:'Geist Mono',monospace;overflow:hidden;text-overflow:ellipsis;max-width:240px}
 .prowlarr-badges{display:inline-flex;gap:5px;margin-left:auto;flex-wrap:wrap}

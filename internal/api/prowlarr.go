@@ -124,6 +124,7 @@ func prowlarrIndexers(d *Deps) http.HandlerFunc {
 			Name        string   `json:"name"`
 			Enable      bool     `json:"enable"`
 			Privacy     string   `json:"privacy"`
+			Protocol    string   `json:"protocol"` // torrent | usenet
 			IndexerURLs []string `json:"indexerUrls"`
 			Fields      []struct {
 				Name    string `json:"name"`
@@ -140,6 +141,9 @@ func prowlarrIndexers(d *Deps) http.HandlerFunc {
 
 		out := make([]prowlarrIndexer, 0, len(raw))
 		for _, ix := range raw {
+			if strings.EqualFold(ix.Protocol, "usenet") {
+				continue // no tracker: it has no account stats to show
+			}
 			entry := prowlarrIndexer{
 				Name:    ix.Name,
 				Privacy: ix.Privacy,

@@ -7,9 +7,11 @@ import assert from 'node:assert/strict';
 import { openPage, until } from './page.ts';
 
 const ODD = "bob's";
+let refuse = ''; // the indexer the server won't add
 const page = openPage(r => {
   if (r.method === 'POST' && r.path.endsWith('/test')) return { body: { api: { ok: true }, scrape: { ok: true } } };
   if (r.method === 'PUT' || r.method === 'DELETE') return { body: { ok: true } };
+  if (r.method === 'POST' && r.path === '/api/trackers') return r.body.name === refuse ? { status: 400, body: { error: 'no' } } : { body: { id: 'new' } };
   if (r.path === '/api/prowlarr/indexers') return { body: [
     { name: 'Alice', base_url: 'https://alice.example.com', privacy: 'private', has_api_key: false },
     { name: 'Carol', base_url: 'https://carol.example.com', privacy: 'public', has_api_key: false },
@@ -115,4 +117,33 @@ test('a key masked by Prowlarr is labelled, and its indexer is not ticked', asyn
   assert.equal(ticked('Dave'), false);
   assert.equal(entry('Erin').querySelector('.prowlarr-badge.masked'), null);
   assert.equal(ticked('Erin'), true);
+});
+
+test('a key pasted for a masked indexer ticks it, is imported, and is kept if that fails', async () => {
+  (page.document.getElementById('prowlarr-url') as HTMLInputElement).value = 'http://192.0.2.1:8080';
+  (page.document.getElementById('prowlarr-key') as HTMLInputElement).value = 'k';
+  await tab.fetchImportIndexers('prowlarr');
+  const boxes = () => [...page.document.querySelectorAll<HTMLInputElement>('#prowlarr-results .prowlarr-ask-key')];
+  const ticked = () => [...page.document.querySelectorAll<HTMLInputElement>('#prowlarr-results .prowlarr-check')].map(c => c.checked);
+  const type = (value: string) => { boxes()[0]!.value = value; boxes()[0]!.dispatchEvent(new Event('input', { bubbles: true })); };
+  const added = () => page.sent.filter(r => r.method === 'POST' && r.path === '/api/trackers').map(r => [r.body.name, r.body.api_key]);
+
+  assert.deepEqual(boxes().map(b => b.getAttribute('aria-label')), ['API key for Dave'], 'only the masked one asks');
+  type(' dave-key ');
+  assert.deepEqual(ticked(), [false, false, true, true]);
+  assert.equal($('#prowlarr-import-btn')!.textContent, 'Import 2 selected');
+  type('');
+  assert.deepEqual(ticked(), [false, false, false, true]);
+
+  type('dave-key');
+  refuse = 'Dave';
+  await tab.importSelected('prowlarr');
+  assert.deepEqual(added(), [['Dave', 'dave-key'], ['Erin', 'k']]);
+  assert.equal(boxes()[0]!.value, 'dave-key', 'still there to try again');
+  assert.equal($('#prowlarr-import-btn')!.textContent, 'Import 1 selected');
+
+  refuse = '';
+  await tab.importSelected('prowlarr');
+  assert.deepEqual(added().at(-1), ['Dave', 'dave-key']);
+  assert.equal(boxes().length, 0, 'an added one asks no more');
 });

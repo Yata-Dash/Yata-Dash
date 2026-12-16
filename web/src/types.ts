@@ -753,7 +753,7 @@ export interface ProwlarrIndexer {
   privacy: string;        // private | semiPrivate | public (Jackett: semi-private)
   base_url: string;
   has_api_key: boolean;
-  api_key?: string;
+  api_key?: string;         // or the one typed into the list, where it is masked
   api_key_masked?: boolean; // Prowlarr has a key but its API hides it
   session_cookie?: string; // Jackett only — stored cookie for cookie-auth indexers
   def_key: string;        // matched Yata def ("" = manual)
