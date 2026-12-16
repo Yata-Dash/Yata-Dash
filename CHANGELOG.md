@@ -13,6 +13,10 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 - **C411's grades are its ranks**, Bronze I to Gold 411, with the share of your challenge tree done as the target.
 - **Traxary sites show your upload group** beside your rank, PeerGarden's in its own green.
 
+### Changed
+
+- **Blutopia**: invites open at BluSeeder too, not only BluLegend.
+
 ### Security
 
 - **Your API key or session cookie is never sent over plain http** when a tracker redirects from https to http.
