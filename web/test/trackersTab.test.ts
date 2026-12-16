@@ -13,6 +13,8 @@ const page = openPage(r => {
   if (r.path === '/api/prowlarr/indexers') return { body: [
     { name: 'Alice', base_url: 'https://alice.example.com', privacy: 'private', has_api_key: false },
     { name: 'Carol', base_url: 'https://carol.example.com', privacy: 'public', has_api_key: false },
+    { name: 'Dave', base_url: 'https://dave.example.com', privacy: 'private', has_api_key: false, api_key_masked: true },
+    { name: 'Erin', base_url: 'https://erin.example.com', privacy: 'private', has_api_key: true, api_key: 'k', api_key_masked: false },
   ] };
   return undefined;
 });
@@ -93,10 +95,24 @@ test('ticking an indexer counts it on the Import button', async () => {
   (page.document.getElementById('prowlarr-key') as HTMLInputElement).value = 'k';
   await tab.fetchImportIndexers('prowlarr');
   const btn = $('#prowlarr-import-btn') as HTMLButtonElement;
-  assert.equal(btn.textContent, 'Import 0 selected');
+  assert.equal(btn.textContent, 'Import 1 selected');
   const box = page.document.querySelector<HTMLInputElement>('#prowlarr-results .prowlarr-check')!;
   box.checked = true;
   box.dispatchEvent(new Event('change', { bubbles: true }));
-  assert.equal(btn.textContent, 'Import 1 selected');
+  assert.equal(btn.textContent, 'Import 2 selected');
   assert.equal(btn.disabled, false);
+});
+
+test('a key masked by Prowlarr is labelled, and its indexer is not ticked', async () => {
+  (page.document.getElementById('prowlarr-url') as HTMLInputElement).value = 'http://192.0.2.1:8080';
+  (page.document.getElementById('prowlarr-key') as HTMLInputElement).value = 'k';
+  await tab.fetchImportIndexers('prowlarr');
+  const entry = (name: string) => [...page.document.querySelectorAll<HTMLElement>('#prowlarr-results .prowlarr-row')]
+    .find(r => r.querySelector('.prowlarr-name')?.textContent === name)!;
+  const ticked = (name: string) => entry(name).querySelector<HTMLInputElement>('.prowlarr-check')!.checked;
+  assert.equal(entry('Dave').querySelector('.prowlarr-badge.masked')?.textContent, 'key masked by Prowlarr');
+  assert.equal(entry('Dave').querySelector('.prowlarr-badge.key'), null);
+  assert.equal(ticked('Dave'), false);
+  assert.equal(entry('Erin').querySelector('.prowlarr-badge.masked'), null);
+  assert.equal(ticked('Erin'), true);
 });

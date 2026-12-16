@@ -554,6 +554,8 @@ function renderImportResults(key: ImportKey, results: HTMLElement): void {
     if (ix.def_key && approvalWarns(ix.def_approval))
       badges.push(`<span class="prowlarr-badge approval" title="${esc(approvalTitle(ix.def_approval))}">⚠ not approved</span>`);
     if (ix.has_api_key)    badges.push(`<span class="prowlarr-badge key">has API key</span>`);
+    if (ix.api_key_masked)
+      badges.push(`<span class="prowlarr-badge masked" title="Prowlarr doesn't share this key. Add it via Edit after importing.">key masked by Prowlarr</span>`);
     if (ix.session_cookie) badges.push(`<span class="prowlarr-badge key">has cookie</span>`);
     // Public and private are the difference between a tracker worth watching
     // and one anybody can reach, so they should not look identical.

@@ -1265,6 +1265,7 @@ button.ms-option{font-family:inherit;line-height:inherit;width:100%;text-align:l
 .prowlarr-badge{font-size:10px;font-weight:600;padding:1px 7px;border-radius:20px;letter-spacing:.2px;border:1px solid}
 .prowlarr-badge.def{color:var(--green);border-color:color-mix(in srgb,var(--green) 35%,transparent);background:color-mix(in srgb,var(--green) 10%,transparent)}
 .prowlarr-badge.key{color:var(--blue);border-color:var(--blue-border);background:var(--blue-bg)}
+.prowlarr-badge.masked{color:var(--amber);border-color:var(--amber-border);background:var(--amber-bg);cursor:help}
 .prowlarr-badge.privacy{color:var(--text3);border-color:var(--border2);background:var(--surface3)}
 .prowlarr-badge.added{color:var(--amber);border-color:var(--amber-border);background:var(--amber-bg)}
 

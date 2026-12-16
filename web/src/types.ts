@@ -754,6 +754,7 @@ export interface ProwlarrIndexer {
   base_url: string;
   has_api_key: boolean;
   api_key?: string;
+  api_key_masked?: boolean; // Prowlarr has a key but its API hides it
   session_cookie?: string; // Jackett only — stored cookie for cookie-auth indexers
   def_key: string;        // matched Yata def ("" = manual)
   def_approval?: string;  // approval status of the matched def

@@ -37,6 +37,7 @@ type prowlarrIndexer struct {
 	BaseURL       string `json:"base_url"`
 	HasAPIKey     bool   `json:"has_api_key"`
 	APIKey        string `json:"api_key,omitempty"`
+	APIKeyMasked  bool   `json:"api_key_masked"` // Prowlarr has a key but its API hides it
 	SessionCookie string `json:"session_cookie,omitempty"`
 	DefKey        string `json:"def_key"`                // matched Yata def ("" = manual)
 	DefApproval   string `json:"def_approval,omitempty"` // approval status of the matched def
@@ -125,8 +126,9 @@ func prowlarrIndexers(d *Deps) http.HandlerFunc {
 			Privacy     string   `json:"privacy"`
 			IndexerURLs []string `json:"indexerUrls"`
 			Fields      []struct {
-				Name  string `json:"name"`
-				Value any    `json:"value"`
+				Name    string `json:"name"`
+				Value   any    `json:"value"`
+				Privacy string `json:"privacy"`
 			} `json:"fields"`
 		}
 		if err := json.Unmarshal(body, &raw); err != nil {
@@ -154,6 +156,11 @@ func prowlarrIndexers(d *Deps) http.HandlerFunc {
 					}
 				case "apikey", "api_key":
 					if s, ok := f.Value.(string); ok && s != "" {
+						// Prowlarr sends "********" for every value it marks this way.
+						if f.Privacy == "apiKey" || f.Privacy == "password" {
+							entry.APIKeyMasked = true
+							continue
+						}
 						entry.HasAPIKey = true
 						entry.APIKey = s
 					}
