@@ -558,12 +558,12 @@ let lastRefreshFailedAt = 0;
 function renderLastRefresh() {
   const lr = document.getElementById('last-refresh');
   const stamp = refreshStamp(lastRefreshAt, lastRefreshFailedAt, Date.now());
-  if (!lr || !stamp) return;
-  lr.textContent = stamp.text;
-  lr.style.color = stamp.failed ? 'var(--amber)' : 'var(--text3)';
+  if (!lr) return;
+  lr.textContent = stamp?.text ?? '';
+  lr.style.color = stamp?.failed ? 'var(--amber)' : 'var(--text3)';
   lr.title = [
     lastRefreshAt ? `Last refresh: ${new Date(lastRefreshAt).toLocaleString()}` : '',
-    stamp.failed ? `Could not reach Yata: ${new Date(lastRefreshFailedAt).toLocaleString()}` : '',
+    stamp?.failed ? `Could not reach Yata: ${new Date(lastRefreshFailedAt).toLocaleString()}` : '',
   ].filter(Boolean).join('\n');
 }
 setInterval(renderLastRefresh, 15_000);
