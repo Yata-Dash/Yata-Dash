@@ -17,6 +17,12 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 - **Your API key or session cookie is never sent over plain http** when a tracker redirects from https to http.
 
+### Fixed
+
+- **No made-up ratio or buffer**: a tracker whose answer leaves out the download count no longer shows ∞ and its whole upload as buffer.
+- **An older refresh can't overwrite a newer one** when you refresh the same tracker twice.
+- **No "Updated just now"** when Yata hasn't contacted any tracker.
+
 ## [Beta-20261214]
 
 ### Added

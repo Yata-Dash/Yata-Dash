@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math"
 	"math/big"
 	"net/http"
 	"net/url"
@@ -1266,18 +1267,21 @@ func (c *Client) fetchCustom(t models.Tracker) (map[string]any, *Error) {
 
 	out, rawBytes := mapPaths(raw, api)
 
-	if api.BufferFromBytes {
-		// Fills a gap only: the tracker's own buffer wins, and with no upload
-		// count there is nothing to work one out from.
-		_, reported := out["buffer"]
-		if up, ok := rawBytes["uploaded"]; ok && !reported {
-			out["buffer"] = parse.BytesToSize(max(up-rawBytes["downloaded"], 0))
+	// Both fill a gap only: the tracker's own buffer and ratio win. Both need
+	// both counts: a missing download count isn't a download of nothing, which
+	// would make the ratio ∞ and the buffer the whole upload.
+	up, haveUp := rawBytes["uploaded"]
+	down, haveDown := rawBytes["downloaded"]
+	haveBoth := haveUp && haveDown
+
+	if api.BufferFromBytes && haveBoth {
+		if _, reported := out["buffer"]; !reported {
+			out["buffer"] = parse.BytesToSize(max(up-down, 0))
 		}
 	}
 
-	if api.RatioFromBytes {
+	if api.RatioFromBytes && haveBoth {
 		if _, mapped := out["ratio"]; !mapped {
-			up, down := rawBytes["uploaded"], rawBytes["downloaded"]
 			switch {
 			case down > 0:
 				out["ratio"] = float64(up) / float64(down)
@@ -1463,7 +1467,10 @@ func mapPaths(raw map[string]any, api *defs.CustomAPI) (map[string]any, map[stri
 	// Byte fields → size strings (raw values kept for buffer calc).
 	rawBytes := map[string]int64{}
 	each(api.ByteFields, func(canonical string, v any) bool {
-		b := int64(parse.AnyFloat(v))
+		b, ok := byteCount(v)
+		if !ok {
+			return false
+		}
 		rawBytes[canonical] = b
 		out[canonical] = parse.BytesToSize(b)
 		return true
@@ -1484,6 +1491,22 @@ func mapPaths(raw map[string]any, api *defs.CustomAPI) (map[string]any, map[stri
 		}
 	}
 	return out, rawBytes
+}
+
+// byteCount is a byte count a tracker sent, as a number or as text, or false
+// for anything else ("N/A", an object), which isn't a count of 0.
+func byteCount(v any) (int64, bool) {
+	switch n := v.(type) {
+	case float64:
+		return int64(n), true
+	case string:
+		f, err := strconv.ParseFloat(strings.ReplaceAll(strings.TrimSpace(n), ",", ""), 64)
+		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
+			return 0, false
+		}
+		return int64(f), true
+	}
+	return 0, false
 }
 
 // classKey renders a class value as a ClassMap lookup key: a JSON number
