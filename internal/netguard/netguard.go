@@ -233,9 +233,16 @@ func Client(timeout time.Duration, p Policy) *http.Client {
 // Wrap applies the policy to an existing client, preserving its timeout and
 // cookie jar. The jar matters: Jackett's import authenticates with a session
 // cookie, so it needs the jar and the policy at once.
+//
+// Security: a client with a jar always pins its origin. net/http adds the
+// jar's cookies to a redirected request after checkRedirect has run, so the
+// hook can't keep them off one that went from https to http.
 func Wrap(c *http.Client, p Policy) *http.Client {
 	if c == nil {
 		c = &http.Client{}
+	}
+	if c.Jar != nil {
+		p.PinOrigin = true
 	}
 	base, _ := http.DefaultTransport.(*http.Transport)
 	tr := base.Clone()
