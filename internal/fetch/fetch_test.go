@@ -1414,6 +1414,61 @@ func fetchSpeedapp(t *testing.T, up, down int64) map[string]any {
 	return data
 }
 
+// TestDerivedStatsNeedBothCounts: without a real download count there is no
+// ratio or buffer to work out, not an infinite one and the whole upload.
+func TestDerivedStatsNeedBothCounts(t *testing.T) {
+	for _, tc := range []struct {
+		name, body    string
+		ratio, buffer any
+	}{
+		{"both counts", `{"up":2147483648,"down":1073741824}`, 2.0, "1.00 GiB"},
+		{"counts as text", `{"up":"2,147,483,648","down":"1073741824"}`, 2.0, "1.00 GiB"},
+		{"nothing downloaded", `{"up":1073741824,"down":0}`, "Infinity", "1.00 GiB"},
+		{"no download count", `{"up":1073741824}`, nil, nil},
+		{"a null download count", `{"up":1073741824,"down":null}`, nil, nil},
+		{"a download count that isn't one", `{"up":1073741824,"down":"N/A"}`, nil, nil},
+		{"an object for a download count", `{"up":1073741824,"down":{}}`, nil, nil},
+		{"no upload count", `{"down":1073741824}`, nil, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				fmt.Fprint(w, tc.body)
+			}))
+			defer ts.Close()
+			dir := t.TempDir()
+			for file, body := range map[string]string{
+				"types/custom.json": `{"schema_version":1,"key":"custom","label":"Custom API","api":{"kind":"custom"}}`,
+				"trackers/madeup.json": fmt.Sprintf(`{"schema_version":1,"key":"madeup","name":"Made Up","abbr":"MU",
+					"url":%q,"type":"custom","api":{"path":"/me","auth_method":"api_key_header",
+					"byte_fields":{"up":"uploaded","down":"downloaded"},
+					"ratio_from_bytes":true,"buffer_from_bytes":true}}`, ts.URL),
+			} {
+				p := filepath.Join(dir, file)
+				if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			reg, err := defs.Load(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			data, ferr := NewClient(reg, "").Fetch(models.Tracker{URL: ts.URL, Type: "custom", APIKey: "sample-key"})
+			if ferr != nil {
+				t.Fatalf("Fetch: %v", ferr)
+			}
+			if data["ratio"] != tc.ratio || data["buffer"] != tc.buffer {
+				t.Errorf("ratio %v, buffer %v; want %v, %v", data["ratio"], data["buffer"], tc.ratio, tc.buffer)
+			}
+			if _, ok := data["downloaded"]; ok && strings.Contains(tc.name, "download count") {
+				t.Errorf("downloaded = %v, want none", data["downloaded"])
+			}
+		})
+	}
+}
+
 // TestFetchCustomBufferFillsOnly: buffer_from_bytes fills in a buffer the API
 // doesn't report. One it does report wins, and what the reply leaves out gives
 // no value, rather than one of 0.

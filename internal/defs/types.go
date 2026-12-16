@@ -637,13 +637,14 @@ type CustomAPI struct {
 	// would move the date by up to a day.
 	AgeFields map[string]string `json:"age_fields,omitempty"`
 	// BufferFromBytes computes buffer = uploaded_bytes − downloaded_bytes,
-	// using the byte_fields entries mapped to "uploaded" and "downloaded". A
-	// buffer the API reports wins.
+	// using the byte_fields entries mapped to "uploaded" and "downloaded", when
+	// a response has both. A buffer the API reports wins.
 	BufferFromBytes bool `json:"buffer_from_bytes,omitempty"`
 	// RatioFromBytes computes ratio = uploaded_bytes / downloaded_bytes from
 	// the same byte_fields entries, for APIs that return raw transfer counts
 	// but no ratio (e.g. SpeedApp). A ratio mapped via field_map wins;
-	// downloaded = 0 with uploads → "Infinity" (rendered ∞).
+	// downloaded = 0 with uploads → "Infinity" (rendered ∞), but a response
+	// without a download count gets no ratio.
 	RatioFromBytes bool `json:"ratio_from_bytes,omitempty"`
 
 	// BoolFields map JSON paths → canonical fields, emitting "true"/"false"
