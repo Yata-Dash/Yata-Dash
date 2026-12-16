@@ -16,6 +16,12 @@
     "min_seed_days": 3,
     "note": "Ratioless"
   },
+  "invite_requirements": {
+    "min_class_any_of": [
+      "Hoarder",
+      "Protector"
+    ]
+  },
   "api": {
     "required_fields": [
       "join_date"
