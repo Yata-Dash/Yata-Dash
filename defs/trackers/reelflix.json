@@ -17,7 +17,7 @@
   "rules": {
     "min_ratio": 0.8,
     "max_login_gap_days": 90,
-    "note": "No minimum seedtime and no hit-and-run rule. Disabled after 90+ days with no login AND no actively announcing torrent (either resets the clock); a disabled account has a further 90 days to be recovered (180 total) before it is pruned for good."
+    "note": "No H&R. Inactivity is measured as 90 days ~OR~ seed 1+ torrent"
   },
   "invite_requirements": {
     "min_class_any_of": ["Elite", "Uploader"]

@@ -34,7 +34,7 @@
     "min_ratio": 0.6,
     "min_seed_days": 14,
     "hit_and_runs_are_current": true,
-    "note": "Required ratio is 0.00–0.60, rising with data downloaded and falling with recent seeding; from 100 GiB downloaded it is always 0.60. Below it, a two-week ratio watch starts. The seed time is cumulative and applies from 10% downloaded, whatever the ratio; 5 unresolved H&Rs can suspend downloading. Log in regularly: inactive accounts are disabled, with no published limit."
+    "note": "Required ratio varies, never above 0.60. Log in regularly, no set limit"
   },
   "groups": [
     {

@@ -5,7 +5,7 @@
   "abbr": "MAM",
   "url": "https://www.myanonamouse.net",
   "type": "custom",
-  "last_updated": "2026-12-11",
+  "last_updated": "2026-12-16",
   "approved_by": {
     "name": "Support Staff",
     "role": "Staff",
@@ -22,7 +22,7 @@
     "min_ratio": 1.0,
     "min_seed_days": 3,
     "max_login_gap_days": 90,
-    "note": "FAQ states you must log in on a regular basis but doesn't specify a time frame."
+    "note": "Log in regularly; the FAQ gives no time frame"
   },
   "api": {
     "path": "/jsonLoad.php?snatch_summary&notif=true",
