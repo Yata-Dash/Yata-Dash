@@ -203,7 +203,7 @@ If you are a tracker on this list and wish to approve or ask to opt out entirely
 | PeerGarden | traxary | No | Tracker-served | API only | Comments and forum posts not yet in the API |
 | Redacted | Gazelle (ajax.php) | No | 6/6 | API only |  |
 | ReelFliX | UNIT3D | Yes | 6/6 | API only |  |
-| Retro Movies Club | UNIT3D | No | 3/5 | API only |  |
+| Retro Movies Club | UNIT3D | Yes | 5/5 | API only |  |
 | RetroFlix | Custom API | Yes | 3/3 | API only | Added API stats - Thanks team! |
 | RocketHD | UNIT3D | Yes | 3/6 | API only |  |
 | Samaritano | UNIT3D | No | 3/6 | API only |  |

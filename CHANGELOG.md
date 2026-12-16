@@ -10,6 +10,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 - **YemaPT**: API only.
 - **Crumbs**: API only. Its ranks count actual upload, not credit.
+- **Retro Movies Club approved Yata** (API only), and its API now gives join date, seed size, average seed time, uploads, unread mail and notifications, and events.
 - **C411 shows the class you chose** as a badge on its card, table row and Detail page.
 - **C411's grades are its ranks**, Bronze I to Gold 411, with the share of your challenge tree done as the target.
 - **Traxary sites show your upload group** beside your rank, PeerGarden's in its own green.
