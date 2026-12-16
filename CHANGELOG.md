@@ -15,8 +15,8 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 ### Security
 
-- **Your API key or session cookie is never sent over plain http** when a tracker redirects from https to http.
 - **A tracker's error message can't show your key**: one that quotes it back has it masked, URL-escaped or not, and from Gazelle sites too.
+- **Your API key or session cookie is never sent over plain http** when a tracker redirects from https to http.
 
 ## [Beta-20261214]
 
