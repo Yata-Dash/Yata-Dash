@@ -5,7 +5,7 @@
   "abbr": "LUME",
   "url": "https://luminarr.me",
   "type": "unit3d",
-  "last_updated": "2026-12-11",
+  "last_updated": "2026-12-16",
   "approved_by": {
     "name": "Socs",
     "role": "Operator",
@@ -18,7 +18,7 @@
     "max_login_gap_days": 90
   },
   "invite_requirements": {
-    "min_class": "Archivist"
+    "min_class_any_of": ["Elite", "Archivist"]
   },
   "scrape": {
     "min_interval_minutes": 120

@@ -409,7 +409,11 @@
   // on every route leaving this tracker — which for such trackers often just
   // says "None". Same min_* fields as group requirements, plus:
   "invite_requirements": {
-    "min_class": "Power User",   // class that must ADDITIONALLY be held (must match a groups entry)
+    // The first class with access to the invite forum, where routes out of
+    // this tracker are offered: NOT the first that can send invites. Must match
+    // a groups entry. Where several tracks open it, use "min_class_any_of" with
+    // the first class of each instead.
+    "min_class": "Power User",
     "min_uploaded": "1 TB",
     "min_ratio": 2.0,
     "min_age": "6M",

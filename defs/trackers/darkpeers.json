@@ -5,7 +5,7 @@
   "abbr": "DP",
   "url": "https://darkpeers.org/",
   "type": "unit3d",
-  "last_updated": "2026-12-11",
+  "last_updated": "2026-12-16",
   "approved_by": {
     "name": "haXXy",
     "role": "Owner",
@@ -25,7 +25,7 @@
     "min_interval_minutes": 180
   },
   "invite_requirements": {
-    "min_class": "ExtremeUser"
+    "min_class_any_of": ["ExtremeUser", "Hoarder"]
   },
     "rules": {
     "min_ratio": 0.8,

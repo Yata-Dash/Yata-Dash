@@ -327,8 +327,10 @@ func LadderIndex(groups []GroupDef, name string) int {
 // TrackerDef.InviteRequirements). The embedded GroupRequirements fields
 // (min_uploaded, min_ratio, min_age, …) carry the stat thresholds.
 type InviteReqs struct {
-	// MinClass is a user class that must ADDITIONALLY be held (must match a
-	// Groups entry by name for live evaluation, e.g. "Power User").
+	// MinClass is the first user class with ACCESS TO THE INVITE FORUM, where
+	// the routes out of the tracker are offered. Being able to SEND invites is
+	// a different perk, often unlocked at another class, and says nothing about
+	// a route. It must match a Groups entry by name for live evaluation.
 	MinClass string `json:"min_class,omitempty"`
 	// MinClassAnyOf lists classes where holding ANY ONE of them opens the
 	// invite forum — for trackers whose ladder forks into parallel tracks that

@@ -39,7 +39,7 @@
       "uploads_approved"
     ]
   },
-  "last_updated": "2026-12-11",
+  "last_updated": "2026-12-16",
   "approved_by": {
     "name": "Staff",
     "role": "Staff",
@@ -52,7 +52,7 @@
     "max_login_gap_days": 90
   },
   "invite_requirements": {
-    "min_class": "Prometheus"
+    "min_class_any_of": ["Prometheus", "Epimetheus"]
   },
   "scrape": {
     "disable_scraping": true
