@@ -5,7 +5,7 @@
   "abbr": "ZNTH",
   "url": "https://znth.cx",
   "type": "unit3d",
-  "last_updated": "2026-12-11",
+  "last_updated": "2026-12-17",
   "approved_by": {
     "name": "Zenith Staff",
     "role": "Staff",
@@ -26,41 +26,86 @@
   },
   "groups": [
     {
+      "name": "Pruned",
+      "track": "Staff allocated",
+      "style": {
+        "color": "#8D6262",
+        "icon": "fas fa-times-circle"
+      },
+      "requirements": {
+        "description": "Pruned account."
+      }
+    },
+    {
+      "name": "Banned",
+      "track": "Staff allocated",
+      "style": {
+        "color": "#ff0000",
+        "icon": "fas fa-ban"
+      },
+      "requirements": {
+        "description": "Banned account."
+      }
+    },
+    {
+      "name": "Disabled",
+      "track": "Staff allocated",
+      "style": {
+        "color": "#8D6262",
+        "icon": "fas fa-pause-circle"
+      },
+      "requirements": {
+        "description": "Disabled account."
+      }
+    },
+    {
+      "name": "Validating",
+      "track": "Staff allocated",
+      "style": {
+        "color": "#95A5A6",
+        "icon": "fas fa-question-circle"
+      },
+      "requirements": {
+        "description": "Account not validated yet."
+      }
+    },
+    {
+      "name": "HnR",
+      "track": "Staff allocated",
+      "style": {
+        "color": "#575757",
+        "icon": "fas fa-person-running"
+      },
+      "requirements": {
+        "description": "Given by staff."
+      }
+    },
+    {
       "name": "Leech",
       "style": {
         "color": "#96281B",
         "icon": "far fa-locust"
       },
-      "requirements": {},
-      "perks": [
-        {
-          "icon": "fas fa-arrow-down-short-wide text-blue",
-          "label": "DL slots: ∞"
-        },
-        {
-          "icon": "fas fa-upload text-success",
-          "label": "Upload Torrents"
-        }
-      ]
+      "requirements": {}
     },
     {
       "name": "User",
       "style": {
-        "color": "#7289DA",
+        "color": "#A3E317",
         "icon": "far fa-worm"
       },
       "requirements": {},
       "perks": [
         {
           "icon": "fas fa-arrow-down-short-wide text-blue",
-          "label": "DL slots: 20"
+          "label": "DL slots: 5"
         },
         {
           "icon": "fas fa-upload text-success",
           "label": "Upload Torrents"
         },
         {
-          "icon": "fas fa-percentage",
+          "icon": "fas fa-percent",
           "label": "Refundable"
         }
       ]
@@ -68,13 +113,14 @@
     {
       "name": "Explorer",
       "style": {
-        "color": "#3c78d8",
+        "color": "#50c7f6",
         "icon": "far fa-rabbit"
       },
       "requirements": {
         "min_seed_size": "1 TiB",
         "min_age": "1W",
-        "min_seedtime": "3D"
+        "min_seedtime": "3D",
+        "note": "Counts a weighted average seed time, which the API doesn't report."
       },
       "perks": [
         {
@@ -90,23 +136,25 @@
           "label": "Send invite"
         },
         {
-          "icon": "fas fa-percentage",
+          "icon": "fas fa-percent",
           "label": "Refundable"
         }
       ]
     },
     {
       "name": "Bulker",
+      "track": "Uploader",
       "style": {
-        "color": "#1155cc",
+        "color": "#a61c97",
         "icon": "far fa-squirrel"
       },
       "requirements": {
         "min_seed_size": "512 GiB",
-        "min_age": "3W",
+        "min_age": "1M",
         "min_seedtime": "2W",
-        "min_uploaded": "5 TiB"
-        },
+        "min_uploads": 100,
+        "note": "Counts a weighted average seed time, which the API doesn't report."
+      },
       "perks": [
         {
           "icon": "fas fa-arrow-down-short-wide text-blue",
@@ -121,7 +169,7 @@
           "label": "Send invite"
         },
         {
-          "icon": "fas fa-percentage",
+          "icon": "fas fa-percent",
           "label": "Refundable"
         }
       ]
@@ -129,13 +177,14 @@
     {
       "name": "Climber",
       "style": {
-        "color": "#1c4587",
+        "color": "#9a3ecd",
         "icon": "far fa-ram"
       },
       "requirements": {
         "min_seed_size": "4 TiB",
         "min_age": "1M",
-        "min_seedtime": "2W"
+        "min_seedtime": "2W",
+        "note": "Counts a weighted average seed time, which the API doesn't report."
       },
       "perks": [
         {
@@ -151,22 +200,24 @@
           "label": "Send invite"
         },
         {
-          "icon": "fas fa-percentage",
+          "icon": "fas fa-percent",
           "label": "Refundable"
         }
       ]
     },
     {
       "name": "Force",
+      "track": "Uploader",
       "style": {
-        "color": "#1c4587",
+        "color": "#ff902e",
         "icon": "far fa-skull-cow"
       },
       "requirements": {
         "min_seed_size": "1.5 TiB",
         "min_age": "3M",
         "min_seedtime": "3W",
-        "min_uploads": 200
+        "min_uploads": 200,
+        "note": "Counts a weighted average seed time, which the API doesn't report."
       },
       "perks": [
         {
@@ -186,7 +237,7 @@
           "label": "Double upload"
         },
         {
-          "icon": "fas fa-percentage",
+          "icon": "fas fa-percent",
           "label": "Refundable"
         },
         {
@@ -199,12 +250,13 @@
       "name": "Builder",
       "style": {
         "color": "#dc7303",
-        "icon": "far fa-oaw-claws"
+        "icon": "far fa-paw-claws"
       },
       "requirements": {
         "min_seed_size": "16 TiB",
         "min_age": "3M",
-        "min_seedtime": "3W"
+        "min_seedtime": "3W",
+        "note": "Counts a weighted average seed time, which the API doesn't report."
       },
       "perks": [
         {
@@ -220,22 +272,25 @@
           "label": "Send invite"
         },
         {
-          "icon": "fas fa-percentage",
+          "icon": "fas fa-percent",
           "label": "Refundable"
         }
       ]
     },
     {
       "name": "Protector",
+      "track": "Uploader",
       "style": {
         "color": "#fff0a1",
-        "icon": "far fa-feather-ponted"
+        "icon": "fas fa-feather-pointed",
+        "sparkle": true
       },
       "requirements": {
         "min_seed_size": "3 TiB",
         "min_age": "6M",
         "min_seedtime": "4W",
-        "min_uploads": 500
+        "min_uploads": 500,
+        "note": "Counts a weighted average seed time, which the API doesn't report."
       },
       "perks": [
         {
@@ -255,19 +310,19 @@
           "label": "Freeleech"
         },
         {
-          "icon": "fas fa-chevron-double-up torrent-icons__double-upload",
+          "icon": "fas fa-chevrons-up text-success",
           "label": "Double upload"
         },
         {
-          "icon": "fas fa-percentage",
+          "icon": "fas fa-percent",
           "label": "Refundable"
         },
         {
           "icon": "fas fa-syringe",
-          "label": "Immune to automated HnR warnings" 
+          "label": "Immune to automated HnR warnings"
         },
         {
-          "icon": "fas fa-tasks",
+          "icon": "fas fa-list-check",
           "label": "Torrent moderation bypass"
         }
       ]
@@ -275,14 +330,15 @@
     {
       "name": "Hoarder",
       "style": {
-        "color": "#1c4587",
-        "icon": "far fa-dragon",
+        "color": "#ffdc21",
+        "icon": "fas fa-dragon",
         "sparkle": true
       },
       "requirements": {
         "min_seed_size": "30 TiB",
         "min_age": "6M",
-        "min_seedtime": "4W"
+        "min_seedtime": "4W",
+        "note": "Counts a weighted average seed time, which the API doesn't report."
       },
       "perks": [
         {
@@ -302,8 +358,8 @@
           "label": "Freeleech"
         },
         {
-          "icon": "fas fa-percentage",
-          "label": "Refundable" 
+          "icon": "fas fa-percent",
+          "label": "Refundable"
         },
         {
           "icon": "fas fa-syringe",
@@ -318,7 +374,9 @@
         "color": "#2ECC71",
         "icon": "far fa-volcano"
       },
-      "requirements": {},
+      "requirements": {
+        "description": "Given by staff."
+      },
       "perks": [
         {
           "icon": "fas fa-arrow-down-short-wide text-blue",
@@ -337,15 +395,15 @@
           "label": "Freeleech"
         },
         {
-          "icon": "fas fa-chevron-double-up torrent-icons__double-upload",
+          "icon": "fas fa-chevrons-up text-success",
           "label": "Double upload"
         },
         {
-          "icon": "fas fa-percentage",
+          "icon": "fas fa-percent",
           "label": "Refundable"
         },
         {
-          "icon": "fas fa-tasks",
+          "icon": "fas fa-list-check",
           "label": "Torrent moderation bypass"
         }
       ]
@@ -357,7 +415,9 @@
         "color": "#BAAF92",
         "icon": "fas fa-magic"
       },
-      "requirements": {},
+      "requirements": {
+        "description": "Given by staff."
+      },
       "perks": [
         {
           "icon": "fas fa-arrow-down-short-wide text-blue",
@@ -376,11 +436,11 @@
           "label": "Freeleech"
         },
         {
-          "icon": "fas fa-chevron-double-up torrent-icons__double-upload",
+          "icon": "fas fa-chevrons-up text-success",
           "label": "Double upload"
         },
         {
-          "icon": "fas fa-percentage",
+          "icon": "fas fa-percent",
           "label": "Refundable"
         },
         {
@@ -388,7 +448,7 @@
           "label": "Immune to automated HnR warnings"
         },
         {
-          "icon": "fas fa-tasks",
+          "icon": "fas fa-list-check",
           "label": "Torrent moderation bypass"
         }
       ]
@@ -397,10 +457,12 @@
       "name": "Prospector",
       "track": "Staff allocated",
       "style": {
-        "color": "purple",
+        "color": "#800080",
         "icon": "fas fa-pickaxe"
       },
-      "requirements": {},
+      "requirements": {
+        "description": "Given by staff."
+      },
       "perks": [
         {
           "icon": "fas fa-arrow-down-short-wide text-blue",
@@ -419,11 +481,11 @@
           "label": "Freeleech"
         },
         {
-          "icon": "fas fa-percentage",
+          "icon": "fas fa-percent",
           "label": "Refundable"
         },
         {
-          "icon": "fas fa-tasks",
+          "icon": "fas fa-list-check",
           "label": "Torrent moderation bypass"
         }
       ]
@@ -432,11 +494,12 @@
       "name": "Saint Bernard",
       "track": "Staff allocated",
       "style": {
-        "color": "green",
-        "icon": "far fa-dog",
-        "sparkle": true
+        "color": "#008000",
+        "icon": "far fa-dog"
       },
-      "requirements": {},
+      "requirements": {
+        "description": "Given by staff."
+      },
       "perks": [
         {
           "icon": "fas fa-arrow-down-short-wide text-blue",
@@ -455,7 +518,7 @@
           "label": "Freeleech"
         },
         {
-          "icon": "fas fa-percentage",
+          "icon": "fas fa-percent",
           "label": "Refundable"
         },
         {
@@ -463,10 +526,21 @@
           "label": "Immune to automated HnR warnings"
         },
         {
-          "icon": "fas fa-tasks",
+          "icon": "fas fa-list-check",
           "label": "Torrent moderation bypass"
         }
       ]
+    },
+    {
+      "name": "PT Affiliate",
+      "track": "Staff allocated",
+      "style": {
+        "color": "#ffa500",
+        "icon": "far fa-diagram-project"
+      },
+      "requirements": {
+        "description": "Given by staff. Recruiters and external PT affiliates."
+      }
     },
     {
       "name": "Trustee",
@@ -475,7 +549,9 @@
         "color": "#BF55EC",
         "icon": "fas fa-shield"
       },
-      "requirements": {},
+      "requirements": {
+        "description": "Given by staff. High-ranking PT staff and personal friends."
+      },
       "perks": [
         {
           "icon": "fas fa-arrow-down-short-wide text-blue",
@@ -494,7 +570,7 @@
           "label": "Freeleech"
         },
         {
-          "icon": "fas fa-percentage",
+          "icon": "fas fa-percent",
           "label": "Refundable"
         },
         {
@@ -502,7 +578,7 @@
           "label": "Immune to automated HnR warnings"
         },
         {
-          "icon": "fas fa-tasks",
+          "icon": "fas fa-list-check",
           "label": "Torrent moderation bypass"
         }
       ]
@@ -514,7 +590,9 @@
         "color": "#15B097",
         "icon": "fas fa-badge-check"
       },
-      "requirements": {},
+      "requirements": {
+        "description": "Given by staff."
+      },
       "perks": [
         {
           "icon": "fas fa-arrow-down-short-wide text-blue",
@@ -537,12 +615,24 @@
           "label": "Immune to automated HnR warnings"
         },
         {
-          "icon": "fas fa-tasks",
+          "icon": "fas fa-list-check",
           "label": "Torrent moderation bypass"
         }
       ]
+    },
+    {
+      "name": "Bot",
+      "track": "Staff allocated",
+      "style": {
+        "color": "#f1c40f",
+        "icon": "fab fa-android"
+      },
+      "requirements": {
+        "description": "Site bot account."
+      }
     }
   ],
+  "notes": "Ranks use the site's weighted average seed time. /api/user doesn't report it: its avg_seed_time is another average (probed 2026-12-17).",
   "capabilities": {
     "api_stats_add": [
       "active_events",
