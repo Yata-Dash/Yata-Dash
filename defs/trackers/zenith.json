@@ -66,27 +66,20 @@
       ]
     },
     {
-      "name": "Seeker",
+      "name": "Explorer",
       "style": {
         "color": "#3c78d8",
         "icon": "far fa-rabbit"
       },
       "requirements": {
-        "min_ratio": 0.69,
-        "min_age": "2W",
-        "any_of": [
-          {
-            "min_uploaded": "2 TiB"
-          },
-          {
-            "min_seed_size": "2 TiB"
-          }
-        ]
+        "min_seed_size": "1 TiB",
+        "min_age": "1W",
+        "min_seedtime": "3D"
       },
       "perks": [
         {
           "icon": "fas fa-arrow-down-short-wide text-blue",
-          "label": "DL slots: 30"
+          "label": "DL slots: 10"
         },
         {
           "icon": "fas fa-upload text-success",
@@ -109,22 +102,15 @@
         "icon": "far fa-squirrel"
       },
       "requirements": {
-        "min_ratio": 0.69,
+        "min_seed_size": "512 GiB",
         "min_age": "3W",
-        "min_seedtime": "1W",
-        "any_of": [
-          {
-            "min_uploaded": "5 TiB"
-          },
-          {
-            "min_seed_size": "4 TiB"
-          }
-        ]
-      },
+        "min_seedtime": "2W",
+        "min_uploaded": "5 TiB"
+        },
       "perks": [
         {
           "icon": "fas fa-arrow-down-short-wide text-blue",
-          "label": "DL slots: 35"
+          "label": "DL slots: 15"
         },
         {
           "icon": "fas fa-upload text-success",
@@ -147,23 +133,14 @@
         "icon": "far fa-ram"
       },
       "requirements": {
-        "min_ratio": 0.69,
-        "min_age": "3W",
-        "min_seedtime": "1W",
-        "min_uploads": 2,
-        "any_of": [
-          {
-            "min_uploaded": "10 TiB"
-          },
-          {
-            "min_seed_size": "8 TiB"
-          }
-        ]
+        "min_seed_size": "4 TiB",
+        "min_age": "1M",
+        "min_seedtime": "2W"
       },
       "perks": [
         {
           "icon": "fas fa-arrow-down-short-wide text-blue",
-          "label": "DL slots: 35"
+          "label": "DL slots: 15"
         },
         {
           "icon": "fas fa-upload text-success",
@@ -186,23 +163,15 @@
         "icon": "far fa-skull-cow"
       },
       "requirements": {
-        "min_ratio": 0.69,
-        "min_age": "1M",
-        "min_seedtime": "2W",
-        "min_uploads": 10,
-        "any_of": [
-          {
-            "min_uploaded": "15 TiB"
-          },
-          {
-            "min_seed_size": "15 TiB"
-          }
-        ]
+        "min_seed_size": "1.5 TiB",
+        "min_age": "3M",
+        "min_seedtime": "3W",
+        "min_uploads": 200
       },
       "perks": [
         {
           "icon": "fas fa-arrow-down-short-wide text-blue",
-          "label": "DL slots: 45"
+          "label": "DL slots: 30"
         },
         {
           "icon": "fas fa-upload text-success",
@@ -213,43 +182,65 @@
           "label": "Send invite"
         },
         {
-          "icon": "fas fa-star text-gold",
-          "label": "Freeleech"
+          "icon": "fas fa-chevrons-up text-success",
+          "label": "Double upload"
         },
         {
           "icon": "fas fa-percentage",
           "label": "Refundable"
         },
         {
-          "icon": "fas fa-syringe",
-          "label": "Immune to automated HnR warnings"
+          "icon": "fas fa-list-check",
+          "label": "Torrent moderation bypass"
         }
       ]
     },
     {
-      "name": "Hoarder",
+      "name": "Builder",
       "style": {
-        "color": "#1c4587",
-        "icon": "far fa-dragon",
-        "sparkle": true
+        "color": "#dc7303",
+        "icon": "far fa-oaw-claws"
       },
       "requirements": {
-        "min_ratio": 0.69,
-        "min_age": "1M",
-        "min_seedtime": "2W",
-        "any_of": [
-          {
-            "min_uploaded": "20 TiB"
-          },
-          {
-            "min_seed_size": "15 TiB"
-          }
-        ]
+        "min_seed_size": "16 TiB",
+        "min_age": "3M",
+        "min_seedtime": "3W"
       },
       "perks": [
         {
           "icon": "fas fa-arrow-down-short-wide text-blue",
-          "label": "DL slots: 45"
+          "label": "DL slots: 30"
+        },
+        {
+          "icon": "fas fa-upload text-success",
+          "label": "Upload Torrents"
+        },
+        {
+          "icon": "fas fa-paper-plane",
+          "label": "Send invite"
+        },
+        {
+          "icon": "fas fa-percentage",
+          "label": "Refundable"
+        }
+      ]
+    },
+    {
+      "name": "Protector",
+      "style": {
+        "color": "#fff0a1",
+        "icon": "far fa-feather-ponted"
+      },
+      "requirements": {
+        "min_seed_size": "3 TiB",
+        "min_age": "6M",
+        "min_seedtime": "4W",
+        "min_uploads": 500
+      },
+      "perks": [
+        {
+          "icon": "fas fa-arrow-down-short-wide text-blue",
+          "label": "DL slots: 50"
         },
         {
           "icon": "fas fa-upload text-success",
@@ -266,6 +257,53 @@
         {
           "icon": "fas fa-chevron-double-up torrent-icons__double-upload",
           "label": "Double upload"
+        },
+        {
+          "icon": "fas fa-percentage",
+          "label": "Refundable"
+        },
+        {
+          "icon": "fas fa-syringe",
+          "label": "Immune to automated HnR warnings" 
+        },
+        {
+          "icon": "fas fa-tasks",
+          "label": "Torrent moderation bypass"
+        }
+      ]
+    },
+    {
+      "name": "Hoarder",
+      "style": {
+        "color": "#1c4587",
+        "icon": "far fa-dragon",
+        "sparkle": true
+      },
+      "requirements": {
+        "min_seed_size": "30 TiB",
+        "min_age": "6M",
+        "min_seedtime": "4W"
+      },
+      "perks": [
+        {
+          "icon": "fas fa-arrow-down-short-wide text-blue",
+          "label": "DL slots: 50"
+        },
+        {
+          "icon": "fas fa-upload text-success",
+          "label": "Upload Torrents"
+        },
+        {
+          "icon": "fas fa-paper-plane",
+          "label": "Send invite"
+        },
+        {
+          "icon": "fas fa-star text-gold",
+          "label": "Freeleech"
+        },
+        {
+          "icon": "fas fa-percentage",
+          "label": "Refundable" 
         },
         {
           "icon": "fas fa-syringe",
