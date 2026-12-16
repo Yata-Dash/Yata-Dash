@@ -216,7 +216,7 @@ If you are a tracker on this list and wish to approve or ask to opt out entirely
 | V3X | Custom API | No | 18 stats | API only |  |
 | YemaPT | Custom API | No | 3/3 | API only |  |
 | YUSCENE | UNIT3D | Yes | 3/5 (4 scraped) | 180min |  |
-| Zenith | UNIT3D | Yes | 6/6 | API only | API reworked: extended stats and events, proposed upstream |
+| Zenith | UNIT3D | Yes | 4/4 | API only | API reworked: extended stats and events, proposed upstream |
 <!-- END GENERATED TRACKER TABLE -->
 
 **Stats** is how much of that tracker's *own* promotion ladder Yata can follow from its API — "3/6" means three of the six stats its ranks are based on are reported, so progress toward the other three can't be shown. "(4 scraped)" is the figure with profile scraping on, where the operator permits it. A low number is the tracker's API being incomplete, not Yata failing; the app names the exact missing stats on each tracker's page.
