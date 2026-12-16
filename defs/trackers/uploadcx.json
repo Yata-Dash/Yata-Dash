@@ -5,7 +5,7 @@
   "abbr": "ULCX",
   "url": "https://upload.cx",
   "type": "unit3d",
-  "last_updated": "2026-12-11",
+  "last_updated": "2026-12-16",
   "scrape": {
     "disable_scraping": true
   },
@@ -15,7 +15,7 @@
     "max_login_gap_days": 90
   },
   "invite_requirements": {
-    "min_class": "Seeder"
+    "min_class_any_of": ["Adept", "Collector", "Provider"]
   },
   "groups": [
     {

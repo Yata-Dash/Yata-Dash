@@ -14,8 +14,7 @@
     "min_seed_days": 7
   },
   "invite_requirements": {
-    "min_class_any_of": ["BluLegend", "BluSeeder"],
-    "note": "BluLegend, BluSeeder and the ranks above each can send invites, as the Stats page's group perks list."
+    "min_class_any_of": ["BluExtremist", "BluSeeder"]
   },
   "groups": [
     {

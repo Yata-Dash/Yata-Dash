@@ -15,7 +15,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 ### Changed
 
-- **Blutopia**: invites open at BluSeeder too, not only BluLegend.
+- **Invite routes ask for the rank that opens the invite forum**, on whichever track you climb: Aither, Blutopia, DarkPeers, Homie Help Desk, Luminarr, ReelFliX and upload.cx.
 
 ### Security
 
