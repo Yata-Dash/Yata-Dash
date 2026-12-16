@@ -61,10 +61,10 @@ type summaryTracker struct {
 
 type summaryTotals struct {
 	Trackers int `json:"trackers"`
-	Enabled  int `json:"enabled"`
-	OK       int `json:"ok"`     // enabled trackers whose status is ok; no_api counts in neither this nor Issues
-	Issues   int `json:"issues"` // enabled trackers whose status is error
-	NoAPI    int `json:"no_api"` // enabled trackers whose status is no_api, so ok + no_api = enabled when all is well
+	Enabled  int `json:"enabled"` // neither disabled nor shut down
+	OK       int `json:"ok"`      // enabled trackers whose status is ok; no_api counts in neither this nor Issues
+	Issues   int `json:"issues"`  // enabled trackers whose status is error
+	NoAPI    int `json:"no_api"`  // enabled trackers whose status is no_api, so ok + no_api = enabled when all is well
 
 	UploadedGiB   float64  `json:"uploaded_gib"`
 	DownloadedGiB float64  `json:"downloaded_gib"`
@@ -134,16 +134,21 @@ func getSummary(d *Deps) http.HandlerFunc {
 			}
 
 			st.Status, st.ErrorKind = trackerStatus(d, t)
-			if t.Enabled {
-				totals.Enabled++
-				switch st.Status {
-				case "ok":
-					totals.OK++
-				case "error":
-					totals.Issues++
-				case "no_api":
-					totals.NoAPI++
-				}
+			out = append(out, st)
+
+			// The totals are the dashboard's: what a disabled tracker or one that
+			// has shut down last had is in its own entry only.
+			if !inUse(d, t) {
+				continue
+			}
+			totals.Enabled++
+			switch st.Status {
+			case "ok":
+				totals.OK++
+			case "error":
+				totals.Issues++
+			case "no_api":
+				totals.NoAPI++
 			}
 			if st.UploadedGiB != nil {
 				totals.UploadedGiB += *st.UploadedGiB
@@ -154,7 +159,6 @@ func getSummary(d *Deps) http.HandlerFunc {
 			if st.BufferGiB != nil {
 				totals.BufferGiB += *st.BufferGiB
 			}
-			out = append(out, st)
 		}
 
 		if totals.DownloadedGiB > 0 {

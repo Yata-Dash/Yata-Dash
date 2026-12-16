@@ -16,6 +16,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 ### Changed
 
 - **Invite routes ask for the rank that opens the invite forum**, on whichever track you climb: Aither, Blutopia, DarkPeers, Homie Help Desk, Luminarr, ReelFliX and upload.cx.
+- **A tracker that has shut down counts as disabled**: out of the totals, pathways and digest, and shown under the Disabled filter. `GET /api/summary` totals leave out disabled trackers too, as the dashboard's do.
 
 ### Security
 
@@ -27,6 +28,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 - **No made-up ratio or buffer**: a tracker whose answer leaves out the download count no longer shows ∞ and its whole upload as buffer.
 - **An older refresh can't overwrite a newer one** when you refresh the same tracker twice.
 - **No "Updated just now"** when Yata hasn't contacted any tracker.
+- **The totals' 7-day changes and trends leave out disabled trackers**, as the totals do.
 
 ## [Beta-20261214]
 

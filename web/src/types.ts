@@ -90,7 +90,8 @@ export interface Tracker {
   opted_out_note?: string;
   /** The tracker has SHUT DOWN. Nothing is fetched or scraped, but everything
    *  already collected stays visible — only new data has stopped. Distinct
-   *  from opted_out: nobody asked Yata to stop, there is nothing left to ask. */
+   *  from opted_out: nobody asked Yata to stop, there is nothing left to ask.
+   *  It counts as disabled (isOff in utils/filters.ts). */
   retired?: boolean;
   retired_date?: string;
   retired_note?: string;
