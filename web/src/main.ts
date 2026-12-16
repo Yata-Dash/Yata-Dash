@@ -36,7 +36,7 @@ import { localStore, sessionStore } from './utils/storage';
 import { newestFetchMs, refreshStamp } from './utils/freshness';
 import { idOf, registerActions } from './utils/actions';
 import { clampToLimits } from './utils/elements';
-import type { ColPref, HistoryPoint, ScrapeBlocked, TrackerStatsResponse, ViewMode } from './types';
+import type { ColPref, HistoryPoint, ScrapeBlocked, Tracker, TrackerStatsResponse, ViewMode } from './types';
 
 // ── Column prefs (persisted) ──────────────────────────────────────────────
 let colPrefs: ColPref[] = loadColPrefs();
@@ -489,6 +489,9 @@ let refreshesRunning = 0;
 let statsClock = 0;
 const singleEnd: Record<string, number> = {};
 const singleRunning: Record<string, number> = {};
+/** singleApplied[id] is when the refresh behind that tracker's last applied
+ *  answer was asked for. */
+const singleApplied: Record<string, number> = {};
 /** The last bulk answer applied in full, so a read that finds nothing new repaints nothing. */
 let lastStatsJSON = '';
 
@@ -529,9 +532,7 @@ async function refreshAllStats(fetchNow = false): Promise<boolean> {
       }
       // A skipped entry is still to apply, so the next read must not match this one.
       lastStatsJSON = skipped ? '' : json;
-      state.trackers.forEach(t => {
-        renderCard(t, state.statsCache[t.id], state.appSettings, state.groupDefs);
-      });
+      state.trackers.forEach(drawCard);
       syncGridFilter();
       renderTable();
       // An open Tracker Detail page re-renders with the fresh stats (no-op otherwise).
@@ -569,18 +570,21 @@ function renderLastRefresh() {
 setInterval(renderLastRefresh, 15_000);
 
 async function refreshSingle(id: string) {
+  const startedAt = ++statsClock;
   singleRunning[id] = (singleRunning[id] ?? 0) + 1;
   singleEnd[id] = Infinity;
   setCardLoading(id, true);
   const { ok, data } = await api.refreshSingleStats(id);
   if (--singleRunning[id] === 0) singleEnd[id] = ++statsClock;
-  if (ok && data) {
+  // Two refreshes of one tracker can be answered in either order: one asked
+  // for before the newest already applied is old news.
+  if (ok && data && startedAt > (singleApplied[id] ?? 0)) {
+    singleApplied[id] = startedAt;
     mergeStatsEntry(id, data);
   }
   // !ok (network/404): leave the cached entry untouched — stale beats blank.
   const t = state.trackers.find(x => x.id === id);
-  if (t) renderCard(t, state.statsCache[id], state.appSettings, state.groupDefs);
-  setCardLoading(id, false);
+  if (t) drawCard(t);
   syncGridFilter();
   renderTable();
   renderAggCards(state.trackers, state.statsCache, state.historyData);
@@ -609,7 +613,7 @@ async function recordTrackerLogin(id: string, opts: { clear?: boolean; silent?: 
   const stats = await api.fetchSingleStats(id);
   if (stats.ok && stats.data) mergeStatsEntry(id, stats.data);
   const fresh = state.trackers.find(x => x.id === id);
-  if (fresh) renderCard(fresh, state.statsCache[id], state.appSettings, state.groupDefs);
+  if (fresh) drawCard(fresh);
   syncGridFilter();
   renderTable();
   detail.redrawDetail();
@@ -689,7 +693,7 @@ async function scrapeProfile(id: string, silent = false): Promise<void> {
     // the card, a failing API's banner gone, the ETAs blanked.
     const old = state.statsCache[id];
     mergeStatsEntry(id, old ? { ...old, fields: res.data.fields } : { ...res.data, fetched_at: 0 });
-    if (t) renderCard(t, state.statsCache[id], state.appSettings, state.groupDefs);
+    if (t) drawCard(t);
     syncGridFilter();
     renderTable();
       renderAggCards(state.trackers, state.statsCache, state.historyData);
@@ -1231,9 +1235,16 @@ setInterval(() => {
   });
 }, 1000);
 
-// ── Loading helper ────────────────────────────────────────────────────────
+// ── Card helpers ──────────────────────────────────────────────────────────
 function setCardLoading(id: string, loading: boolean) {
   document.getElementById(`card-${id}`)?.classList.toggle('loading', loading);
+}
+
+/** Redraws a tracker's card. renderCard ends its loading state, which must
+ *  last until the last of the tracker's own refreshes does. */
+function drawCard(t: Tracker) {
+  renderCard(t, state.statsCache[t.id], state.appSettings, state.groupDefs);
+  setCardLoading(t.id, (singleRunning[t.id] ?? 0) > 0);
 }
 
 // ── Settings / tracker-panel dependency bundles ───────────────────────────
