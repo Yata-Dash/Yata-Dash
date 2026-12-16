@@ -235,7 +235,7 @@
         "min_seed_size": "3 TiB",
         "min_age": "6M",
         "min_seedtime": "4W",
-        "min_uploads": "500"
+        "min_uploads": 500
       },
       "perks": [
         {
