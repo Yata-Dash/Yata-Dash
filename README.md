@@ -210,7 +210,6 @@ If you are a tracker on this list and wish to approve or ask to opt out entirely
 | Seedpool | UNIT3D | Yes | 2/3 (3 scraped) | 180min |  |
 | Skip the Commercials | UNIT3D | No | 3/6 | API only |  |
 | SpeedApp | Custom API | Yes | 3/3 | API only | Added API stats - Thanks team! |
-| Traxary | traxary | No | Tracker-served | API only |  |
 | Unwalled | UNIT3D | Yes | 3/5 (4 scraped) | 180min |  |
 | Upload.cx | UNIT3D | No | 3/6 | API only |  |
 | V3X | Custom API | No | 18 stats | API only |  |
