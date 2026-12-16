@@ -231,6 +231,24 @@ func TestWrapPreservesCookieJar(t *testing.T) {
 	}
 }
 
+// A jar's cookies are added after the redirect hook, which can't then keep
+// them off a downgrade: such a client refuses it instead, whatever its policy.
+func TestAClientWithACookieJarStaysOnItsOrigin(t *testing.T) {
+	first, _ := http.NewRequest(http.MethodGet, "https://t.example/a", nil)
+	same, _ := http.NewRequest(http.MethodGet, "https://t.example/b", nil)
+	down, _ := http.NewRequest(http.MethodGet, "http://t.example/a", nil)
+	jar := Wrap(&http.Client{Jar: &recordingJar{}}, lan)
+	if err := jar.CheckRedirect(down, []*http.Request{first}); !IsBlocked(err) {
+		t.Errorf("https to http with a jar: %v, want it blocked", err)
+	}
+	if err := jar.CheckRedirect(same, []*http.Request{first}); err != nil {
+		t.Errorf("same origin with a jar: %v", err)
+	}
+	if err := Wrap(&http.Client{}, lan).CheckRedirect(down, []*http.Request{first}); err != nil {
+		t.Errorf("https to http with no jar: %v, want only its headers dropped", err)
+	}
+}
+
 type recordingJar struct{ http.CookieJar }
 
 func (j *recordingJar) SetCookies(*url.URL, []*http.Cookie) {}
