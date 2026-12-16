@@ -16,6 +16,8 @@ import (
 
 // Stats is a user's current numbers on one tracker. -1 = unknown.
 type Stats struct {
+	// Group is the rank the tracker says the account holds. "" = unknown.
+	Group           string
 	AgeDays         float64
 	UploadedGiB     float64
 	RealUploadedGiB float64
@@ -110,8 +112,13 @@ type ReqProgress struct {
 // ClassEval is the evaluation of one group/class a route requires.
 // With HasUnknown, ETADays is the floor from the known components.
 type ClassEval struct {
-	Name       string          `json:"name"`
-	Met        bool            `json:"met"`
+	Name string `json:"name"`
+	Met  bool   `json:"met"`
+	// Held: met because the account holds this rank or a higher one, though
+	// its stats no longer reach the targets. Reqs and AnyOf are then empty.
+	Held bool `json:"held,omitempty"`
+	// Buy: every target is reached, but the rank still has to be bought.
+	Buy        bool            `json:"buy,omitempty"`
 	ETADays    float64         `json:"eta_days"`
 	HasUnknown bool            `json:"has_unknown,omitempty"`
 	Fastest    bool            `json:"fastest,omitempty"`
@@ -750,7 +757,7 @@ func classProgress(q Req, u UserTracker, groupsFor func(string) []defs.GroupDef)
 	for _, want := range q.Classes {
 		for _, g := range groups {
 			if strings.EqualFold(g.Name, want) {
-				p.Classes = append(p.Classes, evalClass(g, u))
+				p.Classes = append(p.Classes, heldClass(evalClass(g, u), g, u, groups))
 			}
 		}
 	}
@@ -821,6 +828,24 @@ func evalClass(g defs.GroupDef, u UserTracker) ClassEval {
 	return ce
 }
 
+// heldClass corrects a rank judged by its targets with the rank the account
+// holds. A rank once reached stays reached when the stats drop or the points
+// are spent, and one that has to be bought isn't reached by its targets alone.
+//
+// Where holding it is what meets the requirement, the target rows go: they
+// aren't met, and classCovers must not let them stand in for a stat the route
+// asks for itself.
+func heldClass(ce ClassEval, g defs.GroupDef, u UserTracker, groups []defs.GroupDef) ClassEval {
+	holds, known := defs.HoldsRank(groups, u.Stats.Group, g.Name)
+	switch {
+	case holds && !ce.Met:
+		return ClassEval{Name: ce.Name, Met: true, Held: true, Reqs: []ReqProgress{}}
+	case known && !holds && ce.Met && g.Bought:
+		ce.Met, ce.Buy, ce.HasUnknown = false, true, true
+	}
+	return ce
+}
+
 // evalGroupReqs evaluates the flat (non-any_of) fields of a requirement set,
 // returning the display rows plus the combined ETA / unknown flag.
 func evalGroupReqs(req defs.GroupRequirements, u UserTracker) ([]ReqProgress, float64, bool) {
@@ -830,7 +855,7 @@ func evalGroupReqs(req defs.GroupRequirements, u UserTracker) ([]ReqProgress, fl
 			Note: "not stat-based — check this one on the tracker",
 		}}, 0, true
 	}
-	var rows []ReqProgress
+	rows := []ReqProgress{} // never nil: the page lists it as it comes
 	var eta float64
 	unknown := false
 	// The numeric ETA is driven ONLY by account age — the one stat a user

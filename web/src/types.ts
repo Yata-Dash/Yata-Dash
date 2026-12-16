@@ -821,6 +821,8 @@ export interface PathwayReqProgress {
 export interface PathwayClassEval {
   name: string;
   met: boolean;
+  held?: boolean;               // met by the rank held, not by its targets: reqs is empty
+  buy?: boolean;                // every target reached, but the rank has to be bought
   eta_days: number;             // floor when has_unknown; -1 truly unknown
   has_unknown?: boolean;
   fastest?: boolean;            // marked when multiple alternatives listed

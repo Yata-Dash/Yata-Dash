@@ -16,6 +16,9 @@
   "rules": {
     "note": "Required ratio varies, never above 0.60, with 2 weeks to recover"
   },
+  "invite_requirements": {
+    "min_class": "Elite"
+  },
   "groups": [
     {
       "name": "User",
