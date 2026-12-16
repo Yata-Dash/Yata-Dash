@@ -193,7 +193,7 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 	}
 
 	written = map[string]bool{}
-	for _, t := range d.Cfg.Trackers() {
+	for _, t := range shownTrackers(d) {
 		if !t.Enabled {
 			continue
 		}

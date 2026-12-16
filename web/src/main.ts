@@ -403,10 +403,15 @@ function updateScrapeAlert() {
 }
 
 // ── Trackers ──────────────────────────────────────────────────────────────
+/** Every tracker, for the Settings tab: an opted-out one has a bare row there
+ *  and is shown nowhere else, so state.trackers leaves it out. */
+let settingsTrackers: Tracker[] = [];
+
 async function loadTrackers() {
   const { ok, data } = await api.fetchTrackers();
   if (!ok) return;
-  state.setTrackers(state.applySavedOrder(data));
+  settingsTrackers = data;
+  state.setTrackers(state.applySavedOrder(data.filter(t => !t.opted_out)));
   renderGridFull();
   renderTable();
   renderTrackersTab();
@@ -414,7 +419,7 @@ async function loadTrackers() {
 
 /** Render the Settings → Trackers tab table from current state. */
 function renderTrackersTab() {
-  trackersTab.renderTrackersTable(state.trackers, { loadTrackers, refreshSingle, loadScrapeStatus, toast });
+  trackersTab.renderTrackersTable(state.applySavedOrder(settingsTrackers), { loadTrackers, refreshSingle, loadScrapeStatus, toast });
   trackersTab.prefillImportCreds(); // saved Prowlarr/Jackett connections
   trackersTab.restoreImportSections(); // remembered open/closed state
   void trackersTab.loadTestStatus(); // fill in cached test-status pills
@@ -704,7 +709,6 @@ async function scrapeProfile(id: string, silent = false): Promise<void> {
     // Rate-limited — keep displaying what we have.
     const blocked = res.data as unknown as ScrapeBlocked;
     const reasons: Record<string, string> = {
-      opted_out:         'tracker operator opted out — Yata no longer contacts it',
       api_only:          'API only mode is on',
       no_scrape_support: 'tracker type does not support scraping',
       scrape_disabled:   'scraping disabled by tracker operator',

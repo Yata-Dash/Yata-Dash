@@ -80,8 +80,10 @@ type AlertQuery struct {
 	// TrackerID limits to one tracker. The sentinel "app" selects alerts with
 	// no tracker — the global signals.
 	TrackerID string
-	Limit     int
-	Offset    int
+	// Hide leaves out these trackers' alerts.
+	Hide   []string
+	Limit  int
+	Offset int
 }
 
 // Alerts returns alerts newest first, with the total matching the same filter
@@ -130,6 +132,10 @@ func alertFilter(q AlertQuery) (string, []any) {
 		clauses = append(clauses, `tracker_id = ?`)
 		args = append(args, q.TrackerID)
 	}
+	if len(q.Hide) > 0 {
+		clause, ids := notFrom(q.Hide)
+		clauses, args = append(clauses, clause), append(args, ids...)
+	}
 	if s := strings.TrimSpace(q.Search); s != "" {
 		clauses = append(clauses,
 			`(rule_name LIKE ? ESCAPE '\' OR tracker_name LIKE ? ESCAPE '\' OR title LIKE ? ESCAPE '\' OR body LIKE ? ESCAPE '\')`)
@@ -140,6 +146,16 @@ func alertFilter(q AlertQuery) (string, []any) {
 		return "", nil
 	}
 	return " WHERE " + strings.Join(clauses, " AND "), args
+}
+
+// notFrom is the condition leaving out alerts about these trackers; always
+// true for none.
+func notFrom(trackerIDs []string) (string, []any) {
+	args := make([]any, len(trackerIDs))
+	for i, id := range trackerIDs {
+		args[i] = id
+	}
+	return `tracker_id NOT IN (` + placeholders(len(trackerIDs)) + `)`, args
 }
 
 // escapeLike neutralises the wildcards in a user's search text, so typing "%"
@@ -156,7 +172,8 @@ type AlertSource struct {
 	TrackerName string `json:"tracker_name"`
 }
 
-// AlertSources lists every origin that has ever raised an alert.
+// AlertSources lists every origin that has ever raised an alert, but for the
+// trackers in hide.
 //
 // Deliberately unfiltered and unpaged: the filter dropdown has to describe the
 // whole set. Built from the visible page instead, it collapsed to the one
@@ -166,11 +183,12 @@ type AlertSource struct {
 //
 // The name is each tracker's most recently RECORDED one, so a renamed tracker
 // reads as it does now while older rows keep the name they were filed under.
-func (d *DB) AlertSources() ([]AlertSource, error) {
+func (d *DB) AlertSources(hide ...string) ([]AlertSource, error) {
+	shown, args := notFrom(hide)
 	rows, err := d.sql.Query(
 		`SELECT a.tracker_id, a.tracker_name FROM alerts a
-		 WHERE a.id = (SELECT MAX(b.id) FROM alerts b WHERE b.tracker_id = a.tracker_id)
-		 ORDER BY a.tracker_id = '' DESC, LOWER(a.tracker_name)`)
+		 WHERE a.id = (SELECT MAX(b.id) FROM alerts b WHERE b.tracker_id = a.tracker_id) AND `+shown+`
+		 ORDER BY a.tracker_id = '' DESC, LOWER(a.tracker_name)`, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -186,10 +204,12 @@ func (d *DB) AlertSources() ([]AlertSource, error) {
 	return out, rows.Err()
 }
 
-// UnreadAlerts counts what the header bubble shows.
-func (d *DB) UnreadAlerts() (int, error) {
+// UnreadAlerts counts what the header bubble shows: the unread alerts, but for
+// those about the trackers in hide.
+func (d *DB) UnreadAlerts(hide ...string) (int, error) {
 	var n int
-	err := d.sql.QueryRow(`SELECT COUNT(*) FROM alerts WHERE read_at = 0`).Scan(&n)
+	shown, args := notFrom(hide)
+	err := d.sql.QueryRow(`SELECT COUNT(*) FROM alerts WHERE read_at = 0 AND `+shown, args...).Scan(&n)
 	return n, err
 }
 
@@ -213,6 +233,12 @@ func (d *DB) MarkAlertsRead(ids []int64, now time.Time) error {
 // the user is done with rather than merely done reading.
 func (d *DB) DeleteAlert(id int64) error {
 	_, err := d.sql.Exec(`DELETE FROM alerts WHERE id = ?`, id)
+	return err
+}
+
+// DeleteAlertsOf removes every alert about one tracker.
+func (d *DB) DeleteAlertsOf(trackerID string) error {
+	_, err := d.sql.Exec(`DELETE FROM alerts WHERE tracker_id = ?`, trackerID)
 	return err
 }
 

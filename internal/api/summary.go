@@ -27,7 +27,7 @@ type summaryTracker struct {
 	Abbr    string `json:"abbr,omitempty"`
 	URL     string `json:"url"`
 	Enabled bool   `json:"enabled"`
-	// Status: ok | error | disabled | opted_out | retired | no_api | unknown
+	// Status: ok | error | disabled | retired | no_api | unknown
 	// ("unknown" = not refreshed since the server started; numbers below are
 	// still the stored last-known values. "no_api" = scrape-only, manual or untyped).
 	Status    string `json:"status"`
@@ -75,7 +75,7 @@ type summaryTotals struct {
 // GET /api/summary
 func getSummary(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
-		trackers := d.Cfg.Trackers()
+		trackers := shownTrackers(d)
 		totals := summaryTotals{Trackers: len(trackers)}
 		out := make([]summaryTracker, 0, len(trackers))
 
@@ -210,9 +210,6 @@ func summaryCount(merged models.MergedStats, field string) *float64 {
 func trackerStatus(d *Deps, t models.Tracker) (status, errKind string) {
 	if !t.Enabled {
 		return "disabled", ""
-	}
-	if _, opted := d.Reg.OptOut(t.URL); opted {
-		return "opted_out", ""
 	}
 	if _, retired := d.Reg.Retired(t.URL); retired {
 		return "retired", ""

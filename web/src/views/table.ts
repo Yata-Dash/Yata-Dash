@@ -412,8 +412,6 @@ function buildCell(
       // why in one word rather than showing a bare dash that reads as a fault.
       if (ss?.reason === 'retired')
         return `<td class="td-center" title="This tracker has shut down — Yata no longer contacts it. Your history is kept." style="color:var(--text3);font-size:12px">Retired</td>`;
-      if (ss?.reason === 'opted_out')
-        return `<td class="td-center" title="Operator opted out — Yata no longer contacts this tracker" style="color:var(--text3);font-size:12px">Opted out</td>`;
       if (ss?.reason === 'api_only' || ss?.reason === 'scrape_disabled' || ss?.reason === 'no_scrape_support')
         return `<td class="td-center" title="This tracker is not scraped — stats come from its API" style="color:var(--text3);font-size:12px">API only</td>`;
       if (!ss?.last_scrape_at) return `<td class="td-center">${dash}</td>`;
@@ -492,7 +490,6 @@ function buildExpanded(
     { l: 'Last Scrape Update', v: (() => {
         if (stats.manual_entry) return 'Never contacted';
         if (ss?.reason === 'retired') return 'Tracker shut down';
-        if (ss?.reason === 'opted_out') return 'Operator opted out';
         // Same unified label as the grid footer — cause doesn't matter here.
         if (ss?.reason === 'api_only' || ss?.reason === 'scrape_disabled' || ss?.reason === 'no_scrape_support')
           return 'API only';
@@ -500,7 +497,7 @@ function buildExpanded(
         return '—';
       })() },
     { l: 'Next Scrape Update', v: (() => {
-        if (!ss || ss.reason === 'opted_out' || ss.reason === 'api_only' || ss.reason === 'scrape_disabled' || ss.reason === 'no_scrape_support')
+        if (!ss || ss.reason === 'api_only' || ss.reason === 'scrape_disabled' || ss.reason === 'no_scrape_support')
           return '—';
         if (ss.allowed) return 'Now';
         if (ss.next_allowed_at) return fmtDateTime(ss.next_allowed_at);

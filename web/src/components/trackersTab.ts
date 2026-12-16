@@ -140,11 +140,18 @@ export function trkFavFailed(img: HTMLImageElement): void {
   img.replaceWith(ph);
 }
 
-/** Tooltip for the opt-out badge: explains Yata has stopped contacting it. */
-function optedOutTitle(t: Tracker): string {
+/** An opted-out tracker's row: why it went, and its Delete. Nothing else of it
+ *  is shown anywhere, as its operator asked. */
+function optedOutRow(t: Tracker, actions: string): string {
   const note = t.opted_out_note ? ` ${t.opted_out_note}` : '';
-  return `${t.name}'s operator has asked not to be supported by Yata — `
-    + `all API and scrape traffic to it has stopped. Remove it to clear this.${note}`;
+  return `<tr class="trk-row" id="trk-row-${esc(t.id)}">
+      <td class="trk-td-toggle"></td>
+      <td class="trk-td-name" colspan="5">
+        <span class="trk-name">${esc(t.name)}</span> <span class="trk-optout-badge">⛔ opted out</span>
+        <div class="trk-optout-why">Its operator asked not to be supported by Yata, so Yata no longer contacts it or shows anything from it.${esc(note)} Delete removes it and its history.</div>
+      </td>
+      <td class="trk-td-actions">${actions}</td>
+    </tr>`;
 }
 
 export function renderTrackersTable(trackers: Tracker[], deps: TabDeps): void {
@@ -165,9 +172,6 @@ export function renderTrackersTable(trackers: Tracker[], deps: TabDeps): void {
   const rows = sortedTrackers();
   keepFocus(() => { tbody.innerHTML = rows.map((t, i) => {
     const abbr = t.abbr ? `<span class="trk-abbr-badge">${esc(t.abbr)}</span>` : '';
-    const optOutBadge = t.opted_out
-      ? `<span class="trk-optout-badge" title="${esc(optedOutTitle(t))}">⛔ opted out</span>`
-      : '';
     // A tracker with no def and no type chosen collects nothing at all, which
     // is invisible otherwise — it just looks like a tracker that never
     // returns stats. Say so where the user is already looking.
@@ -183,8 +187,7 @@ export function renderTrackersTable(trackers: Tracker[], deps: TabDeps): void {
       ? `<span class="trk-def-badge" title="Definition file: ${esc(t.def_key)}.json">${esc(t.def_key)}</span>`
       : `<span class="trk-def-badge manual">manual</span>`)
       + typeBadge
-      + approvalIcon(t.def_approval, t.def_approval_note)
-      + optOutBadge;
+      + approvalIcon(t.def_approval, t.def_approval_note);
     const testCell = _testing.has(t.id)
       ? `<span class="trk-test-untested"><i class="fas fa-spinner fa-spin"></i> Testing…</span>`
       : renderTestPills(_testStatus[t.id]);
@@ -198,6 +201,11 @@ export function renderTrackersTable(trackers: Tracker[], deps: TabDeps): void {
     // times twenty-odd rows was most of the table's width and all of its
     // noise. Delete is separated and red, so the destructive one is neither
     // adjacent to Edit nor the same colour as it.
+    const del = `<button class="trk-act trk-act-danger" data-click="trkAskDelete" data-id="${esc(t.id)}"
+           title="Delete — remove this tracker and its history" aria-label="Delete ${esc(t.name)}"
+           data-focus-key="trk-del:${esc(t.id)}" data-focus-then="trk-del-no:${esc(t.id)}">
+           <i class="fas fa-trash"></i>
+         </button>`;
     const actions = confirming
       ? `<span class="trk-del-confirm">Delete <strong>${esc(t.name)}</strong>?</span>
          <button class="btn btn-danger btn-sm" data-click="trkConfirmDelete" data-id="${esc(t.id)}"
@@ -207,6 +215,7 @@ export function renderTrackersTable(trackers: Tracker[], deps: TabDeps): void {
       // Test stays a focusable button while it runs (aria-disabled, not
       // disabled), so a keyboard user who pressed it isn't dropped; trkTest
       // ignores a second press.
+      : t.opted_out ? del
       : `<button class="trk-act" data-click="trkTest" data-id="${esc(t.id)}" ${_testing.has(t.id) ? 'aria-disabled="true"' : ''}
            title="Test — check the API and scrape connection" aria-label="Test ${esc(t.name)}" data-focus-key="trk-test:${esc(t.id)}">
            <i class="fas fa-vial"></i>
@@ -215,11 +224,8 @@ export function renderTrackersTable(trackers: Tracker[], deps: TabDeps): void {
            title="Edit — name, URL, credentials and overrides" aria-label="Edit ${esc(t.name)}" data-focus-key="trk-edit:${esc(t.id)}">
            <i class="fas fa-pen-to-square"></i>
          </button>
-         <button class="trk-act trk-act-danger" data-click="trkAskDelete" data-id="${esc(t.id)}"
-           title="Delete — remove this tracker and its history" aria-label="Delete ${esc(t.name)}"
-           data-focus-key="trk-del:${esc(t.id)}" data-focus-then="trk-del-no:${esc(t.id)}">
-           <i class="fas fa-trash"></i>
-         </button>`;
+         ${del}`;
+    if (t.opted_out) return optedOutRow(t, actions);
     return `<tr class="trk-row${t.enabled === false ? ' trk-row-disabled' : ''}" id="trk-row-${esc(t.id)}">
       <td class="trk-td-toggle">
         <button type="button" class="toggle-track trk-toggle ${t.enabled !== false ? 'on' : ''}" role="switch" aria-checked="${t.enabled !== false}"
@@ -276,14 +282,15 @@ export async function trkTest(id: string): Promise<void> {
  *  cascade, so this can never burst-hit the trackers. */
 let _testingAll = false;
 export async function testAllTrackers(): Promise<void> {
-  if (!_deps || _testingAll || !_trackers.length) return;
+  const trackers = _trackers.filter(t => !t.opted_out);
+  if (!_deps || _testingAll || !trackers.length) return;
   const btn = document.getElementById('trk-test-all-btn') as HTMLButtonElement | null;
   _testingAll = true;
   if (btn) btn.disabled = true;
   let i = 0;
-  for (const t of [..._trackers]) {
+  for (const t of trackers) {
     i++;
-    if (btn) btn.textContent = `Testing ${i}/${_trackers.length}…`;
+    if (btn) btn.textContent = `Testing ${i}/${trackers.length}…`;
     await trkTest(t.id);
   }
   _testingAll = false;

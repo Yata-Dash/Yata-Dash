@@ -124,7 +124,7 @@ func cookieExpired(h store.ScrapeHealth) bool {
 	return false
 }
 
-// GET /api/scrape-status — policy snapshot for every tracker (UI indicators:
+// GET /api/scrape-status — policy snapshot for every shown tracker (UI indicators:
 // alert bar, disabled refresh buttons, next-allowed tooltips, expired-cookie
 // warnings).
 func scrapeStatus(d *Deps) http.HandlerFunc {
@@ -143,7 +143,7 @@ func scrapeStatus(d *Deps) http.HandlerFunc {
 		today := time.Date(now.UTC().Year(), now.UTC().Month(), now.UTC().Day(), 0, 0, 0, 0, time.UTC).Unix()
 
 		out := map[string]scrapeStatusEntry{}
-		for _, t := range d.Cfg.Trackers() {
+		for _, t := range shownTrackers(d) {
 			rs := d.Reg.ResolveScrape(t.URL, t.Type)
 			entry := scrapeStatusEntry{
 				Policy:             scrape.Evaluate(set, t, rs, d.DB, now),
@@ -168,8 +168,7 @@ func scrapeStatus(d *Deps) http.HandlerFunc {
 // the scrape layer, and return the merged stats view.
 func runScrape(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		id := chi.URLParam(r, "id")
-		t, ok := d.Cfg.Tracker(id)
+		t, ok := shownTracker(d, chi.URLParam(r, "id"))
 		if !ok {
 			jsonError(w, "tracker not found", http.StatusNotFound)
 			return

@@ -69,15 +69,13 @@ export function offMessage(t: Tracker, hasFields: boolean): string {
 }
 
 /** One status per tracker. "Live" is a tracker Yata gets stats from; "No stats"
- *  one it gets nothing from (entered by hand, opted out, not set up, or nothing
- *  yet); "Can't reach" one whose last contact failed. One that is off (isOff) is
- *  never contacted: it has the stats Yata last had, or none. */
+ *  one it gets nothing from (entered by hand, not set up, or nothing yet);
+ *  "Can't reach" one whose last contact failed. One that is off (isOff) is never
+ *  contacted: it has the stats Yata last had, or none. */
 export function trackerStatus(t: Tracker, stats: TrackerStatsResponse | undefined): TrackerStatus {
   const hasFields = Object.keys(stats?.fields ?? {}).length > 0;
   if (t.type === MANUAL_TYPE) return 'nostats';
-  // Opted out since makes no difference: its card shows those stats.
   if (isOff(t)) return hasFields ? 'live' : 'nostats';
-  if (t.opted_out) return 'nostats';
   if (stats && !stats.ok) return PREFLIGHT.has(stats.error_kind ?? '') ? 'nostats' : 'unreachable';
   return hasFields ? 'live' : 'nostats';
 }

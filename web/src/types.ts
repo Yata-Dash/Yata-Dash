@@ -84,8 +84,9 @@ export interface Tracker {
   def_approval_note?: string; // informal-OK note, shown in the tooltip
   /** True when this already-added tracker's host is now on the opt-out list:
    *  its operator has asked not to be supported, so Yata has STOPPED all API
-   *  + scrape traffic to it. The row flags this so the user knows why it went
-   *  quiet. opted_out_note carries the public note, if any. */
+   *  + scrape traffic to it and shows nothing of it. Only its bare row in
+   *  Settings → Trackers is left, so id, name and opted_out_note (the public
+   *  note, if any) are all that is set. */
   opted_out?: boolean;
   opted_out_note?: string;
   /** The tracker has SHUT DOWN. Nothing is fetched or scraped, but everything
@@ -222,7 +223,7 @@ export interface TrackerTestOverrides {
 
 export interface ScrapeStatus {
   allowed: boolean;
-  reason?: 'opted_out' | 'retired' | 'api_only' | 'no_scrape_support' | 'scrape_disabled' | 'no_username' | 'no_cookie' | 'ledger_error' | 'daily_limit' | 'cooldown';
+  reason?: 'retired' | 'api_only' | 'no_scrape_support' | 'scrape_disabled' | 'no_username' | 'no_cookie' | 'ledger_error' | 'daily_limit' | 'cooldown';
   next_allowed_at?: number;          // unix sec, set for "cooldown"
   effective_interval_minutes: number;
   effective_max_per_day: number;     // 0 = unlimited

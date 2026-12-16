@@ -5,11 +5,14 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+
+	"github.com/Yata-Dash/Yata-Dash/internal/store"
 )
 
 func registerConfigIO(r chi.Router, d *Deps) {
@@ -69,10 +72,16 @@ func importConfig(d *Deps) http.HandlerFunc {
 			jsonError(w, "read_error", http.StatusBadRequest)
 			return
 		}
+		hidden := hiddenIDs(d)
 		if err := d.Cfg.Import(data); err != nil {
 			d.logWarnf("config: import rejected — %v", err)
 			jsonError(w, err.Error(), http.StatusBadRequest)
 			return
+		}
+		for _, id := range hidden {
+			if _, kept := d.Cfg.Tracker(id); !kept {
+				forgetAlerts(d, id)
+			}
 		}
 		MoveTrackers(d)
 		// Re-sync derived state from the new config (the manual stats layer:
@@ -117,8 +126,8 @@ var csvFieldOrder = []string{
 	"seeding", "leeching", "bonus_points", "avg_seed_time", "hit_and_runs",
 }
 
-// exportHistoryCSV writes the daily-rollup history for all trackers as a wide
-// CSV (one row per tracker per day, one column per stat) for personal analysis.
+// exportHistoryCSV writes the daily-rollup history for all shown trackers as a
+// wide CSV (one row per tracker per day, one column per stat) for personal analysis.
 func exportHistoryCSV(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
 		points, err := d.DB.AllDailySince(time.Now().AddDate(0, 0, -400))
@@ -126,6 +135,8 @@ func exportHistoryCSV(d *Deps) http.HandlerFunc {
 			jsonError(w, "history_error", http.StatusInternalServerError)
 			return
 		}
+		hidden := hiddenIDs(d)
+		points = slices.DeleteFunc(points, func(p store.HistoryPoint) bool { return slices.Contains(hidden, p.TrackerID) })
 
 		// tracker id → display name
 		names := map[string]string{}

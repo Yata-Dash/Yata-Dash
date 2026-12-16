@@ -80,8 +80,12 @@ func registerTrackers(r chi.Router, d *Deps) {
 }
 
 // toView converts a Tracker into its safe public representation, enriched
-// with def-derived metadata.
+// with def-derived metadata. An opted-out tracker's is only what its bare row
+// in Settings → Trackers needs: a name to say why it went, and to delete it by.
 func toView(d *Deps, t models.Tracker) models.TrackerView {
+	if entry, opted := d.Reg.OptOut(t.URL); opted {
+		return models.TrackerView{ID: t.ID, Name: trackerLabel(d, t), OptedOut: true, OptOutNote: entry.Note}
+	}
 	// The page measures group targets against what the definition says now,
 	// the same as alerts and the digest (see resolvedTargets).
 	t = withResolvedTargets(d, t)
@@ -175,10 +179,6 @@ func toView(d *Deps, t models.Tracker) models.TrackerView {
 	v.SupportsHTMLScrape = !rs.SkipHTMLScrape && !rs.DisableScraping
 	v.ScrapeDisabledByTracker = rs.DisableScraping
 	v.NoAPI = d.Reg.APIKind(t.URL, t.Type) == "none" && !rs.Retired
-	if rs.OptedOut {
-		v.OptedOut = true
-		v.OptOutNote = rs.OptOut.Note
-	}
 	if spec, retired := d.Reg.Retired(t.URL); retired {
 		v.Retired = true
 		v.RetiredDate = spec.Date
@@ -687,6 +687,9 @@ func deleteTracker(d *Deps) http.HandlerFunc {
 		err := d.DB.RemoveTracker(id,
 			func() error { taken, cfgErr = d.Cfg.RemoveTracker(id); return cfgErr },
 			func() error { return d.Cfg.AddTracker(taken) })
+		if optedOut(d, t) && (err == nil || errors.Is(err, store.ErrRemovalPending)) {
+			forgetAlerts(d, id)
+		}
 		switch {
 		case errors.Is(err, store.ErrRemovalPending):
 			// Removed, but its data stays until FinishRemovals deletes it.

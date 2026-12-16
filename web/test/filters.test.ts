@@ -48,11 +48,9 @@ test('each tracker has one status', () => {
   // A disabled tracker has what Yata last had, or nothing.
   assert.deepEqual(trackers.map(t => f.trackerStatus(t, cache[t.id])), ['live', 'unreachable', 'live', 'nostats', 'live', 'nostats']);
   assert.equal(f.trackerStatus(tracker('new'), undefined), 'nostats');
-  // Opted out: no stats while enabled, the stats kept once disabled. Shut down
-  // counts as disabled either way.
-  assert.equal(f.trackerStatus(tracker('kept', { opted_out: true }), cache['alpha']), 'nostats');
-  for (const extra of [{ enabled: false, opted_out: true }, { enabled: false, retired: true }, { retired: true }]) {
-    assert.equal(f.trackerStatus(tracker('kept', extra), cache['gamma']), 'live');
+  // Shut down counts as disabled, switched off or not.
+  for (const enabled of [true, false]) {
+    assert.equal(f.trackerStatus(tracker('kept', { enabled, retired: true }), cache['gamma']), 'live');
   }
   // A key, username or cookie missing: nothing was sent, so not unreachable.
   for (const kind of ['no_key', 'no_username', 'no_cookie', 'no_def']) {
