@@ -687,6 +687,9 @@ func deleteTracker(d *Deps) http.HandlerFunc {
 		err := d.DB.RemoveTracker(id,
 			func() error { taken, cfgErr = d.Cfg.RemoveTracker(id); return cfgErr },
 			func() error { return d.Cfg.AddTracker(taken) })
+		if optedOut(d, t) && (err == nil || errors.Is(err, store.ErrRemovalPending)) {
+			forgetAlerts(d, id)
+		}
 		switch {
 		case errors.Is(err, store.ErrRemovalPending):
 			// Removed, but its data stays until FinishRemovals deletes it.

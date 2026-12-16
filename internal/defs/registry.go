@@ -194,12 +194,16 @@ func fileExists(p string) bool {
 	return err == nil
 }
 
-// OptOut returns the opt-out entry matching a tracker URL, if any.
+// OptOut returns the opt-out entry matching a tracker URL, whatever its port,
+// if any.
 func (r *Registry) OptOut(rawURL string) (OptOutEntry, bool) {
 	host := strings.TrimPrefix(strings.TrimPrefix(normURL(rawURL), "https://"), "http://")
 	host = strings.TrimPrefix(host, "www.")
 	if i := strings.IndexByte(host, '/'); i >= 0 {
 		host = host[:i]
+	}
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
 	}
 	r.mu.RLock()
 	defer r.mu.RUnlock()

@@ -237,16 +237,26 @@ func pathData(d *Deps) *pathways.Data {
 	return d.Paths.Without(gone)
 }
 
-// optedOutNames is the dataset's names for the trackers that have opted out.
+// optedOutNames is the dataset's names for the trackers that have opted out,
+// found by the opt-out's own name and address and by what the user's is called.
 func optedOutNames(d *Deps) []string {
 	entries := d.Reg.OptOuts()
 	if len(entries) == 0 || d.Paths == nil {
 		return nil
 	}
+	var gone []models.Tracker
+	for _, e := range entries {
+		gone = append(gone, models.Tracker{Name: e.Name, URL: "https://" + e.Host})
+	}
+	for _, t := range d.Cfg.Trackers() {
+		if optedOut(d, t) {
+			gone = append(gone, t)
+		}
+	}
 	index := pathwayNameIndex(d.Paths)
 	var out []string
-	for _, e := range entries {
-		if name := pathwayNameFor(d, models.Tracker{Name: e.Name, URL: "https://" + e.Host}, index); name != "" {
+	for _, t := range gone {
+		if name := pathwayNameFor(d, t, index); name != "" {
 			out = append(out, name)
 		}
 	}

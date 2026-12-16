@@ -72,10 +72,16 @@ func importConfig(d *Deps) http.HandlerFunc {
 			jsonError(w, "read_error", http.StatusBadRequest)
 			return
 		}
+		hidden := hiddenIDs(d)
 		if err := d.Cfg.Import(data); err != nil {
 			d.logWarnf("config: import rejected — %v", err)
 			jsonError(w, err.Error(), http.StatusBadRequest)
 			return
+		}
+		for _, id := range hidden {
+			if _, kept := d.Cfg.Tracker(id); !kept {
+				forgetAlerts(d, id)
+			}
 		}
 		MoveTrackers(d)
 		// Re-sync derived state from the new config (the manual stats layer:

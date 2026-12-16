@@ -38,6 +38,15 @@ func hiddenIDs(d *Deps) []string {
 	return out
 }
 
+// forgetAlerts deletes an opted-out tracker's alerts once it is gone from the
+// config. Any other tracker's outlive it, but these name one Yata must not
+// show, and with its address gone nothing would hide them.
+func forgetAlerts(d *Deps, trackerID string) {
+	if err := d.DB.DeleteAlertsOf(trackerID); err != nil {
+		d.logErrorf("alerts: could not delete those of the opted-out tracker %s: %v", trackerID, err)
+	}
+}
+
 // inUse reports whether a tracker counts: it is enabled, and has neither shut
 // down nor opted out. One that has shut down counts as disabled, so it is in
 // no total, pathway or digest and no alert rule checks it.

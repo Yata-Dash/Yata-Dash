@@ -410,8 +410,8 @@ let settingsTrackers: Tracker[] = [];
 async function loadTrackers() {
   const { ok, data } = await api.fetchTrackers();
   if (!ok) return;
-  settingsTrackers = state.applySavedOrder(data);
-  state.setTrackers(settingsTrackers.filter(t => !t.opted_out));
+  settingsTrackers = data;
+  state.setTrackers(state.applySavedOrder(data.filter(t => !t.opted_out)));
   renderGridFull();
   renderTable();
   renderTrackersTab();
@@ -419,7 +419,7 @@ async function loadTrackers() {
 
 /** Render the Settings → Trackers tab table from current state. */
 function renderTrackersTab() {
-  trackersTab.renderTrackersTable(settingsTrackers, { loadTrackers, refreshSingle, loadScrapeStatus, toast });
+  trackersTab.renderTrackersTable(state.applySavedOrder(settingsTrackers), { loadTrackers, refreshSingle, loadScrapeStatus, toast });
   trackersTab.prefillImportCreds(); // saved Prowlarr/Jackett connections
   trackersTab.restoreImportSections(); // remembered open/closed state
   void trackersTab.loadTestStatus(); // fill in cached test-status pills

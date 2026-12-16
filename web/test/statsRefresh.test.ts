@@ -44,6 +44,17 @@ test('an opted-out tracker is only a row in Settings → Trackers', async () => 
   assert.doesNotMatch(document.getElementById('grid-filters')?.textContent ?? '', /Disabled/);
 });
 
+test('Settings → Trackers keeps to the order the cards were dragged into', async () => {
+  localStorage.setItem('u3d-order', JSON.stringify(['t2', 't1']));
+  location.hash = '#/settings/trackers';
+  window.dispatchEvent(new Event('hashchange'));
+  const order = () => [...document.querySelectorAll('#trk-tbody tr')].map(r => r.id).join();
+  await until(() => order() === 'trk-row-t2,trk-row-t1,trk-row-t3', 'the dragged order');
+  localStorage.removeItem('u3d-order');
+  location.hash = '#/';
+  window.dispatchEvent(new Event('hashchange'));
+});
+
 test('"Updated" says when Yata last fetched, not when the page read it', async () => {
   await until(() => document.getElementById('last-refresh')?.textContent === 'Updated 5m ago', 'the stamp');
 });

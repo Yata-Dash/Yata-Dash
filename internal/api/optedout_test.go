@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -62,7 +63,7 @@ func optOutDeps(t *testing.T, optOuts string) *Deps {
 	for _, tr := range []models.Tracker{
 		{ID: "on1", Name: "OnSite", URL: "https://onsite.invalid", Type: "unit3d", Enabled: true},
 		{ID: "gone1", URL: "https://quietharbor.invalid", Type: "unit3d", Enabled: true},
-		{ID: "hand1", Name: "My Pier", URL: "https://www.silentpier.invalid/", Type: models.TypeManual, Username: "alice", Enabled: false},
+		{ID: "hand1", Name: "My Pier", URL: "https://www.silentpier.invalid:8443/", Type: models.TypeManual, Username: "alice", Enabled: false},
 	} {
 		tr.Targets = map[string]string{"uploaded": "10 TiB"}
 		if err := d.Cfg.AddTracker(tr); err != nil {
@@ -202,5 +203,61 @@ func TestOptedOutTrackerKeepsABareRow(t *testing.T) {
 	}
 	if body := getJSON(t, d, "/api/history/series?range=all&granularity=fine&trackers=gone1"); !strings.Contains(body, `"uploaded"`) {
 		t.Errorf("off the list again, its history is gone: %s", body)
+	}
+}
+
+// TestDeletedOptedOutTrackerLeavesNoAlerts: alerts outlive a tracker that is
+// deleted, or left out of an imported config, but not an opted-out one's,
+// which nothing would hide any more.
+func TestDeletedOptedOutTrackerLeavesNoAlerts(t *testing.T) {
+	d := optOutDeps(t, harborAndPier)
+	router := NewRouter(d)
+	for _, id := range []string{"gone1", "on1"} {
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodDelete, "/api/trackers/"+id, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("deleting %s = %d %s", id, rec.Code, rec.Body)
+		}
+	}
+	if rec := postJSON(t, router, "/api/config/import", `{"trackers":[],"settings":{}}`); rec.Code != http.StatusOK {
+		t.Fatalf("import = %d %s", rec.Code, rec.Body)
+	}
+	body := getJSON(t, d, "/api/alerts")
+	for _, mark := range optedOutMarks {
+		if strings.Contains(body, mark) {
+			t.Errorf("a deleted opted-out tracker's alert is back (%s): %s", mark, body)
+		}
+	}
+	if !strings.Contains(body, `"tracker_id":"on1"`) {
+		t.Errorf("a deleted tracker's alert should stay: %s", body)
+	}
+}
+
+// TestOptedOutSiteUnderAnother: a login on an opted-out site isn't recorded
+// for the tracker whose site it is a subdomain of.
+func TestOptedOutSiteUnderAnother(t *testing.T) {
+	d := optOutDeps(t, `[{"name":"Sub","host":"sub.onsite.invalid"}]`)
+	if err := d.Cfg.AddTracker(models.Tracker{ID: "sub1", Name: "Sub", URL: "https://sub.onsite.invalid", Type: "unit3d", Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	for page, want := range map[string]int{
+		"https://sub.onsite.invalid/torrents":   http.StatusNotFound,
+		"https://forum.onsite.invalid/torrents": http.StatusOK,
+	} {
+		if rec := postJSON(t, NewRouter(d), "/api/logins", `{"url":"`+page+`"}`); rec.Code != want {
+			t.Errorf("a login on %s = %d %s, want %d", page, rec.Code, rec.Body, want)
+		}
+	}
+}
+
+// TestOptedOutPathwayFoundByTheUsersName: the pathways know the tracker by the
+// name the user gave it, not by the opt-out's.
+func TestOptedOutPathwayFoundByTheUsersName(t *testing.T) {
+	d := optOutDeps(t, `[{"name":"Private Site","host":"private.invalid"}]`)
+	if err := d.Cfg.AddTracker(models.Tracker{ID: "p1", Name: "SilentPier", URL: "https://private.invalid", Type: models.TypeManual, Enabled: true}); err != nil {
+		t.Fatal(err)
+	}
+	if names := pathData(d).Names(); len(names) != 3 || slices.Contains(names, "SilentPier") {
+		t.Errorf("pathway names = %v, want every one but SilentPier", names)
 	}
 }

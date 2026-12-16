@@ -236,6 +236,12 @@ func (d *DB) DeleteAlert(id int64) error {
 	return err
 }
 
+// DeleteAlertsOf removes every alert about one tracker.
+func (d *DB) DeleteAlertsOf(trackerID string) error {
+	_, err := d.sql.Exec(`DELETE FROM alerts WHERE tracker_id = ?`, trackerID)
+	return err
+}
+
 // PruneAlerts enforces both retention limits. Read rows go first: an unread
 // alert is outstanding work and survives the age cut, so a deadline raised
 // four months ago and never looked at is still there to look at.
