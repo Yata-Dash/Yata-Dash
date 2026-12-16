@@ -1516,7 +1516,8 @@ func anyTruthy(v any) bool {
 
 // normalizeCanonicalString cleans up string values per canonical field, so
 // defs don't each need conversion machinery:
-//   - join_date: ISO datetimes ("2022-01-01T00:00:00+00:00") → date only.
+//   - join_date: trimmed, and ISO datetimes ("2022-01-01T00:00:00+00:00") →
+//     date only. Other text is left whole.
 //   - ratio/real_ratio: "Inf"/"∞" (downloaded = 0) → "Infinity", which the
 //     frontend parses to a real Infinity and renders as ∞ (green).
 //
@@ -1526,8 +1527,11 @@ func anyTruthy(v any) bool {
 func normalizeCanonicalString(canonical, v string) string {
 	switch canonical {
 	case "join_date":
+		v = strings.TrimSpace(v)
 		if len(v) > 10 && (v[10] == 'T' || v[10] == ' ') {
-			return v[:10]
+			if _, err := time.Parse(time.DateOnly, v[:10]); err == nil {
+				return v[:10]
+			}
 		}
 	case "ratio", "real_ratio":
 		if strings.EqualFold(v, "inf") || v == "∞" {
