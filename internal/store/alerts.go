@@ -31,6 +31,9 @@ type Alert struct {
 	// URL is an optional place to go — "" for most alerts.
 	URL    string `json:"url,omitempty"`
 	ReadAt int64  `json:"read_at"`
+	// Host is the tracker's address, to tell whether it has opted out once it
+	// has left the config. AddAlert stores it; the listings leave it out.
+	Host string `json:"-"`
 }
 
 // AddAlert records one alert, unless an unread one for the same rule and
@@ -53,9 +56,9 @@ func (d *DB) AddAlert(a Alert) error {
 	// and a duplicate row in a worklist is exactly what the guard exists to
 	// prevent — so the second insert is dropped rather than raced for.
 	_, err := d.sql.Exec(
-		`INSERT OR IGNORE INTO alerts (at, rule_id, rule_name, tracker_id, tracker_name, title, body, url, read_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)`,
-		a.At, a.RuleID, a.RuleName, a.TrackerID, a.TrackerName, a.Title, a.Body, a.URL)
+		`INSERT OR IGNORE INTO alerts (at, rule_id, rule_name, tracker_id, tracker_name, title, body, url, host, read_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+		a.At, a.RuleID, a.RuleName, a.TrackerID, a.TrackerName, a.Title, a.Body, a.URL, a.Host)
 	return err
 }
 
@@ -233,6 +236,37 @@ func (d *DB) MarkAlertsRead(ids []int64, now time.Time) error {
 // the user is done with rather than merely done reading.
 func (d *DB) DeleteAlert(id int64) error {
 	_, err := d.sql.Exec(`DELETE FROM alerts WHERE id = ?`, id)
+	return err
+}
+
+// AlertOrigin is a tracker some alerts are about. Host is its address, "" for
+// alerts raised before Yata kept it.
+type AlertOrigin struct {
+	TrackerID, TrackerName, Host string
+}
+
+// AlertOrigins lists the trackers the alerts are about, once for each name and
+// address they were filed under.
+func (d *DB) AlertOrigins() ([]AlertOrigin, error) {
+	rows, err := d.sql.Query(`SELECT DISTINCT tracker_id, tracker_name, host FROM alerts WHERE tracker_id != ''`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []AlertOrigin
+	for rows.Next() {
+		var o AlertOrigin
+		if err := rows.Scan(&o.TrackerID, &o.TrackerName, &o.Host); err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, rows.Err()
+}
+
+// SetAlertsHost keeps a tracker's address with its alerts.
+func (d *DB) SetAlertsHost(trackerID, host string) error {
+	_, err := d.sql.Exec(`UPDATE alerts SET host = ? WHERE tracker_id = ?`, host, trackerID)
 	return err
 }
 

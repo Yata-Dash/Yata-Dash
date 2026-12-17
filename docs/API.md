@@ -115,8 +115,11 @@ one-liners, and health.
 }
 ```
 
-A tracker whose operator has asked not to be supported isn't listed or counted,
-here or in any other endpoint.
+A tracker whose operator has asked not to be supported isn't listed or counted
+here, and no endpoint returns its stats, history or alerts.
+`GET /api/trackers` still names it, so it can be deleted. An alert from a
+tracker deleted before Yata kept addresses with its alerts is matched by name,
+so it can stay listed if the tracker had a custom name.
 
 Field notes:
 

@@ -35,8 +35,10 @@ func (a alertRecorder) RecordAlert(ruleID, ruleName, trackerID, trackerName, tit
 	if a.d.DB == nil {
 		return
 	}
+	t, _ := a.d.Cfg.Tracker(trackerID)
 	err := a.d.DB.AddAlert(store.Alert{
-		At: time.Now().UTC().Unix(), RuleID: ruleID, RuleName: ruleName,
+		Host: alertHost(t),
+		At:   time.Now().UTC().Unix(), RuleID: ruleID, RuleName: ruleName,
 		TrackerID: trackerID, TrackerName: trackerName, Title: title, Body: body,
 	})
 	if err != nil {

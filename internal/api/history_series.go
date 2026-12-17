@@ -275,8 +275,8 @@ func csvParam(r *http.Request, key string) []string {
 // Returns per-tracker per-field series over the requested window. The server
 // picks the table: fine points (5-min cadence, 14-day retention) for short
 // ranges, daily rollups beyond — so payloads stay bounded however long the
-// range. Omitted trackers/fields = no filter (all recorded). An opted-out
-// tracker's history is never returned, asked for or not.
+// range. Omitted trackers/fields = no filter (all recorded). Only trackers
+// Yata shows have any history here, asked for or not (see shownIDs).
 func getHistorySeries(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		rangeKey := r.URL.Query().Get("range")
@@ -303,8 +303,8 @@ func getHistorySeries(d *Deps) http.HandlerFunc {
 
 		trackers := csvParam(r, "trackers")
 		fields := csvParam(r, "fields")
-		hiddenList := hiddenIDs(d)
-		hidden := func(trackerID string) bool { return slices.Contains(hiddenList, trackerID) }
+		shown := shownIDs(d)
+		hidden := func(trackerID string) bool { return !shown[trackerID] }
 
 		var points []store.HistoryPoint
 		var err error

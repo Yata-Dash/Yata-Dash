@@ -276,6 +276,11 @@ func trackerWriteError(d *Deps, w http.ResponseWriter, id string, err error) {
 		jsonError(w, err.Error(), http.StatusNotFound)
 		return
 	}
+	var opted optedOutError
+	if errors.As(err, &opted) {
+		jsonStatus(w, http.StatusForbidden, map[string]any{"error": opted.Error(), "opt_out": opted.entry})
+		return
+	}
 	d.logWarnf("tracker: saving %s failed: %v", id, err)
 	jsonError(w, "could not save the tracker", http.StatusInternalServerError)
 }
@@ -310,11 +315,8 @@ func createTracker(d *Deps) http.HandlerFunc {
 		}
 		// Respect tracker opt-outs: sites on the opt-out list have asked not
 		// to be supported by this app and cannot be added.
-		if entry, opted := d.Reg.OptOut(*p.URL); opted {
-			jsonStatus(w, http.StatusForbidden, map[string]any{
-				"error":   "tracker_opted_out",
-				"opt_out": entry,
-			})
+		if err := refuseOptedOut(d, *p.URL); err != nil {
+			trackerWriteError(d, w, "", err)
 			return
 		}
 		t := models.Tracker{
@@ -399,6 +401,9 @@ func updateTracker(d *Deps) http.HandlerFunc {
 		moveURL(d, p.URL)
 		moveURL(d, p.ExpectedURL)
 		t, err := d.Cfg.EditTracker(id, func(t *models.Tracker) error {
+			if err := refuseOptedOut(d, t.URL); err != nil {
+				return err
+			}
 			// Checked against what is stored now, under the same lock as the
 			// write, so no move can land between the check and the save.
 			if p.ExpectedURL != nil && sendsNewSecret(p) && !storedSecretFollows(*p.ExpectedURL, t.URL) {
@@ -513,12 +518,13 @@ func recordLogin(d *Deps) http.HandlerFunc {
 // saveLogin stores a login time the user or their script reported ("" clears
 // it) and returns the tracker as saved.
 func saveLogin(d *Deps, id, at string) (models.Tracker, error) {
-	if err := d.Cfg.UpdateTracker(id, func(t *models.Tracker) {
+	t, err := d.Cfg.EditTracker(id, func(t *models.Tracker) error {
 		t.LastLoginAt = at
-	}); err != nil {
+		return refuseOptedOut(d, t.URL)
+	})
+	if err != nil {
 		return models.Tracker{}, err
 	}
-	t, _ := d.Cfg.Tracker(id)
 	syncManualLayer(d, t)
 	if at != "" {
 		d.logInfof("tracker: recorded login for %s (%s) at %s", trackerLabel(d, t), t.ID, at)
@@ -687,8 +693,8 @@ func deleteTracker(d *Deps) http.HandlerFunc {
 		err := d.DB.RemoveTracker(id,
 			func() error { taken, cfgErr = d.Cfg.RemoveTracker(id); return cfgErr },
 			func() error { return d.Cfg.AddTracker(taken) })
-		if optedOut(d, t) && (err == nil || errors.Is(err, store.ErrRemovalPending)) {
-			forgetAlerts(d, id)
+		if err == nil || errors.Is(err, store.ErrRemovalPending) {
+			keepAlerts(d, taken)
 		}
 		switch {
 		case errors.Is(err, store.ErrRemovalPending):
