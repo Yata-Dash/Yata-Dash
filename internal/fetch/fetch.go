@@ -308,15 +308,21 @@ func applyBoolFields(data map[string]any, boolFields map[string]string) {
 }
 
 // mergeEventEndpoint turns a site-events response into the structured
-// active_events entry normalizeActiveEvents already knows how to read, so an
+// active_events list normalizeActiveEvents already knows how to read, so an
 // event fetched from its own endpoint renders exactly like one reported inline
-// by /api/user.
+// by /api/user. A response that is such a list already is taken as it is.
 //
 // Nothing is written when the event isn't running: an absent field means "no
 // promotion", which is what the UI shows when it has never seen one. A stock
 // active_events list from /api/user always wins, being the richer source.
 func mergeEventEndpoint(data map[string]any, ev map[string]any, spec defs.EventsSpec) {
 	if _, already := data[activeEventsField]; already {
+		return
+	}
+	if spec.ListField != "" {
+		if list, ok := nested(ev, spec.ListField).([]any); ok && len(list) > 0 {
+			data[activeEventsField] = list
+		}
 		return
 	}
 	if !anyTruthy(nested(ev, spec.ActiveField)) {
@@ -1627,8 +1633,14 @@ func anyTruthy(v any) bool {
 	}
 }
 
+// plainSpaces turns non-breaking spaces (regular and narrow) into plain ones.
+// UNIT3D formats its sizes with them ("8.27\u00a0TiB"), and Go's \s, so every
+// size pattern in internal/parse, doesn't match one.
+var plainSpaces = strings.NewReplacer("\u00a0", " ", "\u202f", " ")
+
 // normalizeCanonicalString cleans up string values per canonical field, so
 // defs don't each need conversion machinery:
+//   - every field: non-breaking spaces become plain ones.
 //   - join_date: trimmed, and ISO datetimes ("2022-01-01T00:00:00+00:00") →
 //     date only. Other text is left whole.
 //   - ratio/real_ratio: "Inf"/"∞" (downloaded = 0) → "Infinity", which the
@@ -1638,6 +1650,7 @@ func anyTruthy(v any) bool {
 // tracker (HHD) started returning a join date from /api/user: stock UNIT3D
 // doesn't report one at all, so the UNIT3D path had never needed it.
 func normalizeCanonicalString(canonical, v string) string {
+	v = plainSpaces.Replace(v)
 	switch canonical {
 	case "join_date":
 		v = strings.TrimSpace(v)

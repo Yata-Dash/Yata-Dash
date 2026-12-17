@@ -2647,6 +2647,18 @@ func TestFetchUnit3DHHDResponseShape(t *testing.T) {
 	}
 }
 
+// TestFetchedSizesHavePlainSpaces: a size formatted with a non-breaking space
+// must still read as a size, or its targets and totals see nothing.
+func TestFetchedSizesHavePlainSpaces(t *testing.T) {
+	data := fetchUnit3DBody(t, `{"username":"alice","seed_size":"8.27\u00a0TiB","real_uploaded":"1.50\u202fGiB"}`)
+	for field, want := range map[string]float64{"seed_size": 8.27 * 1024, "real_uploaded": 1.5} {
+		s, _ := data[field].(string)
+		if got := parse.SizeToGiB(s); got == nil || *got != want {
+			t.Errorf("%s = %q, reads as %v, want %v GiB", field, s, got, want)
+		}
+	}
+}
+
 // TestSeedTimeParsesHHDFormat confirms the formatted avg_seed_time HHD returns
 // resolves to exactly the avg_seed_time_raw it reports alongside it — which is
 // why the _raw twin is deliberately left unmapped in the def.
@@ -2664,6 +2676,13 @@ func TestSeedTimeParsesHHDFormat(t *testing.T) {
 // become flags, and a site-events endpoint.
 func unit3dForkRegistry(t *testing.T, baseURL string) *defs.Registry {
 	t.Helper()
+	return unit3dForkRegistryWith(t, baseURL, `{"path":"/api/events/global-free-leech",
+		"active_field":"is_global_free_leech","until_field":"global_free_leech_until"}`)
+}
+
+// unit3dForkRegistryWith is unit3dForkRegistry with the given events block.
+func unit3dForkRegistryWith(t *testing.T, baseURL, events string) *defs.Registry {
+	t.Helper()
 	dir := t.TempDir()
 	for _, sub := range []string{"types", "trackers"} {
 		if err := os.MkdirAll(filepath.Join(dir, sub), 0o755); err != nil {
@@ -2680,9 +2699,8 @@ func unit3dForkRegistry(t *testing.T, baseURL string) *defs.Registry {
 			"torrent_uploads_month":"monthly_uploads","total_uploads":"uploads_approved"},
 		"api_drop_fields":["uploaded_bytes"],
 		"api":{"bool_fields":{"unread_pms":"unread_mail","unread_notifications":"unread_notifications"}},
-		"events":{"path":"/api/events/global-free-leech",
-			"active_field":"is_global_free_leech","until_field":"global_free_leech_until"}
-	}`, baseURL)
+		"events":%s
+	}`, baseURL, events)
 	if err := os.WriteFile(filepath.Join(dir, "types", "unit3d.json"), []byte(typeJSON), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -2785,6 +2803,53 @@ func TestFetchUnit3DEventInactive(t *testing.T) {
 	if ferr != nil {
 		t.Fatalf("Fetch: %v", ferr)
 	}
+	for _, f := range []string{"active_event", "active_events", "active_event_ends_at"} {
+		if v, ok := data[f]; ok {
+			t.Errorf("%s = %#v, want nothing while no event is running", f, v)
+		}
+	}
+}
+
+// TestFetchUnit3DEventList: an endpoint may answer with the list of running
+// events instead of one flag. It reads like a list inside /api/user, and an
+// empty one means no event fields at all.
+func TestFetchUnit3DEventList(t *testing.T) {
+	freezeNow(t, "2026-12-18T00:00:00Z")
+	events := `{"active_events":[
+		{"name":"Global Freeleech","ends_at":"2026-12-25T00:00:00Z"},
+		{"name":"Double Upload","ends_at":"2026-12-20T00:00:00Z"}]}`
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/api/events" {
+			fmt.Fprint(w, events)
+			return
+		}
+		fmt.Fprint(w, `{"username":"alice","ratio":"1.0"}`)
+	}))
+	defer ts.Close()
+
+	reg := unit3dForkRegistryWith(t, ts.URL, `{"path":"/api/events","list_field":"active_events"}`)
+	fetch := func() map[string]any {
+		t.Helper()
+		data, ferr := NewClient(reg, "").Fetch(models.Tracker{URL: ts.URL, Type: "unit3d", APIKey: "k"})
+		if ferr != nil {
+			t.Fatalf("Fetch: %v", ferr)
+		}
+		return data
+	}
+	data := fetch()
+	if got := data["active_event"]; got != "Global Freeleech · Double Upload" {
+		t.Errorf("active_event = %#v, want both events named", got)
+	}
+	if want := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC).Unix(); data["active_event_ends_at"] != want {
+		t.Errorf("active_event_ends_at = %v, want the soonest end, %v", data["active_event_ends_at"], want)
+	}
+	if evs, _ := data["active_events"].([]any); len(evs) != 2 {
+		t.Errorf("active_events = %#v, want both kept for Detail", data["active_events"])
+	}
+
+	events = `{"active_events":[]}`
+	data = fetch()
 	for _, f := range []string{"active_event", "active_events", "active_event_ends_at"} {
 		if v, ok := data[f]; ok {
 			t.Errorf("%s = %#v, want nothing while no event is running", f, v)
