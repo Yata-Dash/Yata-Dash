@@ -125,7 +125,7 @@ export async function renderAccountSection(): Promise<void> {
     </div>
     <div class="acct-panel" id="s-acct-disable" hidden>
       <input class="form-input" type="password" id="s-acct-disablepw" placeholder="Current password" autocomplete="current-password" style="max-width:220px"/>
-      ${data.totp_enabled ? `<input class="form-input" type="text" id="s-acct-disablecode" placeholder="Code" inputmode="numeric" autocomplete="one-time-code" maxlength="16" style="max-width:120px"/>` : ''}
+      ${data.totp_enabled ? codeField('s-acct-disablecode') : ''}
       <button type="button" class="btn btn-danger btn-sm" data-click="accountDisable">Confirm &mdash; turn login off</button>
       <button type="button" class="btn btn-ghost btn-sm" data-click="toggleAcctPanel" data-id="s-acct-disable">Cancel</button>
     </div>`;
@@ -134,6 +134,11 @@ export async function renderAccountSection(): Promise<void> {
 }
 
 // ── Two-factor authentication (Settings → General → Account) ─────────────────
+
+/** A second-factor field. It takes a recovery code too, which has letters, so
+ *  it must not ask a phone for its number pad. */
+const codeField = (id: string): string =>
+  `<input class="form-input" type="text" id="${id}" placeholder="2FA or recovery code" autocomplete="one-time-code" maxlength="16" autocapitalize="off" autocorrect="off" spellcheck="false" style="max-width:180px"/>`;
 
 /** Renders the 2FA block in one of its three states: off, mid-enrolment, on. */
 function render2FASection(enabled: boolean, codesLeft?: number): void {
@@ -166,13 +171,13 @@ function render2FASection(enabled: boolean, codesLeft?: number): void {
     </div>
     <div class="acct-panel" id="s-2fa-regen" hidden>
       <input class="form-input" type="password" id="s-2fa-pw" placeholder="Current password" autocomplete="current-password" style="max-width:200px"/>
-      <input class="form-input" type="text" id="s-2fa-regencode" placeholder="Code" inputmode="numeric" autocomplete="one-time-code" maxlength="16" style="max-width:120px"/>
+      ${codeField('s-2fa-regencode')}
       <button type="button" class="btn btn-primary btn-sm" data-click="twoFactorRegenerate">Generate new codes</button>
       <button type="button" class="btn btn-ghost btn-sm" data-click="toggleAcctPanel" data-id="s-2fa-regen">Cancel</button>
     </div>
     <div class="acct-panel" id="s-2fa-off" hidden>
       <input class="form-input" type="password" id="s-2fa-offpw" placeholder="Current password" autocomplete="current-password" style="max-width:180px"/>
-      <input class="form-input" type="text" id="s-2fa-code" placeholder="Code" inputmode="numeric" autocomplete="one-time-code" maxlength="16" style="max-width:120px"/>
+      ${codeField('s-2fa-code')}
       <button type="button" class="btn btn-danger btn-sm" data-click="twoFactorDisable">Confirm &mdash; turn off</button>
       <button type="button" class="btn btn-ghost btn-sm" data-click="toggleAcctPanel" data-id="s-2fa-off">Cancel</button>
     </div>
