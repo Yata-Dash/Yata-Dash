@@ -61,6 +61,11 @@ type TypeDef struct {
 	// replacing the hand-written `groups` array in its def. See GroupAPISpec.
 	GroupAPI *GroupAPISpec `json:"group_api,omitempty"`
 
+	// SecondRank is a rank every tracker of this type holds beside its group,
+	// such as a platform's upload group (see TrackerDef.SecondRank). A
+	// tracker def's own second_rank replaces it whole.
+	SecondRank *SecondRank `json:"second_rank,omitempty"`
+
 	// Scrape holds type-level scrape behaviour and defaults.
 	Scrape ScrapeSpec `json:"scrape"`
 }
@@ -285,6 +290,11 @@ type TrackerDef struct {
 	// Groups lists user ranks in ascending order (lowest first).
 	Groups []GroupDef `json:"groups,omitempty"`
 
+	// SecondRank is a rank the account holds at the same time as its group,
+	// such as a class it chose. It shows as a badge beside the rank's and is
+	// display only: no targets, promotion events or pathways.
+	SecondRank *SecondRank `json:"second_rank,omitempty"`
+
 	// InviteRequirements captures site-wide rules for USING the invite system
 	// when they are NOT tied to a user class (e.g. MAM: Power User class PLUS
 	// 1 TB upload, 2.0 ratio, 6 months account age). They AUGMENT the
@@ -313,12 +323,36 @@ func LadderIndex(groups []GroupDef, name string) int {
 	return -1
 }
 
+// HoldsRank reports whether an account whose tracker says it holds one rank has
+// reached another: the same one, or a lower one on the same track. known is
+// false when the held rank can't tell, because it isn't in the ladder, is on
+// another track, or is above want without targets of its own (a rank staff give
+// says nothing about the ones members climb).
+func HoldsRank(groups []GroupDef, held, want string) (holds, known bool) {
+	hi, wi := LadderIndex(groups, held), LadderIndex(groups, want)
+	switch {
+	case hi < 0 || wi < 0:
+		return false, false
+	case hi == wi:
+		return true, true
+	case groups[hi].Track != groups[wi].Track:
+		return false, false
+	case hi < wi:
+		return false, true
+	}
+	targets := map[string]bool{}
+	requirementStats(groups[hi].Requirements, targets)
+	return len(targets) > 0, len(targets) > 0
+}
+
 // InviteReqs are a tracker's site-wide invite-system requirements (see
 // TrackerDef.InviteRequirements). The embedded GroupRequirements fields
 // (min_uploaded, min_ratio, min_age, …) carry the stat thresholds.
 type InviteReqs struct {
-	// MinClass is a user class that must ADDITIONALLY be held (must match a
-	// Groups entry by name for live evaluation, e.g. "Power User").
+	// MinClass is the first user class with ACCESS TO THE INVITE FORUM, where
+	// the routes out of the tracker are offered. Being able to SEND invites is
+	// a different perk, often unlocked at another class, and says nothing about
+	// a route. It must match a Groups entry by name for live evaluation.
 	MinClass string `json:"min_class,omitempty"`
 	// MinClassAnyOf lists classes where holding ANY ONE of them opens the
 	// invite forum — for trackers whose ladder forks into parallel tracks that
@@ -480,25 +514,25 @@ type ExtendedStatsSpec struct {
 	ByteFields []string `json:"byte_fields,omitempty"`
 }
 
-// EventsSpec declares an endpoint reporting one site-wide event — a flag
-// saying whether it is running and, usually, when it ends.
+// EventsSpec declares an endpoint reporting site-wide events, in one of the two
+// shapes seen in the wild: a flag for a single event
+// ({"is_global_free_leech": true, "global_free_leech_until": "…"}), or a list
+// of the running ones (ListField), the same list other trackers put in
+// /api/user's active_events.
 //
-// Deliberately a single on/off event rather than UNIT3D's richer structured
-// list: the endpoint that exists in the wild answers exactly that
-// ({"is_global_free_leech": true, "global_free_leech_until": "…"}), and a
-// tracker with the richer list already reports it through /api/user, where
-// normalizeActiveEvents reads it.
-//
-// The event has no name in the response, so Label supplies one. It defaults to
+// A flagged event has no name in the response, so Label supplies one. It defaults to
 // the wording these banners have carried for years, which is also what the
 // profile scrape has been reading — so a tracker switching from scraping to
 // this endpoint shows the same sentence it always did.
 type EventsSpec struct {
 	// Path is appended to the tracker base URL.
 	Path string `json:"path"`
+	// ListField is the response field holding the LIST of running events, each
+	// with its own name and end time. With it the fields below aren't used.
+	ListField string `json:"list_field,omitempty"`
 	// ActiveField is the boolean (or truthy) response field saying whether the
 	// event is running right now.
-	ActiveField string `json:"active_field"`
+	ActiveField string `json:"active_field,omitempty"`
 	// UntilField is the response field carrying the end time. Optional: an
 	// event with no end still shows, just without a countdown.
 	UntilField string `json:"until_field,omitempty"`
@@ -586,8 +620,15 @@ type CustomAPI struct {
 	// dedicated host. Empty means use the tracker URL.
 	BaseURL string `json:"base_url,omitempty"`
 	// AuthMethod: "session_cookie" | "api_key_query" | "api_key_header" |
-	// "api_key_json_rpc". JSON-RPC sends the key as the first positional param.
+	// "api_key_header_raw" | "api_key_json_rpc". api_key_header sends
+	// "Bearer <key>", api_key_header_raw the key alone. JSON-RPC sends the key
+	// as the first positional param.
 	AuthMethod string `json:"auth_method"`
+	// Method is the stats request's HTTP method: "GET" (the default) or
+	// "POST", sent with an empty body. Apart from auth_method, so any way of
+	// sending a key works with either. JSON-RPC always POSTs; the group-ladder
+	// request is always a GET.
+	Method string `json:"method,omitempty"`
 	// JSONRPCMethod is required for auth_method "api_key_json_rpc".
 	JSONRPCMethod string `json:"json_rpc_method,omitempty"`
 	// CookieName for auth_method "session_cookie".
@@ -598,6 +639,16 @@ type CustomAPI struct {
 	// field to equal a specific value before mappings are processed.
 	SuccessField string `json:"success_field,omitempty"`
 	SuccessValue string `json:"success_value,omitempty"`
+	// ErrorMessageField is the path to the tracker's own message, reported
+	// instead of a generic one when success_field doesn't match.
+	ErrorMessageField string `json:"error_message_field,omitempty"`
+
+	// AjaxActions are further ajax.php actions to request on a gazelle_json
+	// tracker, for what a fork reports beside the stock answers. The mappings
+	// below then read every answer, each path starting with its action:
+	// "index.userstats.tokens", "class_progress.actual". Best-effort: one that
+	// fails leaves its fields out.
+	AjaxActions []string `json:"ajax_actions,omitempty"`
 
 	// FieldMap maps JSON response paths (dot notation) → canonical field names.
 	FieldMap map[string]string `json:"field_map,omitempty"`
@@ -617,13 +668,14 @@ type CustomAPI struct {
 	// would move the date by up to a day.
 	AgeFields map[string]string `json:"age_fields,omitempty"`
 	// BufferFromBytes computes buffer = uploaded_bytes − downloaded_bytes,
-	// using the byte_fields entries mapped to "uploaded" and "downloaded". A
-	// buffer the API reports wins.
+	// using the byte_fields entries mapped to "uploaded" and "downloaded", when
+	// a response has both. A buffer the API reports wins.
 	BufferFromBytes bool `json:"buffer_from_bytes,omitempty"`
 	// RatioFromBytes computes ratio = uploaded_bytes / downloaded_bytes from
 	// the same byte_fields entries, for APIs that return raw transfer counts
 	// but no ratio (e.g. SpeedApp). A ratio mapped via field_map wins;
-	// downloaded = 0 with uploads → "Infinity" (rendered ∞).
+	// downloaded = 0 with uploads → "Infinity" (rendered ∞), but a response
+	// without a download count gets no ratio.
 	RatioFromBytes bool `json:"ratio_from_bytes,omitempty"`
 
 	// BoolFields map JSON paths → canonical fields, emitting "true"/"false"
@@ -647,9 +699,46 @@ type CustomAPI struct {
 	// groups). For APIs that report the rank as an id rather than its name.
 	ClassField string            `json:"class_field,omitempty"`
 	ClassMap   map[string]string `json:"class_map,omitempty"`
+	// ClassFields, instead of ClassField, builds the ClassMap key from
+	// several JSON paths, their values joined by a space: a tier and a level
+	// ("bronze", 1) give "bronze 1". All of them must be present.
+	ClassFields []string `json:"class_fields,omitempty"`
+
+	// PercentFields maps a canonical field → two JSON paths, a part and its
+	// whole: the part as a whole-number percent of the whole, rounded down so
+	// a rank's threshold on it is never met early. A share of a quest tree,
+	// say. Nothing when either is missing or the whole is 0.
+	PercentFields map[string][]string `json:"percent_fields,omitempty"`
 
 	// APIKeyHint overrides the hint under the API key field in the UI.
 	APIKeyHint string `json:"api_key_hint,omitempty"`
+}
+
+// SecondRank is a rank shown beside the group (see TrackerDef.SecondRank).
+type SecondRank struct {
+	// Field is the stat that holds it, as the API mapping names it.
+	Field string `json:"field"`
+	// Label names it in the badge's hover text ("Class").
+	Label string `json:"label,omitempty"`
+	// BeforeRank puts its badge before the rank's rather than after.
+	BeforeRank bool `json:"before_rank,omitempty"`
+	// Values give reported values a name and a style. One not listed shows
+	// as reported, with a lowercase slug made readable (swarm_keeper →
+	// Swarm Keeper).
+	Values []SecondRankValue `json:"values,omitempty"`
+	// Style is the badge's style for a value Values doesn't style, such as
+	// a ladder whose ranks all look the same.
+	Style *GroupStyle `json:"style,omitempty"`
+}
+
+// SecondRankValue is one value of a second rank.
+type SecondRankValue struct {
+	// Match is the value as the tracker reports it, compared ignoring case.
+	Match string `json:"match"`
+	Name  string `json:"name,omitempty"`
+	// Style is nil when the def gives none, so the page falls back to the
+	// second rank's own style rather than an empty one.
+	Style *GroupStyle `json:"style,omitempty"`
 }
 
 // GroupDef describes one user rank/class on a tracker.
@@ -659,7 +748,11 @@ type GroupDef struct {
 	// where a tracker has one beside its main ladder, or sets apart the ranks
 	// staff give ("Staff allocated"). Empty = the main ladder.
 	// What comes after a rank is the next one on the same track.
-	Track        string            `json:"track,omitempty"`
+	Track string `json:"track,omitempty"`
+	// Bought marks a rank members buy, with bonus points for example. Meeting
+	// its targets then only means it can be bought, so an invite route asks
+	// for the rank itself.
+	Bought       bool              `json:"bought,omitempty"`
 	Style        GroupStyle        `json:"style"`
 	Requirements GroupRequirements `json:"requirements"`
 	Perks        []GroupPerk       `json:"perks,omitempty"`

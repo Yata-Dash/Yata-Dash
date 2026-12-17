@@ -6,7 +6,7 @@
   "url": "https://orpheus.network",
   "aliases": ["https://home.opsfet.ch"],
   "type": "gazelle_json",
-  "last_updated": "2026-12-11",
+  "last_updated": "2026-12-16",
   "api": {
     "api_key_hint": "User Settings → API Keys. Paste the value as 'token <key>' (including the word token) — Orpheus deprecates the bare-key Authorization header."
   },
@@ -14,7 +14,10 @@
     "disable_scraping": true
   },
   "rules": {
-    "note": "Required ratio is calculated dynamically per account from data downloaded and seeding activity (0.00–0.60, rising with more downloaded and falling with more concurrent seeding; see the live required ratio stat). Falling below required ratio starts a 2-week ratio watch; failing to clear it revokes leeching privileges (account stays enabled). The first 5 GB downloaded is exempt."
+    "note": "Required ratio varies, never above 0.60, with 2 weeks to recover"
+  },
+  "invite_requirements": {
+    "min_class": "Elite"
   },
   "groups": [
     {

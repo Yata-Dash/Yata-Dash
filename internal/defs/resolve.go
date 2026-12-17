@@ -223,12 +223,13 @@ func mergeCustomAPI(dst *CustomAPI, over *CustomAPI) {
 	setStr(&dst.Path, over.Path)
 	setStr(&dst.BaseURL, over.BaseURL)
 	setStr(&dst.AuthMethod, over.AuthMethod)
+	setStr(&dst.Method, over.Method)
 	setStr(&dst.JSONRPCMethod, over.JSONRPCMethod)
 	setStr(&dst.CookieName, over.CookieName)
 	setStr(&dst.APIKeyParam, over.APIKeyParam)
 	setStr(&dst.SuccessField, over.SuccessField)
 	setStr(&dst.SuccessValue, over.SuccessValue)
-	setStr(&dst.ClassField, over.ClassField)
+	setStr(&dst.ErrorMessageField, over.ErrorMessageField)
 	setStr(&dst.APIKeyHint, over.APIKeyHint)
 	// Booleans only ever turn ON here: a family that computes ratio from bytes
 	// does so for every member, and there is no "false" to distinguish from
@@ -244,6 +245,18 @@ func mergeCustomAPI(dst *CustomAPI, over *CustomAPI) {
 	dst.ClassMap = mergeStrMap(dst.ClassMap, over.ClassMap)
 	dst.SumFields = mergeSliceMap(dst.SumFields, over.SumFields)
 	dst.SumBytesFields = mergeSliceMap(dst.SumBytesFields, over.SumBytesFields)
+	dst.PercentFields = mergeSliceMap(dst.PercentFields, over.PercentFields)
+	// class_field and class_fields are two ways of naming one thing: a def
+	// that sets either replaces its type's, whichever way the type named it.
+	// Otherwise a type's class_fields would silently outrank a tracker's
+	// class_field.
+	if over.ClassField != "" || len(over.ClassFields) > 0 {
+		dst.ClassField = over.ClassField
+		dst.ClassFields = append([]string(nil), over.ClassFields...)
+	}
+	if len(over.AjaxActions) > 0 {
+		dst.AjaxActions = append(append([]string{}, dst.AjaxActions...), over.AjaxActions...)
+	}
 	if len(over.RequiredFields) > 0 {
 		dst.RequiredFields = append(append([]string{}, dst.RequiredFields...), over.RequiredFields...)
 	}
@@ -399,7 +412,10 @@ func canonicalFieldsOf(api *CustomAPI) []string {
 	for canonical := range api.SumBytesFields {
 		set[canonical] = true
 	}
-	if api.ClassField != "" {
+	for canonical := range api.PercentFields {
+		set[canonical] = true
+	}
+	if api.ClassField != "" || len(api.ClassFields) > 0 {
 		set["group"] = true
 	}
 	// event_list names the path to a site-events array, so a def declaring one

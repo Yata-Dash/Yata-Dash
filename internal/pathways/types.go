@@ -97,6 +97,17 @@ func (d *Data) index() {
 	}
 }
 
+// Without is the dataset with these trackers, and every route to or from them,
+// left out.
+func (d *Data) Without(names []string) *Data {
+	gone := func(r Route) bool { return slices.Contains(names, r.From) || slices.Contains(names, r.To) }
+	out := *d
+	out.Routes = slices.DeleteFunc(slices.Clone(d.Routes), gone)
+	out.names = nil
+	out.index()
+	return &out
+}
+
 // parsedReqs returns the memoised parse of a route's text, else a fresh one.
 // The shared slice comes back clipped so appends copy; callers must not modify
 // its elements in place.

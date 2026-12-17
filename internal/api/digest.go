@@ -154,21 +154,17 @@ func buildDigest(d *Deps, now time.Time) (text string, readyNow []string) {
 	since := now.Add(-digestWindowDays * 24 * time.Hour)
 	cfg := d.Cfg.Notifications()
 
-	allTrackers := d.Cfg.Trackers()
-	trackersByID := make(map[string]models.Tracker, len(allTrackers))
-	for _, t := range allTrackers {
+	trackers := trackersInUse(d)
+	watched := len(trackers)
+	trackersByID := make(map[string]models.Tracker, watched)
+	for _, t := range trackers {
 		trackersByID[t.ID] = t
 	}
 
 	var trackerLines []string
-	watched := 0
 	anyMovement := false
 	var attention quiAttention
-	for _, t := range allTrackers {
-		if !t.Enabled {
-			continue
-		}
-		watched++
+	for _, t := range trackers {
 		merged, err := d.Stats.Merged(t.ID)
 		if err != nil {
 			merged = models.MergedStats{}

@@ -71,9 +71,10 @@ test('asking another question drops the old answer while the new one loads', () 
   assert.equal(v.failed, false);
 });
 
-test('newestFetchMs: the latest fetch, else the read; never after the read', () => {
+test('newestFetchMs: the latest fetch, else none; never after the read', () => {
   const readAt = 1_000_000_000;
   assert.equal(newestFetchMs({ a: { fetched_at: 900_000 }, b: { fetched_at: 950_000 }, c: {} }, readAt), 950_000_000);
-  assert.equal(newestFetchMs({ typed: { fetched_at: 0 }, gone: undefined }, readAt), readAt);
+  assert.equal(newestFetchMs({ typed: { fetched_at: 0 }, gone: undefined }, readAt), 0);
+  assert.equal(newestFetchMs({}, readAt), 0);
   assert.equal(newestFetchMs({ ahead: { fetched_at: 1_000_060 } }, readAt), readAt);
 });

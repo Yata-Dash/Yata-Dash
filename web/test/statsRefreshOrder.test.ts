@@ -107,3 +107,48 @@ test("a read that skipped a tracker for a Retry whose answer was lost doesn't hi
   minuteRead();
   await until(() => ratio() === 4, 'the next read applying it');
 });
+
+const loading = () => document.getElementById('card-t1')!.classList.contains('loading');
+
+test('of two Retries on one tracker, the later one wins however they are answered', async () => {
+  const sentBefore = count('POST /api/stats/t1/refresh');
+  const first = hold('POST /api/stats/t1/refresh');
+  retry('t1');
+  const second = hold('POST /api/stats/t1/refresh');
+  retry('t1');
+  await until(() => count('POST /api/stats/t1/refresh') === sentBefore + 2, 'both Retry requests');
+  second.answer({ body: entry(6) });
+  await until(() => ratio() === 6, "the second Retry's numbers shown");
+  await tick();
+  assert.ok(loading(), 'still loading while the first Retry is unanswered');
+  first.answer({ body: entry(5) });
+  await until(() => !loading(), 'the card done loading');
+  assert.equal(ratio(), 6, "the first Retry's older answer is dropped");
+});
+
+test('a Retry still counts when the one after it fails', async () => {
+  const sentBefore = count('POST /api/stats/t1/refresh');
+  const first = hold('POST /api/stats/t1/refresh');
+  retry('t1');
+  const second = hold('POST /api/stats/t1/refresh');
+  retry('t1');
+  await until(() => count('POST /api/stats/t1/refresh') === sentBefore + 2, 'both Retry requests');
+  second.answer({ status: 500, body: { error: 'lost' } });
+  await tick();
+  first.answer({ body: entry(7) });
+  await until(() => ratio() === 7 && !loading(), "the first Retry's numbers shown");
+});
+
+test('a read that repaints the page leaves a tracker being retried loading', async () => {
+  const answer = hold('POST /api/stats/t1/refresh');
+  retry('t1');
+  await until(loading, 'the card loading');
+  stored = { t1: entry(8) };
+  const reads = count('GET /api/stats');
+  minuteRead();
+  await until(() => count('GET /api/stats') === reads + 1, 'the minute read');
+  await tick();
+  assert.ok(loading(), 'still loading');
+  answer.answer({ body: entry(9) });
+  await until(() => ratio() === 9 && !loading(), "the Retry's numbers shown");
+});

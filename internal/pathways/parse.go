@@ -135,6 +135,12 @@ func ParseReqs(text string) []Req {
 			continue
 		}
 		q := parseToken(tok)
+		// Names after a colon are the rest of that list ("not from: X, Y and
+		// Z"), not ranks.
+		if n := len(out); n > 0 && strings.Contains(out[n-1].Raw, ":") && onlyClasses(q) {
+			out[n-1].Raw += ", " + tok
+			continue
+		}
 		// A token with no alternatives, only conjuncts ("Elite + 6 months"),
 		// is just several requirements written without a comma — flatten it
 		// so each gets its own row, exactly as a comma would have produced.
@@ -145,6 +151,21 @@ func ParseReqs(text string) []Req {
 		out = append(out, q)
 	}
 	return out
+}
+
+// onlyClasses reports whether a token names ranks and nothing else.
+func onlyClasses(q Req) bool {
+	if q.Kind != "any_of" {
+		return q.Kind == "class"
+	}
+	for _, set := range q.AnyOf {
+		for _, atom := range set {
+			if atom.Kind != "class" {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // Token grammar, one level above the atoms below:
@@ -171,6 +192,9 @@ var (
 	// gates parseAtom's class catch-all.
 	orHigherRe  = regexp.MustCompile(`(?i)\s+or\s+(?:higher|above)\s*$`)
 	classLeadRe = regexp.MustCompile(`^[A-Za-z]`)
+	// notClassRe: text no rank name has, a colon or another forum than the
+	// invite forum ("Elite Invites forum").
+	notClassRe = regexp.MustCompile(`(?i):|\bforum$`)
 )
 
 func parseToken(tok string) Req {
@@ -302,7 +326,7 @@ func parseAtom(tok string) Req {
 	}
 	// Class token: "Prometheus+", "Pro+", "Leviathan or Ship", "Superfan+".
 	// Heuristic: starts with a letter and is short — treat as class name(s).
-	if classLeadRe.MatchString(tok) && len(tok) <= 60 {
+	if classLeadRe.MatchString(tok) && len(tok) <= 60 && !notClassRe.MatchString(tok) {
 		plus := false
 		var classes []string
 		for _, alt := range orRe.Split(tok, -1) { // same pattern as the token grammar's "or"

@@ -3,6 +3,7 @@
 // separate profile cache anymore — API and scraped values arrive pre-merged.
 import type { AppSettings, StatField, Tracker, TrackerStatsResponse } from '../types';
 import { MANUAL_TYPE, usesAPIKey } from '../types';
+import { hideSecondRankRow } from '../utils/group';
 import { esc, fieldLabel, fmtRatio, fmtSeedTime, isEstimate, parseRatio, ratioColor, ratioColorFor, srcDot } from '../utils/format';
 import { parseSeedTime } from '../utils/parse';
 import { displaySize } from '../utils/units';
@@ -175,7 +176,6 @@ export function buildScrapeRefreshBtn(tracker: Tracker): string {
     }
     let tip: string;
     switch (ss.reason) {
-      case 'opted_out':         tip = 'Operator opted out — Yata no longer contacts this tracker'; break;
       case 'retired':           tip = 'Tracker has shut down — your history is kept'; break;
       case 'api_only':          tip = 'API only mode — scraping disabled'; break;
       case 'scrape_disabled':   tip = 'Scrape disabled by tracker operator'; break;
@@ -205,7 +205,7 @@ export function buildStatsPanel(
   resp: TrackerStatsResponse | undefined,
   settings: AppSettings,
 ): string {
-  const rows = buildStatRows(resp, undefined, tracker.min_ratio, settings);
+  const rows = buildStatRows(resp, hideSecondRankRow(tracker), tracker.min_ratio, settings);
 
   if (!rows.length) {
     let hint: string;

@@ -58,16 +58,24 @@ export const filterActive = (f: DashFilter): boolean =>
  *  (isPreflightKind in internal/api/stats.go). Not set up is not unreachable. */
 const PREFLIGHT = new Set(['no_key', 'no_username', 'no_cookie', 'no_def']);
 
+/** Whether a tracker counts as disabled: switched off, or shut down. It is in
+ *  no total and shows only under the Disabled filter. */
+export const isOff = (t: Tracker): boolean => t.enabled === false || t.retired === true;
+
+/** What an off tracker's card and opened row say about its numbers. */
+export function offMessage(t: Tracker, hasFields: boolean): string {
+  if (t.retired) return hasFields ? 'This tracker has shut down: what Yata last had.' : 'This tracker has shut down, with nothing recorded.';
+  return `Disabled${hasFields ? ': what Yata last had' : ', with nothing recorded'}. Enable it in Settings → Trackers.`;
+}
+
 /** One status per tracker. "Live" is a tracker Yata gets stats from; "No stats"
- *  one it gets nothing from (entered by hand, shut down, opted out, not set up,
- *  or nothing yet); "Can't reach" one whose last contact failed. A disabled
- *  tracker is never contacted: it has the stats Yata last had, or none. */
+ *  one it gets nothing from (entered by hand, not set up, or nothing yet);
+ *  "Can't reach" one whose last contact failed. One that is off (isOff) is never
+ *  contacted: it has the stats Yata last had, or none. */
 export function trackerStatus(t: Tracker, stats: TrackerStatsResponse | undefined): TrackerStatus {
   const hasFields = Object.keys(stats?.fields ?? {}).length > 0;
   if (t.type === MANUAL_TYPE) return 'nostats';
-  // Shut down or opted out since makes no difference: its card shows those stats.
-  if (t.enabled === false) return hasFields ? 'live' : 'nostats';
-  if (t.retired || t.opted_out) return 'nostats';
+  if (isOff(t)) return hasFields ? 'live' : 'nostats';
   if (stats && !stats.ok) return PREFLIGHT.has(stats.error_kind ?? '') ? 'nostats' : 'unreachable';
   return hasFields ? 'live' : 'nostats';
 }
@@ -87,7 +95,7 @@ export function trackerAlerts(t: Tracker, stats: TrackerStatsResponse | undefine
 export const typeOf = (t: Tracker): string => t.type_label || t.type;
 
 export function matchesFilter(t: Tracker, stats: TrackerStatsResponse | undefined, f: DashFilter, scrape: ScrapeStatusMap = {}): boolean {
-  if ((t.enabled === false) !== f.disabled) return false;
+  if (isOff(t) !== f.disabled) return false;
   if (f.status.length && !f.status.includes(trackerStatus(t, stats))) return false;
   if (f.type.length && !f.type.includes(typeOf(t))) return false;
   if (f.alerts.length && !trackerAlerts(t, stats, scrape).some(a => f.alerts.includes(a))) return false;

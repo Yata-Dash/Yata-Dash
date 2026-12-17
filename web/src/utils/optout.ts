@@ -16,11 +16,15 @@ export function bareHost(url: string): string {
   return host.toLowerCase().replace(/^www\./, '');
 }
 
-/** Find the opt-out entry matching a tracker URL, if any. */
+/** Find the opt-out entry matching a tracker URL, if any: its host or a
+ *  subdomain of it, as the server matches. */
 export function findOptOut(optOuts: OptOutEntry[] | undefined, url: string): OptOutEntry | undefined {
   const host = bareHost(url);
   if (!host || !optOuts?.length) return undefined;
-  return optOuts.find(o => bareHost(o.host) === host);
+  return optOuts.find(o => {
+    const out = bareHost(o.host);
+    return out !== '' && (host === out || host.endsWith(`.${out}`));
+  });
 }
 
 /** "{name} has asked not to be supported by Yata ({date}). {note}" */

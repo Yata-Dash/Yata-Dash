@@ -496,13 +496,20 @@ function pathHasUnknownAge(p: PathwayPath): boolean {
   return p.steps.some(s => rowsUnknownAge(s.reqs ?? []));
 }
 
-function pathEtaLabel(p: PathwayPath): string {
+/** All that's left on a path is a rank the account can already afford. */
+function onlyARankToBuy(p: PathwayPath): boolean {
+  const left = p.steps.flatMap(s => s.reqs ?? []).filter(q => !q.met);
+  return left.length > 0 && left.every(q => q.classes?.some(ce => ce.buy));
+}
+
+export function pathEtaLabel(p: PathwayPath): string {
   // A disabled tracker has no stats at all — not even a "0D+ only stats left"
   // reading is honest, and a no-requirement route would otherwise say
   // "Ready now" off the back of nothing.
   if (p.start_disabled) return 'Timeline unknown';
   if (p.total_eta_days === 0 && !p.has_unknown) return 'Ready now';
   if (p.total_eta_days === 0 && p.has_unknown) {
+    if (onlyARankToBuy(p)) return '0D+ - Only a rank to buy';
     // Can't compute the age floor (join date unknown) vs. age met, only
     // controllable stat targets left.
     return pathHasUnknownAge(p) ? 'Timeline unknown' : '0D+ - Only stats left';
@@ -695,11 +702,13 @@ function barOrTextRow(q: PathwayReqProgress, tag: 'li' | 'div', estimated: boole
 }
 
 /** One class alternative: header + base requirement bars + any_of groups. */
-function classSection(ce: PathwayClassEval, estimated: boolean): string {
+export function classSection(ce: PathwayClassEval, estimated: boolean): string {
   const head = `<div class="pw-class-head">
     <span class="pw-class-name">${esc(ce.name)}</span>
     ${ce.fastest ? '<span class="pw-fastest-badge" title="Fastest estimable alternative">fastest</span>' : ''}
-    ${ce.met ? '<span class="pw-req-icon pw-req-icon--met">✓ met</span>'
+    ${ce.held ? '<span class="pw-req-icon pw-req-icon--met" title="You hold this rank or a higher one">✓ held</span>'
+      : ce.met ? '<span class="pw-req-icon pw-req-icon--met">✓ met</span>'
+      : ce.buy ? '<span class="pw-req-eta" title="You reach every target, and this rank has to be bought on the tracker">ready to buy</span>'
       : (!estimated && showEtas() && ce.eta_days > 0) ? `<span class="pw-req-eta">≈ ${fmtEtaDays(ce.eta_days)}${ce.has_unknown ? '+' : ''}</span>` : ''}
   </div>`;
   const base = sortedReqs(ce.reqs).map(r => barOrTextRow(r, 'div', estimated)).join('');

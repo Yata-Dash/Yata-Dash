@@ -5,25 +5,45 @@
   "abbr": "RMC",
   "url": "https://retro-movies.club",
   "type": "unit3d",
-  "last_updated": "2026-12-13",
+  "last_updated": "2026-12-17",
+  "approved_by": {
+    "name": "Hitchcock",
+    "role": "Owner",
+    "date": "2026-12-16",
+    "note": "API only. Staff extended /api/user for Yata."
+  },
   "api": {
-    "required_fields": [
-      "join_date"
-    ]
+    "bool_fields": {
+      "unread_mail": "unread_mail",
+      "unread_notifications": "unread_notifications"
+    }
+  },
+  "api_field_map": {
+    "uploads": "uploads_approved"
   },
   "scrape": {
     "disable_scraping": true
   },
+  "capabilities": {
+    "api_stats_add": [
+      "active_events",
+      "avg_seed_time",
+      "seed_size",
+      "unread_mail",
+      "unread_notifications",
+      "uploads_approved"
+    ]
+  },
   "rules": {
     "min_ratio": 0.4,
     "min_seed_days": 2,
-    "note": "No inactivity rule: accounts aren't disabled or deleted for inactivity."
+    "note": "No inactivity rule"
   },
   "invite_requirements": {
     "min_class": "Seat Filler",
     "note": "Every class from Seat Filler up can send invites, as the Stats page's group perks list."
   },
-  "notes": "Stock UNIT3D /api/user, probed 2026-12-13: no join date, seed size, average seed time or upload count. No scraping: not approved.",
+  "notes": "Probed 2026-12-16. Seed size, average seed time and uploads are cached for 10 minutes per member. Staff asked to keep scraping off.",
   "groups": [
     {
       "name": "Outtake",
@@ -147,7 +167,7 @@
       "name": "Superstar",
       "track": "Seeder",
       "style": { "color": "#ff4081", "icon": "fas fa-sun" },
-      "requirements": { "min_seed_size": "5 TiB", "min_seedtime": "1M", "min_ratio": 0.4, "min_age": "1M", "note": "Seed-size and average-seedtime progress is unavailable in API-only mode." },
+      "requirements": { "min_seed_size": "5 TiB", "min_seedtime": "1M", "min_ratio": 0.4, "min_age": "1M" },
       "perks": [
         { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: ∞" },
         { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
@@ -160,7 +180,7 @@
       "name": "Preservationist",
       "track": "Seeder",
       "style": { "color": "#8b4513", "icon": "fas fa-archive", "sparkle": true },
-      "requirements": { "min_seed_size": "10 TiB", "min_seedtime": "2M", "min_ratio": 0.4, "min_age": "3M", "note": "Seed-size and average-seedtime progress is unavailable in API-only mode." },
+      "requirements": { "min_seed_size": "10 TiB", "min_seedtime": "2M", "min_ratio": 0.4, "min_age": "3M" },
       "perks": [
         { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: ∞" },
         { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },

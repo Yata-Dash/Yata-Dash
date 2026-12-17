@@ -5,11 +5,14 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"time"
 
 	"github.com/go-chi/chi/v5"
+
+	"github.com/Yata-Dash/Yata-Dash/internal/store"
 )
 
 func registerConfigIO(r chi.Router, d *Deps) {
@@ -59,6 +62,23 @@ func exportConfig(d *Deps) http.HandlerFunc {
 	}
 }
 
+// replaceConfig imports a config and settles the alerts of the trackers it
+// leaves out. As when one tracker is removed, no alert is recorded meanwhile.
+func replaceConfig(d *Deps, data []byte) error {
+	removals.Lock()
+	defer removals.Unlock()
+	before := d.Cfg.Trackers()
+	if err := d.Cfg.Import(data); err != nil {
+		return err
+	}
+	for _, t := range before {
+		if _, kept := d.Cfg.Tracker(t.ID); !kept {
+			keepAlerts(d, t)
+		}
+	}
+	return nil
+}
+
 // importConfig replaces the entire config with the uploaded JSON (the current
 // config is backed up first by the manager). Server host/port changes take
 // effect on the next restart.
@@ -69,7 +89,7 @@ func importConfig(d *Deps) http.HandlerFunc {
 			jsonError(w, "read_error", http.StatusBadRequest)
 			return
 		}
-		if err := d.Cfg.Import(data); err != nil {
+		if err := replaceConfig(d, data); err != nil {
 			d.logWarnf("config: import rejected — %v", err)
 			jsonError(w, err.Error(), http.StatusBadRequest)
 			return
@@ -117,8 +137,8 @@ var csvFieldOrder = []string{
 	"seeding", "leeching", "bonus_points", "avg_seed_time", "hit_and_runs",
 }
 
-// exportHistoryCSV writes the daily-rollup history for all trackers as a wide
-// CSV (one row per tracker per day, one column per stat) for personal analysis.
+// exportHistoryCSV writes the daily-rollup history for all shown trackers as a
+// wide CSV (one row per tracker per day, one column per stat) for personal analysis.
 func exportHistoryCSV(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
 		points, err := d.DB.AllDailySince(time.Now().AddDate(0, 0, -400))
@@ -126,12 +146,15 @@ func exportHistoryCSV(d *Deps) http.HandlerFunc {
 			jsonError(w, "history_error", http.StatusInternalServerError)
 			return
 		}
-
 		// tracker id → display name
 		names := map[string]string{}
-		for _, t := range d.Cfg.Trackers() {
+		for _, t := range shownTrackers(d) {
 			names[t.ID] = trackerLabel(d, t)
 		}
+		points = slices.DeleteFunc(points, func(p store.HistoryPoint) bool {
+			_, shown := names[p.TrackerID]
+			return !shown
+		})
 
 		// (tracker, day) → field → value; collect the set of fields seen.
 		type key struct {
@@ -184,11 +207,7 @@ func exportHistoryCSV(d *Deps) http.HandlerFunc {
 		for _, k := range keys {
 			rec := make([]string, 0, len(fields)+2)
 			rec = append(rec, time.Unix(k.day, 0).UTC().Format("2006-01-02"))
-			name := names[k.id]
-			if name == "" {
-				name = k.id
-			}
-			rec = append(rec, name)
+			rec = append(rec, names[k.id])
 			vals := rowMap[k]
 			for _, f := range fields {
 				if v, ok := vals[f]; ok {

@@ -18,7 +18,7 @@ import { registerActions } from '../utils/actions';
 import { coachHtml, resetCoach, wireCoach } from './coach';
 import { presetHistory } from './history';
 import { buildTargets, fmtDateTime } from './grid';
-import { findGroupDef, groupChangeDirection, renderGroupBadge, renderUsername } from '../utils/group';
+import { findGroupDef, groupChangeDirection, hideSecondRankRow, renderGroupBadge, renderSecondRank, renderUsername, withSecondRank } from '../utils/group';
 import { eventGlobeSvg } from '../utils/icons';
 import { getFaviconUrl, memberDur } from '../utils/parse';
 import {
@@ -260,7 +260,8 @@ function render(): void {
     ${favicon}
     <div class="detail-title-wrap">
       <div class="detail-title">${esc(fmtTrackerName(t.name, t.abbr ?? '', appSettings.tracker_name_mode))}
-        ${liveGroup ? renderGroupBadge(gDef, liveGroup, appSettings, 'badge-group') : ''}
+        ${withSecondRank(t, liveGroup ? renderGroupBadge(gDef, liveGroup, appSettings, 'badge-group') : '',
+          renderSecondRank(t, stats, appSettings))}
         ${deadlineBadges}
         ${unreadFlags}
       </div>
@@ -455,7 +456,7 @@ function renderStats(t: Tracker): void {
   const el = document.getElementById('detail-stats');
   if (!el) return;
   // Settings passed so hit_and_runs honours the highlight_hnr display toggle.
-  const rows = buildStatRows(statsCache[t.id], undefined, t.min_ratio, appSettings);
+  const rows = buildStatRows(statsCache[t.id], hideSecondRankRow(t), t.min_ratio, appSettings);
   el.innerHTML = `<div class="exp-section-title">Stats</div>
     <div class="exp-stat-list">${rows.map(r => `<div class="exp-stat">
       <span class="exp-stat-label">${esc(r.label)}</span>
@@ -824,9 +825,12 @@ function drawCharts(): void {
 
 /** A rank's time: at least it where history begins during it (+), at most it
  *  where a change Yata missed falls inside it (up to), neither where it is both.
- *  At least part of a day is said in hours, as "under a day+" would say nothing. */
+ *  At least part of a day is said in hours, minutes or seconds, rounded down:
+ *  "under a day+" would say nothing, and "1m+" of 30 seconds too much. */
 function rankLen(sec: number, atLeast: boolean, atMost: boolean): string {
-  if (atLeast && !atMost && sec < 86400) return sec < 3600 ? `${Math.max(1, Math.floor(sec / 60))}m+` : `${Math.floor(sec / 3600)}h+`;
+  if (atLeast && !atMost && sec < 86400) {
+    return sec < 60 ? `${Math.floor(sec)}s+` : sec < 3600 ? `${Math.floor(sec / 60)}m+` : `${Math.floor(sec / 3600)}h+`;
+  }
   const len = sec < 86400 ? 'under a day' : fmtEtaDays(sec / 86400);
   if (atLeast && atMost) return `about ${len}`;
   if (atMost) return sec < 86400 ? len : `up to ${len}`;
@@ -850,7 +854,7 @@ function rankTimeHtml(t: Tracker, stints: RankStint[]): string {
       + (s.at_most ? ', with a change of rank Yata didn’t see' : ''));
     ranks.set(s.rank, r);
   }
-  const longest = Math.max(...[...ranks.values()].map(r => r.sec));
+  const longest = Math.max(1, ...[...ranks.values()].map(r => r.sec));
   return `<div class="rank-time">${[...ranks].map(([name, r]) => {
     const color = safeColor(findGroupDef(groupDefs, t.def_key ?? '', name)?.style.color) || 'var(--accent)';
     const len = rankLen(r.sec, r.atLeast, r.atMost);

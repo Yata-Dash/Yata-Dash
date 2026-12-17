@@ -5,7 +5,7 @@
   "abbr": "GGn",
   "url": "https://gazellegames.net",
   "type": "gazelle_games",
-  "last_updated": "2026-12-11",
+  "last_updated": "2026-12-16",
   "api": {
     "api_key_hint": "Profile Settings → API Keys. Create a key with the User permission; it is shown only once."
   },
@@ -17,8 +17,8 @@
     "login_immune_from_group": "Pro Gamer"
   },
   "invite_requirements": {
-    "min_class": "Gamer",
-    "note": "Gamer can send invites when invite tokens are available; Gaming God can send unlimited invites."
+    "min_class": "Pro Gamer",
+    "min_age": "1M"
   },
   "groups": [
     {

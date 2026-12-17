@@ -6,7 +6,7 @@ import { appSettings } from '../state';
 import type { ScrapeStatusMap, Tracker, TrackerStatsResponse } from '../types';
 import { esc } from '../utils/format';
 import {
-  emptyFilter, filterActive, filterTrackers, loadFilter, saveFilter, trackerAlerts, trackerStatus, typeOf,
+  emptyFilter, filterActive, filterTrackers, isOff, loadFilter, saveFilter, trackerAlerts, trackerStatus, typeOf,
 } from '../utils/filters';
 import type { DashFilter, TrackerAlert, TrackerStatus } from '../utils/filters';
 
@@ -39,7 +39,7 @@ const STATUS_CHOICES: Choice<TrackerStatus>[] = [
 ];
 // The same choices while Disabled is chosen: nothing is contacted then.
 const DISABLED_STATUS: Partial<Record<TrackerStatus, { label: string; tip: string }>> = {
-  live: { label: 'Has stats', tip: 'What Yata had when the tracker was disabled' },
+  live: { label: 'Has stats', tip: 'What Yata last had from the tracker' },
   nostats: { label: 'No stats', tip: 'Yata had nothing from the tracker: entered by hand, or nothing recorded' },
 };
 const ALERT_CHOICES: Choice<TrackerAlert>[] = [
@@ -72,7 +72,7 @@ export function renderFilterBar(containerId: string, trackers: Tracker[], statsC
 
   // What every other button counts: the enabled trackers, or with Disabled
   // chosen the disabled ones, as those are what the dashboard shows.
-  const pool = trackers.filter(t => (t.enabled === false) === filter.disabled);
+  const pool = trackers.filter(t => isOff(t) === filter.disabled);
   const count = (pred: (t: Tracker) => boolean) => pool.filter(pred).length;
   const shown = filterTrackers(trackers, statsCache, filter, scrape).length;
 
@@ -81,8 +81,8 @@ export function renderFilterBar(containerId: string, trackers: Tracker[], statsC
   const status = STATUS_CHOICES.map(c => {
     const { label, tip } = (filter.disabled && DISABLED_STATUS[c.value]) || c;
     return chip('status', c.value, label, tip, filter.status.includes(c.value), count(t => trackerStatus(t, statsCache[t.id]) === c.value));
-  }).join('') + chip('status', 'disabled', 'Disabled', 'Show the disabled trackers instead: kept as a record and never contacted',
-    filter.disabled, trackers.filter(t => t.enabled === false).length);
+  }).join('') + chip('status', 'disabled', 'Disabled', 'Show the trackers you disabled, or that shut down, instead: kept as a record and never contacted',
+    filter.disabled, trackers.filter(isOff).length);
   // A type is listed while some tracker has it or it is chosen; the group
   // shows once there are two to choose between.
   const types = [...new Set([...pool.map(typeOf), ...filter.type])].sort((a, b) => a.localeCompare(b));

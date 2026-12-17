@@ -69,7 +69,7 @@ it reads it on load, every minute and every refresh interval. For each enabled
 tracker, `refreshTracker` (`internal/api/stats.go`):
 
 1. **Gates.** Opted-out, retired (shut-down) and manual-entry trackers are
-   never contacted; their stored stats are returned as they are. The loop's
+   never contacted; the last two's stored stats are returned as they are. The loop's
    min-age guard skips a tracker that a Refresh fetched moments ago.
 2. **Fetches.** `fetch.Client.Fetch` resolves the tracker's def and type,
    picks the fetcher for `api.kind`, then applies the def's `api_drop_fields`
@@ -144,7 +144,11 @@ should mean deleting one file.
   tracker → user config. Rate limits combine conservatively: the longest
   interval and the smallest daily cap win, and any disable flag wins.
 - `defs/optout.json` lists trackers whose operators asked not to be supported.
-  `retired` marks a shut-down tracker: kept for its history, never contacted.
+  They can't be added, and one added earlier or by hand is hidden, its history
+  included (`shownTrackers` in `internal/api/inuse.go`): only a row to delete it
+  stays, in Settings → Trackers.
+  `retired` marks a shut-down tracker: kept for its history, never contacted,
+  and counted as disabled (`inUse` in `internal/api/inuse.go`).
 - Templates documenting every field: `defs/templates/tracker.template.jsonc`
   and `type.template.jsonc`.
 
@@ -154,7 +158,7 @@ should mean deleting one file.
 |---|---|---|
 | `unit3d` | UNIT3D trackers | `/api/user`; byte counts converted; forks covered by def field maps. |
 | `custom` | Custom APIs, Gazelle forks with tokens (`gazelle_antneb`), NexusPHP, Traxary | Path, auth, field map, byte fields, success check, all from the def. |
-| `gazelle_json`, `gazelle_games` | Gazelle `ajax.php` sites, GazelleGames | Dedicated fetchers for those response shapes. |
+| `gazelle_json`, `gazelle_games` | Gazelle `ajax.php` sites, GazelleGames | Dedicated fetchers for those response shapes; an `ajax.php` def can add actions (`api.ajax_actions`) and map their fields. |
 | `demo` | `test` type | Serves `test_data.json`; no network. |
 | `none` | `manual`, `scrape_only`, `unknown` | No API request is made. |
 

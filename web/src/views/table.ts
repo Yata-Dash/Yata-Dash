@@ -6,13 +6,13 @@ import { getFaviconUrl, memberDur, parseSeedTime } from '../utils/parse';
 import { displaySize } from '../utils/units';
 import { getSortedTrackers } from '../utils/sort';
 import { fieldOf, getVisibleCols, numOf, scrapeStatus, strOf } from '../state';
-import { findGroupDef, renderGroupBadge, renderUsername } from '../utils/group';
+import { findGroupDef, renderGroupBadge, renderSecondRank, renderUsername, withSecondRank } from '../utils/group';
 import { buildStatsPanel } from '../components/profile';
 import { buildTargets, fmtDateTime, makeSdot } from './grid';
 import { eventGlobeSvg } from '../utils/icons';
 import { accountWarningBadges, fmtKeyExpiry, fmtLastLogin, loginRuleText } from '../utils/account';
 import { hnrText, hnrView } from '../utils/hnr';
-import { filterTrackers } from '../utils/filters';
+import { filterTrackers, isOff, offMessage } from '../utils/filters';
 import { dashFilter, emptyMessage, renderFilterBar } from './filterBar';
 
 interface TableCallbacks {
@@ -174,7 +174,7 @@ function buildTableRow(
   // A click anywhere on the row expands it; the chevron is the same action as
   // a button, so the keyboard and a screen reader have it too. Its click
   // bubbles to the row's handler.
-  const mainTr = `<tr class="tr-main${hnr.attention ? ' hnr-row' : ''}${t.enabled === false ? ' row-disabled' : ''}" id="trow-${esc(t.id)}" data-click="toggleRow" data-id="${esc(t.id)}">
+  const mainTr = `<tr class="tr-main${hnr.attention ? ' hnr-row' : ''}${isOff(t) ? ' row-disabled' : ''}" id="trow-${esc(t.id)}" data-click="toggleRow" data-id="${esc(t.id)}">
     <td style="text-align:center;padding-left:10px">
       <button type="button" class="row-expand" aria-expanded="${isExp}" data-focus-key="expand:${esc(t.id)}"
         aria-label="${isExp ? 'Hide' : 'Show'} details for ${esc(t.name)}">
@@ -248,9 +248,13 @@ function buildCell(
         return icons ? `<span class="card-perk-icons td-perk-icons">${icons}</span>` : '';
       })();
 
-      const groupEl = groupName
-        ? `<span class="td-group-wrap" style="margin-top:2px">${renderGroupBadge(userGroupDef, groupName, settings, 'badge-group')}${perkPopover}</span>`
+      // The rank keeps a wrapper of its own: hovering it shows its perks,
+      // placed under it, and the second rank's badge must not do either.
+      const rankEl = groupName
+        ? `<span class="td-group-wrap">${renderGroupBadge(userGroupDef, groupName, settings, 'badge-group')}${perkPopover}</span>`
         : '';
+      const badges = withSecondRank(t, rankEl, renderSecondRank(t, s, settings));
+      const groupEl = badges ? `<span class="td-rank-badges">${badges}</span>` : '';
       return `<td>
         <div class="td-user-wrap">
           ${usernameEl}
@@ -408,8 +412,6 @@ function buildCell(
       // why in one word rather than showing a bare dash that reads as a fault.
       if (ss?.reason === 'retired')
         return `<td class="td-center" title="This tracker has shut down — Yata no longer contacts it. Your history is kept." style="color:var(--text3);font-size:12px">Retired</td>`;
-      if (ss?.reason === 'opted_out')
-        return `<td class="td-center" title="Operator opted out — Yata no longer contacts this tracker" style="color:var(--text3);font-size:12px">Opted out</td>`;
       if (ss?.reason === 'api_only' || ss?.reason === 'scrape_disabled' || ss?.reason === 'no_scrape_support')
         return `<td class="td-center" title="This tracker is not scraped — stats come from its API" style="color:var(--text3);font-size:12px">API only</td>`;
       if (!ss?.last_scrape_at) return `<td class="td-center">${dash}</td>`;
@@ -457,8 +459,8 @@ function buildExpanded(
 
   // STALE DATA RULE: on error show an inline banner but render everything else
   // from the last stored fields — never hide previously displayed stats.
-  const errorBanner = tracker.enabled === false
-    ? `<div class="card-disabled-msg" style="margin-bottom:10px">Disabled: what Yata last had. Enable it in Settings → Trackers.</div>`
+  const errorBanner = isOff(tracker)
+    ? `<div class="card-disabled-msg" style="margin-bottom:10px">${offMessage(tracker, hasFields)}</div>`
     : !stats.ok
     ? `<div style="padding:6px 0 10px;display:flex;align-items:center;gap:10px">`
     + `<span style="color:var(--red);font-size:13px">${esc(errLabel(stats.error_kind || stats.error || 'error'))}${hasFields ? ' — showing last known stats' : ''}</span>`
@@ -488,7 +490,6 @@ function buildExpanded(
     { l: 'Last Scrape Update', v: (() => {
         if (stats.manual_entry) return 'Never contacted';
         if (ss?.reason === 'retired') return 'Tracker shut down';
-        if (ss?.reason === 'opted_out') return 'Operator opted out';
         // Same unified label as the grid footer — cause doesn't matter here.
         if (ss?.reason === 'api_only' || ss?.reason === 'scrape_disabled' || ss?.reason === 'no_scrape_support')
           return 'API only';
@@ -496,7 +497,7 @@ function buildExpanded(
         return '—';
       })() },
     { l: 'Next Scrape Update', v: (() => {
-        if (!ss || ss.reason === 'opted_out' || ss.reason === 'api_only' || ss.reason === 'scrape_disabled' || ss.reason === 'no_scrape_support')
+        if (!ss || ss.reason === 'api_only' || ss.reason === 'scrape_disabled' || ss.reason === 'no_scrape_support')
           return '—';
         if (ss.allowed) return 'Now';
         if (ss.next_allowed_at) return fmtDateTime(ss.next_allowed_at);

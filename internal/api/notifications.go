@@ -131,7 +131,7 @@ func announceRules(d *Deps, rules []models.AlertRule) {
 	if d.Alerts == nil || len(rules) == 0 {
 		return
 	}
-	d.Alerts.Announce(rules, labelledAll(d, d.Cfg.Trackers()), func(id string) models.MergedStats {
+	d.Alerts.Announce(rules, labelledAll(d, trackersInUse(d)), func(id string) models.MergedStats {
 		m, _ := d.Stats.Merged(id)
 		return m
 	}, trendFnFor(d), func(id string) (func(), bool) { return whileExists(d, id) })
@@ -283,7 +283,7 @@ func dryRunNotification(d *Deps) http.HandlerFunc {
 			jsonError(w, "rule has no conditions", http.StatusBadRequest)
 			return
 		}
-		results := notify.DryRun(rule, labelledAll(d, d.Cfg.Trackers()), func(id string) models.MergedStats {
+		results := notify.DryRun(rule, labelledAll(d, trackersInUse(d)), func(id string) models.MergedStats {
 			m, _ := d.Stats.Merged(id)
 			return m
 		}, trendFnFor(d))

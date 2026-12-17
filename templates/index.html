@@ -43,8 +43,8 @@
          the server asks for it, so accounts without 2FA never see it. -->
     <div class="form-group" id="login-2fa-group" style="margin-bottom:14px;display:none">
       <label class="form-label" for="login-code">Authentication code</label>
-      <input class="form-input" type="text" id="login-code" inputmode="numeric" autocomplete="one-time-code"
-             placeholder="6-digit code" maxlength="16" spellcheck="false"/>
+      <input class="form-input" type="text" id="login-code" autocomplete="one-time-code"
+             placeholder="6-digit code" maxlength="16" autocapitalize="off" autocorrect="off" spellcheck="false"/>
       <div style="font-size:11px;color:var(--text3);margin-top:6px">From your authenticator app — or enter one of your recovery codes.</div>
     </div>
     <div id="login-error" class="login-error" style="display:none"></div>
@@ -433,7 +433,7 @@
                       </div>
                       <div id="s-export-authrow" style="display:none">
                         <input class="form-input" type="password" id="s-export-pw" placeholder="Your Yata password" autocomplete="current-password" style="margin-bottom:8px;max-width:280px"/>
-                        <input class="form-input" type="text" id="s-export-code" inputmode="numeric" autocomplete="one-time-code" placeholder="Authenticator code" style="display:none;margin-bottom:8px;max-width:280px"/>
+                        <input class="form-input" type="text" id="s-export-code" autocomplete="one-time-code" placeholder="2FA or recovery code" maxlength="16" autocapitalize="off" autocorrect="off" spellcheck="false" style="display:none;margin-bottom:8px;max-width:280px"/>
                       </div>
                       <div id="s-export-error" style="font-size:11px;color:var(--red);margin-bottom:8px;display:none"></div>
                       <div style="display:flex;gap:8px">
@@ -843,7 +843,7 @@
                   <div style="display:flex;gap:8px;align-items:center;margin-top:10px">
                     <button class="btn btn-primary btn-sm" id="prowlarr-import-btn" type="button" data-click="prowlarrImport" disabled>Import 0 selected</button>
                   </div>
-                  <p class="form-hint" style="margin-top:8px">API keys come from Prowlarr's stored indexer settings; trackers without one import with no key (add it via Edit).</p>
+                  <p class="form-hint" style="margin-top:8px">API keys come from Prowlarr's stored indexer settings. It hides some of them: paste those into the list, or add them later via Edit.</p>
                 </div>
               </div>
 

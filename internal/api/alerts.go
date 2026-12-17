@@ -35,8 +35,10 @@ func (a alertRecorder) RecordAlert(ruleID, ruleName, trackerID, trackerName, tit
 	if a.d.DB == nil {
 		return
 	}
+	t, _ := a.d.Cfg.Tracker(trackerID)
 	err := a.d.DB.AddAlert(store.Alert{
-		At: time.Now().UTC().Unix(), RuleID: ruleID, RuleName: ruleName,
+		Host: alertHost(t),
+		At:   time.Now().UTC().Unix(), RuleID: ruleID, RuleName: ruleName,
 		TrackerID: trackerID, TrackerName: trackerName, Title: title, Body: body,
 	})
 	if err != nil {
@@ -58,7 +60,7 @@ type alertsResponse struct {
 //
 // `unread` is always the unfiltered count, because it drives the header bubble:
 // filtering the list must not change how many alerts the user is told they
-// have unread.
+// have unread. An opted-out tracker's alerts are in none of it.
 func listAlerts(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
@@ -67,6 +69,7 @@ func listAlerts(d *Deps) http.HandlerFunc {
 		alerts, total, err := d.DB.Alerts(store.AlertQuery{
 			Search:    q.Get("q"),
 			TrackerID: q.Get("tracker"),
+			Hide:      hiddenIDs(d),
 			Limit:     limit,
 			Offset:    offset,
 		})
@@ -74,12 +77,12 @@ func listAlerts(d *Deps) http.HandlerFunc {
 			jsonError(w, "store_error", http.StatusInternalServerError)
 			return
 		}
-		unread, err := d.DB.UnreadAlerts()
+		unread, err := d.DB.UnreadAlerts(hiddenIDs(d)...)
 		if err != nil {
 			jsonError(w, "store_error", http.StatusInternalServerError)
 			return
 		}
-		sources, err := d.DB.AlertSources()
+		sources, err := d.DB.AlertSources(hiddenIDs(d)...)
 		if err != nil {
 			jsonError(w, "store_error", http.StatusInternalServerError)
 			return
@@ -103,7 +106,7 @@ func markAlertsRead(d *Deps) http.HandlerFunc {
 			jsonError(w, "store_error", http.StatusInternalServerError)
 			return
 		}
-		unread, _ := d.DB.UnreadAlerts()
+		unread, _ := d.DB.UnreadAlerts(hiddenIDs(d)...)
 		jsonOK(w, map[string]any{"unread": unread})
 	}
 }
@@ -120,7 +123,7 @@ func deleteAlert(d *Deps) http.HandlerFunc {
 			jsonError(w, "store_error", http.StatusInternalServerError)
 			return
 		}
-		unread, _ := d.DB.UnreadAlerts()
+		unread, _ := d.DB.UnreadAlerts(hiddenIDs(d)...)
 		jsonOK(w, map[string]any{"unread": unread})
 	}
 }

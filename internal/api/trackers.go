@@ -80,8 +80,12 @@ func registerTrackers(r chi.Router, d *Deps) {
 }
 
 // toView converts a Tracker into its safe public representation, enriched
-// with def-derived metadata.
+// with def-derived metadata. An opted-out tracker's is only what its bare row
+// in Settings → Trackers needs: a name to say why it went, and to delete it by.
 func toView(d *Deps, t models.Tracker) models.TrackerView {
+	if entry, opted := d.Reg.OptOut(t.URL); opted {
+		return models.TrackerView{ID: t.ID, Name: trackerLabel(d, t), OptedOut: true, OptOutNote: entry.Note}
+	}
 	// The page measures group targets against what the definition says now,
 	// the same as alerts and the digest (see resolvedTargets).
 	t = withResolvedTargets(d, t)
@@ -121,6 +125,7 @@ func toView(d *Deps, t models.Tracker) models.TrackerView {
 	typeKey := t.Type
 	v.DefApproval = defs.ApprovalUnknown // manual trackers: nobody signed off
 	var customAPI *defs.CustomAPI        // def's custom API, for requiredFieldsFor
+	ownSecondRank := false               // the def names one, even a blank one
 	if td, ok := d.Reg.TrackerByURL(t.URL); ok {
 		v.DefKey = td.Key
 		v.Abbr = td.Abbr
@@ -140,6 +145,12 @@ func toView(d *Deps, t models.Tracker) models.TrackerView {
 			v.LoginImmuneFromGroup = td.Rules.LoginImmuneFromGroup
 			v.RuleNote = td.Rules.Note
 		}
+		// Assigned only when set: a nil pointer in an interface is not nil,
+		// and would reach the page as "second_rank": null.
+		ownSecondRank = td.SecondRank != nil
+		if ownSecondRank && strings.TrimSpace(td.SecondRank.Field) != "" {
+			v.SecondRank = td.SecondRank
+		}
 	}
 	// The effective API description: the tracker def's own block over its
 	// type's shared one, so a family member inherits the endpoint and field
@@ -147,6 +158,12 @@ func toView(d *Deps, t models.Tracker) models.TrackerView {
 	customAPI = d.Reg.ResolveCustomAPI(t.URL, t.Type)
 	if tt, ok := d.Reg.Type(typeKey); ok {
 		v.TypeLabel = tt.Label
+		// A type's second rank, for its trackers whose def names none (or
+		// that have no def at all). A def's own replaces it whole, so a blank
+		// one turns the badge off.
+		if !ownSecondRank && tt.SecondRank != nil && strings.TrimSpace(tt.SecondRank.Field) != "" {
+			v.SecondRank = tt.SecondRank
+		}
 		// Fields the def's API already provides aren't required from the user
 		// (e.g. HUNO's member_since → join_date).
 		v.RequiredFields = requiredFieldsFor(tt.API.RequiredFields, customAPI)
@@ -162,10 +179,6 @@ func toView(d *Deps, t models.Tracker) models.TrackerView {
 	v.SupportsHTMLScrape = !rs.SkipHTMLScrape && !rs.DisableScraping
 	v.ScrapeDisabledByTracker = rs.DisableScraping
 	v.NoAPI = d.Reg.APIKind(t.URL, t.Type) == "none" && !rs.Retired
-	if rs.OptedOut {
-		v.OptedOut = true
-		v.OptOutNote = rs.OptOut.Note
-	}
 	if spec, retired := d.Reg.Retired(t.URL); retired {
 		v.Retired = true
 		v.RetiredDate = spec.Date
@@ -263,6 +276,11 @@ func trackerWriteError(d *Deps, w http.ResponseWriter, id string, err error) {
 		jsonError(w, err.Error(), http.StatusNotFound)
 		return
 	}
+	var opted optedOutError
+	if errors.As(err, &opted) {
+		jsonStatus(w, http.StatusForbidden, map[string]any{"error": opted.Error(), "opt_out": opted.entry})
+		return
+	}
 	d.logWarnf("tracker: saving %s failed: %v", id, err)
 	jsonError(w, "could not save the tracker", http.StatusInternalServerError)
 }
@@ -297,11 +315,8 @@ func createTracker(d *Deps) http.HandlerFunc {
 		}
 		// Respect tracker opt-outs: sites on the opt-out list have asked not
 		// to be supported by this app and cannot be added.
-		if entry, opted := d.Reg.OptOut(*p.URL); opted {
-			jsonStatus(w, http.StatusForbidden, map[string]any{
-				"error":   "tracker_opted_out",
-				"opt_out": entry,
-			})
+		if err := refuseOptedOut(d, *p.URL); err != nil {
+			trackerWriteError(d, w, "", err)
 			return
 		}
 		t := models.Tracker{
@@ -386,6 +401,9 @@ func updateTracker(d *Deps) http.HandlerFunc {
 		moveURL(d, p.URL)
 		moveURL(d, p.ExpectedURL)
 		t, err := d.Cfg.EditTracker(id, func(t *models.Tracker) error {
+			if err := refuseOptedOut(d, t.URL); err != nil {
+				return err
+			}
 			// Checked against what is stored now, under the same lock as the
 			// write, so no move can land between the check and the save.
 			if p.ExpectedURL != nil && sendsNewSecret(p) && !storedSecretFollows(*p.ExpectedURL, t.URL) {
@@ -500,12 +518,13 @@ func recordLogin(d *Deps) http.HandlerFunc {
 // saveLogin stores a login time the user or their script reported ("" clears
 // it) and returns the tracker as saved.
 func saveLogin(d *Deps, id, at string) (models.Tracker, error) {
-	if err := d.Cfg.UpdateTracker(id, func(t *models.Tracker) {
+	t, err := d.Cfg.EditTracker(id, func(t *models.Tracker) error {
 		t.LastLoginAt = at
-	}); err != nil {
+		return refuseOptedOut(d, t.URL)
+	})
+	if err != nil {
 		return models.Tracker{}, err
 	}
-	t, _ := d.Cfg.Tracker(id)
 	syncManualLayer(d, t)
 	if at != "" {
 		d.logInfof("tracker: recorded login for %s (%s) at %s", trackerLabel(d, t), t.ID, at)
@@ -674,6 +693,9 @@ func deleteTracker(d *Deps) http.HandlerFunc {
 		err := d.DB.RemoveTracker(id,
 			func() error { taken, cfgErr = d.Cfg.RemoveTracker(id); return cfgErr },
 			func() error { return d.Cfg.AddTracker(taken) })
+		if err == nil || errors.Is(err, store.ErrRemovalPending) {
+			keepAlerts(d, taken)
+		}
 		switch {
 		case errors.Is(err, store.ErrRemovalPending):
 			// Removed, but its data stays until FinishRemovals deletes it.

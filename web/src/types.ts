@@ -52,6 +52,8 @@ export interface Tracker {
   api_key_hint?: string;
   /** Direct link to the user's profile page ("" / absent when unknown). */
   profile_url?: string;
+  /** A second rank shown beside the group, from the def (absent = none). */
+  second_rank?: SecondRank;
   /** Extra config fields this tracker's type needs (e.g. gazelle: ["username"]). */
   required_fields?: string[];
   /** What this tracker can report, resolved from its def (absent for a
@@ -82,13 +84,15 @@ export interface Tracker {
   def_approval_note?: string; // informal-OK note, shown in the tooltip
   /** True when this already-added tracker's host is now on the opt-out list:
    *  its operator has asked not to be supported, so Yata has STOPPED all API
-   *  + scrape traffic to it. The row flags this so the user knows why it went
-   *  quiet. opted_out_note carries the public note, if any. */
+   *  + scrape traffic to it and shows nothing of it. Only its bare row in
+   *  Settings → Trackers is left, so id, name and opted_out_note (the public
+   *  note, if any) are all that is set. */
   opted_out?: boolean;
   opted_out_note?: string;
   /** The tracker has SHUT DOWN. Nothing is fetched or scraped, but everything
    *  already collected stays visible — only new data has stopped. Distinct
-   *  from opted_out: nobody asked Yata to stop, there is nothing left to ask. */
+   *  from opted_out: nobody asked Yata to stop, there is nothing left to ask.
+   *  It counts as disabled (isOff in utils/filters.ts). */
   retired?: boolean;
   retired_date?: string;
   retired_note?: string;
@@ -219,7 +223,7 @@ export interface TrackerTestOverrides {
 
 export interface ScrapeStatus {
   allowed: boolean;
-  reason?: 'opted_out' | 'retired' | 'api_only' | 'no_scrape_support' | 'scrape_disabled' | 'no_username' | 'no_cookie' | 'ledger_error' | 'daily_limit' | 'cooldown';
+  reason?: 'retired' | 'api_only' | 'no_scrape_support' | 'scrape_disabled' | 'no_username' | 'no_cookie' | 'ledger_error' | 'daily_limit' | 'cooldown';
   next_allowed_at?: number;          // unix sec, set for "cooldown"
   effective_interval_minutes: number;
   effective_max_per_day: number;     // 0 = unlimited
@@ -567,6 +571,28 @@ export interface GroupStyle {
   sparkle?: boolean; // top-tier groups get a shimmering animation
 }
 
+/** A rank held beside the main one, such as a class the member chose: shown
+ *  as a second badge, display only (the def's second_rank). */
+export interface SecondRank {
+  /** The stat that holds it. */
+  field: string;
+  /** Names it in the badge's hover text ("Class"). */
+  label?: string;
+  /** Its badge goes before the rank's rather than after. */
+  before_rank?: boolean;
+  /** Names and styles for reported values; one not listed shows as reported. */
+  values?: SecondRankValue[];
+  /** The style of a value that values doesn't style. */
+  style?: GroupStyle;
+}
+
+export interface SecondRankValue {
+  /** The value as the tracker reports it, compared ignoring case. */
+  match: string;
+  name?: string;
+  style?: GroupStyle;
+}
+
 export interface GroupPerk {
   icon: string;
   label: string; // e.g. "DL Slots: 15" or "Send Invite"
@@ -727,7 +753,8 @@ export interface ProwlarrIndexer {
   privacy: string;        // private | semiPrivate | public (Jackett: semi-private)
   base_url: string;
   has_api_key: boolean;
-  api_key?: string;
+  api_key?: string;         // or the one typed into the list, where it is masked
+  api_key_masked?: boolean; // Prowlarr has a key but its API hides it
   session_cookie?: string; // Jackett only — stored cookie for cookie-auth indexers
   def_key: string;        // matched Yata def ("" = manual)
   def_approval?: string;  // approval status of the matched def
@@ -795,6 +822,8 @@ export interface PathwayReqProgress {
 export interface PathwayClassEval {
   name: string;
   met: boolean;
+  held?: boolean;               // met by the rank held, not by its targets: reqs is empty
+  buy?: boolean;                // every target reached, but the rank has to be bought
   eta_days: number;             // floor when has_unknown; -1 truly unknown
   has_unknown?: boolean;
   fastest?: boolean;            // marked when multiple alternatives listed

@@ -73,18 +73,16 @@ func getHighlights(d *Deps) http.HandlerFunc {
 }
 
 // highlightTargets ranks the user's trackers by how close they are to
-// finishing their tracked targets. Disabled trackers are excluded: their
-// stats are frozen, so a "4/6" from one is a claim about the past.
+// finishing their tracked targets. Disabled trackers, and those that have shut
+// down, are excluded: their stats are frozen, so a "4/6" from one is a claim
+// about the past.
 //
 // Fully-met trackers are kept and rank FIRST (Remaining 0) — a completed
 // target set is the most actionable row on the list, not the least: it is the
 // moment to go ask for the promotion.
 func highlightTargets(d *Deps) []highlightTarget {
 	var out []highlightTarget
-	for _, t := range d.Cfg.Trackers() {
-		if !t.Enabled {
-			continue
-		}
+	for _, t := range trackersInUse(d) {
 		if len(t.Targets) == 0 && t.TargetGroup == "" {
 			continue
 		}
@@ -140,7 +138,7 @@ func highlightPathways(d *Deps) []pathways.TargetSummary {
 		owned[u.PathwayName] = true
 	}
 	groupsFor, inviteReqsFor := defLookups(d)
-	all := pathways.TargetSummaries(d.Paths, users, owned, groupsFor, inviteReqsFor)
+	all := pathways.TargetSummaries(pathData(d), users, owned, groupsFor, inviteReqsFor)
 
 	skip := notInterestedSet(d)
 	if len(skip) == 0 {

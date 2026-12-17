@@ -5,8 +5,8 @@
   "abbr": "C411",
   "url": "https://c411.org",
   "type": "custom",
-  "last_updated": "2026-12-13",
-  "notes": "API tried on a real account 2026-12-13: every mapped field reads. Its classes are chosen and quest-based, so no ranks yet.",
+  "last_updated": "2026-12-15",
+  "notes": "API tried on a real account 2026-12-13: every mapped field reads. The rank is your grade, set by how much of your class's challenge tree is done; the class you chose shows beside it.",
   "api": {
     "path": "/api/user/profile",
     "auth_method": "api_key_header",
@@ -14,7 +14,26 @@
       "username": "username",
       "memberSince": "join_date",
       "zen.balance": "bonus_points",
-      "level.level": "level"
+      "level.level": "level",
+      "class.effectiveSlug": "class"
+    },
+    "class_fields": ["class.progress.grade.tier", "class.progress.grade.level"],
+    "class_map": {
+      "bronze 1": "Bronze I",
+      "bronze 2": "Bronze II",
+      "bronze 3": "Bronze III",
+      "bronze 4": "Bronze IV",
+      "argent 1": "Silver I",
+      "argent 2": "Silver II",
+      "argent 3": "Silver III",
+      "argent 4": "Silver IV",
+      "or 1": "Gold I",
+      "or 2": "Gold II",
+      "or 3": "Gold III",
+      "or 4": "Gold 411"
+    },
+    "percent_fields": {
+      "tree_percent": ["class.progress.questsCompleted", "class.progress.questsTotal"]
     },
     "byte_fields": {
       "transfer.uploaded.total": "uploaded",
@@ -25,6 +44,120 @@
     "buffer_from_bytes": true,
     "ratio_from_bytes": true,
     "api_key_hint": "An API key with the Profil (read) scope"
+  },
+  "groups": [
+    {
+      "name": "Bronze I",
+      "style": { "color": "#d98c4a" },
+      "requirements": {}
+    },
+    {
+      "name": "Bronze II",
+      "style": { "color": "#d98c4a" },
+      "requirements": {
+        "min_counts": [
+          { "field": "tree_percent", "count": 10, "label": "Challenge tree (%)" }
+        ]
+      }
+    },
+    {
+      "name": "Bronze III",
+      "style": { "color": "#d98c4a" },
+      "requirements": {
+        "min_counts": [
+          { "field": "tree_percent", "count": 20, "label": "Challenge tree (%)" }
+        ]
+      }
+    },
+    {
+      "name": "Bronze IV",
+      "style": { "color": "#d98c4a" },
+      "requirements": {
+        "min_counts": [
+          { "field": "tree_percent", "count": 30, "label": "Challenge tree (%)" }
+        ]
+      }
+    },
+    {
+      "name": "Silver I",
+      "style": { "color": "#b3c1ce" },
+      "requirements": {
+        "min_counts": [
+          { "field": "tree_percent", "count": 40, "label": "Challenge tree (%)" }
+        ]
+      }
+    },
+    {
+      "name": "Silver II",
+      "style": { "color": "#b3c1ce" },
+      "requirements": {
+        "min_counts": [
+          { "field": "tree_percent", "count": 50, "label": "Challenge tree (%)" }
+        ]
+      }
+    },
+    {
+      "name": "Silver III",
+      "style": { "color": "#b3c1ce" },
+      "requirements": {
+        "min_counts": [
+          { "field": "tree_percent", "count": 60, "label": "Challenge tree (%)" }
+        ]
+      }
+    },
+    {
+      "name": "Silver IV",
+      "style": { "color": "#b3c1ce" },
+      "requirements": {
+        "min_counts": [
+          { "field": "tree_percent", "count": 70, "label": "Challenge tree (%)" }
+        ]
+      }
+    },
+    {
+      "name": "Gold I",
+      "style": { "color": "#f0b43a" },
+      "requirements": {
+        "min_counts": [
+          { "field": "tree_percent", "count": 80, "label": "Challenge tree (%)" }
+        ]
+      }
+    },
+    {
+      "name": "Gold II",
+      "style": { "color": "#f0b43a" },
+      "requirements": {
+        "min_counts": [
+          { "field": "tree_percent", "count": 85, "label": "Challenge tree (%)" }
+        ]
+      }
+    },
+    {
+      "name": "Gold III",
+      "style": { "color": "#f0b43a" },
+      "requirements": {
+        "min_counts": [
+          { "field": "tree_percent", "count": 90, "label": "Challenge tree (%)" }
+        ]
+      }
+    },
+    {
+      "name": "Gold 411",
+      "style": {
+        "color": "#f0b43a",
+        "sparkle": true
+      },
+      "requirements": {
+        "min_counts": [
+          { "field": "tree_percent", "count": 100, "label": "Challenge tree (%)" }
+        ]
+      }
+    }
+  ],
+  "second_rank": {
+    "field": "class",
+    "label": "Class",
+    "before_rank": true
   },
   "scrape": {
     "disable_scraping": true

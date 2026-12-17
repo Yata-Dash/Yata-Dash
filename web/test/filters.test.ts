@@ -2,7 +2,7 @@
 // The dashboard's filters: which trackers the grid and the table show.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import type { ScrapeStatusMap, Tracker, TrackerStatsResponse } from '../src/types';
+import type { HistoryPoint, ScrapeStatusMap, Tracker, TrackerStatsResponse } from '../src/types';
 import { openPage } from './page.ts';
 
 const page = openPage();
@@ -12,6 +12,7 @@ const { keepFocus } = await import('../src/utils/controls.ts');
 const f = await import('../src/utils/filters.ts');
 const bar = await import('../src/views/filterBar.ts');
 const grid = await import('../src/views/grid.ts');
+const aggCards = await import('../src/views/aggCards.ts');
 const { renderTable } = await import('../src/views/table.ts');
 
 const doc = page.document;
@@ -47,10 +48,9 @@ test('each tracker has one status', () => {
   // A disabled tracker has what Yata last had, or nothing.
   assert.deepEqual(trackers.map(t => f.trackerStatus(t, cache[t.id])), ['live', 'unreachable', 'live', 'nostats', 'live', 'nostats']);
   assert.equal(f.trackerStatus(tracker('new'), undefined), 'nostats');
-  // Shut down or opted out: no stats while enabled, the stats kept once disabled.
-  for (const extra of [{ retired: true }, { opted_out: true }]) {
-    assert.equal(f.trackerStatus(tracker('kept', extra), cache['alpha']), 'nostats');
-    assert.equal(f.trackerStatus(tracker('kept', { enabled: false, ...extra }), cache['gamma']), 'live');
+  // Shut down counts as disabled, switched off or not.
+  for (const enabled of [true, false]) {
+    assert.equal(f.trackerStatus(tracker('kept', { enabled, retired: true }), cache['gamma']), 'live');
   }
   // A key, username or cookie missing: nothing was sent, so not unreachable.
   for (const kind of ['no_key', 'no_username', 'no_cookie', 'no_def']) {
@@ -175,6 +175,32 @@ test('Disabled shows a disabled tracker dimmed, with what Yata last had and noth
   assert.equal(open.querySelector('[data-focus-key^="retry:"]'), null);
   doc.querySelector<HTMLElement>('#grid-filters .df-clear')!.click();
   state.setScrapeStatus({});
+});
+
+test('a tracker that has shut down counts as disabled', () => {
+  const gone = tracker('gone', { retired: true });
+  const all = [tracker('alpha'), gone];
+  const had = { alpha: stats({ uploaded: '2.00 TiB', downloaded: '1.00 TiB' }), gone: stats({ uploaded: '8.00 TiB', downloaded: '1.00 TiB' }) };
+  const at = (tracker_id: string, day: number, field: string, value: number) =>
+    ({ tracker_id, recorded_at: 1_800_000_000 + day * 86_400, field, value }) as HistoryPoint;
+  const day = (id: string, up: number) => [at(id, 0, 'uploaded', up), at(id, 0, 'downloaded', 1024), at(id, 7, 'uploaded', up + 10), at(id, 7, 'downloaded', 1024)];
+
+  // Its numbers and its history are in no total.
+  aggCards.renderAggCards(all, had, [...day('alpha', 2048), ...day('gone', 8192)]);
+  assert.equal(doc.getElementById('g-agg-up')!.textContent, '2.00 TiB');
+  assert.match(doc.getElementById('g-delta-up')!.textContent ?? '', /\+10\.00 GiB/);
+
+  const drawAll = () => keepFocus(() => grid.renderGrid(all, had, () => {}, settings, {}));
+  bar.setFilterRerender(drawAll);
+  drawAll();
+  assert.deepEqual(cards(), ['alpha']);
+  chip('grid-filters', 'status', 'disabled').click();
+  assert.deepEqual(cards(), ['gone']);
+  const card = doc.getElementById('card-gone')!;
+  assert.ok(card.classList.contains('tracker-card--disabled'));
+  assert.match(card.querySelector('.card-disabled-msg')?.textContent ?? '', /^This tracker has shut down: what Yata last had\.$/);
+  bar.setFilterRerender(draw);
+  doc.querySelector<HTMLElement>('#grid-filters .df-clear')!.click();
 });
 
 test('the grid knows when new stats move a tracker out of its filter', () => {

@@ -1,6 +1,11 @@
 package api
 
 import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/Yata-Dash/Yata-Dash/internal/models"
@@ -68,5 +73,98 @@ func TestExistingTrackerWithoutDefMatchesByHost(t *testing.T) {
 	}
 	if existing.has("https://elsewhere.example", "") {
 		t.Error("an unrelated host matched")
+	}
+}
+
+// Prowlarr's API sends "********" for a secret of a built-in indexer. That is
+// no key, but the import says Prowlarr has one.
+func TestProwlarrImportLeavesOutMaskedKeys(t *testing.T) {
+	const indexer = `{"name":%q,"enable":true,"privacy":"private","implementation":%q,"fields":[
+		{"name":"baseUrl","value":"https://%s.example.com/"},
+		{"name":%q,"privacy":%q,"value":%q}]}`
+	cases := []struct {
+		name, implementation, field, privacy, value string
+		wantKey                                     string
+		wantMasked                                  bool
+	}{
+		{"native-key", "Redacted", "apikey", "apiKey", "********", "", true},
+		{"native-key-as-password", "Example", "apiKey", "password", "********", "", true},
+		{"native-real-key", "Example", "apikey", "normal", "k-invented", "k-invented", false},
+		{"native-no-key", "Redacted", "apikey", "apiKey", "", "", false},
+		{"native-password", "AvistaZ", "password", "password", "********", "", false},
+		{"cardigann", "Cardigann", "apikey", "normal", "k-invented", "k-invented", false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				fmt.Fprintf(w, "["+indexer+"]", c.name, c.implementation, c.name, c.field, c.privacy, c.value)
+			}))
+			defer srv.Close()
+
+			rec := postJSON(t, NewRouter(testDeps(t)), "/api/prowlarr/indexers",
+				fmt.Sprintf(`{"url":%q,"api_key":"p-invented"}`, srv.URL))
+			if rec.Code != http.StatusOK {
+				t.Fatalf("fetch: %d %s", rec.Code, rec.Body.String())
+			}
+			var got []prowlarrIndexer
+			if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil || len(got) != 1 {
+				t.Fatalf("got %d indexers, err %v", len(got), err)
+			}
+			if got[0].APIKey != c.wantKey || got[0].HasAPIKey != (c.wantKey != "") || got[0].APIKeyMasked != c.wantMasked {
+				t.Errorf("api_key=%q has_api_key=%v api_key_masked=%v, want %q, %v, %v",
+					got[0].APIKey, got[0].HasAPIKey, got[0].APIKeyMasked, c.wantKey, c.wantKey != "", c.wantMasked)
+			}
+		})
+	}
+}
+
+// Usenet indexers are no trackers, so the import doesn't list them.
+func TestProwlarrImportLeavesOutUsenet(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, `[
+			{"name":"news","protocol":"usenet","indexerUrls":["https://news.example.com"]},
+			{"name":"tracker","protocol":"torrent","indexerUrls":["https://tracker.example.com"]},
+			{"name":"unsaid","indexerUrls":["https://unsaid.example.com"]}]`)
+	}))
+	defer srv.Close()
+	rec := postJSON(t, NewRouter(testDeps(t)), "/api/prowlarr/indexers", fmt.Sprintf(`{"url":%q,"api_key":"p-invented"}`, srv.URL))
+	var got []prowlarrIndexer
+	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+		t.Fatalf("%d %s: %v", rec.Code, rec.Body.String(), err)
+	}
+	var names []string
+	for _, ix := range got {
+		names = append(names, ix.Name)
+	}
+	if strings.Join(names, " ") != "tracker unsaid" {
+		t.Errorf("listed %q, want tracker and unsaid", names)
+	}
+}
+
+// An all-asterisk key or cookie is refused, and an edit that sends one leaves
+// the stored secrets alone.
+func TestTrackerSaveRefusesRedactedSecrets(t *testing.T) {
+	for _, field := range []string{"api_key", "session_cookie"} {
+		t.Run(field, func(t *testing.T) {
+			d := testDeps(t)
+			addSecretTracker(t, d, "tmask", "http://tracker.invalid")
+			router := NewRouter(d)
+
+			rec := postJSON(t, router, "/api/trackers", `{"url":"https://new.invalid","`+field+`":"********"}`)
+			if rec.Code != http.StatusBadRequest {
+				t.Errorf("create = %d, want 400", rec.Code)
+			}
+			if n := len(d.Cfg.Trackers()); n != 1 {
+				t.Errorf("%d trackers after the refused create, want 1", n)
+			}
+
+			if code := sendJSON(t, router, http.MethodPut, "/api/trackers/tmask", `{"`+field+`":" ******** "}`); code != http.StatusBadRequest {
+				t.Errorf("update = %d, want 400", code)
+			}
+			got := mustTracker(t, d, "tmask")
+			if got.APIKey != storedTrackerKey || got.SessionCookie != storedTrackerCookie {
+				t.Errorf("after the refusal: key=%q cookie=%q", got.APIKey, got.SessionCookie)
+			}
+		})
 	}
 }

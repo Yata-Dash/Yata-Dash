@@ -389,6 +389,7 @@ html{overflow-x:clip}
   white-space:nowrap;
 }
 .td-group-wrap:hover .td-perk-icons{opacity:1;pointer-events:auto}
+.td-rank-badges{display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap;margin-top:2px}
 /* ── Event beacon amber tooltip ─────────────────────────────────────────── */
 .event-beacon-tip{position:relative}
 .event-tip{
@@ -1126,12 +1127,13 @@ button.ms-option{font-family:inherit;line-height:inherit;width:100%;text-align:l
 }
 /* Opt-out badge — an already-added tracker whose operator has since asked not
    to be supported. Stronger than the amber approval warning: Yata has stopped
-   all traffic to it, so it reads as blocked (red). */
+   all traffic to it and shows nothing of it, so it reads as blocked (red). */
 .trk-optout-badge{
   font-size:11px;font-weight:600;padding:2px 7px;border-radius:20px;margin-left:6px;
   color:var(--red);border:1px solid var(--error-border-md);background:var(--error-bg);
-  letter-spacing:.2px;cursor:help;
+  letter-spacing:.2px;
 }
+.trk-optout-why{font-size:12px;color:var(--text3);margin-top:3px;white-space:normal}
 /* Unread mail/notification flags (scraped header presence, Display toggle) */
 .unread-flag{color:var(--amber);font-size:10px;margin-left:5px;cursor:help}
 
@@ -1257,12 +1259,15 @@ button.ms-option{font-family:inherit;line-height:inherit;width:100%;text-align:l
 .prowlarr-row.disabled:hover{border-color:var(--border)}
 .prowlarr-row input[type=checkbox]{width:14px;height:14px;flex-shrink:0;cursor:pointer;accent-color:var(--accent)}
 .prowlarr-row.disabled input[type=checkbox]{cursor:default}
+.prowlarr-ask{display:flex;flex-direction:column;gap:6px}
+.prowlarr-ask-key{margin-left:24px;width:auto}
 .prowlarr-name{font-size:13px;font-weight:600;color:var(--text)}
 .prowlarr-url{font-size:11px;color:var(--text3);font-family:'Geist Mono',monospace;overflow:hidden;text-overflow:ellipsis;max-width:240px}
 .prowlarr-badges{display:inline-flex;gap:5px;margin-left:auto;flex-wrap:wrap}
 .prowlarr-badge{font-size:10px;font-weight:600;padding:1px 7px;border-radius:20px;letter-spacing:.2px;border:1px solid}
 .prowlarr-badge.def{color:var(--green);border-color:color-mix(in srgb,var(--green) 35%,transparent);background:color-mix(in srgb,var(--green) 10%,transparent)}
 .prowlarr-badge.key{color:var(--blue);border-color:var(--blue-border);background:var(--blue-bg)}
+.prowlarr-badge.masked{color:var(--amber);border-color:var(--amber-border);background:var(--amber-bg);cursor:help}
 .prowlarr-badge.privacy{color:var(--text3);border-color:var(--border2);background:var(--surface3)}
 .prowlarr-badge.added{color:var(--amber);border-color:var(--amber-border);background:var(--amber-bg)}
 

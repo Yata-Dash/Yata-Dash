@@ -13,8 +13,11 @@ import (
 	"fmt"
 	"io"
 	"maps"
+	"math"
+	"math/big"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -305,15 +308,21 @@ func applyBoolFields(data map[string]any, boolFields map[string]string) {
 }
 
 // mergeEventEndpoint turns a site-events response into the structured
-// active_events entry normalizeActiveEvents already knows how to read, so an
+// active_events list normalizeActiveEvents already knows how to read, so an
 // event fetched from its own endpoint renders exactly like one reported inline
-// by /api/user.
+// by /api/user. A response that is such a list already is taken as it is.
 //
 // Nothing is written when the event isn't running: an absent field means "no
 // promotion", which is what the UI shows when it has never seen one. A stock
 // active_events list from /api/user always wins, being the richer source.
 func mergeEventEndpoint(data map[string]any, ev map[string]any, spec defs.EventsSpec) {
 	if _, already := data[activeEventsField]; already {
+		return
+	}
+	if spec.ListField != "" {
+		if list, ok := nested(ev, spec.ListField).([]any); ok && len(list) > 0 {
+			data[activeEventsField] = list
+		}
 		return
 	}
 	if !anyTruthy(nested(ev, spec.ActiveField)) {
@@ -824,6 +833,46 @@ func apiErrorMessage(v any) (string, bool) {
 	return fallback, true // unknown non-nil shape — safer to surface it
 }
 
+// trackerMessage is text a tracker sent about a failure, trimmed and with
+// the tracker's own credentials masked, URL-escaped or not. It goes to the log
+// and the UI, and a message that quotes the key back ("invalid key …") would
+// carry it there; redact.Error masks only URLs.
+func trackerMessage(msg string, t models.Tracker) string {
+	msg = strings.TrimSpace(msg)
+	for _, secret := range []string{t.APIKey, t.SessionCookie} {
+		s := strings.TrimSpace(secret)
+		if s == "" {
+			continue
+		}
+		msg = strings.ReplaceAll(msg, s, "[redacted]")
+		// Servers refuse longer headers, and a long pattern is slow to build.
+		if len(s) <= 16<<10 {
+			msg = credentialPattern(s).ReplaceAllLiteralString(msg, "[redacted]")
+		}
+	}
+	return msg
+}
+
+// credentialPattern matches a credential with any of its characters
+// URL-escaped. Escapers differ in which ones they escape, and in the case of
+// the hex, so no one escaped form is enough.
+func credentialPattern(secret string) *regexp.Regexp {
+	var b strings.Builder
+	for _, r := range secret {
+		c := string(r)
+		fmt.Fprintf(&b, "(?:%s|(?i:", regexp.QuoteMeta(c))
+		for _, x := range []byte(c) {
+			fmt.Fprintf(&b, "%%%02X", x)
+		}
+		b.WriteString(")")
+		if r == ' ' {
+			b.WriteString(`|\+`)
+		}
+		b.WriteString(")")
+	}
+	return regexp.MustCompile(b.String())
+}
+
 // mergeExtended folds an extended-stats response into the core /api/user map.
 // Core values are authoritative (never overwritten — e.g. username appears in
 // both); fields named in byteFields are converted from raw bytes to size
@@ -868,10 +917,11 @@ type gazelleJSONEnvelope struct {
 }
 
 type gazelleJSONIndex struct {
-	Username    string  `json:"username"`
-	ID          int     `json:"id"`
-	GiftTokens  float64 `json:"giftTokens"`
-	MeritTokens float64 `json:"meritTokens"`
+	Username string `json:"username"`
+	ID       int    `json:"id"`
+	// nil on a fork that doesn't report them, which isn't a count of 0.
+	GiftTokens  *float64 `json:"giftTokens"`
+	MeritTokens *float64 `json:"meritTokens"`
 }
 
 type gazelleJSONUser struct {
@@ -882,9 +932,9 @@ type gazelleJSONUser struct {
 		Downloaded int64  `json:"downloaded"`
 		// Ratio and requiredRatio are numbers on Redacted and Orpheus, but some
 		// forks send them as JSON strings ("38.17869") — accept either.
-		Ratio         any   `json:"ratio"`
-		Buffer        int64 `json:"buffer"`
-		RequiredRatio any   `json:"requiredRatio"`
+		Ratio         any    `json:"ratio"`
+		Buffer        *int64 `json:"buffer"` // nil on a fork that doesn't report it
+		RequiredRatio any    `json:"requiredRatio"`
 	} `json:"stats"`
 	Personal struct {
 		Class   string `json:"class"`
@@ -911,7 +961,7 @@ type gazelleJSONCommunityStats struct {
 	SeedingSize any `json:"seedingsize"`
 }
 
-func (c *Client) getGazelleJSON(url string, headers map[string]string, identify string, out any) *Error {
+func (c *Client) getGazelleJSON(t models.Tracker, url string, headers map[string]string, identify string, out any) *Error {
 	body, ferr := c.getBody(url, headers, identify)
 	if ferr != nil {
 		return ferr
@@ -929,7 +979,7 @@ func (c *Client) getGazelleJSON(url string, headers map[string]string, identify 
 		if message == "" {
 			message = "api_error"
 		}
-		return errf("api_error", fmt.Errorf("%s", message))
+		return errf("api_error", fmt.Errorf("%s", trackerMessage(message, t)))
 	}
 	if err := json.Unmarshal(env.Response, out); err != nil {
 		return errf("parse_error", err)
@@ -948,8 +998,28 @@ func (c *Client) fetchGazelleJSON(t models.Tracker) (map[string]any, *Error) {
 	}
 	base := strings.TrimRight(t.URL, "/") + "/ajax.php?action="
 
+	// Every answer as sent, under its action, for the def's own mappings.
+	answers := map[string]any{}
+	get := func(action, params string, out any) *Error {
+		var raw json.RawMessage
+		if ferr := c.getGazelleJSON(t, base+action+params, headers, identify, &raw); ferr != nil {
+			return ferr
+		}
+		var answer map[string]any
+		if json.Unmarshal(raw, &answer) == nil {
+			answers[action] = answer
+		}
+		if out == nil {
+			return nil
+		}
+		if err := json.Unmarshal(raw, out); err != nil {
+			return errf("parse_error", err)
+		}
+		return nil
+	}
+
 	var index gazelleJSONIndex
-	if ferr := c.getGazelleJSON(base+"index", headers, identify, &index); ferr != nil {
+	if ferr := get("index", "", &index); ferr != nil {
 		return nil, ferr
 	}
 	if index.ID <= 0 {
@@ -957,15 +1027,19 @@ func (c *Client) fetchGazelleJSON(t models.Tracker) (map[string]any, *Error) {
 	}
 
 	var user gazelleJSONUser
-	if ferr := c.getGazelleJSON(fmt.Sprintf("%suser&id=%d", base, index.ID), headers, identify, &user); ferr != nil {
+	if ferr := get("user", fmt.Sprintf("&id=%d", index.ID), &user); ferr != nil {
 		return nil, ferr
 	}
 	// community_stats is supplementary (its only live use below is seed_size —
 	// leeching/seeding/snatched already come from `user` above), and not every
 	// Gazelle fork supports it (verified failing on Orpheus). A failure here
-	// must not discard the index+user data that already succeeded.
+	// must not discard the index+user data that already succeeded. A def that
+	// says its tracker has no seed size saves the request.
 	var community gazelleJSONCommunityStats
-	_ = c.getGazelleJSON(fmt.Sprintf("%scommunity_stats&userid=%d", base, index.ID), headers, identify, &community)
+	if td, ok := c.Registry.TrackerByURL(t.URL); !ok || td.Capabilities == nil ||
+		!slices.Contains(td.Capabilities.APIStatsOmit, "seed_size") {
+		_ = get("community_stats", fmt.Sprintf("&userid=%d", index.ID), &community)
+	}
 
 	joinDate := user.Stats.JoinedDate
 	if len(joinDate) >= 10 {
@@ -977,7 +1051,7 @@ func (c *Client) fetchGazelleJSON(t models.Tracker) (map[string]any, *Error) {
 		"group":            user.Personal.Class,
 		"uploaded":         parse.BytesToSize(user.Stats.Uploaded),
 		"downloaded":       parse.BytesToSize(user.Stats.Downloaded),
-		"buffer":           parse.BytesToSize(user.Stats.Buffer),
+		"buffer":           parse.BytesToSize(max(user.Stats.Uploaded-user.Stats.Downloaded, 0)),
 		"ratio":            parse.AnyFloat(user.Stats.Ratio),
 		"required_ratio":   parse.AnyFloat(user.Stats.RequiredRatio),
 		"join_date":        joinDate,
@@ -991,13 +1065,51 @@ func (c *Client) fetchGazelleJSON(t models.Tracker) (map[string]any, *Error) {
 		"forum_posts":      user.Community.Posts,
 		"groups_uploaded":  user.Community.Groups,
 		"perfect_flacs":    user.Community.PerfectFLACs,
-		"fl_tokens":        index.GiftTokens + index.MeritTokens,
+	}
+	if user.Stats.Buffer != nil {
+		out["buffer"] = parse.BytesToSize(*user.Stats.Buffer)
+	}
+	// Nothing downloaded yet: forks answer 0 or -1, which would read as the
+	// worst ratio there is.
+	if user.Stats.Downloaded == 0 {
+		delete(out, "ratio")
+		if user.Stats.Uploaded > 0 {
+			out["ratio"] = "Infinity"
+		}
+	}
+	if index.GiftTokens != nil || index.MeritTokens != nil {
+		tokens := 0.0
+		for _, n := range []*float64{index.GiftTokens, index.MeritTokens} {
+			if n != nil {
+				tokens += *n
+			}
+		}
+		out["fl_tokens"] = tokens
 	}
 	if user.Personal.Warned {
 		out["warnings"] = 1
 	}
 	if size, ok := community.SeedingSize.(string); ok && strings.TrimSpace(size) != "" {
 		out["seed_size"] = size
+	}
+
+	// The def's own mappings, over every answer. They fill gaps only, as on a
+	// UNIT3D tracker.
+	if api := c.Registry.ResolveCustomAPI(t.URL, t.Type); api != nil {
+		for _, action := range api.AjaxActions {
+			_ = get(action, "", nil)
+		}
+		mapped, _ := mapPaths(answers, api)
+		for jsonPath, canonical := range api.BoolFields {
+			if v := nested(answers, jsonPath); v != nil {
+				mapped[canonical] = strconv.FormatBool(anyTruthy(v))
+			}
+		}
+		for k, v := range mapped {
+			if _, ok := out[k]; !ok {
+				out[k] = v
+			}
+		}
 	}
 	return out, nil
 }
@@ -1062,21 +1174,21 @@ func (c *Client) fetchGazelleGames(t models.Tracker) (map[string]any, *Error) {
 	headers := map[string]string{"Accept": "application/json", "X-API-Key": key}
 
 	var quick gazelleGamesQuickUser
-	if ferr := c.getGazelleJSON(base+"quick_user", headers, identify, &quick); ferr != nil {
+	if ferr := c.getGazelleJSON(t, base+"quick_user", headers, identify, &quick); ferr != nil {
 		return nil, ferr
 	}
 	if quick.ID <= 0 {
 		return nil, errf("api_error", fmt.Errorf("quick_user response missing user id"))
 	}
 	var ratio gazelleGamesRatio
-	if ferr := c.getGazelleJSON(base+"user_stats_ratio", headers, identify, &ratio); ferr != nil {
+	if ferr := c.getGazelleJSON(t, base+"user_stats_ratio", headers, identify, &ratio); ferr != nil {
 		return nil, ferr
 	}
 	// user is supplementary (join date, gold/share score, achievements,
 	// HNRs/invites) — the core uploaded/downloaded/ratio/buffer numbers above
 	// already succeeded, so a failure here must not discard them.
 	var user gazelleGamesUser
-	_ = c.getGazelleJSON(fmt.Sprintf("%suser&id=%d", base, quick.ID), headers, identify, &user)
+	_ = c.getGazelleJSON(t, fmt.Sprintf("%suser&id=%d", base, quick.ID), headers, identify, &user)
 
 	joinDate := user.Stats.JoinedDate
 	if len(joinDate) >= 10 {
@@ -1153,6 +1265,9 @@ func (c *Client) fetchCustom(t models.Tracker) (map[string]any, *Error) {
 		path = strings.ReplaceAll(path, "{username}", url.QueryEscape(strings.TrimSpace(t.Username)))
 	}
 	method := http.MethodGet
+	if api.Method == http.MethodPost {
+		method = http.MethodPost
+	}
 	var requestBody io.Reader
 	if api.AuthMethod == "api_key_json_rpc" {
 		if strings.TrimSpace(t.APIKey) == "" {
@@ -1220,32 +1335,49 @@ func (c *Client) fetchCustom(t models.Tracker) (map[string]any, *Error) {
 	if err := json.Unmarshal(body, &raw); err != nil {
 		return nil, errf("parse_error", err)
 	}
+	// The tracker's own words, where the def says where to find them, say
+	// what a generic message can't: an expired key reads as one.
+	own := ""
+	if api.ErrorMessageField != "" {
+		if msg, ok := nested(raw, api.ErrorMessageField).(string); ok {
+			own = trackerMessage(msg, t)
+		}
+	}
 	// An "error" key only means failure when it actually carries one. Plenty
 	// of APIs include the field on EVERY response and leave it empty on
 	// success ("", false, null, 0), so treating its mere presence as a failure
 	// would reject perfectly good payloads — with a useless "API error" at
 	// that, since there is no message to report.
 	if msg, failed := apiErrorMessage(raw["error"]); failed {
-		return nil, errf("api_error", fmt.Errorf("%s", msg))
+		if own != "" {
+			msg = own
+		}
+		return nil, errf("api_error", fmt.Errorf("%s", trackerMessage(msg, t)))
 	}
 	if api.SuccessField != "" && fmt.Sprint(nested(raw, api.SuccessField)) != api.SuccessValue {
+		if own != "" {
+			return nil, errf("api_error", fmt.Errorf("%s", own))
+		}
 		return nil, errf("api_error", fmt.Errorf("unexpected %s value", api.SuccessField))
 	}
 
 	out, rawBytes := mapPaths(raw, api)
 
-	if api.BufferFromBytes {
-		// Fills a gap only: the tracker's own buffer wins, and with no upload
-		// count there is nothing to work one out from.
-		_, reported := out["buffer"]
-		if up, ok := rawBytes["uploaded"]; ok && !reported {
-			out["buffer"] = parse.BytesToSize(max(up-rawBytes["downloaded"], 0))
+	// Both fill a gap only: the tracker's own buffer and ratio win. Both need
+	// both counts: a missing download count isn't a download of nothing, which
+	// would make the ratio ∞ and the buffer the whole upload.
+	up, haveUp := rawBytes["uploaded"]
+	down, haveDown := rawBytes["downloaded"]
+	haveBoth := haveUp && haveDown
+
+	if api.BufferFromBytes && haveBoth {
+		if _, reported := out["buffer"]; !reported {
+			out["buffer"] = parse.BytesToSize(max(up-down, 0))
 		}
 	}
 
-	if api.RatioFromBytes {
+	if api.RatioFromBytes && haveBoth {
 		if _, mapped := out["ratio"]; !mapped {
-			up, down := rawBytes["uploaded"], rawBytes["downloaded"]
 			switch {
 			case down > 0:
 				out["ratio"] = float64(up) / float64(down)
@@ -1274,16 +1406,74 @@ func (c *Client) fetchCustom(t models.Tracker) (map[string]any, *Error) {
 		}
 	}
 
+	// A part as a whole-number percent of its whole, rounded down so a rank's
+	// threshold on it is never met early.
+	for canonical, paths := range api.PercentFields {
+		if len(paths) != 2 {
+			continue
+		}
+		part, whole := nested(raw, paths[0]), nested(raw, paths[1])
+		if part == nil || whole == nil {
+			continue
+		}
+		if pct, ok := percentOf(parse.AnyFloat(part), parse.AnyFloat(whole)); ok {
+			out[canonical] = pct
+		}
+	}
+
 	// Membership class id/name → a group NAME from the def's groups. Some APIs
-	// report the rank as a numeric class ("class": 3) rather than its name.
-	if api.ClassField != "" && len(api.ClassMap) > 0 {
-		if v := nested(raw, api.ClassField); v != nil {
-			if name, ok := api.ClassMap[classKey(v)]; ok {
+	// report the rank as a numeric class ("class": 3) rather than its name,
+	// or in parts (a tier and a level).
+	if len(api.ClassMap) > 0 {
+		if key, ok := classLookupKey(raw, api); ok {
+			if name, ok := api.ClassMap[key]; ok {
 				out["group"] = name
 			}
 		}
 	}
 	return out, nil
+}
+
+// percentOf is part as a whole-number percent of whole, rounded down, or
+// false for a whole that isn't positive. It works on the numbers' shortest
+// decimal forms, as the API most likely sent them: 0.29 of 1 is 29, where
+// 0.29 × 100 in floating point is 28.999… and would floor to 28.
+func percentOf(part, whole float64) (int, bool) {
+	p, okP := new(big.Rat).SetString(strconv.FormatFloat(part, 'g', -1, 64))
+	w, okW := new(big.Rat).SetString(strconv.FormatFloat(whole, 'g', -1, 64))
+	if !okP || !okW || w.Sign() <= 0 {
+		return 0, false
+	}
+	q := new(big.Rat).Quo(new(big.Rat).Mul(p, big.NewRat(100, 1)), w)
+	// A Rat's denominator is positive, so Div (Euclidean) is the floor.
+	n := new(big.Int).Div(q.Num(), q.Denom())
+	if !n.IsInt64() {
+		return 0, false
+	}
+	return int(n.Int64()), true
+}
+
+// classLookupKey is the ClassMap key for a response: class_fields' values
+// joined by a space ("bronze", 1 → "bronze 1"), all of them present, or else
+// class_field's value.
+func classLookupKey(raw map[string]any, api *defs.CustomAPI) (string, bool) {
+	if len(api.ClassFields) > 0 {
+		parts := make([]string, 0, len(api.ClassFields))
+		for _, p := range api.ClassFields {
+			v := nested(raw, p)
+			if v == nil {
+				return "", false
+			}
+			parts = append(parts, classKey(v))
+		}
+		return strings.Join(parts, " "), true
+	}
+	if api.ClassField != "" {
+		if v := nested(raw, api.ClassField); v != nil {
+			return classKey(v), true
+		}
+	}
+	return "", false
 }
 
 // mapPaths reads a def's path mappings out of a JSON response: field_map,
@@ -1373,7 +1563,10 @@ func mapPaths(raw map[string]any, api *defs.CustomAPI) (map[string]any, map[stri
 	// Byte fields → size strings (raw values kept for buffer calc).
 	rawBytes := map[string]int64{}
 	each(api.ByteFields, func(canonical string, v any) bool {
-		b := int64(parse.AnyFloat(v))
+		b, ok := byteCount(v)
+		if !ok {
+			return false
+		}
 		rawBytes[canonical] = b
 		out[canonical] = parse.BytesToSize(b)
 		return true
@@ -1394,6 +1587,22 @@ func mapPaths(raw map[string]any, api *defs.CustomAPI) (map[string]any, map[stri
 		}
 	}
 	return out, rawBytes
+}
+
+// byteCount is a byte count a tracker sent, as a number or as text, or false
+// for anything else ("N/A", an object), which isn't a count of 0.
+func byteCount(v any) (int64, bool) {
+	switch n := v.(type) {
+	case float64:
+		return int64(n), true
+	case string:
+		f, err := strconv.ParseFloat(strings.ReplaceAll(strings.TrimSpace(n), ",", ""), 64)
+		if err != nil || math.IsNaN(f) || math.IsInf(f, 0) {
+			return 0, false
+		}
+		return int64(f), true
+	}
+	return 0, false
 }
 
 // classKey renders a class value as a ClassMap lookup key: a JSON number
@@ -1424,9 +1633,16 @@ func anyTruthy(v any) bool {
 	}
 }
 
+// plainSpaces turns non-breaking spaces (regular and narrow) into plain ones.
+// UNIT3D formats its sizes with them ("8.27\u00a0TiB"), and Go's \s, so every
+// size pattern in internal/parse, doesn't match one.
+var plainSpaces = strings.NewReplacer("\u00a0", " ", "\u202f", " ")
+
 // normalizeCanonicalString cleans up string values per canonical field, so
 // defs don't each need conversion machinery:
-//   - join_date: ISO datetimes ("2022-01-01T00:00:00+00:00") → date only.
+//   - every field: non-breaking spaces become plain ones.
+//   - join_date: trimmed, and ISO datetimes ("2022-01-01T00:00:00+00:00") →
+//     date only. Other text is left whole.
 //   - ratio/real_ratio: "Inf"/"∞" (downloaded = 0) → "Infinity", which the
 //     frontend parses to a real Infinity and renders as ∞ (green).
 //
@@ -1434,10 +1650,14 @@ func anyTruthy(v any) bool {
 // tracker (HHD) started returning a join date from /api/user: stock UNIT3D
 // doesn't report one at all, so the UNIT3D path had never needed it.
 func normalizeCanonicalString(canonical, v string) string {
+	v = plainSpaces.Replace(v)
 	switch canonical {
 	case "join_date":
+		v = strings.TrimSpace(v)
 		if len(v) > 10 && (v[10] == 'T' || v[10] == ' ') {
-			return v[:10]
+			if _, err := time.Parse(time.DateOnly, v[:10]); err == nil {
+				return v[:10]
+			}
 		}
 	case "ratio", "real_ratio":
 		if strings.EqualFold(v, "inf") || v == "∞" {

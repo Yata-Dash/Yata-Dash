@@ -4,6 +4,48 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 `Beta-YYYYMMDD[letter]`.
 
 
+## [Beta-20261218]
+
+### Added
+
+- **AnimeCove**: API only, with its site events.
+- **Crumbs**: API only. Its ranks count actual upload, not credit.
+- **YemaPT**: API only.
+- **Retro Movies Club approved Yata** (API only), and its API now gives join date, seed size, average seed time, uploads, unread mail and notifications, and events.
+- **C411's grades are its ranks**, Bronze I to Gold 411, with the share of your challenge tree done as the target.
+- **C411 shows the class you chose** as a badge on its card, table row and Detail page.
+- **Traxary sites show your upload group** beside your rank, PeerGarden's in its own green.
+
+### Changed
+
+- **Invite routes ask for the rank that opens the invite forum**, on whichever track you climb: Aither, AnimeBytes, Blutopia, BTN, DarkPeers, GazelleGames, Homie Help Desk, Luminarr, Orpheus, ReelFliX, upload.cx and Zenith.
+- **Invite routes count the rank you hold**, even if your stats have dropped since. A rank you buy, as on BTN, counts once you hold it, not when you can afford it.
+- **Invite pathways use the latest community data**: 600 routes, with six new ones from GazelleGames and Redacted.
+- **Zenith's new ranks**: after Explorer, a seed size path and an upload path, with no ratio to keep.
+- **Prowlarr import**: paste a key Prowlarr hides right into the list. Usenet indexers are no longer listed.
+- **A tracker that opts out of Yata is no longer shown**, its old history and alerts included, even if you added it by hand: only a row to delete it stays in Settings → Trackers.
+- **A tracker that has shut down counts as disabled**: out of the totals, pathways and digest, and shown under the Disabled filter. `GET /api/summary` totals leave out disabled trackers too, as the dashboard's do.
+- **Shorter rule details**: one line for each tracker, without what the rows above it already say.
+- **The Traxary test site is no longer listed**; PeerGarden, which runs on the same software, still is.
+
+### Security
+
+- **Your API key or session cookie is never sent over plain http** when a tracker redirects from https to http.
+- **A tracker's error message can't show your key**: one that quotes it back has it masked, URL-escaped or not, and from Gazelle sites too.
+- **New recovery codes need a current 2FA code**, or an unused recovery code, as well as your password.
+
+### Fixed
+
+- **No made-up ratio or buffer**: a tracker whose answer leaves out the download count no longer shows ∞ and its whole upload as buffer.
+- **Prowlarr import no longer saves `********` as an API key**: Prowlarr hides the keys of its built-in indexers, so those are marked and left for you to enter.
+- **Recovery codes can be typed on a phone**: their fields no longer bring up a number pad without letters.
+- **Gazelle sites no longer show 0 for what they don't report**: the buffer is worked out, missing tokens are left out, and having downloaded nothing is a ratio of ∞.
+- **An older refresh can't overwrite a newer one** when you refresh the same tracker twice.
+- **The totals' 7-day changes and trends leave out disabled trackers**, as the totals do.
+- **Pathways no longer read plain text as a rank**, such as another forum's name or a list of countries: it's shown whole, to check by hand.
+- **Sizes an API writes with a non-breaking space count** towards targets and totals.
+- **No "Updated just now"** when Yata hasn't contacted any tracker.
+
 ## [Beta-20261214]
 
 ### Added

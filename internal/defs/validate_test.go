@@ -100,11 +100,15 @@ func TestCustomAPIAuthIsCheckedAsResolved(t *testing.T) {
 		"trackers/norpc.json":     tracker("norpc", "whole", `{"auth_method":"api_key_json_rpc"}`),
 		"trackers/novalue.json":   tracker("novalue", "fam", `{"path":"/u","auth_method":"api_key_header","success_field":"ok"}`),
 		"trackers/plaintypo.json": tracker("plaintypo", "plain", `{"auth_method":"cookie"}`),
+		"trackers/badaction.json": tracker("badaction", "plain", `{"ajax_actions":["progress&userid=1"]}`),
+		"trackers/badverb.json":   tracker("badverb", "fam", `{"path":"/u","auth_method":"api_key_header_raw","method":"PUT"}`),
 		// Loaded:
 		"trackers/member.json":   tracker("member", "fam", `{"path":"/u","auth_method":"api_key_query"}`),
 		"trackers/inherits.json": tracker("inherits", "whole", ""),
 		"trackers/rpc.json":      tracker("rpc", "whole", `{"auth_method":"api_key_json_rpc","json_rpc_method":"user.get"}`),
+		"trackers/action.json":   tracker("action", "plain", `{"ajax_actions":["class_progress"]}`),
 		"trackers/hinted.json":   tracker("hinted", "plain", `{"api_key_hint":"Settings → API"}`),
+		"trackers/posted.json":   tracker("posted", "fam", `{"path":"/u","auth_method":"api_key_header_raw","method":"POST"}`),
 	}
 	r, err := Load(writeDefs(t, []string{"types", "trackers"}, files))
 	if err != nil {
@@ -117,6 +121,8 @@ func TestCustomAPIAuthIsCheckedAsResolved(t *testing.T) {
 		"norpc":     "api.json_rpc_method is required",
 		"novalue":   "api.success_value is required",
 		"plaintypo": "api.auth_method must be one of",
+		"badverb":   "api.method must be GET or POST",
+		"badaction": "api.ajax_actions must be plain action names",
 	}
 	for key, want := range refused {
 		if _, ok := r.Tracker(key); ok {
@@ -126,7 +132,7 @@ func TestCustomAPIAuthIsCheckedAsResolved(t *testing.T) {
 			t.Errorf("%s: no load issue with %q: %+v", key, want, r.Issues())
 		}
 	}
-	for _, key := range []string{"member", "inherits", "rpc", "hinted"} {
+	for _, key := range []string{"member", "inherits", "rpc", "action", "hinted", "posted"} {
 		if _, ok := r.Tracker(key); !ok {
 			t.Errorf("%s was skipped: %+v", key, r.Issues())
 		}
@@ -248,6 +254,100 @@ func TestUnknownRequiredFieldsAreWarned(t *testing.T) {
 	}
 	if repeated != 1 {
 		t.Errorf("a value listed twice was warned about %d times, want once: %+v", repeated, r.Issues())
+	}
+}
+
+// A second rank that can never show is warned about; the def still loads.
+func TestSecondRankMistakesAreWarned(t *testing.T) {
+	tracker := func(sr string) string {
+		return `{"schema_version":1,"key":"t","name":"T","url":"https://t.example","type":"plain","second_rank":` + sr + `}`
+	}
+	r, err := Load(writeDefs(t, []string{"types", "trackers"}, map[string]string{
+		"types/plain.json": plainType,
+		"trackers/t.json":  tracker(`{"field":" ","values":[{"match":"ok"},{"match":"","name":"Lost"}]}`),
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := r.Tracker("t"); !ok {
+		t.Fatalf("the tracker def was skipped: %+v", r.Issues())
+	}
+	for _, msg := range []string{"second_rank.field is empty", "second_rank.values[1].match is empty"} {
+		if !hasWarning(r, "t.json", msg) {
+			t.Errorf("no warning with %q in %+v", msg, r.Issues())
+		}
+	}
+	// A type's second rank is checked the same way.
+	rt, err := Load(writeDefs(t, []string{"types", "trackers"}, map[string]string{
+		"types/plat.json": `{"schema_version":1,"key":"plat","label":"Plat","api":{"kind":"unit3d"},"second_rank":{"field":""}}`,
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !hasWarning(rt, "plat.json", "second_rank.field is empty") {
+		t.Errorf("no warning for the type's empty field: %+v", rt.Issues())
+	}
+	if hasWarning(r, "t.json", "values[0]") {
+		t.Errorf("a value with a match was warned about: %+v", r.Issues())
+	}
+
+	r, err = Load(writeDefs(t, []string{"types", "trackers"}, map[string]string{
+		"types/plain.json": plainType,
+		"trackers/t.json": tracker(`{"field":"class","label":"Class","before_rank":true,
+			"values":[{"match":"night_owl","name":"Night Owl","style":{"color":"#3b82f6","icon":"fas fa-moon"}}]}`),
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if issues := r.Issues(); len(issues) > 0 {
+		t.Errorf("issues for a clean second rank: %+v", issues)
+	}
+	td, _ := r.Tracker("t")
+	sr := td.SecondRank
+	if sr == nil || sr.Field != "class" || sr.Label != "Class" || !sr.BeforeRank || len(sr.Values) != 1 ||
+		sr.Values[0].Name != "Night Owl" || sr.Values[0].Style.Icon != "fas fa-moon" {
+		t.Errorf("second_rank read as %+v", sr)
+	}
+}
+
+func TestClassFieldsAndPercentFieldsAreChecked(t *testing.T) {
+	const custom = `{"schema_version":1,"key":"custom","label":"Custom API","api":{"kind":"custom"}}`
+	tracker := func(api string) string {
+		return `{"schema_version":1,"key":"t","name":"T","url":"https://t.example","type":"custom",
+			"api":{"path":"/api/me","auth_method":"api_key_header",` + api + `}}`
+	}
+	r, err := Load(writeDefs(t, []string{"types", "trackers"}, map[string]string{
+		"types/custom.json": custom,
+		"trackers/t.json": tracker(`"class_field":"rank","class_fields":["grade.tier","grade.level"],
+			"class_map":{"copper 1":"Copper I"},"percent_fields":{"share":["quests.done"]}`),
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := r.Tracker("t"); !ok {
+		t.Fatalf("the tracker def was skipped: %+v", r.Issues())
+	}
+	for _, msg := range []string{"api.class_field is ignored", "api.percent_fields.share has 1 paths"} {
+		if !hasWarning(r, "t.json", msg) {
+			t.Errorf("no warning with %q in %+v", msg, r.Issues())
+		}
+	}
+
+	r, err = Load(writeDefs(t, []string{"types", "trackers"}, map[string]string{
+		"types/custom.json": custom,
+		"trackers/t.json": tracker(`"class_fields":["grade.tier","grade.level"],
+			"class_map":{"copper 1":"Copper I"},"percent_fields":{"share":["quests.done","quests.total"]}`),
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if issues := r.Issues(); len(issues) > 0 {
+		t.Errorf("issues for clean class_fields and percent_fields: %+v", issues)
+	}
+	td, _ := r.Tracker("t")
+	got := strings.Join(canonicalFieldsOf(td.API), ",")
+	if !strings.Contains(got, "group") || !strings.Contains(got, "share") {
+		t.Errorf("reported fields %q lack group or share", got)
 	}
 }
 

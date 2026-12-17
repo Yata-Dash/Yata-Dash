@@ -3,6 +3,7 @@ package api
 import (
 	"math"
 	"net/http"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -39,8 +40,13 @@ func pathwayPinned(d *Deps) http.HandlerFunc {
 		out := make([]pathways.PinResult, 0, len(pins))
 		// Malformed pins (a hand-edited config) are returned too, as
 		// "missing": a pin the UI never shows is one the user can never unpin.
+		// One through an opted-out tracker isn't: it would show its name.
+		paths, gone := pathData(d), optedOutNames(d)
 		for _, pin := range pins {
-			out = append(out, pathways.EvalPin(d.Paths, pin.Hops, users, groupsFor, inviteReqsFor))
+			if slices.ContainsFunc(pin.Hops, func(hop string) bool { return slices.Contains(gone, hop) }) {
+				continue
+			}
+			out = append(out, pathways.EvalPin(paths, pin.Hops, users, groupsFor, inviteReqsFor))
 		}
 		pathways.SortPins(out)
 		jsonOK(w, map[string]any{
@@ -76,7 +82,7 @@ func pathwayFrom(d *Deps) http.HandlerFunc {
 				continue
 			}
 			groupsFor, inviteReqsFor := defLookups(d)
-			routes = pathways.DirectRoutesFrom(d.Paths, u, owned, groupsFor, inviteReqsFor)
+			routes = pathways.DirectRoutesFrom(pathData(d), u, owned, groupsFor, inviteReqsFor)
 			break
 		}
 		jsonOK(w, map[string]any{"source": d.Paths.Source, "routes": routes})
@@ -150,7 +156,7 @@ func pathwayReadiness(d *Deps) (mine, ready map[string]bool) {
 		mine[u.PathwayName] = true
 	}
 	groupsFor, inviteReqsFor := defLookups(d)
-	ready = pathways.ReadyTargets(d.Paths, users, groupsFor, inviteReqsFor)
+	ready = pathways.ReadyTargets(pathData(d), users, groupsFor, inviteReqsFor)
 	return mine, ready
 }
 
@@ -163,8 +169,9 @@ func pathwayTargets(d *Deps) http.HandlerFunc {
 			return
 		}
 		mine, ready := pathwayReadiness(d)
-		out := make([]targetEntry, 0, len(d.Paths.Names()))
-		for _, name := range d.Paths.Names() {
+		paths := pathData(d)
+		out := make([]targetEntry, 0, len(paths.Names()))
+		for _, name := range paths.Names() {
 			e := targetEntry{
 				Name: name, Abbr: d.Paths.Abbr[name], IsMine: mine[name],
 				ReqsMet: ready[name] && !mine[name],
@@ -172,7 +179,7 @@ func pathwayTargets(d *Deps) http.HandlerFunc {
 			if td, ok := matchDef(d.Reg, d.Paths, name); ok {
 				e.DefKey = td.Key
 			}
-			for _, rt := range d.Paths.To(name) {
+			for _, rt := range paths.To(name) {
 				if rt.Active {
 					e.Inbound++
 				}
@@ -203,7 +210,7 @@ func pathwayPaths(d *Deps) http.HandlerFunc {
 		}
 		users := mapUserTrackers(d)
 		groupsFor, inviteReqsFor := defLookups(d)
-		jsonOK(w, pathways.FindPaths(d.Paths, users, target, groupsFor, inviteReqsFor))
+		jsonOK(w, pathways.FindPaths(pathData(d), users, target, groupsFor, inviteReqsFor))
 	}
 }
 
@@ -220,23 +227,67 @@ func matchDef(reg *defs.Registry, p *pathways.Data, name string) (defs.TrackerDe
 	return defs.TrackerDef{}, false
 }
 
+// pathData is the pathways dataset without the trackers that have opted out;
+// nil when it isn't loaded. Whatever is shown reads its routes through this.
+func pathData(d *Deps) *pathways.Data {
+	gone := optedOutNames(d)
+	if len(gone) == 0 {
+		return d.Paths
+	}
+	return d.Paths.Without(gone)
+}
+
+// optedOutNames is the dataset's names for the trackers that have opted out,
+// found by the opt-out's own name and address and by what the user's is called.
+func optedOutNames(d *Deps) []string {
+	entries := d.Reg.OptOuts()
+	if len(entries) == 0 || d.Paths == nil {
+		return nil
+	}
+	var gone []models.Tracker
+	for _, e := range entries {
+		gone = append(gone, models.Tracker{Name: e.Name, URL: "https://" + e.Host})
+	}
+	for _, t := range d.Cfg.Trackers() {
+		if optedOut(d, t) {
+			gone = append(gone, t)
+		}
+	}
+	index := pathwayNameIndex(d.Paths)
+	var out []string
+	for _, t := range gone {
+		if name := pathwayNameFor(d, t, index); name != "" {
+			out = append(out, name)
+		}
+	}
+	return out
+}
+
+// pathwayNameIndex maps every name and abbreviation in the dataset, lowercased,
+// to its name there (see pathwayNameFor).
+func pathwayNameIndex(p *pathways.Data) map[string]string {
+	index := map[string]string{}
+	for _, n := range p.Names() {
+		index[strings.ToLower(n)] = n
+		if a := p.Abbr[n]; a != "" {
+			index[strings.ToLower(a)] = n
+		}
+	}
+	return index
+}
+
 // mapUserTrackers converts the user's trackers into pathway inputs:
 // pathway-name mapping + current stats + growth rates from 7-day history.
 // Disabled trackers are included only when Settings.PathwaysIncludeDisabled
-// is on, and then always as stats-unknown (see below).
+// is on, and then always as stats-unknown (see below). A tracker that has shut
+// down is never included: nobody can be invited from it.
 func mapUserTrackers(d *Deps) []pathways.UserTracker {
 	var out []pathways.UserTracker
-	nameIndex := map[string]string{} // lowercase def name/key/abbr → pathway name
-	for _, n := range d.Paths.Names() {
-		nameIndex[strings.ToLower(n)] = n
-		if a := d.Paths.Abbr[n]; a != "" {
-			nameIndex[strings.ToLower(a)] = n
-		}
-	}
+	nameIndex := pathwayNameIndex(d.Paths)
 	includeDisabled := d.Cfg.Settings().PathwaysIncludeDisabled
 
-	for _, t := range d.Cfg.Trackers() {
-		if !t.Enabled && !includeDisabled {
+	for _, t := range shownTrackers(d) {
+		if _, retired := d.Reg.Retired(t.URL); retired || (!t.Enabled && !includeDisabled) {
 			continue
 		}
 		pname := pathwayNameFor(d, t, nameIndex)
@@ -326,6 +377,7 @@ func pathwayNameFor(d *Deps, t models.Tracker, nameIndex map[string]string) stri
 func statsFromMerged(m models.MergedStats) pathways.Stats {
 	s := pathways.Stats{AgeDays: -1, UploadedGiB: -1, RealUploadedGiB: -1, DownloadedGiB: -1, Ratio: -1, SeedSizeGiB: -1, AvgSeedSec: -1, TotalSeedSec: -1, Uploads: -1, Adoptions: -1, BonusPoints: -1}
 	str := func(f string) string { return mergedFieldString(m, f) }
+	s.Group = str("group")
 	num := func(f string) float64 {
 		v, ok := m[f]
 		if !ok {

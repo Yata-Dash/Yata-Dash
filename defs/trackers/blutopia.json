@@ -5,7 +5,7 @@
   "abbr": "BLU",
   "url": "https://blutopia.cc",
   "type": "unit3d",
-  "last_updated": "2026-12-12",
+  "last_updated": "2026-12-18",
   "scrape": {
     "disable_scraping": true
   },
@@ -14,8 +14,7 @@
     "min_seed_days": 7
   },
   "invite_requirements": {
-    "min_class": "BluLegend",
-    "note": "BluLegend and higher can send invites, as the Stats page's group perks list."
+    "min_class_any_of": ["BluLegend", "BluSeeder"]
   },
   "groups": [
     {
@@ -137,7 +136,6 @@
       "perks": [
         { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 15" },
         { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
-        { "icon": "fas fa-comments", "label": "Invites Forum" },
         { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" }
       ]
     },

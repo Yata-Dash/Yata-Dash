@@ -41,11 +41,23 @@ func callSeries(t *testing.T, d *Deps, query string) seriesResp {
 	return out
 }
 
+// addTrackers puts trackers with these ids in the config: only a tracker Yata
+// knows has a history to show.
+func addTrackers(t *testing.T, d *Deps, ids ...string) {
+	t.Helper()
+	for _, id := range ids {
+		if err := d.Cfg.AddTracker(models.Tracker{ID: id, Name: id, URL: "https://" + id + ".example", Type: "unit3d", Enabled: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
 // TestHistorySeriesEndpoint seeds fine + daily points and asserts the
 // automatic granularity selection, the tracker/field filtering, and the
 // series-oriented tuple payload shape.
 func TestHistorySeriesEndpoint(t *testing.T) {
 	d := testDeps(t)
+	addTrackers(t, d, "tr-a", "tr-b")
 	now := time.Now().UTC()
 
 	// 20 days of daily rollups + 2 days of fine points for two trackers.
@@ -125,6 +137,7 @@ func TestHistorySeriesEndpoint(t *testing.T) {
 // fields", and uptime is not one of them.
 func TestHistorySeriesUptime(t *testing.T) {
 	d := testDeps(t)
+	addTrackers(t, d, "tr-a", "tr-b")
 	now := time.Now().UTC()
 	day := func(n int) time.Time { return now.Add(-time.Duration(n) * 24 * time.Hour) }
 
@@ -204,6 +217,7 @@ func TestHistorySeriesUptime(t *testing.T) {
 // points around it still come through.
 func TestHistorySeriesSkipsNonFiniteRows(t *testing.T) {
 	d := testDeps(t)
+	addTrackers(t, d, "tr-c")
 	now := time.Now().UTC()
 
 	if err := d.DB.AddHistory("tr-c", now.Add(-2*time.Hour), map[string]float64{"ratio": 2.0}); err != nil {
@@ -235,6 +249,7 @@ func TestHistorySeriesSkipsNonFiniteRows(t *testing.T) {
 // with the series, only from the channel that records its history.
 func TestHistorySeriesOutages(t *testing.T) {
 	d := testDeps(t)
+	addTrackers(t, d, "twice", "before", "still", "stopped", "scrape", "old")
 	now := time.Now().UTC().Truncate(time.Second)
 	ago := func(days int) time.Time { return now.AddDate(0, 0, -days) }
 	ev := func(id string, daysAgo int, kind, detail string) {
@@ -317,6 +332,7 @@ func TestHistorySeriesOutages(t *testing.T) {
 // when it is asked for.
 func TestHistorySeriesRanks(t *testing.T) {
 	d := testDeps(t)
+	addTrackers(t, d, "climber", "steady", "late", "unranked", "unrecorded")
 	now := time.Now().UTC().Truncate(time.Second)
 	at := func(days int) int64 { return now.AddDate(0, 0, -days).Unix() }
 	for id, days := range map[string]int{"climber": 400, "steady": 50, "late": 10, "unranked": 30} {

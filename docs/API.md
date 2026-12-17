@@ -115,11 +115,18 @@ one-liners, and health.
 }
 ```
 
+A tracker whose operator has asked not to be supported isn't listed or counted
+here, and no endpoint returns its stats, history or alerts.
+`GET /api/trackers` still names it, so it can be deleted. An alert from a
+tracker deleted before Yata kept addresses with its alerts is matched by name,
+so it can stay listed if the tracker had a custom name.
+
 Field notes:
 
 | Field | Meaning |
 |---|---|
-| `status` | `ok` \| `error` \| `disabled` \| `opted_out` \| `retired` \| `no_api` \| `unknown`. Reports on the API only. `retired` = the tracker has shut down (stored stats are kept, nothing is fetched). `no_api` = the tracker's type has no API: scrape-only, hand-entered, or not yet given a type. `unknown` = not refreshed since Yata started; stats are still the stored last-known values. |
+| `status` | `ok` \| `error` \| `disabled` \| `retired` \| `no_api` \| `unknown`. Reports on the API only. `retired` = the tracker has shut down (stored stats are kept, nothing is fetched, and it counts as disabled). `no_api` = the tracker's type has no API: scrape-only, hand-entered, or not yet given a type. `unknown` = not refreshed since Yata started; stats are still the stored last-known values. |
+| `totals` | Covers enabled trackers; one that is disabled or has shut down counts only in `trackers`. |
 | `totals.ok` / `totals.issues` / `totals.no_api` | Enabled trackers whose `status` is `ok` / `error` / `no_api`. `ok` can be below `enabled` with nothing wrong: compare `ok + no_api` with `enabled`. |
 | `error_kind` | Present when `status` is `error`: `http_401`, `http_403`, `http_NNN`, `connection_error`, `timeout`, `parse_error`, `api_error`, `no_key`, … the same kinds the Trackers table shows. |
 | `uploaded` / `downloaded` / `buffer` / `seed_size` | Display strings as the tracker reports them (`"1.40 TiB"`, or `"1.40 TB"` on sites that label binary sizes that way) — template these directly. The *Size units* display setting does not apply here. |
@@ -155,7 +162,8 @@ the full lengths before capping, so a card can say "5 of 12".
 ```
 
 `targets` is ordered fewest-remaining first (a fully met set ranks first —
-it's the most actionable row); disabled trackers are left out. `pathways`
+it's the most actionable row); trackers that are disabled or have shut down are
+left out. `pathways`
 lists targets you don't have yet, ready ones first, then by best estimate;
 `eta_days` is a floor when `has_unknown` is true, and targets you've marked
 *not interested* in the Pathways view are excluded. `pathways_available` is

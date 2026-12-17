@@ -5,6 +5,7 @@ package api
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -32,7 +33,7 @@ func recordLoginBySite(d *Deps) http.HandlerFunc {
 		var found []models.Tracker
 		switch {
 		case body.TrackerID != "":
-			if t, ok := d.Cfg.Tracker(body.TrackerID); ok {
+			if t, ok := shownTracker(d, body.TrackerID); ok {
 				found = append(found, t)
 			}
 		case body.URL != "":
@@ -63,8 +64,9 @@ func recordLoginBySite(d *Deps) http.HandlerFunc {
 	}
 }
 
-// trackersAt returns the trackers whose site a page's address belongs to: the
-// same host, or failing that a subdomain of it (forum.tracker.example).
+// trackersAt returns the shown trackers whose site a page's address belongs
+// to: the same host, or failing that a subdomain of it (forum.tracker.example).
+// An opted-out tracker's own pages belong to none, not to its parent site's.
 func trackersAt(d *Deps, page string) []models.Tracker {
 	host := normalizeHost(hostOfURL(strings.TrimSpace(page)))
 	if host == "" {
@@ -89,8 +91,9 @@ func trackersAt(d *Deps, page string) []models.Tracker {
 			under = append(under, t)
 		}
 	}
-	if len(same) > 0 {
-		return same
+	found := same
+	if len(same) == 0 {
+		found = under
 	}
-	return under
+	return slices.DeleteFunc(found, func(t models.Tracker) bool { return optedOut(d, t) })
 }

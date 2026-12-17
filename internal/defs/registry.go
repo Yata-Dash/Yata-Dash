@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"sort"
 	"strings"
@@ -194,12 +195,16 @@ func fileExists(p string) bool {
 	return err == nil
 }
 
-// OptOut returns the opt-out entry matching a tracker URL, if any.
+// OptOut returns the opt-out entry matching a tracker URL, whatever its port,
+// if any.
 func (r *Registry) OptOut(rawURL string) (OptOutEntry, bool) {
 	host := strings.TrimPrefix(strings.TrimPrefix(normURL(rawURL), "https://"), "http://")
 	host = strings.TrimPrefix(host, "www.")
 	if i := strings.IndexByte(host, '/'); i >= 0 {
 		host = host[:i]
+	}
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
 	}
 	r.mu.RLock()
 	defer r.mu.RUnlock()
@@ -296,7 +301,11 @@ func validateType(td TypeDef) error {
 
 // AuthMethods are the values auth_method takes; applyCustomAuth in the fetch
 // package handles each.
-var AuthMethods = []string{"session_cookie", "api_key_query", "api_key_header", "api_key_json_rpc"}
+var AuthMethods = []string{"session_cookie", "api_key_query", "api_key_header", "api_key_header_raw", "api_key_json_rpc"}
+
+// ajaxAction is an ajax.php action's name alone: it goes into the request as
+// written, so nothing that could add to the query.
+var ajaxAction = regexp.MustCompile(`^[a-z0-9_]+$`)
 
 // validateCustomAPI checks the auth settings of a custom API block. complete
 // means the block is what a fetch will use, so what an auth method depends on
@@ -308,6 +317,14 @@ var AuthMethods = []string{"session_cookie", "api_key_query", "api_key_header", 
 func validateCustomAPI(field string, api *CustomAPI, complete bool) error {
 	if api.AuthMethod != "" && !slices.Contains(AuthMethods, api.AuthMethod) {
 		return fmt.Errorf("%s.auth_method must be one of %s, got %q", field, strings.Join(AuthMethods, "|"), api.AuthMethod)
+	}
+	if api.Method != "" && api.Method != "GET" && api.Method != "POST" {
+		return fmt.Errorf("%s.method must be GET or POST, got %q", field, api.Method)
+	}
+	for _, a := range api.AjaxActions {
+		if !ajaxAction.MatchString(a) {
+			return fmt.Errorf("%s.ajax_actions must be plain action names such as \"class_progress\", got %q", field, a)
+		}
 	}
 	if !complete {
 		return nil
@@ -340,7 +357,9 @@ func typeWarnings(td TypeDef) []string {
 	out = appendRequiredFieldsWarning(out, "api.required_fields", td.API.RequiredFields)
 	if td.CustomAPI != nil {
 		out = appendRequiredFieldsWarning(out, "custom_api.required_fields", td.CustomAPI.RequiredFields)
+		out = appendClassPercentWarnings(out, "custom_api", td.CustomAPI)
 	}
+	out = appendSecondRankWarnings(out, td.SecondRank)
 	return appendIdentifyWarning(out, td.Scrape.Identify)
 }
 
@@ -362,8 +381,47 @@ func trackerWarnings(td TrackerDef) []string {
 	}
 	if td.API != nil {
 		out = appendRequiredFieldsWarning(out, "api.required_fields", td.API.RequiredFields)
+		out = appendClassPercentWarnings(out, "api", td.API)
 	}
+	out = appendSecondRankWarnings(out, td.SecondRank)
 	return appendIdentifyWarning(out, td.Scrape.Identify)
+}
+
+// appendClassPercentWarnings: class_fields wins over class_field, so a def
+// setting both has one that is never read; a percent field needs exactly a
+// part and a whole.
+func appendClassPercentWarnings(out []string, where string, api *CustomAPI) []string {
+	if api.ClassField != "" && len(api.ClassFields) > 0 {
+		out = append(out, where+".class_field is ignored: class_fields is set")
+	}
+	names := make([]string, 0, len(api.PercentFields))
+	for canonical := range api.PercentFields {
+		names = append(names, canonical)
+	}
+	sort.Strings(names)
+	for _, canonical := range names {
+		if n := len(api.PercentFields[canonical]); n != 2 {
+			out = append(out, fmt.Sprintf("%s.percent_fields.%s has %d paths, not a part and a whole, so it gives nothing", where, canonical, n))
+		}
+	}
+	return out
+}
+
+// appendSecondRankWarnings: a second rank with no field never shows, and a
+// value with no match never applies.
+func appendSecondRankWarnings(out []string, sr *SecondRank) []string {
+	if sr == nil {
+		return out
+	}
+	if strings.TrimSpace(sr.Field) == "" {
+		out = append(out, "second_rank.field is empty, so no second badge shows")
+	}
+	for i, v := range sr.Values {
+		if strings.TrimSpace(v.Match) == "" {
+			out = append(out, fmt.Sprintf("second_rank.values[%d].match is empty, so it never applies", i))
+		}
+	}
+	return out
 }
 
 // SchemaVersion is the def format this build reads.

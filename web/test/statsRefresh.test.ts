@@ -9,14 +9,16 @@ import { openPage, until } from './page.ts';
 const now = () => Math.floor(Date.now() / 1000);
 const entry = (fetchedAt: number) =>
   ({ tracker_id: 't1', ok: true, fields: { ratio: { value: 2, source: 'api', updated_at: fetchedAt } }, fetched_at: fetchedAt });
+let contacted = true;
 const { document, sent } = openPage(r => {
   if (r.path === '/api/stats') return { body: { t1: entry(now() - 300), t2: { tracker_id: 't2', ok: false, error_kind: 'http_500', fields: {}, fetched_at: now() - 300 } } };
-  if (r.path === '/api/stats/refresh' && r.method === 'POST') return { body: { t1: entry(now()) } };
+  if (r.path === '/api/stats/refresh' && r.method === 'POST') return { body: { t1: entry(contacted ? now() : 0) } };
   if (r.path === '/api/stats/t1/refresh' && r.method === 'POST') return { body: entry(now()) };
   if (r.path === '/api/stats/t2/refresh' && r.method === 'POST') return { body: { ...entry(now()), tracker_id: 't2' } };
   if (r.path === '/api/trackers') return { body: [
     { id: 't1', name: 'Alice', url: 'https://example.com', type: 'unit3d', enabled: true },
     { id: 't2', name: 'Bob', url: 'https://bob.example.com', type: 'unit3d', enabled: true },
+    { id: 't3', name: 'Carol', url: '', type: '', enabled: false, targets: null, opted_out: true },
   ] };
   if (r.path === '/api/settings') return { body: {} };
   if (r.path === '/api/auth/status') return { body: { configured: false, authenticated: true } };
@@ -32,6 +34,25 @@ test('the first read is a GET of the stored stats', async () => {
   await until(() => sent.some(r => r.path.startsWith('/api/stats')), 'a stats request');
   const first = sent.find(r => r.path.startsWith('/api/stats'))!;
   assert.deepEqual([first.method, first.path], ['GET', '/api/stats']);
+});
+
+test('an opted-out tracker is only a row in Settings → Trackers', async () => {
+  await until(() => document.getElementById('card-t1') !== null && document.getElementById('trk-row-t1') !== null, 'the trackers');
+  assert.ok(document.getElementById('trk-row-t3'), 'its row');
+  assert.equal(document.getElementById('card-t3'), null);
+  assert.equal(document.getElementById('trow-t3'), null);
+  assert.doesNotMatch(document.getElementById('grid-filters')?.textContent ?? '', /Disabled/);
+});
+
+test('Settings → Trackers keeps to the order the cards were dragged into', async () => {
+  localStorage.setItem('u3d-order', JSON.stringify(['t2', 't1']));
+  location.hash = '#/settings/trackers';
+  window.dispatchEvent(new Event('hashchange'));
+  const order = () => [...document.querySelectorAll('#trk-tbody tr')].map(r => r.id).join();
+  await until(() => order() === 'trk-row-t2,trk-row-t1,trk-row-t3', 'the dragged order');
+  localStorage.removeItem('u3d-order');
+  location.hash = '#/';
+  window.dispatchEvent(new Event('hashchange'));
 });
 
 test('"Updated" says when Yata last fetched, not when the page read it', async () => {
@@ -68,4 +89,15 @@ test('a table row expands on a click, and its name opens Detail without collapsi
   row()!.querySelector('[data-click="openTrackerDetail"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
   assert.ok(state.expandedRows.has('t1'), 'the name click did not reach the row');
   assert.notEqual(document.getElementById('view-detail')?.style.display, 'none', 'Detail is showing');
+});
+
+test("with no tracker ever contacted, nothing is said to be updated", async () => {
+  contacted = false;
+  const btn = document.getElementById('refresh-btn') as HTMLButtonElement;
+  await until(() => !btn.disabled, 'the button enabled');
+  const before = sent.length;
+  btn.dispatchEvent(new Event('click'));
+  await until(() => sent.slice(before).some(r => r.path === '/api/stats/refresh') && !btn.disabled, 'the Refresh answered');
+  const stamp = document.getElementById('last-refresh')!;
+  assert.deepEqual([stamp.textContent, stamp.title], ['', '']);
 });

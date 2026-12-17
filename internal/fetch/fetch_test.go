@@ -492,6 +492,102 @@ func TestFetchGazelleJSONCommunityStatsFailureIsNotFatal(t *testing.T) {
 	}
 }
 
+// forkFetch fetches from a made-up Gazelle fork whose def adds defExtra, with
+// the given stats in its user answer. It returns the stats and how often each
+// action was asked for.
+func forkFetch(t *testing.T, defExtra, userStats string) (map[string]any, map[string]int) {
+	t.Helper()
+	seen := map[string]int{}
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		action := r.URL.Query().Get("action")
+		seen[action]++
+		switch action {
+		case "index":
+			fmt.Fprint(w, `{"status":"success","response":{"username":"alice","id":42,"passkey":"hush",
+				"notifications":{"messages":2,"notifications":0},
+				"userstats":{"ratio":-1,"bonusPoints":12.5,"tokens":3,"class":"Crust"}}}`)
+		case "user":
+			fmt.Fprintf(w, `{"status":"success","response":{"username":"alice","stats":{%s},
+				"personal":{"class":"Crust"},"community":{"seeding":1}}}`, userStats)
+		case "rank_progress":
+			fmt.Fprint(w, `{"status":"success","response":{"actual":1073741824,"seeding":99,"hnr":{"open":1}}}`)
+		default:
+			fmt.Fprint(w, `{"status":"failure","error":"failure","response":[]}`)
+		}
+	}))
+	t.Cleanup(ts.Close)
+	dir := t.TempDir()
+	for name, body := range map[string]string{
+		"types/gazelle_json.json": `{"schema_version":1,"key":"gazelle_json","label":"Gazelle","api":{"kind":"gazelle_json"}}`,
+		"trackers/bakery.json": fmt.Sprintf(`{"schema_version":1,"key":"bakery","name":"Bakery","abbr":"BK",
+			"url":%q,"type":"gazelle_json"%s}`, ts.URL, defExtra),
+	} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reg, err := defs.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, ferr := NewClient(reg, "").Fetch(models.Tracker{URL: ts.URL, Type: "gazelle_json", APIKey: "sekrit"})
+	if ferr != nil {
+		t.Fatalf("Fetch: %v", ferr)
+	}
+	return data, seen
+}
+
+// TestFetchGazelleJSONDefMappings: a def can ask for more of ajax.php's actions
+// and map values out of any answer, without replacing what the fetcher reads.
+func TestFetchGazelleJSONDefMappings(t *testing.T) {
+	data, seen := forkFetch(t, `,
+		"api":{"ajax_actions":["rank_progress","not_there"],
+			"field_map":{"index.userstats.bonusPoints":"bonus_points","index.userstats.tokens":"fl_tokens",
+				"rank_progress.hnr.open":"hit_and_runs","rank_progress.seeding":"seeding","not_there.x":"invites"},
+			"byte_fields":{"rank_progress.actual":"real_uploaded"},
+			"bool_fields":{"index.notifications.messages":"unread_mail","index.notifications.notifications":"unread_notifications"}},
+		"capabilities":{"api_stats_omit":["seed_size"]}`,
+		`"uploaded":3221225472,"downloaded":1073741824,"ratio":3`)
+	for key, want := range map[string]any{
+		"bonus_points": 12.5, "fl_tokens": 3.0, "hit_and_runs": 1, "real_uploaded": "1.00 GiB",
+		"unread_mail": "true", "unread_notifications": "false", "seeding": 1, "uploaded": "3.00 GiB",
+	} {
+		if data[key] != want {
+			t.Errorf("%s = %#v, want %#v", key, data[key], want)
+		}
+	}
+	for _, key := range []string{"invites", "passkey", "seed_size"} {
+		if v, ok := data[key]; ok {
+			t.Errorf("%s = %#v, want it left out", key, v)
+		}
+	}
+	if seen["rank_progress"] != 1 || seen["community_stats"] != 0 {
+		t.Errorf("requests = %v, want one rank_progress, and no community_stats for a def without a seed size", seen)
+	}
+}
+
+// TestFetchGazelleJSONUnreportedStats: a stat the fork doesn't report isn't
+// shown as 0, and having downloaded nothing is an infinite ratio, not none.
+func TestFetchGazelleJSONUnreportedStats(t *testing.T) {
+	data, seen := forkFetch(t, "", `"uploaded":3221225472,"downloaded":0,"ratio":0`)
+	if data["ratio"] != "Infinity" || data["buffer"] != "3.00 GiB" {
+		t.Errorf("ratio = %#v, buffer = %#v, want Infinity and 3.00 GiB", data["ratio"], data["buffer"])
+	}
+	if v, ok := data["fl_tokens"]; ok {
+		t.Errorf("fl_tokens = %#v, want it left out", v)
+	}
+	if seen["community_stats"] != 1 {
+		t.Errorf("requests = %v, want community_stats tried once", seen)
+	}
+	data, _ = forkFetch(t, "", `"uploaded":0,"downloaded":0,"ratio":0`)
+	if v, ok := data["ratio"]; ok {
+		t.Errorf("ratio with no traffic = %#v, want none", v)
+	}
+}
+
 // TestFetchGazelleJSONToleratesStringRatio covers a fork whose
 // user.stats.ratio comes back as a JSON string ("38.17869") where
 // every other observed gazelle_json fork sends a number, which would
@@ -1412,6 +1508,61 @@ func fetchSpeedapp(t *testing.T, up, down int64) map[string]any {
 		t.Fatalf("Fetch: %v", ferr)
 	}
 	return data
+}
+
+// TestDerivedStatsNeedBothCounts: without a real download count there is no
+// ratio or buffer to work out, not an infinite one and the whole upload.
+func TestDerivedStatsNeedBothCounts(t *testing.T) {
+	for _, tc := range []struct {
+		name, body    string
+		ratio, buffer any
+	}{
+		{"both counts", `{"up":2147483648,"down":1073741824}`, 2.0, "1.00 GiB"},
+		{"counts as text", `{"up":"2,147,483,648","down":"1073741824"}`, 2.0, "1.00 GiB"},
+		{"nothing downloaded", `{"up":1073741824,"down":0}`, "Infinity", "1.00 GiB"},
+		{"no download count", `{"up":1073741824}`, nil, nil},
+		{"a null download count", `{"up":1073741824,"down":null}`, nil, nil},
+		{"a download count that isn't one", `{"up":1073741824,"down":"N/A"}`, nil, nil},
+		{"an object for a download count", `{"up":1073741824,"down":{}}`, nil, nil},
+		{"no upload count", `{"down":1073741824}`, nil, nil},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				fmt.Fprint(w, tc.body)
+			}))
+			defer ts.Close()
+			dir := t.TempDir()
+			for file, body := range map[string]string{
+				"types/custom.json": `{"schema_version":1,"key":"custom","label":"Custom API","api":{"kind":"custom"}}`,
+				"trackers/madeup.json": fmt.Sprintf(`{"schema_version":1,"key":"madeup","name":"Made Up","abbr":"MU",
+					"url":%q,"type":"custom","api":{"path":"/me","auth_method":"api_key_header",
+					"byte_fields":{"up":"uploaded","down":"downloaded"},
+					"ratio_from_bytes":true,"buffer_from_bytes":true}}`, ts.URL),
+			} {
+				p := filepath.Join(dir, file)
+				if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			reg, err := defs.Load(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			data, ferr := NewClient(reg, "").Fetch(models.Tracker{URL: ts.URL, Type: "custom", APIKey: "sample-key"})
+			if ferr != nil {
+				t.Fatalf("Fetch: %v", ferr)
+			}
+			if data["ratio"] != tc.ratio || data["buffer"] != tc.buffer {
+				t.Errorf("ratio %v, buffer %v; want %v, %v", data["ratio"], data["buffer"], tc.ratio, tc.buffer)
+			}
+			if _, ok := data["downloaded"]; ok && strings.Contains(tc.name, "download count") {
+				t.Errorf("downloaded = %v, want none", data["downloaded"])
+			}
+		})
+	}
 }
 
 // TestFetchCustomBufferFillsOnly: buffer_from_bytes fills in a buffer the API
@@ -2496,6 +2647,18 @@ func TestFetchUnit3DHHDResponseShape(t *testing.T) {
 	}
 }
 
+// TestFetchedSizesHavePlainSpaces: a size formatted with a non-breaking space
+// must still read as a size, or its targets and totals see nothing.
+func TestFetchedSizesHavePlainSpaces(t *testing.T) {
+	data := fetchUnit3DBody(t, `{"username":"alice","seed_size":"8.27\u00a0TiB","real_uploaded":"1.50\u202fGiB"}`)
+	for field, want := range map[string]float64{"seed_size": 8.27 * 1024, "real_uploaded": 1.5} {
+		s, _ := data[field].(string)
+		if got := parse.SizeToGiB(s); got == nil || *got != want {
+			t.Errorf("%s = %q, reads as %v, want %v GiB", field, s, got, want)
+		}
+	}
+}
+
 // TestSeedTimeParsesHHDFormat confirms the formatted avg_seed_time HHD returns
 // resolves to exactly the avg_seed_time_raw it reports alongside it — which is
 // why the _raw twin is deliberately left unmapped in the def.
@@ -2513,6 +2676,13 @@ func TestSeedTimeParsesHHDFormat(t *testing.T) {
 // become flags, and a site-events endpoint.
 func unit3dForkRegistry(t *testing.T, baseURL string) *defs.Registry {
 	t.Helper()
+	return unit3dForkRegistryWith(t, baseURL, `{"path":"/api/events/global-free-leech",
+		"active_field":"is_global_free_leech","until_field":"global_free_leech_until"}`)
+}
+
+// unit3dForkRegistryWith is unit3dForkRegistry with the given events block.
+func unit3dForkRegistryWith(t *testing.T, baseURL, events string) *defs.Registry {
+	t.Helper()
 	dir := t.TempDir()
 	for _, sub := range []string{"types", "trackers"} {
 		if err := os.MkdirAll(filepath.Join(dir, sub), 0o755); err != nil {
@@ -2529,9 +2699,8 @@ func unit3dForkRegistry(t *testing.T, baseURL string) *defs.Registry {
 			"torrent_uploads_month":"monthly_uploads","total_uploads":"uploads_approved"},
 		"api_drop_fields":["uploaded_bytes"],
 		"api":{"bool_fields":{"unread_pms":"unread_mail","unread_notifications":"unread_notifications"}},
-		"events":{"path":"/api/events/global-free-leech",
-			"active_field":"is_global_free_leech","until_field":"global_free_leech_until"}
-	}`, baseURL)
+		"events":%s
+	}`, baseURL, events)
 	if err := os.WriteFile(filepath.Join(dir, "types", "unit3d.json"), []byte(typeJSON), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -2634,6 +2803,53 @@ func TestFetchUnit3DEventInactive(t *testing.T) {
 	if ferr != nil {
 		t.Fatalf("Fetch: %v", ferr)
 	}
+	for _, f := range []string{"active_event", "active_events", "active_event_ends_at"} {
+		if v, ok := data[f]; ok {
+			t.Errorf("%s = %#v, want nothing while no event is running", f, v)
+		}
+	}
+}
+
+// TestFetchUnit3DEventList: an endpoint may answer with the list of running
+// events instead of one flag. It reads like a list inside /api/user, and an
+// empty one means no event fields at all.
+func TestFetchUnit3DEventList(t *testing.T) {
+	freezeNow(t, "2026-12-18T00:00:00Z")
+	events := `{"active_events":[
+		{"name":"Global Freeleech","ends_at":"2026-12-25T00:00:00Z"},
+		{"name":"Double Upload","ends_at":"2026-12-20T00:00:00Z"}]}`
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path == "/api/events" {
+			fmt.Fprint(w, events)
+			return
+		}
+		fmt.Fprint(w, `{"username":"alice","ratio":"1.0"}`)
+	}))
+	defer ts.Close()
+
+	reg := unit3dForkRegistryWith(t, ts.URL, `{"path":"/api/events","list_field":"active_events"}`)
+	fetch := func() map[string]any {
+		t.Helper()
+		data, ferr := NewClient(reg, "").Fetch(models.Tracker{URL: ts.URL, Type: "unit3d", APIKey: "k"})
+		if ferr != nil {
+			t.Fatalf("Fetch: %v", ferr)
+		}
+		return data
+	}
+	data := fetch()
+	if got := data["active_event"]; got != "Global Freeleech · Double Upload" {
+		t.Errorf("active_event = %#v, want both events named", got)
+	}
+	if want := time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC).Unix(); data["active_event_ends_at"] != want {
+		t.Errorf("active_event_ends_at = %v, want the soonest end, %v", data["active_event_ends_at"], want)
+	}
+	if evs, _ := data["active_events"].([]any); len(evs) != 2 {
+		t.Errorf("active_events = %#v, want both kept for Detail", data["active_events"])
+	}
+
+	events = `{"active_events":[]}`
+	data = fetch()
 	for _, f := range []string{"active_event", "active_events", "active_event_ends_at"} {
 		if v, ok := data[f]; ok {
 			t.Errorf("%s = %#v, want nothing while no event is running", f, v)
@@ -2939,5 +3155,80 @@ func TestEventNamePrefixesTypeWhenItAddsMeaning(t *testing.T) {
 		if got := eventName(tc.ev); got != tc.want {
 			t.Errorf("%s: eventName = %q, want %q", tc.name, got, tc.want)
 		}
+	}
+}
+
+// TestRawHeaderProfile: api_key_header_raw sends the key as the whole
+// Authorization value, method chooses the verb apart from it, and
+// error_message_field reports the tracker's own reason for a refusal.
+func TestRawHeaderProfile(t *testing.T) {
+	for _, method := range []string{"", http.MethodPost} {
+		want := method
+		if want == "" {
+			want = http.MethodGet
+		}
+		server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Method != want || r.URL.RequestURI() != "/profile" {
+				t.Errorf("got %s %s, want %s /profile", r.Method, r.URL.RequestURI(), want)
+			}
+			switch r.Header.Get("Authorization") {
+			case "sample":
+				fmt.Fprint(w, `{"success":true,"data":{"name":"demo","up":42,"down":21}}`)
+			case "k-expired":
+				fmt.Fprint(w, `{"success":false,"errorMessage":"key expired","data":{"name":"ignored"}}`)
+			case "quiet":
+				fmt.Fprint(w, `{"success":false}`)
+			case "flagged":
+				fmt.Fprint(w, `{"error":true,"success":false,"errorMessage":"key expired"}`)
+			case "sk-echo-123":
+				fmt.Fprint(w, `{"success":false,"errorMessage":"invalid key sk-echo-123"}`)
+			case "sk-echo-456":
+				fmt.Fprint(w, `{"error":"invalid key sk-echo-456"}`)
+			default:
+				t.Errorf("unexpected authorization header %q", r.Header.Get("Authorization"))
+			}
+		}))
+		verb := ""
+		if method != "" {
+			verb = fmt.Sprintf(`"method":%q,`, method)
+		}
+		dir := t.TempDir()
+		for name, body := range map[string]string{
+			"types/custom.json": `{"schema_version":1,"key":"custom","label":"Custom API","api":{"kind":"custom","required_fields":["username"]}}`,
+			"trackers/demo.json": fmt.Sprintf(`{"schema_version":1,"name":"Demo","key":"demo","abbr":"DM","url":%q,"type":"custom",
+ "api":{"path":"/profile","auth_method":"api_key_header_raw",%s"success_field":"success","success_value":"true","error_message_field":"errorMessage",
+ "field_map":{"data.name":"username"},"byte_fields":{"data.up":"uploaded","data.down":"downloaded"},"ratio_from_bytes":true}}`, server.URL, verb),
+		} {
+			path := filepath.Join(dir, name)
+			if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(path, []byte(body), 0644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		reg, err := defs.Load(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := NewClient(reg, "")
+		tracker := models.Tracker{URL: server.URL, Type: "custom", APIKey: " sample "}
+		data, failure := c.Fetch(tracker)
+		if failure != nil || data["username"] != "demo" || fmt.Sprint(data["ratio"]) != "2" {
+			t.Fatalf("%s profile: %v %v", want, data, failure)
+		}
+		// The tracker's own message wins over a bare "error": true, and a
+		// message quoting the key back never carries it into the error.
+		for key, reason := range map[string]string{
+			"": "no_key", "k-expired": "key expired", "quiet": "unexpected success value", "flagged": "key expired",
+			"sk-echo-123": "invalid key [redacted]", "sk-echo-456": "invalid key [redacted]",
+		} {
+			tracker.APIKey = key
+			_, failure = c.Fetch(tracker)
+			if failure == nil || !strings.Contains(failure.Error(), reason) || (strings.HasPrefix(key, "sk-") && strings.Contains(failure.Error(), key)) {
+				t.Errorf("%s with key %q: got %v, want %q", want, key, failure, reason)
+			}
+		}
+		server.Close()
 	}
 }

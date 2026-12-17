@@ -153,7 +153,7 @@ Reaching Yata by a **domain or Tailscale name** (rather than an IP or `localhost
 
 - **API** — `/api/summary` for Homepage, Homarr, Uptime Kuma or your own scripts, and `/api/history/series` for Grafana. You choose what each token may use; none can change settings or see credentials. See the **[API reference](docs/API.md)**.
 - **qui** — live qBittorrent seed-size bars and per-tracker problem counts (unregistered, tracker down/error) for alert rules.
-- **Prowlarr / Jackett** — import your indexer list, credentials included, so trackers arrive ready to go.
+- **Prowlarr / Jackett** — import your indexer list, credentials included, so trackers arrive ready to go. (Prowlarr hides the API keys of some trackers: enter those yourself.)
 - **Webhooks** — Discord, Telegram, Gotify or any JSON endpoint, for alerts and the weekly digest.
 
 ## For tracker staff
@@ -161,7 +161,7 @@ Reaching Yata by a **domain or Tailscale name** (rather than an IP or `localhost
 Yata is built to be a good citizen, and definitions are designed so **you** stay in control:
 
 - Your definition file (`defs/trackers/yours.json`) carries your **rate-limit requests** (`min_interval_minutes`, `max_scrapes_per_day`) and they override every user setting — or set `disable_scraping: true` and Yata will never touch a profile page on your site.
-- Prefer not to be supported at all? One entry in `defs/optout.json` blocks your tracker from being added, with a message shown to the user.
+- Prefer not to be supported at all? One entry in `defs/optout.json` blocks your tracker from being added, with a message shown to the user, and hides it from everyone who already has it.
 - Every definition records `last_updated` and `approved_by` (staff name/role/date) so support stays accountable and current.
 - API-first means a user with an API key generates exactly the same load as any API consumer you already allow — scraping only exists to fill the gaps your API leaves, at a floor of once per hour.
 - **Yata identifies its traffic** so you can monitor it: by default every request (API and scrape) carries a `Yata/<version>` User-Agent suffix — one `grep Yata access.log` tells you exactly what the app does on your site, and a one-line nginx/WAF rule can rate-limit or block it. Your def's `identify` field can switch this to an `X-Yata-Version` header (if your session security dislikes UA changes) or disable it (if your bot protection would challenge it).
@@ -179,11 +179,13 @@ If you are a tracker on this list and wish to approve or ask to opt out entirely
 |---|---|---|---|---|---|
 | Aither | UNIT3D | Yes | 7/7 | API only |  |
 | AnimeBytes | Custom API | No | 4/4 | API only | Uses the personal stats API; account age is entered manually |
+| AnimeCove | UNIT3D | Yes | 6/6 | API only |  |
 | Anthelion | Gazelle (ANT/NEB) | Yes | 6/6 | API only | Expanded API stats added 2026-07, shared with Nebulance |
 | Blutopia | UNIT3D | No | 3/5 | API only |  |
 | BroadcastTheNet | Custom API | No | 5/6 | API only | JSON-RPC userInfo; 150 API calls per hour |
-| C411 | Custom API | No | 10 stats | API only |  |
+| C411 | Custom API | No | 1/1 | API only |  |
 | CapybaraBR | UNIT3D | No | 3/5 | API only |  |
+| Crumbs | Gazelle (ajax.php) | No | 3/3 | API only | Ranks count actual upload, not credit |
 | DarkPeers | UNIT3D | Yes | 3/6 (4 scraped) | 180min |  |
 | DreadVault | UNIT3D | No | 3/6 (4 scraped) | Default |  |
 | GazelleGames | GazelleGames | No | 1/1 | API only |  |
@@ -202,19 +204,19 @@ If you are a tracker on this list and wish to approve or ask to opt out entirely
 | PeerGarden | traxary | No | Tracker-served | API only | Comments and forum posts not yet in the API |
 | Redacted | Gazelle (ajax.php) | No | 6/6 | API only |  |
 | ReelFliX | UNIT3D | Yes | 6/6 | API only |  |
-| Retro Movies Club | UNIT3D | No | 3/5 | API only |  |
+| Retro Movies Club | UNIT3D | Yes | 5/5 | API only |  |
 | RetroFlix | Custom API | Yes | 3/3 | API only | Added API stats - Thanks team! |
 | RocketHD | UNIT3D | Yes | 3/6 | API only |  |
 | Samaritano | UNIT3D | No | 3/6 | API only |  |
 | Seedpool | UNIT3D | Yes | 2/3 (3 scraped) | 180min |  |
 | Skip the Commercials | UNIT3D | No | 3/6 | API only |  |
 | SpeedApp | Custom API | Yes | 3/3 | API only | Added API stats - Thanks team! |
-| Traxary | traxary | No | Tracker-served | API only |  |
 | Unwalled | UNIT3D | Yes | 3/5 (4 scraped) | 180min |  |
 | Upload.cx | UNIT3D | No | 3/6 | API only |  |
 | V3X | Custom API | No | 18 stats | API only |  |
+| YemaPT | Custom API | No | 3/3 | API only |  |
 | YUSCENE | UNIT3D | Yes | 3/5 (4 scraped) | 180min |  |
-| Zenith | UNIT3D | Yes | 6/6 | API only | API reworked: extended stats and events, proposed upstream |
+| Zenith | UNIT3D | Yes | 4/4 | API only | API reworked: extended stats and events, proposed upstream |
 <!-- END GENERATED TRACKER TABLE -->
 
 **Stats** is how much of that tracker's *own* promotion ladder Yata can follow from its API — "3/6" means three of the six stats its ranks are based on are reported, so progress toward the other three can't be shown. "(4 scraped)" is the figure with profile scraping on, where the operator permits it. A low number is the tracker's API being incomplete, not Yata failing; the app names the exact missing stats on each tracker's page.
@@ -233,9 +235,13 @@ Trackers with no API that don't welcome scraping (TorrentLeech, IPTorrents, the 
 
 This is a beta: expect rough edges and report anything odd — especially stats that parse wrong, group ladders that have drifted from the def, promotion or pathway estimates that disagree with reality, and anything a tracker operator wants changed about how their site is handled. [What to include in a report](docs/CONTRIBUTING.md#reporting-a-problem).
 
+## The name
+
+Yata is named for two things from Japanese myth: Yatagarasu, the three-legged crow who guided Emperor Jimmu, and Yata no Kagami, the sacred mirror said to reveal the truth. Both suit the app: it guides you on your trackers, and shows you the truth of where you stand, in your stats. That's why the logo is a three-legged crow.
+
 ## Support Yata
 
-Yata is free and always will be. If it's useful to you and you'd like to help keep it going, you can buy me a coffee:
+Yata is free and always will be. If it's useful to you and you'd like to help keep it going, you can buy me a boba tea:
 
 [![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/K4P02AO50X)
 

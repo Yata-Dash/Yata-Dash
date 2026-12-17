@@ -127,7 +127,9 @@
   // that software, so most defs need NOTHING here — say only how you differ:
   //
   //   "api_stats_add":  fields your fork returns on top of the stock set
-  //   "api_stats_omit": stock fields your API does NOT return
+  //   "api_stats_omit": stock fields your API does NOT return (on a
+  //                     gazelle_json tracker, omitting seed_size also saves the
+  //                     community_stats request it comes from)
   //   "api_stats":      the complete set, replacing the type baseline
   //                     (rarely needed — prefer the deltas)
   //   "scrape_stats":   override what the profile page yields; by default
@@ -207,8 +209,8 @@
   // [OPTIONAL — REQUIRED for type "custom"] Describes a non-standard API
   // entirely as data. Omit for unit3d/gazelle_json/gazelle_games/test
   // trackers, or set only what differs (api_key_hint, required_fields; on a
-  // unit3d tracker also field mappings): without a "path" the type's own
-  // fetcher is kept.
+  // unit3d or gazelle_json tracker also field mappings): without a "path" the
+  // type's own fetcher is kept.
   "api": {
     // Endpoint path appended to the base URL. Use {username} when an API
     // needs the configured tracker username in its query; Yata URL-encodes
@@ -226,12 +228,17 @@
     // nothing.
     "base_url": "https://api.tracker.example",
 
-    // One of: "session_cookie", "api_key_query", "api_key_header", "api_key_json_rpc"
+    // One of: "session_cookie", "api_key_query", "api_key_header", "api_key_header_raw", "api_key_json_rpc"
     //   session_cookie — sends "Cookie: <cookie_name>=<user's session cookie>"
     //   api_key_query  — appends "?<api_key_param>=<user's API key>"
     //   api_key_header — sends "Authorization: Bearer <user's API key>"
+    //   api_key_header_raw — sends "Authorization: <user's API key>", with no prefix
     //   api_key_json_rpc — POSTs JSON-RPC 2.0 with the API key as params[0]
     "auth_method": "api_key_query",
+    // [OPTIONAL] The stats request's method: "GET" (the default) or "POST",
+    // sent with an empty body. It works with any auth_method; JSON-RPC always
+    // POSTs, and the group-ladder request is always a GET.
+    "method": "GET",
     // json_rpc_method is required with api_key_json_rpc, cookie_name with
     // session_cookie; a def missing either is skipped when it loads.
     "json_rpc_method": "userInfo",
@@ -243,6 +250,19 @@
     // Set both or neither.
     "success_field": "status",
     "success_value": "success",
+    // [OPTIONAL] With success_field: the path to the tracker's own message,
+    // shown instead of a generic error when the response is refused.
+    "error_message_field": "message",
+
+    // [OPTIONAL, gazelle_json only] Further ajax.php actions to request, for
+    // what a fork reports beside the stock answers: plain names, no parameters.
+    // field_map, sum_fields, sum_bytes_fields, unix_fields, byte_fields and
+    // bool_fields below then work without a "path", and read every answer. Each
+    // path starts with its action ("index" and "user" are always there):
+    // "index.userstats.tokens", "class_progress.actual". They fill only what
+    // Yata doesn't already read from those two. List the fields they give under
+    // capabilities.api_stats_add.
+    "ajax_actions": ["class_progress"],
 
     // Map JSON response paths (dot notation for nesting) → canonical fields.
     // Several paths may name the same field: the first one present, in
@@ -315,6 +335,28 @@
     // countdown every other tracker's events use.
     "event_list": "events.global",
 
+    // [OPTIONAL] The rank, for an API that reports it as an id or in parts
+    // rather than by name. class_field is the path to its value; class_map
+    // turns that value into a group NAME from "groups" below (a number is
+    // matched as its integer form: 3.0 → "3"). A value not in the map gives
+    // no rank.
+    "class_field": "class",
+    // class_fields, instead of class_field, builds the key from several
+    // paths, their values joined by a space: a tier and a level ("silver", 2)
+    // give "silver 2". All of them must be present.
+    "class_fields": ["grade.tier", "grade.level"],
+    "class_map": {
+      "silver 2": "Silver II"
+    },
+
+    // [OPTIONAL] A part as a whole-number percent of its whole: field →
+    // [part path, whole path], rounded down so a rank's threshold on it is
+    // never met early. Nothing when either is missing or the whole is 0. A
+    // group can then require it with min_counts.
+    "percent_fields": {
+      "tree_percent": ["quests.done", "quests.total"]
+    },
+
     // Hint shown under the API key field in the tracker edit modal —
     // tell users where to find their token.
     "api_key_hint": "Preferences > Security > Create Session"
@@ -328,7 +370,13 @@
   // 404 on every refresh is a request spent learning nothing. Fetched
   // best-effort — a promotion nobody can read never fails the whole fetch.
   //
-  // The response carries no name for the event, so "label" supplies one; it
+  // Two response shapes work. A LIST of the running events, each with a "name"
+  // and an "ends_at", as some trackers put in /api/user: name its field in
+  // "list_field" and leave the rest out:
+  //   "events": { "path": "/api/events", "list_field": "active_events" }
+  // Or a flag for one event, as below.
+  //
+  // A flag carries no name for the event, so "label" supplies one; it
   // defaults to the wording these banners have always used (and that the
   // profile scrape reads), so switching a tracker from scraping to this
   // endpoint shows the same sentence it did before.
@@ -368,9 +416,9 @@
     // Leave out for a lifetime count. A tracker that reports both maps the
     // open ones to active_hit_and_runs instead.
     "hit_and_runs_are_current": true,
-    // Concise fine print for rules that do not fit fixed thresholds, such as
-    // size-based seed times, caps, partial-download thresholds, or H&R grace.
-    "note": "Seed time increases with torrent size; see the tracker rules."
+    // One short line, shown as "Details" under the rows the fields above make:
+    // only what they can't say, not the tracker's whole rules page.
+    "note": "Inactivity is measured as 90 days ~OR~ seed 1+ torrent"
   },
 
   // [OPTIONAL] Site-wide requirements to USE the invite system when they are
@@ -379,12 +427,36 @@
   // on every route leaving this tracker — which for such trackers often just
   // says "None". Same min_* fields as group requirements, plus:
   "invite_requirements": {
-    "min_class": "Power User",   // class that must ADDITIONALLY be held (must match a groups entry)
+    // The first class with access to the invite forum, where routes out of
+    // this tracker are offered: NOT the first that can send invites. Must match
+    // a groups entry. Where several tracks open it, use "min_class_any_of" with
+    // the first class of each instead.
+    "min_class": "Power User",
     "min_uploaded": "1 TB",
     "min_ratio": 2.0,
     "min_age": "6M",
     // Free text always shown alongside (extra caveats, sources).
     "note": "Some invite threads additionally require VIP."
+  },
+
+  // [OPTIONAL] A rank held at the same time as the group, such as a class the
+  // member chose or an upload group: a second badge beside the rank's on the
+  // card, the table row and Detail. Display only: no targets, promotion events
+  // or pathways. Its stat is not listed again among the stats.
+  "second_rank": {
+    "field": "class",            // the stat that holds it, as the api mapping names it
+    "label": "Class",            // names it in the badge's hover text
+    "before_rank": false,        // true puts its badge before the rank's
+    // Names and styles for reported values, matched ignoring case. A value not
+    // listed shows as reported, a lowercase slug made readable
+    // (night_owl → Night Owl).
+    "values": [
+      { "match": "night_owl", "name": "Night Owl", "style": { "color": "#3b82f6", "icon": "fas fa-moon" } }
+    ],
+    // The style of a value "values" doesn't style, such as a ladder whose
+    // ranks all look the same. A type can set a second_rank for all its
+    // trackers; one set here replaces the type's whole.
+    "style": { "color": "#00c957", "icon": "fa-solid fa-upload" }
   },
 
   // [OPTIONAL] User groups/classes in ASCENDING rank order (lowest first).
@@ -400,6 +472,11 @@
       // VIP, internal). The progression coach lists each track apart, and what
       // follows a rank is the next one on its own.
       "track": "",
+
+      // [OPTIONAL] true for a rank members buy, with bonus points for example.
+      // Reaching its targets then only means it can be bought, so invite routes
+      // wait until the tracker reports the rank itself.
+      "bought": false,
 
       // Visual style for the badge and styled-username rendering.
       "style": {

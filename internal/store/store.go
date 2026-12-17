@@ -338,8 +338,11 @@ func (d *DB) migrate() error {
 	// An alert may point somewhere — the update notice links to the release.
 	// A column rather than a URL buried in the body, so the panel renders a
 	// deliberate link and never has to guess at what in a body is one.
+	// host is the tracker's address: once it has left the config, the one way to
+	// tell its alerts are an opted-out tracker's.
 	if err := d.addColumns("alerts", map[string]string{
-		"url": "TEXT NOT NULL DEFAULT ''",
+		"url":  "TEXT NOT NULL DEFAULT ''",
+		"host": "TEXT NOT NULL DEFAULT ''",
 	}); err != nil {
 		return err
 	}

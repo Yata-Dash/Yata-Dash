@@ -125,7 +125,7 @@ export async function renderAccountSection(): Promise<void> {
     </div>
     <div class="acct-panel" id="s-acct-disable" hidden>
       <input class="form-input" type="password" id="s-acct-disablepw" placeholder="Current password" autocomplete="current-password" style="max-width:220px"/>
-      ${data.totp_enabled ? `<input class="form-input" type="text" id="s-acct-disablecode" placeholder="Code" inputmode="numeric" autocomplete="one-time-code" maxlength="16" style="max-width:120px"/>` : ''}
+      ${data.totp_enabled ? codeField('s-acct-disablecode') : ''}
       <button type="button" class="btn btn-danger btn-sm" data-click="accountDisable">Confirm &mdash; turn login off</button>
       <button type="button" class="btn btn-ghost btn-sm" data-click="toggleAcctPanel" data-id="s-acct-disable">Cancel</button>
     </div>`;
@@ -134,6 +134,11 @@ export async function renderAccountSection(): Promise<void> {
 }
 
 // ── Two-factor authentication (Settings → General → Account) ─────────────────
+
+/** A second-factor field. It takes a recovery code too, which has letters, so
+ *  it must not ask a phone for its number pad. */
+const codeField = (id: string): string =>
+  `<input class="form-input" type="text" id="${id}" placeholder="2FA or recovery code" autocomplete="one-time-code" maxlength="16" autocapitalize="off" autocorrect="off" spellcheck="false" style="max-width:180px"/>`;
 
 /** Renders the 2FA block in one of its three states: off, mid-enrolment, on. */
 function render2FASection(enabled: boolean, codesLeft?: number): void {
@@ -166,12 +171,13 @@ function render2FASection(enabled: boolean, codesLeft?: number): void {
     </div>
     <div class="acct-panel" id="s-2fa-regen" hidden>
       <input class="form-input" type="password" id="s-2fa-pw" placeholder="Current password" autocomplete="current-password" style="max-width:200px"/>
+      ${codeField('s-2fa-regencode')}
       <button type="button" class="btn btn-primary btn-sm" data-click="twoFactorRegenerate">Generate new codes</button>
       <button type="button" class="btn btn-ghost btn-sm" data-click="toggleAcctPanel" data-id="s-2fa-regen">Cancel</button>
     </div>
     <div class="acct-panel" id="s-2fa-off" hidden>
       <input class="form-input" type="password" id="s-2fa-offpw" placeholder="Current password" autocomplete="current-password" style="max-width:180px"/>
-      <input class="form-input" type="text" id="s-2fa-code" placeholder="Code" inputmode="numeric" autocomplete="one-time-code" maxlength="16" style="max-width:120px"/>
+      ${codeField('s-2fa-code')}
       <button type="button" class="btn btn-danger btn-sm" data-click="twoFactorDisable">Confirm &mdash; turn off</button>
       <button type="button" class="btn btn-ghost btn-sm" data-click="toggleAcctPanel" data-id="s-2fa-off">Cancel</button>
     </div>
@@ -302,15 +308,20 @@ export async function twoFactorDisable(): Promise<void> {
   await renderAccountSection();
 }
 
-/** Issue a fresh set of recovery codes, invalidating the old ones. */
+/** Issue a fresh set of recovery codes, invalidating the old ones. Needs a
+ *  code: each new one works as a second factor. */
 export async function twoFactorRegenerate(): Promise<void> {
   twoFactorError('');
   const pw = acctVal('s-2fa-pw');
-  if (!pw) { twoFactorError('Enter your current password to continue.'); return; }
+  const code = acctVal('s-2fa-regencode').trim();
+  if (!pw || !code) { twoFactorError('Enter your password and a current code.'); return; }
   if (!confirm('Generate new recovery codes?\n\nYour existing codes will stop working immediately.')) return;
-  const { ok, data, status } = await api.authTOTPRegenerateRecovery(pw);
+  const { ok, data, status } = await api.authTOTPRegenerateRecovery(pw, code);
   if (!ok || !data.ok) {
-    twoFactorError(status === 401 ? 'That password is not correct.' : 'Could not generate new recovery codes.');
+    twoFactorError(status === 401 && data.error === 'totp_invalid' ? 'That code is not valid.'
+      : status === 401 ? 'That password is not correct.'
+      : status === 429 ? 'Too many failed attempts. Try again later.'
+      : 'Could not generate new recovery codes.');
     return;
   }
   await renderAccountSection();
