@@ -8,6 +8,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 ### Added
 
+- **AnimeCove**: API only, with its site events.
 - **YemaPT**: API only.
 - **Crumbs**: API only. Its ranks count actual upload, not credit.
 - **Retro Movies Club approved Yata** (API only), and its API now gives join date, seed size, average seed time, uploads, unread mail and notifications, and events.
@@ -33,6 +34,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 ### Fixed
 
+- **Sizes an API writes with a non-breaking space count** towards targets and totals.
 - **Prowlarr import no longer saves `********` as an API key**: Prowlarr hides the keys of its built-in indexers, so those are marked and left for you to enter.
 - **Recovery codes can be typed on a phone**: their fields no longer bring up a number pad without letters.
 - **No made-up ratio or buffer**: a tracker whose answer leaves out the download count no longer shows ∞ and its whole upload as buffer.

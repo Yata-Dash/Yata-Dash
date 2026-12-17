@@ -514,25 +514,25 @@ type ExtendedStatsSpec struct {
 	ByteFields []string `json:"byte_fields,omitempty"`
 }
 
-// EventsSpec declares an endpoint reporting one site-wide event — a flag
-// saying whether it is running and, usually, when it ends.
+// EventsSpec declares an endpoint reporting site-wide events, in one of the two
+// shapes seen in the wild: a flag for a single event
+// ({"is_global_free_leech": true, "global_free_leech_until": "…"}), or a list
+// of the running ones (ListField), the same list other trackers put in
+// /api/user's active_events.
 //
-// Deliberately a single on/off event rather than UNIT3D's richer structured
-// list: the endpoint that exists in the wild answers exactly that
-// ({"is_global_free_leech": true, "global_free_leech_until": "…"}), and a
-// tracker with the richer list already reports it through /api/user, where
-// normalizeActiveEvents reads it.
-//
-// The event has no name in the response, so Label supplies one. It defaults to
+// A flagged event has no name in the response, so Label supplies one. It defaults to
 // the wording these banners have carried for years, which is also what the
 // profile scrape has been reading — so a tracker switching from scraping to
 // this endpoint shows the same sentence it always did.
 type EventsSpec struct {
 	// Path is appended to the tracker base URL.
 	Path string `json:"path"`
+	// ListField is the response field holding the LIST of running events, each
+	// with its own name and end time. With it the fields below aren't used.
+	ListField string `json:"list_field,omitempty"`
 	// ActiveField is the boolean (or truthy) response field saying whether the
 	// event is running right now.
-	ActiveField string `json:"active_field"`
+	ActiveField string `json:"active_field,omitempty"`
 	// UntilField is the response field carrying the end time. Optional: an
 	// event with no end still shows, just without a countdown.
 	UntilField string `json:"until_field,omitempty"`
