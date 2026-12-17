@@ -31,6 +31,9 @@ type Alert struct {
 	// URL is an optional place to go — "" for most alerts.
 	URL    string `json:"url,omitempty"`
 	ReadAt int64  `json:"read_at"`
+	// Host is the tracker's address, to tell whether it has opted out once it
+	// has left the config. AddAlert stores it; the listings leave it out.
+	Host string `json:"-"`
 }
 
 // AddAlert records one alert, unless an unread one for the same rule and
@@ -53,9 +56,9 @@ func (d *DB) AddAlert(a Alert) error {
 	// and a duplicate row in a worklist is exactly what the guard exists to
 	// prevent — so the second insert is dropped rather than raced for.
 	_, err := d.sql.Exec(
-		`INSERT OR IGNORE INTO alerts (at, rule_id, rule_name, tracker_id, tracker_name, title, body, url, read_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0)`,
-		a.At, a.RuleID, a.RuleName, a.TrackerID, a.TrackerName, a.Title, a.Body, a.URL)
+		`INSERT OR IGNORE INTO alerts (at, rule_id, rule_name, tracker_id, tracker_name, title, body, url, host, read_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+		a.At, a.RuleID, a.RuleName, a.TrackerID, a.TrackerName, a.Title, a.Body, a.URL, a.Host)
 	return err
 }
 
@@ -236,8 +239,8 @@ func (d *DB) DeleteAlert(id int64) error {
 	return err
 }
 
-// AlertOrigin is a tracker some alerts are about. Host is its address, kept
-// with them once it has left the config and "" until then.
+// AlertOrigin is a tracker some alerts are about. Host is its address, "" for
+// alerts raised before Yata kept it.
 type AlertOrigin struct {
 	TrackerID, TrackerName, Host string
 }

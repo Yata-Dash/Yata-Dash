@@ -269,6 +269,83 @@ func TestTrackerOptsOutAfterItsRemoval(t *testing.T) {
 	}
 }
 
+// TestAlertsKnowTheirTrackersAddress: an alert has its tracker's address from
+// the start, or, raised before Yata kept it, from the next time Yata starts. So
+// it can be found under a name of the user's own even if nothing was stored
+// when the tracker was removed.
+func TestAlertsKnowTheirTrackersAddress(t *testing.T) {
+	d := optOutDeps(t, `[]`)
+	// The fixture's alerts have no address; the next one is recorded with it.
+	ForgetOptedOutAlerts(d)
+	if err := d.Cfg.AddTracker(models.Tracker{ID: "hand2", Name: "My Pier", URL: "https://silentpier.invalid/b", Type: models.TypeManual}); err != nil {
+		t.Fatal(err)
+	}
+	NewAlertRecorder(d).RecordAlert("r", "Rule", "hand2", "My Pier", "t", "")
+	for _, id := range []string{"hand1", "hand2"} {
+		if err := d.Cfg.DeleteTracker(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d.Reg = optOutDeps(t, harborAndPier).Reg
+	ForgetOptedOutAlerts(d)
+	body := getJSON(t, d, "/api/alerts")
+	if strings.Contains(body, "My Pier") || !strings.Contains(body, "on1") {
+		t.Errorf("want every alert but those of the tracker that has since opted out: %s", body)
+	}
+}
+
+// whileRemovalsWait runs a request that has to wait for an alert being
+// recorded, and calls during while it waits.
+func whileRemovalsWait(t *testing.T, d *Deps, r *http.Request, during func()) {
+	t.Helper()
+	removals.RLock()
+	done := make(chan int, 1)
+	go func() {
+		rec := httptest.NewRecorder()
+		NewRouter(d).ServeHTTP(rec, r)
+		done <- rec.Code
+	}()
+	for end := time.Now().Add(10 * time.Second); len(done) == 0 && removals.TryRLock(); time.Sleep(time.Millisecond) {
+		removals.RUnlock()
+		if time.Now().After(end) {
+			break
+		}
+	}
+	if len(done) > 0 {
+		t.Errorf("%s %s didn't wait for the alert being recorded", r.Method, r.URL)
+	}
+	during()
+	removals.RUnlock()
+	if code := <-done; code != http.StatusOK {
+		t.Fatalf("%s %s = %d", r.Method, r.URL, code)
+	}
+}
+
+// TestAlertsKeepTheAddressRemoved: the address kept is the one the tracker had
+// when it was removed, and an import waits for an alert being recorded, as a
+// removal does.
+func TestAlertsKeepTheAddressRemoved(t *testing.T) {
+	move := func(t *testing.T, d *Deps) func() {
+		return func() {
+			if err := d.Cfg.UpdateTracker("on1", func(tr *models.Tracker) { tr.URL = "https://silentpier.invalid" }); err != nil {
+				t.Error(err)
+			}
+		}
+	}
+	for _, r := range []*http.Request{
+		httptest.NewRequest(http.MethodDelete, "/api/trackers/on1", nil),
+		httptest.NewRequest(http.MethodPost, "/api/config/import", strings.NewReader(`{"trackers":[],"settings":{}}`)),
+	} {
+		d := optOutDeps(t, `[]`)
+		whileRemovalsWait(t, d, r, move(t, d))
+		d.Reg = optOutDeps(t, harborAndPier).Reg
+		ForgetOptedOutAlerts(d)
+		if body := getJSON(t, d, "/api/alerts"); strings.Contains(body, "on1") {
+			t.Errorf("%s: the alert was kept under the tracker's earlier address: %s", r.Method, body)
+		}
+	}
+}
+
 // TestHistoryOfATrackerLeftOutOfAnImport: an import keeps the history of the
 // trackers it leaves out, but nothing can tell any more whether one has opted
 // out, so no endpoint returns it.
@@ -311,6 +388,45 @@ func TestOptedOutTrackerCannotBeChanged(t *testing.T) {
 	}
 	if got, _ := d.Cfg.Tracker("gone1"); got.URL != "https://quietharbor.invalid" || got.LastLoginAt != "" {
 		t.Errorf("it was changed all the same: %+v", got)
+	}
+}
+
+// slowBody is a request body that takes long enough to arrive for something
+// else to happen first.
+type slowBody struct {
+	*strings.Reader
+	first func()
+}
+
+func (b *slowBody) Read(p []byte) (int, error) {
+	if b.first != nil {
+		b.first()
+		b.first = nil
+	}
+	return b.Reader.Read(p)
+}
+
+// TestChangeChecksTheTrackerItSaves: a tracker moved to an opted-out address
+// while the request was still coming in is refused too.
+func TestChangeChecksTheTrackerItSaves(t *testing.T) {
+	for _, r := range []struct{ method, path, body string }{
+		{http.MethodPut, "/api/trackers/on1", `{"url":"https://allowed.invalid"}`},
+		{http.MethodPost, "/api/trackers/on1/logged-in", `{}`},
+	} {
+		d := optOutDeps(t, harborAndPier)
+		body := &slowBody{strings.NewReader(r.body), func() {
+			if err := d.Cfg.UpdateTracker("on1", func(tr *models.Tracker) { tr.URL = "https://silentpier.invalid" }); err != nil {
+				t.Error(err)
+			}
+		}}
+		rec := httptest.NewRecorder()
+		NewRouter(d).ServeHTTP(rec, httptest.NewRequest(r.method, r.path, body))
+		if rec.Code != http.StatusForbidden {
+			t.Errorf("%s %s = %d %s, want 403", r.method, r.path, rec.Code, rec.Body)
+		}
+		if got, _ := d.Cfg.Tracker("on1"); got.URL != "https://silentpier.invalid" || got.LastLoginAt != "" {
+			t.Errorf("%s %s changed it all the same: %+v", r.method, r.path, got)
+		}
 	}
 }
 

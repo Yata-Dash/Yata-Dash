@@ -62,6 +62,23 @@ func exportConfig(d *Deps) http.HandlerFunc {
 	}
 }
 
+// replaceConfig imports a config and settles the alerts of the trackers it
+// leaves out. As when one tracker is removed, no alert is recorded meanwhile.
+func replaceConfig(d *Deps, data []byte) error {
+	removals.Lock()
+	defer removals.Unlock()
+	before := d.Cfg.Trackers()
+	if err := d.Cfg.Import(data); err != nil {
+		return err
+	}
+	for _, t := range before {
+		if _, kept := d.Cfg.Tracker(t.ID); !kept {
+			keepAlerts(d, t)
+		}
+	}
+	return nil
+}
+
 // importConfig replaces the entire config with the uploaded JSON (the current
 // config is backed up first by the manager). Server host/port changes take
 // effect on the next restart.
@@ -72,16 +89,10 @@ func importConfig(d *Deps) http.HandlerFunc {
 			jsonError(w, "read_error", http.StatusBadRequest)
 			return
 		}
-		before := d.Cfg.Trackers()
-		if err := d.Cfg.Import(data); err != nil {
+		if err := replaceConfig(d, data); err != nil {
 			d.logWarnf("config: import rejected — %v", err)
 			jsonError(w, err.Error(), http.StatusBadRequest)
 			return
-		}
-		for _, t := range before {
-			if _, kept := d.Cfg.Tracker(t.ID); !kept {
-				keepAlerts(d, t)
-			}
 		}
 		MoveTrackers(d)
 		// Re-sync derived state from the new config (the manual stats layer:
