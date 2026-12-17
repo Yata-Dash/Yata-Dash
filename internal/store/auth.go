@@ -176,21 +176,43 @@ func (d *DB) EnableTOTP(secret string, step int64, hashes []string, now time.Tim
 // ReplaceRecoveryCodes swaps the whole set for a freshly generated one. Codes
 // are stored hashed; the caller shows the plaintext once and then forgets it.
 func (d *DB) ReplaceRecoveryCodes(hashes []string, now time.Time) error {
+	_, err := d.replaceRecoveryCodes("", hashes, now)
+	return err
+}
+
+// ReplaceRecoveryCodesSpending spends the unused code spend and swaps in the
+// new set in one transaction, reporting whether spend matched. A failed write
+// leaves spend unused, so it still works for another try.
+func (d *DB) ReplaceRecoveryCodesSpending(spend string, hashes []string, now time.Time) (bool, error) {
+	return d.replaceRecoveryCodes(spend, hashes, now)
+}
+
+func (d *DB) replaceRecoveryCodes(spend string, hashes []string, now time.Time) (bool, error) {
 	tx, err := d.sql.Begin()
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer tx.Rollback()
+	if spend != "" {
+		res, err := tx.Exec(
+			`UPDATE recovery_codes SET used_at = ? WHERE hash = ? AND used_at = 0`, now.Unix(), spend)
+		if err != nil {
+			return false, err
+		}
+		if n, err := res.RowsAffected(); err != nil || n != 1 {
+			return false, err
+		}
+	}
 	if _, err := tx.Exec(`DELETE FROM recovery_codes`); err != nil {
-		return err
+		return false, err
 	}
 	for _, h := range hashes {
 		if _, err := tx.Exec(
 			`INSERT INTO recovery_codes (hash, created_at) VALUES (?, ?)`, h, now.Unix()); err != nil {
-			return err
+			return false, err
 		}
 	}
-	return tx.Commit()
+	return true, tx.Commit()
 }
 
 // UseRecoveryCode consumes an unused code by hash, reporting whether it matched.

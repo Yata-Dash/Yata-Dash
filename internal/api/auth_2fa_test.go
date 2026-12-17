@@ -2,16 +2,20 @@ package api
 
 import (
 	"bytes"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
+
+	"github.com/Yata-Dash/Yata-Dash/internal/store"
 )
 
 // authPost drives one auth endpoint through the router, carrying the session
@@ -652,5 +656,49 @@ func TestConcurrentSetupHasOneWinner(t *testing.T) {
 	}
 	if u, _, _ := d.DB.GetUser(); u.Username != winners[0] {
 		t.Fatalf("account belongs to %q, but %q was told it had won", u.Username, winners[0])
+	}
+}
+
+// A renewal whose write fails must leave the recovery code it was given
+// unspent: it may be the account's last way past 2FA.
+func TestFailedRenewalKeepsTheRecoveryCode(t *testing.T) {
+	resetTestLimiter()
+	d := testDeps(t)
+	path := filepath.Join(t.TempDir(), "yata.db")
+	db, err := store.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	d.DB = db
+	router := NewRouter(d)
+	const pw = "correct horse battery"
+	_, codes, cookie := enrol2FA(t, d, router, pw, quickAccount(t, d, pw))
+
+	raw, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	if _, err := raw.Exec(`CREATE TRIGGER fail_recovery BEFORE INSERT ON recovery_codes
+		BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
+		t.Fatal(err)
+	}
+	renew := func() int {
+		t.Helper()
+		status, _, _ := authPost(t, router, "/api/auth/totp/recovery", authCreds{Password: pw, Code: codes[0]}, cookie)
+		return status
+	}
+	if status := renew(); status != http.StatusInternalServerError {
+		t.Fatalf("with the write failing: want 500, got %d", status)
+	}
+	if left, _ := d.DB.RecoveryCodesLeft(); left != recoveryCodeCount {
+		t.Fatalf("a failed renewal spent a code: %d left, want %d", left, recoveryCodeCount)
+	}
+	if _, err := raw.Exec(`DROP TRIGGER fail_recovery`); err != nil {
+		t.Fatal(err)
+	}
+	if status := renew(); status != http.StatusOK {
+		t.Fatalf("the same code after the failure: want 200, got %d", status)
 	}
 }

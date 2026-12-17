@@ -173,7 +173,25 @@ func totpRegenerateRecovery(d *Deps) http.HandlerFunc {
 		if !requireSession(d, w, r) {
 			return
 		}
-		u, ok := verifyAccountHolder(d, w, r, decodeCreds(r), "recovery code regeneration", true)
+		// Made before the check, so nothing is spent if this fails.
+		codes, hashes, err := newRecoveryCodes()
+		if err != nil {
+			jsonError(w, "secret_error", http.StatusInternalServerError)
+			return
+		}
+		// A recovery code is spent in the same write that replaces the set, so
+		// a failed write leaves it working: it may be the account's last one.
+		replaced := false
+		spend := func(u store.User, code string, now time.Time) (bool, error) {
+			if !looksLikeRecoveryCode(code) {
+				ok, _, err := consumeSecondFactor(d, u, code, now)
+				return ok, err
+			}
+			ok, err := d.DB.ReplaceRecoveryCodesSpending(hashRecoveryCode(code), hashes, now)
+			replaced = ok && err == nil
+			return ok, err
+		}
+		u, ok := verifyAccountHolderSpending(d, w, r, decodeCreds(r), "recovery code regeneration", spend)
 		if !ok {
 			return
 		}
@@ -181,14 +199,11 @@ func totpRegenerateRecovery(d *Deps) http.HandlerFunc {
 			jsonError(w, "totp_not_enabled", http.StatusBadRequest)
 			return
 		}
-		codes, hashes, err := newRecoveryCodes()
-		if err != nil {
-			jsonError(w, "secret_error", http.StatusInternalServerError)
-			return
-		}
-		if err := d.DB.ReplaceRecoveryCodes(hashes, time.Now()); err != nil {
-			jsonError(w, "store_error", http.StatusInternalServerError)
-			return
+		if !replaced {
+			if err := d.DB.ReplaceRecoveryCodes(hashes, time.Now()); err != nil {
+				jsonError(w, "store_error", http.StatusInternalServerError)
+				return
+			}
 		}
 		d.logInfof("auth: two-factor recovery codes regenerated")
 		jsonOK(w, map[string]any{"ok": true, "recovery_codes": codes})
