@@ -310,11 +310,7 @@ func createTracker(d *Deps) http.HandlerFunc {
 		}
 		// Respect tracker opt-outs: sites on the opt-out list have asked not
 		// to be supported by this app and cannot be added.
-		if entry, opted := d.Reg.OptOut(*p.URL); opted {
-			jsonStatus(w, http.StatusForbidden, map[string]any{
-				"error":   "tracker_opted_out",
-				"opt_out": entry,
-			})
+		if refuseOptedOut(w, d, *p.URL) {
 			return
 		}
 		t := models.Tracker{
@@ -387,6 +383,9 @@ func applyScrapeDefault(d *Deps, t *models.Tracker, approval string, explicit bo
 func updateTracker(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := chi.URLParam(r, "id")
+		if t, ok := d.Cfg.Tracker(id); ok && refuseOptedOut(w, d, t.URL) {
+			return
+		}
 		var p trackerPayload
 		if err := json.NewDecoder(r.Body).Decode(&p); err != nil {
 			jsonError(w, "invalid JSON", http.StatusBadRequest)
@@ -482,6 +481,9 @@ func resolveLoginTime(p loginPayload, now time.Time) (string, bool, error) {
 func recordLogin(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		id := chi.URLParam(r, "id")
+		if t, ok := d.Cfg.Tracker(id); ok && refuseOptedOut(w, d, t.URL) {
+			return
+		}
 		var p loginPayload
 		// A body is optional — no body at all means "now" — but "optional" has
 		// to be decided by DECODING, not by Content-Length. A chunked request
@@ -687,8 +689,8 @@ func deleteTracker(d *Deps) http.HandlerFunc {
 		err := d.DB.RemoveTracker(id,
 			func() error { taken, cfgErr = d.Cfg.RemoveTracker(id); return cfgErr },
 			func() error { return d.Cfg.AddTracker(taken) })
-		if optedOut(d, t) && (err == nil || errors.Is(err, store.ErrRemovalPending)) {
-			forgetAlerts(d, id)
+		if err == nil || errors.Is(err, store.ErrRemovalPending) {
+			keepAlerts(d, t)
 		}
 		switch {
 		case errors.Is(err, store.ErrRemovalPending):

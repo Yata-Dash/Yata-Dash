@@ -72,15 +72,15 @@ func importConfig(d *Deps) http.HandlerFunc {
 			jsonError(w, "read_error", http.StatusBadRequest)
 			return
 		}
-		hidden := hiddenIDs(d)
+		before := d.Cfg.Trackers()
 		if err := d.Cfg.Import(data); err != nil {
 			d.logWarnf("config: import rejected — %v", err)
 			jsonError(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		for _, id := range hidden {
-			if _, kept := d.Cfg.Tracker(id); !kept {
-				forgetAlerts(d, id)
+		for _, t := range before {
+			if _, kept := d.Cfg.Tracker(t.ID); !kept {
+				keepAlerts(d, t)
 			}
 		}
 		MoveTrackers(d)
@@ -135,14 +135,15 @@ func exportHistoryCSV(d *Deps) http.HandlerFunc {
 			jsonError(w, "history_error", http.StatusInternalServerError)
 			return
 		}
-		hidden := hiddenIDs(d)
-		points = slices.DeleteFunc(points, func(p store.HistoryPoint) bool { return slices.Contains(hidden, p.TrackerID) })
-
 		// tracker id → display name
 		names := map[string]string{}
-		for _, t := range d.Cfg.Trackers() {
+		for _, t := range shownTrackers(d) {
 			names[t.ID] = trackerLabel(d, t)
 		}
+		points = slices.DeleteFunc(points, func(p store.HistoryPoint) bool {
+			_, shown := names[p.TrackerID]
+			return !shown
+		})
 
 		// (tracker, day) → field → value; collect the set of fields seen.
 		type key struct {
@@ -195,11 +196,7 @@ func exportHistoryCSV(d *Deps) http.HandlerFunc {
 		for _, k := range keys {
 			rec := make([]string, 0, len(fields)+2)
 			rec = append(rec, time.Unix(k.day, 0).UTC().Format("2006-01-02"))
-			name := names[k.id]
-			if name == "" {
-				name = k.id
-			}
-			rec = append(rec, name)
+			rec = append(rec, names[k.id])
 			vals := rowMap[k]
 			for _, f := range fields {
 				if v, ok := vals[f]; ok {

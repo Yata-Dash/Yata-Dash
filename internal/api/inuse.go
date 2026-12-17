@@ -1,6 +1,12 @@
 package api
 
-import "github.com/Yata-Dash/Yata-Dash/internal/models"
+import (
+	"net/http"
+	"strings"
+
+	"github.com/Yata-Dash/Yata-Dash/internal/models"
+	"github.com/Yata-Dash/Yata-Dash/internal/store"
+)
 
 // optedOut reports whether a tracker's operator has asked not to be supported
 // (defs/optout.json). Yata then shows nothing of it, what it stored earlier
@@ -26,8 +32,20 @@ func shownTracker(d *Deps, id string) (models.Tracker, bool) {
 	return t, true
 }
 
-// hiddenIDs is every opted-out tracker's id, for leaving out of stored data
-// that is read by id.
+// shownIDs is the id of every tracker Yata shows, for picking rows out of
+// stored data. A row whose tracker has left the config isn't shown either:
+// with its address gone, nothing could tell whether it has opted out.
+func shownIDs(d *Deps) map[string]bool {
+	out := map[string]bool{}
+	for _, t := range shownTrackers(d) {
+		out[t.ID] = true
+	}
+	return out
+}
+
+// hiddenIDs is every opted-out tracker's id, for leaving out of the alerts.
+// Those of a tracker that has left the config are kept, and shown, until it
+// opts out (see ForgetOptedOutAlerts).
 func hiddenIDs(d *Deps) []string {
 	var out []string
 	for _, t := range d.Cfg.Trackers() {
@@ -38,9 +56,67 @@ func hiddenIDs(d *Deps) []string {
 	return out
 }
 
-// forgetAlerts deletes an opted-out tracker's alerts once it is gone from the
-// config. Any other tracker's outlive it, but these name one Yata must not
-// show, and with its address gone nothing would hide them.
+// refuseOptedOut answers a request to add or change a tracker at an address
+// whose operator has opted out, and reports whether it did. Changing one could
+// otherwise move its stored stats to an address Yata shows.
+func refuseOptedOut(w http.ResponseWriter, d *Deps, url string) bool {
+	entry, opted := d.Reg.OptOut(url)
+	if opted {
+		jsonStatus(w, http.StatusForbidden, map[string]any{
+			"error":   "tracker_opted_out",
+			"opt_out": entry,
+		})
+	}
+	return opted
+}
+
+// keepAlerts settles the alerts of a tracker that has just left the config.
+// They outlive it, with its address, so they can still be found if it opts out
+// later. An opted-out one's are deleted: they name a tracker Yata must not show.
+func keepAlerts(d *Deps, t models.Tracker) {
+	if optedOut(d, t) {
+		forgetAlerts(d, t.ID)
+		return
+	}
+	if err := d.DB.SetAlertsHost(t.ID, hostOfURL(strings.TrimSpace(t.URL))); err != nil {
+		d.logErrorf("alerts: could not keep the address of the removed tracker %s: %v", t.ID, err)
+	}
+}
+
+// ForgetOptedOutAlerts deletes the alerts of trackers that have opted out since
+// they left the config. It runs whenever the opt-out list may have changed: at
+// startup and when the definitions are reloaded.
+func ForgetOptedOutAlerts(d *Deps) {
+	if len(d.Reg.OptOuts()) == 0 {
+		return
+	}
+	origins, err := d.DB.AlertOrigins()
+	if err != nil {
+		d.logErrorf("alerts: could not look for those of opted-out trackers: %v", err)
+		return
+	}
+	for _, o := range origins {
+		if _, kept := d.Cfg.Tracker(o.TrackerID); !kept && optedOutOrigin(d, o) {
+			forgetAlerts(d, o.TrackerID)
+		}
+	}
+}
+
+// optedOutOrigin reports whether an alert came from an opted-out tracker: by
+// its address, or by its name if it was removed before Yata kept that.
+func optedOutOrigin(d *Deps, o store.AlertOrigin) bool {
+	if o.Host != "" {
+		_, opted := d.Reg.OptOut(o.Host)
+		return opted
+	}
+	for _, e := range d.Reg.OptOuts() {
+		if strings.EqualFold(o.TrackerName, e.Name) || strings.EqualFold(o.TrackerName, e.Host) {
+			return true
+		}
+	}
+	return false
+}
+
 func forgetAlerts(d *Deps, trackerID string) {
 	if err := d.DB.DeleteAlertsOf(trackerID); err != nil {
 		d.logErrorf("alerts: could not delete those of the opted-out tracker %s: %v", trackerID, err)

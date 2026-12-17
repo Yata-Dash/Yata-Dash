@@ -236,6 +236,37 @@ func (d *DB) DeleteAlert(id int64) error {
 	return err
 }
 
+// AlertOrigin is a tracker some alerts are about. Host is its address, kept
+// with them once it has left the config and "" until then.
+type AlertOrigin struct {
+	TrackerID, TrackerName, Host string
+}
+
+// AlertOrigins lists the trackers the alerts are about, once for each name and
+// address they were filed under.
+func (d *DB) AlertOrigins() ([]AlertOrigin, error) {
+	rows, err := d.sql.Query(`SELECT DISTINCT tracker_id, tracker_name, host FROM alerts WHERE tracker_id != ''`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []AlertOrigin
+	for rows.Next() {
+		var o AlertOrigin
+		if err := rows.Scan(&o.TrackerID, &o.TrackerName, &o.Host); err != nil {
+			return nil, err
+		}
+		out = append(out, o)
+	}
+	return out, rows.Err()
+}
+
+// SetAlertsHost keeps a tracker's address with its alerts.
+func (d *DB) SetAlertsHost(trackerID, host string) error {
+	_, err := d.sql.Exec(`UPDATE alerts SET host = ? WHERE tracker_id = ?`, host, trackerID)
+	return err
+}
+
 // DeleteAlertsOf removes every alert about one tracker.
 func (d *DB) DeleteAlertsOf(trackerID string) error {
 	_, err := d.sql.Exec(`DELETE FROM alerts WHERE tracker_id = ?`, trackerID)

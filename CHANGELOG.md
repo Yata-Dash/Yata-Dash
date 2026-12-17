@@ -23,7 +23,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 - **Prowlarr import**: paste a key Prowlarr hides right into the list. Usenet indexers are no longer listed.
 - **Zenith's new ranks**: after Explorer, a seed size path and an upload path, with no ratio to keep.
 - **Shorter rule details**: one line for each tracker, without what the rows above it already say.
-- **A tracker that opts out of Yata is no longer shown**, its old history included, even if you added it by hand: only a row to delete it stays in Settings → Trackers.
+- **A tracker that opts out of Yata is no longer shown**, its old history and alerts included, even if you added it by hand: only a row to delete it stays in Settings → Trackers.
 - **A tracker that has shut down counts as disabled**: out of the totals, pathways and digest, and shown under the Disabled filter. `GET /api/summary` totals leave out disabled trackers too, as the dashboard's do.
 
 ### Security

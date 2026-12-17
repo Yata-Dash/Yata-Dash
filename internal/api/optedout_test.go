@@ -233,6 +233,87 @@ func TestDeletedOptedOutTrackerLeavesNoAlerts(t *testing.T) {
 	}
 }
 
+// TestTrackerOptsOutAfterItsRemoval: the alerts a removed tracker left behind go
+// when it opts out, found by its address, or by its name for those left before
+// Yata kept the address.
+func TestTrackerOptsOutAfterItsRemoval(t *testing.T) {
+	d := optOutDeps(t, `[]`)
+	router := NewRouter(d)
+	rec := httptest.NewRecorder()
+	router.ServeHTTP(rec, httptest.NewRequest(http.MethodDelete, "/api/trackers/gone1", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("delete = %d %s", rec.Code, rec.Body)
+	}
+	if rec := postJSON(t, router, "/api/config/import", `{"trackers":[],"settings":{}}`); rec.Code != http.StatusOK {
+		t.Fatalf("import = %d %s", rec.Code, rec.Body)
+	}
+	if err := d.DB.AddAlert(store.Alert{At: time.Now().Unix(), RuleID: "r", TrackerID: "old1", TrackerName: "Quiet Harbor", Title: "t"}); err != nil {
+		t.Fatal(err)
+	}
+	if body := getJSON(t, d, "/api/alerts"); !strings.Contains(body, "gone1") || !strings.Contains(body, "hand1") {
+		t.Fatalf("a removed tracker's alerts should stay until it opts out: %s", body)
+	}
+
+	d.Reg = optOutDeps(t, harborAndPier).Reg
+	if rec := postJSON(t, NewRouter(d), "/api/defs/reload", ""); rec.Code != http.StatusOK {
+		t.Fatalf("reload = %d %s", rec.Code, rec.Body)
+	}
+	body := getJSON(t, d, "/api/alerts")
+	for _, mark := range append([]string{"old1"}, optedOutMarks...) {
+		if strings.Contains(body, mark) {
+			t.Errorf("the alert of a tracker that has since opted out is still there (%s): %s", mark, body)
+		}
+	}
+	if !strings.Contains(body, `"tracker_id":"on1"`) {
+		t.Errorf("another removed tracker's alert went too: %s", body)
+	}
+}
+
+// TestHistoryOfATrackerLeftOutOfAnImport: an import keeps the history of the
+// trackers it leaves out, but nothing can tell any more whether one has opted
+// out, so no endpoint returns it.
+func TestHistoryOfATrackerLeftOutOfAnImport(t *testing.T) {
+	d := optOutDeps(t, harborAndPier)
+	config := `{"trackers":[{"id":"on1","name":"OnSite","url":"https://onsite.invalid","type":"unit3d","enabled":true}],"settings":{}}`
+	if rec := postJSON(t, NewRouter(d), "/api/config/import", config); rec.Code != http.StatusOK {
+		t.Fatalf("import = %d %s", rec.Code, rec.Body)
+	}
+	for path, on := range map[string]string{
+		"/api/history/series?range=all&granularity=fine&fields=uploaded,uptime,rank":                      "on1",
+		"/api/history/series?range=all&granularity=fine&fields=uploaded,uptime,rank&trackers=gone1,hand1": "",
+		"/api/history/export.csv": "OnSite",
+	} {
+		body := getJSON(t, d, path)
+		if !strings.Contains(body, on) {
+			t.Errorf("%s lost the tracker that was kept: %s", path, body)
+		}
+		for _, mark := range optedOutMarks {
+			if strings.Contains(body, mark) {
+				t.Errorf("%s shows a tracker that left the config (%s): %s", path, mark, body)
+			}
+		}
+	}
+}
+
+// TestOptedOutTrackerCannotBeChanged: given another address, its stored stats
+// would be shown under it.
+func TestOptedOutTrackerCannotBeChanged(t *testing.T) {
+	d := optOutDeps(t, harborAndPier)
+	for _, r := range []struct{ method, path, body string }{
+		{http.MethodPut, "/api/trackers/gone1", `{"url":"https://allowed.invalid"}`},
+		{http.MethodPost, "/api/trackers/gone1/logged-in", ""},
+	} {
+		rec := httptest.NewRecorder()
+		NewRouter(d).ServeHTTP(rec, httptest.NewRequest(r.method, r.path, strings.NewReader(r.body)))
+		if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "tracker_opted_out") {
+			t.Errorf("%s %s = %d %s, want 403 tracker_opted_out", r.method, r.path, rec.Code, rec.Body)
+		}
+	}
+	if got, _ := d.Cfg.Tracker("gone1"); got.URL != "https://quietharbor.invalid" || got.LastLoginAt != "" {
+		t.Errorf("it was changed all the same: %+v", got)
+	}
+}
+
 // TestOptedOutSiteUnderAnother: a login on an opted-out site isn't recorded
 // for the tracker whose site it is a subdomain of.
 func TestOptedOutSiteUnderAnother(t *testing.T) {
