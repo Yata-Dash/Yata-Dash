@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -659,46 +660,95 @@ func TestConcurrentSetupHasOneWinner(t *testing.T) {
 	}
 }
 
-// A renewal whose write fails must leave the recovery code it was given
-// unspent: it may be the account's last way past 2FA.
-func TestFailedRenewalKeepsTheRecoveryCode(t *testing.T) {
-	resetTestLimiter()
-	d := testDeps(t)
-	path := filepath.Join(t.TempDir(), "yata.db")
-	db, err := store.Open(path)
-	if err != nil {
-		t.Fatal(err)
+// Whatever a recovery code was given for, a write that then fails must leave
+// it unspent: it may be the account's last way past 2FA.
+func TestFailedWriteKeepsTheRecoveryCode(t *testing.T) {
+	failOn := func(table, op string) (string, string) {
+		name := "fail_" + table
+		return fmt.Sprintf(`CREATE TRIGGER %s BEFORE %s ON %s
+			BEGIN SELECT RAISE(ABORT, 'disk full'); END`, name, op, table), "DROP TRIGGER " + name
 	}
-	t.Cleanup(func() { db.Close() })
-	d.DB = db
-	router := NewRouter(d)
-	const pw = "correct horse battery"
-	_, codes, cookie := enrol2FA(t, d, router, pw, quickAccount(t, d, pw))
+	for _, c := range []struct {
+		name, path string
+		username   bool   // login asks for it
+		table, op  string // the write made to fail
+		wantErr    string
+	}{
+		{name: "login", path: "/api/auth/login", username: true, table: "sessions", op: "INSERT", wantErr: "store_error"},
+		{name: "new recovery codes", path: "/api/auth/totp/recovery", table: "recovery_codes", op: "INSERT", wantErr: "store_error"},
+		{name: "2FA off", path: "/api/auth/totp/disable", table: "auth", op: "UPDATE", wantErr: "store_error"},
+		{name: "account removal", path: "/api/auth/disable", table: "auth", op: "DELETE", wantErr: "store_error"},
+		{name: "config export", path: "/api/config/export", wantErr: "read_error"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			resetTestLimiter()
+			d := testDeps(t)
+			path := filepath.Join(t.TempDir(), "yata.db")
+			db, err := store.Open(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { db.Close() })
+			d.DB = db
+			router := NewRouter(d)
+			const pw = "correct horse battery"
+			_, codes, cookie := enrol2FA(t, d, router, pw, quickAccount(t, d, pw))
+			creds := authCreds{Password: pw, Code: codes[0]}
+			if c.username {
+				creds.Username = "alice"
+			}
 
-	raw, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer raw.Close()
-	if _, err := raw.Exec(`CREATE TRIGGER fail_recovery BEFORE INSERT ON recovery_codes
-		BEGIN SELECT RAISE(ABORT, 'disk full'); END`); err != nil {
-		t.Fatal(err)
-	}
-	renew := func() int {
-		t.Helper()
-		status, _, _ := authPost(t, router, "/api/auth/totp/recovery", authCreds{Password: pw, Code: codes[0]}, cookie)
-		return status
-	}
-	if status := renew(); status != http.StatusInternalServerError {
-		t.Fatalf("with the write failing: want 500, got %d", status)
-	}
-	if left, _ := d.DB.RecoveryCodesLeft(); left != recoveryCodeCount {
-		t.Fatalf("a failed renewal spent a code: %d left, want %d", left, recoveryCodeCount)
-	}
-	if _, err := raw.Exec(`DROP TRIGGER fail_recovery`); err != nil {
-		t.Fatal(err)
-	}
-	if status := renew(); status != http.StatusOK {
-		t.Fatalf("the same code after the failure: want 200, got %d", status)
+			var breakIt, mendIt func()
+			if c.table != "" {
+				raw, err := sql.Open("sqlite", path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { raw.Close() })
+				create, drop := failOn(c.table, c.op)
+				exec := func(q string) {
+					if _, err := raw.Exec(q); err != nil {
+						t.Fatal(err)
+					}
+				}
+				breakIt, mendIt = func() { exec(create) }, func() { exec(drop) }
+			} else {
+				// A folder where config.json was can't be read.
+				cfg := d.Cfg.Path()
+				data, err := os.ReadFile(cfg)
+				if err != nil {
+					t.Fatal(err)
+				}
+				breakIt = func() {
+					if err := os.Remove(cfg); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.Mkdir(cfg, 0o755); err != nil {
+						t.Fatal(err)
+					}
+				}
+				mendIt = func() {
+					if err := os.Remove(cfg); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(cfg, data, 0o600); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+
+			breakIt()
+			status, body, _ := authPost(t, router, c.path, creds, cookie)
+			if status != http.StatusInternalServerError || body["error"] != c.wantErr {
+				t.Fatalf("with the write failing: want one 500 %s, got %d %v", c.wantErr, status, body)
+			}
+			if left, _ := d.DB.RecoveryCodesLeft(); left != recoveryCodeCount {
+				t.Fatalf("the failure spent a code: %d left, want %d", left, recoveryCodeCount)
+			}
+			mendIt()
+			if status, body, _ := authPost(t, router, c.path, creds, cookie); status != http.StatusOK {
+				t.Fatalf("the same code after the failure: want 200, got %d %v", status, body)
+			}
+		})
 	}
 }

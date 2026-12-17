@@ -106,19 +106,21 @@ func (d *DB) ConsumeTOTPStep(step int64) (bool, error) {
 
 // DisableTOTP clears 2FA entirely, including any unused recovery codes.
 func (d *DB) DisableTOTP() error {
-	tx, err := d.sql.Begin()
-	if err != nil {
+	_, err := d.DisableTOTPSpending("", time.Now())
+	return err
+}
+
+// DisableTOTPSpending is DisableTOTP in the same write that spends the unused
+// recovery code spend, reporting whether spend matched.
+func (d *DB) DisableTOTPSpending(spend string, now time.Time) (bool, error) {
+	return d.withSpentCode(spend, now, func(tx *sql.Tx) error {
+		if _, err := tx.Exec(
+			`UPDATE auth SET totp_secret = '', totp_enabled = 0, totp_last_step = 0 WHERE id = 1`); err != nil {
+			return err
+		}
+		_, err := tx.Exec(`DELETE FROM recovery_codes`)
 		return err
-	}
-	defer tx.Rollback()
-	if _, err := tx.Exec(
-		`UPDATE auth SET totp_secret = '', totp_enabled = 0, totp_last_step = 0 WHERE id = 1`); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(`DELETE FROM recovery_codes`); err != nil {
-		return err
-	}
-	return tx.Commit()
+	})
 }
 
 // EnableTOTP's refusals, for a pending secret read before another request
@@ -188,6 +190,25 @@ func (d *DB) ReplaceRecoveryCodesSpending(spend string, hashes []string, now tim
 }
 
 func (d *DB) replaceRecoveryCodes(spend string, hashes []string, now time.Time) (bool, error) {
+	return d.withSpentCode(spend, now, func(tx *sql.Tx) error {
+		if _, err := tx.Exec(`DELETE FROM recovery_codes`); err != nil {
+			return err
+		}
+		for _, h := range hashes {
+			if _, err := tx.Exec(
+				`INSERT INTO recovery_codes (hash, created_at) VALUES (?, ?)`, h, now.Unix()); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+// withSpentCode runs write in a transaction that first spends the unused
+// recovery code spend, reporting whether spend matched; write isn't run when
+// it doesn't. A failed write leaves spend unused, as it may be the account's
+// last way past 2FA. An empty spend runs write alone.
+func (d *DB) withSpentCode(spend string, now time.Time, write func(tx *sql.Tx) error) (bool, error) {
 	tx, err := d.sql.Begin()
 	if err != nil {
 		return false, err
@@ -203,14 +224,8 @@ func (d *DB) replaceRecoveryCodes(spend string, hashes []string, now time.Time) 
 			return false, err
 		}
 	}
-	if _, err := tx.Exec(`DELETE FROM recovery_codes`); err != nil {
+	if err := write(tx); err != nil {
 		return false, err
-	}
-	for _, h := range hashes {
-		if _, err := tx.Exec(
-			`INSERT INTO recovery_codes (hash, created_at) VALUES (?, ?)`, h, now.Unix()); err != nil {
-			return false, err
-		}
 	}
 	return true, tx.Commit()
 }
@@ -237,29 +252,38 @@ func (d *DB) RecoveryCodesLeft() (int, error) {
 
 // DeleteUser removes the account and invalidates every session.
 func (d *DB) DeleteUser() error {
-	tx, err := d.sql.Begin()
-	if err != nil {
-		return err
-	}
-	defer tx.Rollback()
-	if _, err := tx.Exec(`DELETE FROM auth WHERE id = 1`); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(`DELETE FROM sessions`); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(`DELETE FROM recovery_codes`); err != nil {
-		return err
-	}
-	return tx.Commit()
+	_, err := d.DeleteUserSpending("", time.Now())
+	return err
+}
+
+// DeleteUserSpending is DeleteUser in the same write that spends the unused
+// recovery code spend, reporting whether spend matched.
+func (d *DB) DeleteUserSpending(spend string, now time.Time) (bool, error) {
+	return d.withSpentCode(spend, now, func(tx *sql.Tx) error {
+		for _, q := range []string{`DELETE FROM auth WHERE id = 1`, `DELETE FROM sessions`, `DELETE FROM recovery_codes`} {
+			if _, err := tx.Exec(q); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 }
 
 // CreateSession stores a session token valid until expiresAt.
 func (d *DB) CreateSession(token string, expiresAt time.Time) error {
-	_, err := d.sql.Exec(
-		`INSERT INTO sessions (token, created_at, expires_at) VALUES (?, ?, ?)`,
-		token, time.Now().Unix(), expiresAt.Unix())
+	_, err := d.CreateSessionSpending("", token, expiresAt, time.Now())
 	return err
+}
+
+// CreateSessionSpending is CreateSession in the same write that spends the
+// unused recovery code spend, reporting whether spend matched.
+func (d *DB) CreateSessionSpending(spend, token string, expiresAt, now time.Time) (bool, error) {
+	return d.withSpentCode(spend, now, func(tx *sql.Tx) error {
+		_, err := tx.Exec(
+			`INSERT INTO sessions (token, created_at, expires_at) VALUES (?, ?, ?)`,
+			token, now.Unix(), expiresAt.Unix())
+		return err
+	})
 }
 
 // SessionValid reports whether the token exists and has not expired.

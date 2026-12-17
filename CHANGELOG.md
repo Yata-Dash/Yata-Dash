@@ -4,6 +4,13 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 `Beta-YYYYMMDD[letter]`.
 
 
+## [Unreleased]
+
+### Fixed
+
+- **A recovery code isn't used up when what you gave it for fails**: signing in, new recovery codes, turning 2FA off, removing the account or exporting the config. Before, a failed save left the code spent, and with your last code that meant `-reset-auth`.
+- **A failed sign-in no longer also answers that it worked.**
+
 ## [Beta-20261218]
 
 ### Added
