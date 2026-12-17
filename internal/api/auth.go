@@ -644,6 +644,23 @@ func reauthenticate(d *Deps, w http.ResponseWriter, r *http.Request, what string
 // Security: every password check must go through here so it shares the login
 // lockout; otherwise that endpoint is an unlimited password oracle.
 func verifyAccountHolder(d *Deps, w http.ResponseWriter, r *http.Request, c authCreds, what string, secondFactor bool) (store.User, bool) {
+	var spend factorSpender
+	if secondFactor {
+		spend = func(u store.User, code string, now time.Time) (bool, error) {
+			ok, _, err := consumeSecondFactor(d, u, code, now)
+			return ok, err
+		}
+	}
+	return verifyAccountHolderSpending(d, w, r, c, what, spend)
+}
+
+// factorSpender checks a second-factor code and spends it.
+type factorSpender func(u store.User, code string, now time.Time) (bool, error)
+
+// verifyAccountHolderSpending is verifyAccountHolder with the caller's own way
+// of spending the second factor, for a caller that must spend it in the same
+// write as its own change. A nil spend asks for the password only.
+func verifyAccountHolderSpending(d *Deps, w http.ResponseWriter, r *http.Request, c authCreds, what string, spend factorSpender) (store.User, bool) {
 	ip := clientIP(d, r)
 	now := time.Now()
 	attempt, remain := reserveAttempt(ip, now)
@@ -677,8 +694,8 @@ func verifyAccountHolder(d *Deps, w http.ResponseWriter, r *http.Request, c auth
 		d.logWarnf("auth: %s refused — wrong password from %s", what, ip)
 		return fail("invalid_credentials")
 	}
-	if secondFactor && u.TOTPEnabled {
-		valid, _, err := consumeSecondFactor(d, u, strings.TrimSpace(c.Code), now)
+	if spend != nil && u.TOTPEnabled {
+		valid, err := spend(u, strings.TrimSpace(c.Code), now)
 		if err != nil {
 			jsonError(w, "store_error", http.StatusInternalServerError)
 			return store.User{}, false

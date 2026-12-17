@@ -5,10 +5,15 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openPage, until } from './page.ts';
 
-const server = { configured: false };
+const server = { configured: false, totp: false };
 const page = openPage(r => {
-  if (r.path === '/api/auth/status') return { body: { configured: server.configured, username: 'alice', totp_enabled: false, min_password_len: 12 } };
+  if (r.path === '/api/auth/status') return { body: { configured: server.configured, username: 'alice', totp_enabled: server.totp, recovery_codes_left: 1, min_password_len: 12 } };
   if (r.path === '/api/auth/setup') { server.configured = true; return { body: { ok: true } }; }
+  if (r.path === '/api/auth/totp/recovery') {
+    return r.body.code === '123456'
+      ? { body: { ok: true, recovery_codes: ['AAAAA-AAAAA'] } }
+      : { status: 401, body: { error: 'totp_invalid' } };
+  }
   return undefined;
 });
 const account = await import('../src/components/accountSettings.ts');
@@ -55,4 +60,33 @@ test('a confirmation panel opens and closes with its buttons, and closing clears
   click('.acct-danger-btn[data-id="s-acct-disable"]');
   assert.equal($('#s-2fa-setup').hidden, true);
   assert.equal(panel().hidden, false);
+});
+
+test('new recovery codes need a code as well as the password', async () => {
+  Object.assign(server, { configured: true, totp: true });
+  await account.renderAccountSection();
+  const asked = () => page.sent.filter(r => r.path === '/api/auth/totp/recovery').map(r => r.body);
+  const generate = () => click('[data-click="twoFactorRegenerate"]');
+  const error = () => $('#s-2fa-error').textContent!;
+  const ask = globalThis.confirm;
+  globalThis.confirm = () => true;
+  try {
+    click('[data-id="s-2fa-regen"]');
+    type('s-2fa-pw', 'correct horse battery staple');
+    generate();
+    assert.match(error(), /current code/);
+    assert.deepEqual(asked(), [], 'not sent without a code');
+
+    type('s-2fa-regencode', '000000');
+    generate();
+    await until(() => /code is not valid/.test(error()), 'the refusal');
+
+    type('s-2fa-regencode', '123456');
+    generate();
+    await until(() => /AAAAA-AAAAA/.test($('#s-2fa-section').textContent!), 'the new codes');
+    assert.deepEqual(asked()[1], { password: 'correct horse battery staple', code: '123456' });
+  } finally {
+    globalThis.confirm = ask;
+    server.totp = false;
+  }
 });

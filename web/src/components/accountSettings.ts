@@ -166,6 +166,7 @@ function render2FASection(enabled: boolean, codesLeft?: number): void {
     </div>
     <div class="acct-panel" id="s-2fa-regen" hidden>
       <input class="form-input" type="password" id="s-2fa-pw" placeholder="Current password" autocomplete="current-password" style="max-width:200px"/>
+      <input class="form-input" type="text" id="s-2fa-regencode" placeholder="Code" inputmode="numeric" autocomplete="one-time-code" maxlength="16" style="max-width:120px"/>
       <button type="button" class="btn btn-primary btn-sm" data-click="twoFactorRegenerate">Generate new codes</button>
       <button type="button" class="btn btn-ghost btn-sm" data-click="toggleAcctPanel" data-id="s-2fa-regen">Cancel</button>
     </div>
@@ -302,15 +303,20 @@ export async function twoFactorDisable(): Promise<void> {
   await renderAccountSection();
 }
 
-/** Issue a fresh set of recovery codes, invalidating the old ones. */
+/** Issue a fresh set of recovery codes, invalidating the old ones. Needs a
+ *  code: each new one works as a second factor. */
 export async function twoFactorRegenerate(): Promise<void> {
   twoFactorError('');
   const pw = acctVal('s-2fa-pw');
-  if (!pw) { twoFactorError('Enter your current password to continue.'); return; }
+  const code = acctVal('s-2fa-regencode').trim();
+  if (!pw || !code) { twoFactorError('Enter your password and a current code.'); return; }
   if (!confirm('Generate new recovery codes?\n\nYour existing codes will stop working immediately.')) return;
-  const { ok, data, status } = await api.authTOTPRegenerateRecovery(pw);
+  const { ok, data, status } = await api.authTOTPRegenerateRecovery(pw, code);
   if (!ok || !data.ok) {
-    twoFactorError(status === 401 ? 'That password is not correct.' : 'Could not generate new recovery codes.');
+    twoFactorError(status === 401 && data.error === 'totp_invalid' ? 'That code is not valid.'
+      : status === 401 ? 'That password is not correct.'
+      : status === 429 ? 'Too many failed attempts. Try again later.'
+      : 'Could not generate new recovery codes.');
     return;
   }
   await renderAccountSection();
