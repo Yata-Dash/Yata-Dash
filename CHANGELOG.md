@@ -34,6 +34,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 ### Fixed
 
 - **Prowlarr import no longer saves `********` as an API key**: Prowlarr hides the keys of its built-in indexers, so those are marked and left for you to enter.
+- **Recovery codes can be typed on a phone**: their fields no longer bring up a number pad without letters.
 - **No made-up ratio or buffer**: a tracker whose answer leaves out the download count no longer shows ∞ and its whole upload as buffer.
 - **An older refresh can't overwrite a newer one** when you refresh the same tracker twice.
 - **Gazelle sites no longer show 0 for what they don't report**: the buffer is worked out, missing tokens are left out, and having downloaded nothing is a ratio of ∞.

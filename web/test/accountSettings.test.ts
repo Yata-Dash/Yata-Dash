@@ -62,6 +62,22 @@ test('a confirmation panel opens and closes with its buttons, and closing clears
   assert.equal(panel().hidden, false);
 });
 
+// Recovery codes have letters, which a phone's number pad can't type.
+test('a field that takes a recovery code never asks for a number pad', async () => {
+  Object.assign(server, { configured: true, totp: true });
+  try {
+    await account.renderAccountSection();
+    const fields = [...page.document.querySelectorAll<HTMLInputElement>('input[autocomplete="one-time-code"]')];
+    assert.deepEqual(fields.map(f => f.id).sort(), ['login-code', 's-2fa-code', 's-2fa-regencode', 's-acct-disablecode', 's-export-code']);
+    for (const f of fields) {
+      assert.equal(f.getAttribute('inputmode'), null, f.id);
+      assert.ok(f.maxLength >= 'K4M9P-2XQ7B'.length, `${f.id} has room for a recovery code`);
+    }
+  } finally {
+    server.totp = false;
+  }
+});
+
 test('new recovery codes need a code as well as the password', async () => {
   Object.assign(server, { configured: true, totp: true });
   await account.renderAccountSection();
