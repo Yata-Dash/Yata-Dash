@@ -4,7 +4,7 @@
     "name": "trackerpathways",
     "url": "https://github.com/handokota/trackerpathways",
     "license": "MIT",
-    "fetched": "2026-12-06",
+    "fetched": "2026-12-17",
     "updated": "2026-12"
   },
   "abbr": {
@@ -1937,6 +1937,14 @@
     },
     {
       "from": "GazelleGames",
+      "to": "BeyondHD",
+      "days": 0,
+      "reqs": "Legendary Gamer, Legendary Invites forum",
+      "active": true,
+      "updated": "Dec 2026"
+    },
+    {
+      "from": "GazelleGames",
       "to": "Canal Street",
       "days": 365,
       "reqs": "1 year",
@@ -1993,6 +2001,14 @@
     },
     {
       "from": "GazelleGames",
+      "to": "HDBits",
+      "days": 730,
+      "reqs": "Master Gamer, 2 years, 250 seeded uploads, seedsize \u003e 2TB AND avg. seedtime \u003e 2 months OR avg. seedtime \u003e 5 months, Legendary Invites forum",
+      "active": true,
+      "updated": "Dec 2026"
+    },
+    {
+      "from": "GazelleGames",
       "to": "LzTr",
       "days": 180,
       "reqs": "6 months",
@@ -2038,6 +2054,14 @@
       "reqs": "Invite forum access",
       "active": true,
       "updated": "Oct 2026"
+    },
+    {
+      "from": "GazelleGames",
+      "to": "PassThePopcorn",
+      "days": 730,
+      "reqs": "Master Gamer, 2 years, 250 uploads, Legendary Invites forum",
+      "active": true,
+      "updated": "Dec 2026"
     },
     {
       "from": "GazelleGames",
@@ -3869,7 +3893,7 @@
       "days": 180,
       "reqs": "6 months",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Redacted",
@@ -3877,7 +3901,7 @@
       "days": 180,
       "reqs": "ratio\u003e1.0, 6 months",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Redacted",
@@ -3885,7 +3909,7 @@
       "days": 180,
       "reqs": "12 months or Elite+, 6 months",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Redacted",
@@ -3893,7 +3917,7 @@
       "days": 0,
       "reqs": "Invite forum access",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Redacted",
@@ -3901,7 +3925,7 @@
       "days": 180,
       "reqs": "6 months",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Redacted",
@@ -3909,7 +3933,7 @@
       "days": 540,
       "reqs": "TM+, 18 months",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Redacted",
@@ -3917,7 +3941,15 @@
       "days": 0,
       "reqs": "1 personal \"perfect FLAC\" physical media rip",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Dec 2026"
+    },
+    {
+      "from": "Redacted",
+      "to": "CGPeers",
+      "days": 180,
+      "reqs": "6 months",
+      "active": true,
+      "updated": "Dec 2026"
     },
     {
       "from": "Redacted",
@@ -3925,7 +3957,7 @@
       "days": 0,
       "reqs": "Invite forum access",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Redacted",
@@ -3933,7 +3965,7 @@
       "days": 0,
       "reqs": "Additional profile links (one or two other reputable trackers)",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Redacted",
@@ -3941,7 +3973,7 @@
       "days": 360,
       "reqs": "Elite+, 12 months, ratio \u003e 1.5, 100 untrumpable perfect physical media torrents",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Redacted",
@@ -3949,7 +3981,7 @@
       "days": 0,
       "reqs": "Invite forum access",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Redacted",
@@ -3957,7 +3989,7 @@
       "days": 365,
       "reqs": "1 year, 10 music torrents",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Redacted",
@@ -3965,7 +3997,7 @@
       "days": 365,
       "reqs": "1 year",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Redacted",
@@ -3973,7 +4005,7 @@
       "days": 90,
       "reqs": "3 months",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Redacted",
@@ -3981,7 +4013,7 @@
       "days": 90,
       "reqs": "3 months",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Redacted",
@@ -3989,15 +4021,15 @@
       "days": 28,
       "reqs": "4 weeks",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Redacted",
       "to": "HDBits",
       "days": 730,
-      "reqs": "TM, 2 years, \u003e=50% of uploads are music. Additionally, fulfill 2 of the following 4 criteria: 1) Be seeding 500GiB of MUSIC (neutral leech is excluded), 2) Be seeding 100% of your snatches, 3) Have 500 perfect FLACs, 4) 3 years",
+      "reqs": "TM, 2 years, \u003e=50% of uploads are music. Additionally, fulfill 2 of the following 4 criteria: 1) Be seeding 500GiB of MUSIC (neutral leech is excluded), 2) Be seeding 100% of your snatches, 3) Have 500 perfect FLACs, 4) 3 years on top of that be not from one of these countries: China, Egypt, Latvia, Russia, Turkey, India, Poland, Ukraine and Vietnam",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Redacted",
@@ -4005,15 +4037,15 @@
       "days": 365,
       "reqs": "3x 1 year old additional profile links",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Redacted",
       "to": "LearnBits",
       "days": 0,
-      "reqs": "1 additional profile link or ratio proof",
+      "reqs": "Removed",
       "active": false,
-      "updated": "Sep 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Redacted",
@@ -4021,7 +4053,7 @@
       "days": 90,
       "reqs": "3 months",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Redacted",
@@ -4029,7 +4061,7 @@
       "days": 180,
       "reqs": "6 months",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Redacted",
@@ -4037,7 +4069,15 @@
       "days": 365,
       "reqs": "Elite+, 1 year, 10 perfect flacs",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Dec 2026"
+    },
+    {
+      "from": "Redacted",
+      "to": "MidnightScene",
+      "days": 180,
+      "reqs": "6 months",
+      "active": true,
+      "updated": "Dec 2026"
     },
     {
       "from": "Redacted",
@@ -4045,23 +4085,23 @@
       "days": 0,
       "reqs": "Invite forum access",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Redacted",
       "to": "Nebulance",
       "days": 0,
-      "reqs": "Invite forum access",
-      "active": true,
-      "updated": "Sep 2026"
+      "reqs": "Removed",
+      "active": false,
+      "updated": "Dec 2026"
     },
     {
       "from": "Redacted",
       "to": "OldToonsWorld",
-      "days": 90,
-      "reqs": "3 months, 90%+ seeding percentage OR 100GB seedsize",
-      "active": true,
-      "updated": "Sep 2026"
+      "days": 0,
+      "reqs": "Removed",
+      "active": false,
+      "updated": "Dec 2026"
     },
     {
       "from": "Redacted",
@@ -4077,7 +4117,7 @@
       "days": 730,
       "reqs": "TM, 2 years, \u003e=50% of uploads are music",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Redacted",
@@ -4085,7 +4125,7 @@
       "days": 365,
       "reqs": "1 year,  ratio\u003e=1.1",
       "active": true,
-      "updated": "Feb 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Redacted",
@@ -4093,7 +4133,7 @@
       "days": 56,
       "reqs": "8 weeks",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Redacted",
@@ -4101,7 +4141,7 @@
       "days": 180,
       "reqs": "Elite or high-level PU, 3x 6 months old profile links (including RED)",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Redacted",
@@ -4109,7 +4149,7 @@
       "days": 0,
       "reqs": "Invite forum access",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Redacted",
@@ -4117,7 +4157,7 @@
       "days": 0,
       "reqs": "Invite forum access",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Redacted",
@@ -4125,15 +4165,15 @@
       "days": 180,
       "reqs": "6 months",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Redacted",
       "to": "Secret Cinema",
-      "days": 180,
-      "reqs": "6 months",
+      "days": 0,
+      "reqs": "Removed",
       "active": false,
-      "updated": "Sep 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Redacted",
@@ -4141,7 +4181,15 @@
       "days": 0,
       "reqs": "Invite forum access",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Dec 2026"
+    },
+    {
+      "from": "Redacted",
+      "to": "SugoiMusic",
+      "days": 0,
+      "reqs": "Invite forum access",
+      "active": true,
+      "updated": "Dec 2026"
     },
     {
       "from": "Redacted",
@@ -4149,7 +4197,7 @@
       "days": 90,
       "reqs": "3 months (13 weeks)",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Redacted",
@@ -4157,7 +4205,7 @@
       "days": 180,
       "reqs": "2-3 full tracker profile screenshots (including RED) that meet the following criteria: 180 days, 60GB real upload, real ratio\u003e=1.05",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Redacted",
@@ -4165,7 +4213,7 @@
       "days": 0,
       "reqs": "Invite forum access",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Redacted",
@@ -4173,7 +4221,7 @@
       "days": 0,
       "reqs": "Invite forum access",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "Redacted",
@@ -4181,7 +4229,7 @@
       "days": 0,
       "reqs": "Invite forum access",
       "active": true,
-      "updated": "Sep 2026"
+      "updated": "Dec 2026"
     },
     {
       "from": "ReelFliX",

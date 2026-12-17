@@ -82,6 +82,10 @@ func TestParseReqs(t *testing.T) {
 		{"Superfan+, 6 months", []string{"class", "age"}},
 		{"Invite forum access", []string{"invite_forum"}},
 		{"Invite forum access, 6 months", []string{"invite_forum", "age"}},
+		// Another forum isn't the invite forum, and isn't a rank either.
+		{"Elite, Elite Invites forum", []string{"class", "unknown"}},
+		// Names after a colon belong to its list.
+		{"Elite, 2 of these: 1) 5 uploads, 2) not from: Narnia, Oz and Utopia, 1 year", []string{"class", "unknown", "unknown", "age"}},
 	}
 	for _, tc := range cases {
 		got := ParseReqs(tc.in)
@@ -94,6 +98,10 @@ func TestParseReqs(t *testing.T) {
 				t.Errorf("%q token %d: kind %s, want %s", tc.in, i, got[i].Kind, k)
 			}
 		}
+	}
+
+	if got := ParseReqs("Elite, not from: Narnia, Oz and Utopia")[1].Raw; got != "not from: Narnia, Oz and Utopia" {
+		t.Errorf("a list after a colon = %q, want it whole", got)
 	}
 
 	// Class alternatives + plus handling ("Titan+" → class "Titan", or-higher note).
@@ -856,7 +864,8 @@ func TestUnavailReasons(t *testing.T) {
 	d.index()
 	steps := stepsByTarget(d, noInviteReqs)
 
-	want := map[string]string{"Text": "text", "Stat": "stat", "Class": "class"}
+	// A rank the tracker's ladder doesn't list is only text.
+	want := map[string]string{"Text": "text", "Stat": "stat", "Class": "text"}
 	for to, reason := range want {
 		rows := steps[to].Reqs
 		if len(rows) != 1 {
@@ -871,6 +880,12 @@ func TestUnavailReasons(t *testing.T) {
 		}
 		if !steps[to].HasUnknown {
 			t.Errorf("%s: an unmeasurable requirement must keep the step's ETA a floor", to)
+		}
+	}
+	noLadder := func(string) []defs.GroupDef { return nil }
+	for _, s := range DirectRoutesFrom(d, inviteUser(), map[string]bool{}, noLadder, noInviteReqs) {
+		if s.To == "Class" && (s.Reqs[0].Unavail != "class" || s.Reqs[0].Note == "") {
+			t.Errorf("a rank on a tracker without a ladder = %+v, want unavail class and why", s.Reqs[0])
 		}
 	}
 	// A stat the tracker DOES report is never flagged unavailable, even when

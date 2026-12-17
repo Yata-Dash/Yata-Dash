@@ -358,6 +358,9 @@ func buildPath(u UserTracker, steps []Step) Path {
 // Step evaluation
 // ─────────────────────────────────────────────────────────────────────────────
 
+// checkNote is the note on a requirement only the tracker can answer.
+const checkNote = "not a stat Yata can measure — check this one on the tracker"
+
 const plusNote = `"+" means this class or higher — official invites can carry extra requirements beyond the class itself`
 
 // evalStep evaluates one route for a user tracker. It is the single choke
@@ -482,7 +485,7 @@ func evalRouteReqs(r Route, u UserTracker, firstHop bool, d *Data,
 		default: // unknown token — preserve verbatim
 			otherRows = append(otherRows, ReqProgress{
 				Label: q.Raw, ETADays: -1, Unavail: "text",
-				Note: "not a stat Yata can measure — check this one on the tracker",
+				Note: checkNote,
 			})
 		}
 	}
@@ -762,7 +765,11 @@ func classProgress(q Req, u UserTracker, groupsFor func(string) []defs.GroupDef)
 		}
 	}
 	if len(p.Classes) == 0 {
-		// Class names the def doesn't list — nothing to measure against.
+		// Not on the ladder: an abbreviation, or text that isn't a rank at all.
+		unavail.Unavail = "text"
+		if !q.Plus {
+			unavail.Note = checkNote
+		}
 		return unavail
 	}
 	// Fastest fully-estimable alternative wins; if none, the cheapest FLOOR
