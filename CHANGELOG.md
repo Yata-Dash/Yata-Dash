@@ -20,6 +20,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 - **Invite routes ask for the rank that opens the invite forum**, on whichever track you climb: Aither, AnimeBytes, Blutopia, BTN, DarkPeers, GazelleGames, Homie Help Desk, Luminarr, Orpheus, ReelFliX, upload.cx and Zenith.
 - **Invite routes count the rank you hold**, even if your stats have dropped since. A rank you buy, as on BTN, counts once you hold it, not when you can afford it.
+- **Invite pathways use the latest community data**: 600 routes, with six new ones from GazelleGames and Redacted.
 - **Prowlarr import**: paste a key Prowlarr hides right into the list. Usenet indexers are no longer listed.
 - **Zenith's new ranks**: after Explorer, a seed size path and an upload path, with no ratio to keep.
 - **Shorter rule details**: one line for each tracker, without what the rows above it already say.
@@ -36,6 +37,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 - **Sizes an API writes with a non-breaking space count** towards targets and totals.
 - **Prowlarr import no longer saves `********` as an API key**: Prowlarr hides the keys of its built-in indexers, so those are marked and left for you to enter.
+- **Pathways no longer read plain text as a rank**, such as another forum's name or a list of countries: it's shown whole, to check by hand.
 - **Recovery codes can be typed on a phone**: their fields no longer bring up a number pad without letters.
 - **No made-up ratio or buffer**: a tracker whose answer leaves out the download count no longer shows ∞ and its whole upload as buffer.
 - **An older refresh can't overwrite a newer one** when you refresh the same tracker twice.
