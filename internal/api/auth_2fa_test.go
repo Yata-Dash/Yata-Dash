@@ -390,6 +390,56 @@ func TestTOTPDisableNeedsBothFactors(t *testing.T) {
 	}
 }
 
+// A new recovery code is a second factor, so the password alone must not get
+// one, and a refused attempt must leave the old ones working.
+func TestNewRecoveryCodesNeedBothFactors(t *testing.T) {
+	resetTestLimiter()
+	d := testDeps(t)
+	router := NewRouter(d)
+	const pw = "correct horse battery"
+	secret, old, cookie := enrol2FA(t, d, router, pw, quickAccount(t, d, pw))
+	renew := func(password, code string) (int, map[string]any) {
+		t.Helper()
+		status, body, _ := authPost(t, router, "/api/auth/totp/recovery", authCreds{Password: password, Code: code}, cookie)
+		return status, body
+	}
+
+	good := nextCode(t, secret)
+	for _, c := range []struct{ password, code, want string }{
+		{pw, "", "totp_invalid"},
+		{pw, "000000", "totp_invalid"},
+		{"wrong password", good, "invalid_credentials"},
+	} {
+		if status, body := renew(c.password, c.code); status != http.StatusUnauthorized || body["error"] != c.want || body["recovery_codes"] != nil {
+			t.Fatalf("password %q, code %q: want 401 %s, got %d %v", c.password, c.code, c.want, status, body)
+		}
+	}
+	if left, _ := d.DB.RecoveryCodesLeft(); left != recoveryCodeCount {
+		t.Fatalf("refused attempts left %d recovery codes, want %d", left, recoveryCodeCount)
+	}
+
+	if status, body := renew(pw, good); status != http.StatusOK {
+		t.Fatalf("with a code from the app: want 200, got %d %v", status, body)
+	}
+	if status, _ := renew(pw, old[0]); status != http.StatusUnauthorized {
+		t.Fatalf("a replaced recovery code still works: %d", status)
+	}
+	// With the phone lost, an unused recovery code does it.
+	_, hashes, err := newRecoveryCodes()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.DB.ReplaceRecoveryCodes(append(hashes[1:], hashRecoveryCode("K4M9P-2XQ7B")), time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if status, body := renew(pw, "K4M9P-2XQ7B"); status != http.StatusOK {
+		t.Fatalf("with a recovery code: want 200, got %d %v", status, body)
+	}
+	if left, _ := d.DB.RecoveryCodesLeft(); left != recoveryCodeCount {
+		t.Fatalf("%d recovery codes left, want a full new set of %d", left, recoveryCodeCount)
+	}
+}
+
 // TestAuthStatusHidesAccountDetail: whether an instance has 2FA on is not
 // something an unauthenticated caller should be able to read.
 func TestAuthStatusHidesAccountDetail(t *testing.T) {

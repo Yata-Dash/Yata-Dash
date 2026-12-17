@@ -166,12 +166,14 @@ func totpDisable(d *Deps) http.HandlerFunc {
 
 // totpRegenerateRecovery issues a fresh set of codes, invalidating the old
 // ones. For when the saved list is lost, or most of it has been spent.
+// Security: it needs a current second factor, since each new code is one. With
+// the password alone, a stolen session could issue itself a way past 2FA.
 func totpRegenerateRecovery(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !requireSession(d, w, r) {
 			return
 		}
-		u, ok := verifyAccountHolder(d, w, r, decodeCreds(r), "recovery code regeneration", false)
+		u, ok := verifyAccountHolder(d, w, r, decodeCreds(r), "recovery code regeneration", true)
 		if !ok {
 			return
 		}

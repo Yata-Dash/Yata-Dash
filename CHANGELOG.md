@@ -28,6 +28,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 ### Security
 
 - **A tracker's error message can't show your key**: one that quotes it back has it masked, URL-escaped or not, and from Gazelle sites too.
+- **New recovery codes need a current 2FA code**, or an unused recovery code, as well as your password.
 - **Your API key or session cookie is never sent over plain http** when a tracker redirects from https to http.
 
 ### Fixed

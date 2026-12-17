@@ -85,8 +85,8 @@ export const authTOTPEnable = (code: string) =>
 export const authTOTPDisable = (password: string, code: string) =>
   call<AuthResult>('/api/auth/totp/disable', { method: 'POST', body: JSON.stringify({ password, code }) });
 
-export const authTOTPRegenerateRecovery = (password: string) =>
-  call<AuthResult>('/api/auth/totp/recovery', { method: 'POST', body: JSON.stringify({ password }) });
+export const authTOTPRegenerateRecovery = (password: string, code: string) =>
+  call<AuthResult>('/api/auth/totp/recovery', { method: 'POST', body: JSON.stringify({ password, code }) });
 
 export const authSetup = (username: string, password: string) =>
   call<AuthResult>('/api/auth/setup', { method: 'POST', body: JSON.stringify({ username, password }) });
