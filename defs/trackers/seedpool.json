@@ -5,7 +5,7 @@
   "abbr": "SP",
   "url": "https://seedpool.org",
   "type": "unit3d",
-  "last_updated": "2026-12-11",
+  "last_updated": "2026-12-18",
   "approved_by": {
     "name": "Tetrahydroc",
     "role": "sysop",
@@ -502,6 +502,18 @@
           "label": "Unsatisfied Slots: 100"
         }
       ]
+    },
+    {
+      "name": "Uploader",
+      "track": "Staff allocated",
+      "style": {
+        "color": "#2ECC71",
+        "icon": "fas fa-upload"
+      },
+      "requirements": {
+        "description": "Uploader status applied by staff."
+      },
+      "perks": []
     }
   ]
 }

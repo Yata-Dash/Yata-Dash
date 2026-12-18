@@ -6,6 +6,10 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 ## [Unreleased]
 
+### Added
+
+- **Seedpool's Uploader rank**, which staff give.
+
 ### Changed
 
 - **HHD is approved** by its owner, API only, so Yata no longer warns about it.
