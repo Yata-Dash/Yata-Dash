@@ -79,7 +79,7 @@ Sizes can be shown as each tracker labels them or relabelled to GiB/TiB througho
 
 ![Display settings](docs/screenshots/settings-display.png)
 
-Tracker rank icons use the same Font Awesome classes the tracker sites themselves use. If you own Font Awesome Pro, drop it into `static/fontawesome/` (`css/all.min.css` + `webfonts/`) and you'll see the real icons; without it, Pro-only icons automatically fall back to a free icon — nothing breaks.
+Tracker rank icons use the same Font Awesome classes the tracker sites themselves use. If you own Font Awesome Pro, drop it into `static/fontawesome/` (`css/all.min.css` + `webfonts/`) and you'll see the real icons; without it, Yata shows the free version of the same icon where Font Awesome Free has one, and a star where it doesn't.
 
 ### And the rest
 

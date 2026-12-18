@@ -320,7 +320,7 @@ function renderIconSetStatus(selfHosted: boolean, dead: { label: string }[]) {
   if (!el) return;
   el.style.display = '';
   if (!selfHosted) {
-    el.innerHTML = `<i class="fas fa-circle-info" style="margin-right:5px"></i>Using the bundled free icon set — Pro-only tracker icons show a generic fallback.`;
+    el.innerHTML = `<i class="fas fa-circle-info" style="margin-right:5px"></i>Using the bundled free icon set — Pro-only tracker icons show their free version where there is one, else a star.`;
     el.style.color = 'var(--text3)';
   } else if (!dead.length) {
     el.innerHTML = `<i class="fas fa-circle-check" style="margin-right:5px"></i>Self-hosted Font Awesome loaded — all icon styles available.`;
@@ -330,7 +330,7 @@ function renderIconSetStatus(selfHosted: boolean, dead: { label: string }[]) {
       `Self-hosted Font Awesome found, but these styles failed to load: <strong>${
         dead.map(d => d.label).join(', ')}</strong>. ` +
       `Copy the missing <code>.woff2</code> files from your Font Awesome download into ` +
-      `<code>static/fontawesome/webfonts/</code> (next to <code>css/</code>) — affected icons show a fallback star until then.`;
+      `<code>static/fontawesome/webfonts/</code> (next to <code>css/</code>) — affected icons show another style or a star until then.`;
     el.style.color = 'var(--amber)';
   }
 }
