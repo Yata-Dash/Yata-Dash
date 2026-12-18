@@ -5,12 +5,15 @@
   "abbr": "DV",
   "url": "https://dreadvault.org",
   "type": "unit3d",
-  "last_updated": "2026-12-11",
-  "notes": "Stock UNIT3D 9.2.0 /api/user only — probed 2026-09-11: no /api/user/stats, no /api/me, no join date in the response (hence api.required_fields). Staff have not been approached yet; a contact through Seedpool may be able to ask for an expanded API.",
+  "last_updated": "2026-12-18",
+  "notes": "Stock UNIT3D 9.2.0 /api/user only — probed 2026-09-11: no /api/user/stats, no /api/me, no join date in the response (hence api.required_fields). Staff have not been approached yet; a contact through Seedpool may be able to ask for an expanded API. Scraping is off until staff approve.",
   "api": {
     "required_fields": [
       "join_date"
     ]
+  },
+  "scrape": {
+    "disable_scraping": true
   },
   "rules": {
     "min_ratio": 0.7,
