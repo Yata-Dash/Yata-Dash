@@ -43,13 +43,14 @@ export function groupRequirementsToTargets(req: GroupRequirements): Record<strin
  * Tracker key is derived from the tracker URL if not directly available.
  */
 /** Whether a group change ("Old → New") moved up or down the def's ladder,
- *  which lists the groups from lowest to highest. */
+ *  which lists the groups from lowest to highest. A move between tracks (a
+ *  rank staff give, a side ladder) is neither. Mirrors defs.RankStep. */
 export function groupChangeDirection(groups: GroupDef[] | undefined, detail: string): 'promotion' | 'demotion' | 'neutral' {
   const parts = detail.split('→');
   if (parts.length !== 2 || !groups) return 'neutral';
   const idx = (name: string) => groups.findIndex(g => g.name.toLowerCase() === name.trim().toLowerCase());
   const a = idx(parts[0]), b = idx(parts[1]);
-  if (a < 0 || b < 0 || a === b) return 'neutral';
+  if (a < 0 || b < 0 || a === b || (groups[a].track ?? '') !== (groups[b].track ?? '')) return 'neutral';
   return b > a ? 'promotion' : 'demotion';
 }
 

@@ -46,7 +46,8 @@ test('the ranks ahead are those after the one held, on its own ladder', () => {
   assert.deepEqual(names('keeper '), ['Elder', 'Sage', 'Titan']);
   assert.deepEqual(names('Porter'), ['Courier']);
   assert.deepEqual(names('Titan'), []);
-  assert.deepEqual(names('Staff'), [], 'a rank that is given leads nowhere');
+  assert.deepEqual(names('Courier'), ['Member', 'Keeper', 'Elder', 'Sage', 'Titan'], 'the top of a side ladder: measure on the main one');
+  assert.deepEqual(names('Staff'), ['Member', 'Keeper', 'Elder', 'Sage', 'Titan'], 'a rank staff give says nothing about the main ladder');
   assert.deepEqual(names('Nobody'), ['Member', 'Keeper', 'Elder', 'Sage', 'Titan'], 'a rank the def lacks');
 });
 
