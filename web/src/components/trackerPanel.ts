@@ -414,7 +414,11 @@ export function onAddTypeSelect() {
   show('modal-name-url-group');
   show('modal-add-divider');
   showFormForType(typeKey);
-  applyUnapprovedScrapeNotice(typeKey, undefined);
+  // The cookie stays when the type's own API signs in with it: then it's the
+  // credential, not a scraping extra.
+  if (!_defsCache?.types.find(tt => tt.key === typeKey)?.needs_session_cookie) {
+    applyUnapprovedScrapeNotice(typeKey, undefined);
+  }
   setupManualSection(typeKey, undefined);
   setEl('modal-save-btn', 'Add Tracker');
   setTimeout(() => (document.getElementById('modal-name') as HTMLInputElement)?.focus(), 50);
@@ -1175,7 +1179,10 @@ export function openEditModal(
   // defs.needs_session_cookie is available — in BOTH directions, so a wrong
   // initial guess (a custom def whose API authenticates by cookie) gets
   // corrected instead of staying stuck hidden.
-  if (t.supports_html_scrape === false || t.type === MANUAL_TYPE) hide('modal-session-cookie-group');
+  // required_fields carries the API's own need for the cookie, from the def or
+  // the type, so a tracker that is never scraped still shows its credential.
+  const apiNeedsCookie = !!t.required_fields?.includes('session_cookie');
+  if ((t.supports_html_scrape === false && !apiNeedsCookie) || t.type === MANUAL_TYPE) hide('modal-session-cookie-group');
   else show('modal-session-cookie-group');
 
   void ensureDefsLoaded().then(() => {
@@ -1185,7 +1192,7 @@ export function openEditModal(
     if (t.type === MANUAL_TYPE) return;
     if (t.supports_html_scrape === false) {
       const editDefInfo = _defsCache?.trackers.find(dd => dd.key === t.def_key);
-      if (editDefInfo?.needs_session_cookie) show('modal-session-cookie-group');
+      if (editDefInfo?.needs_session_cookie || apiNeedsCookie) show('modal-session-cookie-group');
       else hide('modal-session-cookie-group');
     }
   });
@@ -1960,6 +1967,7 @@ function clearModal() {
   // A Test still running for the panel before this one no longer owns it.
   const testBtn = document.getElementById('modal-test-btn') as HTMLButtonElement | null;
   if (testBtn) testBtn.disabled = false;
+  hide('modal-noapproval-group');
   hide('modal-url-cred-hint');
   // Reset the target builder + group summary between trackers.
   _editTargets = {};

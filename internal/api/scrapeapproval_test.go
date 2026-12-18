@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -108,6 +109,59 @@ func TestScrapingNeedsTheTrackersApproval(t *testing.T) {
 				t.Error("api_only is the user's own setting; the lock must not write it")
 			}
 		})
+	}
+}
+
+// The lock is on scraping, not on the session cookie. A type whose own API
+// signs in with the cookie still asks for it on a tracker added by hand, with
+// no def and so no approval: the defs list flags the type for the add form,
+// and the tracker's required fields carry it for Edit.
+func TestCookieStaysWhenTheAPISignsInWithIt(t *testing.T) {
+	d := testDeps(t)
+	dir := t.TempDir()
+	for name, body := range map[string]string{
+		"types/cookieapi.json": `{"schema_version":1,"key":"cookieapi","label":"Cookie API","api":{"kind":"custom"},
+			"custom_api":{"path":"/api/me","auth_method":"session_cookie","cookie_name":"sid",
+				"field_map":{"uploaded":"uploaded"}}}`,
+	} {
+		path := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(dir, "trackers"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var err error
+	if d.Reg, err = defs.Load(dir); err != nil {
+		t.Fatal(err)
+	}
+	for _, iss := range d.Reg.Issues() {
+		t.Fatalf("load issue %s: %s", iss.File, iss.Error)
+	}
+	d.Fetch = fetch.NewClient(d.Reg, "")
+
+	rec := httptest.NewRecorder()
+	listDefs(d)(rec, httptest.NewRequest(http.MethodGet, "/api/defs", nil))
+	var list struct {
+		Types []typeInfo `json:"types"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &list); err != nil {
+		t.Fatal(err)
+	}
+	if len(list.Types) != 1 || !list.Types[0].NeedsSessionCookie {
+		t.Errorf("types = %+v, want cookieapi flagged needs_session_cookie", list.Types)
+	}
+
+	v := add(t, d, `{"url":"https://typed-in.example","type":"cookieapi","session_cookie":"sid=1"}`)
+	if !v.ScrapeNotApproved || v.SupportsHTMLScrape {
+		t.Errorf("scraping should stay locked: supports_html_scrape=%v scrape_not_approved=%v", v.SupportsHTMLScrape, v.ScrapeNotApproved)
+	}
+	if !slices.Contains(v.RequiredFields, "session_cookie") {
+		t.Errorf("required_fields = %v, want session_cookie: it's the API's credential", v.RequiredFields)
 	}
 }
 

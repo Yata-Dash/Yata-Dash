@@ -715,6 +715,8 @@ export interface TypeInfo {
   api_kind: string; // "unit3d" | "gazelle" | "custom" | "demo"
   /** Extra config fields this type needs (e.g. gazelle: ["username"]). */
   required_fields?: string[];
+  /** The type's own API signs in with the session cookie. */
+  needs_session_cookie?: boolean;
 }
 
 export interface DefIssue {

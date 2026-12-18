@@ -147,6 +147,10 @@ type typeInfo struct {
 	Label          string   `json:"label"`
 	APIKind        string   `json:"api_kind"`
 	RequiredFields []string `json:"required_fields,omitempty"`
+	// NeedsSessionCookie: the type's own custom API signs in with the
+	// session cookie, so a tracker of this type added without a def needs the
+	// field even though it is never scraped.
+	NeedsSessionCookie bool `json:"needs_session_cookie,omitempty"`
 }
 
 // GET /api/defs — registry contents + load issues.
@@ -198,7 +202,8 @@ func listDefs(d *Deps) http.HandlerFunc {
 		for _, tt := range types {
 			tyout = append(tyout, typeInfo{
 				Key: tt.Key, Label: tt.Label, APIKind: tt.API.Kind,
-				RequiredFields: tt.API.RequiredFields,
+				RequiredFields:     tt.API.RequiredFields,
+				NeedsSessionCookie: tt.CustomAPI != nil && tt.CustomAPI.AuthMethod == "session_cookie",
 			})
 		}
 		jsonOK(w, map[string]any{
