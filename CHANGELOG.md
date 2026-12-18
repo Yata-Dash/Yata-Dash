@@ -8,8 +8,8 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 ### Fixed
 
-- **A recovery code isn't used up when what you gave it for fails**: signing in, new recovery codes, turning 2FA off, removing the account or exporting the config. Before, a failed save left the code spent, and with your last code that meant `-reset-auth`.
-- **A failed sign-in no longer also answers that it worked.**
+- **A recovery code isn't used up when what you gave it for fails**: signing in, turning 2FA off, removing the account or exporting the config. Before, a failed save left the code spent, and with your last code that meant `-reset-auth`.
+- **When the new session can't be saved, setup, sign-in and password change answer only with the error**, not also with success.
 
 ## [Beta-20261218]
 
