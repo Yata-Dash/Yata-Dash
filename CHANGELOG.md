@@ -4,6 +4,13 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 `Beta-YYYYMMDD[letter]`.
 
 
+## [Unreleased]
+
+### Fixed
+
+- **Without Font Awesome Pro, a rank or perk icon in a Pro style shows the free version of the same icon**, not a blank, a box or a star.
+
+
 ## [Beta-20261219]
 
 ### Added

@@ -1,18 +1,20 @@
 // utils/icons.ts — Font Awesome Pro fallback.
 //
 // Tracker defs use the EXACT icon classes the tracker sites use, many of
-// which are FA Pro-only (fa-lobster, fa-squirrel, fa-whale, …). Users who
-// drop Font Awesome Pro into static/fontawesome/ see the real icons; for
-// everyone else those classes have no CSS rule and render as blank space.
+// which are FA Pro-only: Pro icons (fa-lobster, fa-squirrel, …) and Pro
+// styles (Light, Thin, Duotone, and most icons in Regular). Users who drop
+// Font Awesome Pro into static/fontawesome/ see the real icons. With the free
+// set alone those classes draw nothing (no ::before rule for the style or the
+// icon) or a box (free Regular's font lacks most icons).
 //
-// This module detects missing glyphs at runtime (an icon class with no
-// matching stylesheet rule has no ::before content) and swaps them for a
-// free fallback icon. A MutationObserver covers every render path — grid,
-// table, modals, popovers — with no per-render wiring. Start it ONLY after
-// the stylesheet situation is settled (free CDN loaded, self-hosted Pro
-// probe finished), or Pro icons would be "fixed" before their CSS arrives.
+// This module detects missing glyphs at runtime and shows the free version of
+// the same icon instead (Regular for outline styles, then Solid), or a star
+// when the icon itself is Pro-only. A MutationObserver covers every render
+// path — grid, table, modals, popovers — with no per-render wiring. Start it
+// ONLY after the stylesheet situation is settled (free CDN loaded, self-hosted
+// Pro probe finished), or Pro icons would be "fixed" before their CSS arrives.
 
-/** Free icon substituted for any icon class that has no glyph. */
+/** Shown when neither the icon nor any free style of it draws. */
 const FALLBACK = 'fas fa-star';
 
 /** Amber globe marking an active tracker event (freeleech/announcement) —
@@ -37,6 +39,9 @@ const glyphCache = new Map<string, boolean>();
 
 let probeBox: HTMLElement | null = null;
 let started = false;
+/** Set once every style's font has loaded or failed: glyphs can then be checked
+ *  in the fonts themselves, not only in the stylesheet. */
+let fontsSettled = false;
 
 function ensureProbeBox(): HTMLElement {
   if (!probeBox) {
@@ -49,11 +54,26 @@ function ensureProbeBox(): HTMLElement {
   return probeBox;
 }
 
-/** True when the class string produces an actual ::before glyph.
- *  Handles both FA mechanisms: direct `content:"\fxxx"` rules (FA5-style)
- *  and FA6's `--fa` custom property consumed by `.fas::before{content:
- *  var(--fa)}`. A missing icon has neither: computed content is "none"
- *  (var() invalid at computed-value time) and --fa is unset.
+/** What a class's ::before draws: its computed content and font. */
+interface Probe { content: string; family: string; weight: string }
+
+function probe(cls: string): Probe {
+  const el = document.createElement('i');
+  el.className = cls;
+  ensureProbeBox().appendChild(el);
+  const style = getComputedStyle(el);
+  const p = { content: getComputedStyle(el, '::before').content, family: style.fontFamily, weight: style.fontWeight };
+  el.remove();
+  return p;
+}
+
+/** A style's rule gives ::before its content. An icon's name alone (its --fa
+ *  property) draws nothing: Free has no ::before rule for Light, Thin or Duotone. */
+const hasContent = (p: Probe) => p.content !== 'none' && p.content !== 'normal';
+
+/** True when the class draws a real glyph: its style has a ::before rule, its
+ *  font loaded, and, once the fonts have settled, the font has the glyph (free
+ *  Regular lacks most icons, and a Solid class can't draw a logo).
  *
  *  A rule alone isn't enough: with a PARTIAL self-hosted kit (css/ copied but
  *  some webfonts/ files missing) the codepoint is set but the font never
@@ -62,18 +82,70 @@ function ensureProbeBox(): HTMLElement {
 function hasGlyph(cls: string): boolean {
   const cached = glyphCache.get(cls);
   if (cached !== undefined) return cached;
-  const el = document.createElement('i');
-  el.className = cls;
-  ensureProbeBox().appendChild(el);
-  const style = getComputedStyle(el);
-  const content = getComputedStyle(el, '::before').content;
-  const fa = style.getPropertyValue('--fa').trim();
-  const fontKey = `${style.fontFamily}|${style.fontWeight}`;
-  el.remove();
-  const ok = ((content !== 'none' && content !== 'normal') || fa !== '')
-    && !deadFontKeys.has(fontKey);
+  const p = probe(cls);
+  const ok = hasContent(p) && !deadFontKeys.has(`${p.family}|${p.weight}`)
+    && (!fontsSettled || fontHasGlyph(p));
   glyphCache.set(cls, ok);
   return ok;
+}
+
+/** The text of a computed content value's first string, e.g. the glyph in
+ *  `"\f093" / ""`; '' when there is none. */
+function firstString(content: string): string {
+  const m = /^"((?:[^"\\]|\\.)*)"/.exec(content);
+  return m ? m[1].replace(/\\(.)/g, '$1') : '';
+}
+
+// ── Glyph check ─────────────────────────────────────────────────────────────
+// A font that lacks a glyph draws it exactly as it draws a codepoint no font
+// has, so comparing the two on a canvas tells whether the glyph is there.
+
+const NO_GLYPH = '\u{10FFFD}';
+const SIZE = 40;
+let ink: CanvasRenderingContext2D | null = null;
+let canvasTrusted: boolean | undefined;
+
+function drawn(font: string, text: string): Uint8ClampedArray {
+  const x = ink!;
+  x.clearRect(0, 0, SIZE, SIZE);
+  x.font = font;
+  x.fillText(text, 4, SIZE / 2);
+  return x.getImageData(0, 0, SIZE, SIZE).data;
+}
+
+function sameInk(a: Uint8ClampedArray, b: Uint8ClampedArray): boolean {
+  for (let i = 3; i < a.length; i += 4) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+/** The canvas is trusted when the fallback star draws the same twice and
+ *  unlike a missing glyph. A browser that blanks or randomises canvas reads
+ *  (fingerprinting protection) fails this, and icons are then kept as they are. */
+function canvasWorks(): boolean {
+  if (canvasTrusted !== undefined) return canvasTrusted;
+  canvasTrusted = false;
+  try {
+    const c = document.createElement('canvas');
+    c.width = c.height = SIZE;
+    ink = c.getContext('2d', { willReadFrequently: true });
+    if (!ink) return false;
+    ink.textBaseline = 'middle';
+    const p = probe(FALLBACK), ch = firstString(p.content);
+    if (!ch) return false;
+    const font = `${p.weight} 24px ${p.family}`;
+    const star = drawn(font, ch);
+    canvasTrusted = sameInk(star, drawn(font, ch)) && !sameInk(star, drawn(font, NO_GLYPH));
+  } catch { /* no usable canvas: keep icons as they are */ }
+  return canvasTrusted;
+}
+
+/** False only when the icon's font is loaded and draws the glyph as a missing one. */
+function fontHasGlyph(p: Probe): boolean {
+  const ch = firstString(p.content);
+  if (!ch || !canvasWorks()) return true;
+  const font = `${p.weight} 24px ${p.family}`;
+  if (!document.fonts.check(font, ch)) return true; // its font hasn't loaded: can't tell
+  return !sameInk(drawn(font, ch), drawn(font, NO_GLYPH));
 }
 
 // ── Dead font detection (partial self-hosted kits) ──────────────────────────
@@ -103,18 +175,9 @@ async function probeIconFonts(): Promise<DeadFontStyle[]> {
   const dead: DeadFontStyle[] = [];
   const seen = new Set<string>();
   for (const prefix of ['fas', 'far', 'fal', 'fat', 'fad', 'fab']) {
-    const el = document.createElement('i');
-    el.className = `${prefix} fa-star`; // fa-star exists in every style
-    ensureProbeBox().appendChild(el);
-    const style = getComputedStyle(el);
-    const content = getComputedStyle(el, '::before').content;
-    const fa = style.getPropertyValue('--fa').trim();
-    const family = style.fontFamily;
-    const weight = style.fontWeight;
-    el.remove();
-    if (content === 'none' || content === 'normal') {
-      if (fa === '') continue; // no CSS rule for this style — not a font issue
-    }
+    const p = probe(`${prefix} fa-star`); // fa-star exists in every style
+    if (!hasContent(p)) continue; // no CSS rule for this style — not a font issue
+    const { family, weight } = p;
     const key = `${family}|${weight}`;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -157,15 +220,56 @@ async function probeIconFonts(): Promise<DeadFontStyle[]> {
   return dead;
 }
 
-/** Swap glyph-less fa-* icons under root for the free fallback icon. */
-export function fixupIcons(root: ParentNode): void {
-  root.querySelectorAll<HTMLElement>('i[class*="fa-"]').forEach(el => {
-    if (el.dataset['faFallback']) return;
-    const cls = el.className;
-    if (!cls || hasGlyph(cls)) return;
-    el.className = FALLBACK;
-    el.dataset['faFallback'] = '1'; // don't re-probe; keeps inline color/style
-  });
+// Style classes: short prefixes (fas, far, fal, fat, fad, fab, fass, fasl,
+// fadl, …) and long names. The rest of a class string (the icon's fa-name,
+// fa-fw, colour classes) carries over to an alternative.
+const STYLE_CLASS = /^(fa[a-z]{1,5}|fa-(solid|regular|light|thin|duotone|sharp|sharp-duotone|brands|classic|semibold))$/;
+// Outline styles (Light, Thin, Regular, in any family) try Regular first: an
+// outline is closer to them than Solid is.
+const OUTLINE_CLASS = /^(fa[sd]{0,2}[lrt]|fa-(light|thin|regular))$/;
+const BRAND_CLASS = /^(fab|fa-brands)$/;
+
+/** The free styles of the same icon to try, best first, when its own style
+ *  draws nothing. Logos exist only in Brands, so they have none. */
+export function freeAlternatives(cls: string): string[] {
+  const tokens = cls.split(/\s+/).filter(Boolean);
+  const styles = tokens.filter(t => STYLE_CLASS.test(t));
+  const rest = tokens.filter(t => !STYLE_CLASS.test(t));
+  if (styles.some(t => BRAND_CLASS.test(t)) || !rest.some(t => t.startsWith('fa-'))) return [];
+  const order = styles.some(t => OUTLINE_CLASS.test(t)) ? ['far', 'fas'] : ['fas'];
+  return order.filter(s => styles.join(' ') !== s).map(s => [s, ...rest].join(' '));
+}
+
+/** The class an icon shows: its own when it draws, else the first free style
+ *  of the same icon that draws, else the star (which keeps inline styles but
+ *  not colour classes). */
+export function resolveIcon(cls: string, draws: (cls: string) => boolean): string {
+  if (draws(cls)) return cls;
+  return freeAlternatives(cls).find(draws) ?? FALLBACK;
+}
+
+/** Icons changed here: the class asked for and the class shown. */
+const swapped = new WeakMap<Element, { asked: string; shown: string }>();
+
+const ICON = 'i[class*="fa-"]';
+
+/** Show each fa-* icon under root (and root itself) as resolveIcon picks.
+ *  Safe to run again: an icon swapped before the fonts settled is checked
+ *  again from the class it asked for, and a class the app has set since is a
+ *  new ask. */
+export function fixupIcons(root: ParentNode, draws: (cls: string) => boolean = hasGlyph): void {
+  const icons = [...root.querySelectorAll<HTMLElement>(ICON)];
+  const self = root as HTMLElement;
+  if (typeof self.matches === 'function' && self.matches(ICON)) icons.push(self);
+  for (const el of icons) {
+    const prev = swapped.get(el);
+    const asked = prev && prev.shown === el.className ? prev.asked : el.className;
+    if (!asked) continue;
+    const shown = resolveIcon(asked, draws);
+    if (shown !== el.className) el.className = shown;
+    if (shown === asked) swapped.delete(el);
+    else swapped.set(el, { asked, shown });
+  }
 }
 
 let _probePromise: Promise<DeadFontStyle[]> | null = null;
@@ -193,10 +297,12 @@ export function startIconFallback(): Promise<DeadFontStyle[]> {
   mo.observe(document.body, { childList: true, subtree: true });
 
   _probePromise = probeIconFonts().then(dead => {
+    // Every style's font has loaded or failed: re-check every icon, now in the
+    // fonts too (a glyph free Regular lacks, a style whose font is dead).
+    fontsSettled = true;
+    glyphCache.clear();
+    fixupIcons(document);
     if (dead.length) {
-      // Styles found dead after the first sweep — re-probe everything.
-      glyphCache.clear();
-      fixupIcons(document);
       console.warn(
         `Yata: Font Awesome style(s) failed to load: ${dead.map(d => d.label).join(', ')} — ` +
         `affected icons show a fallback. If you self-host Font Awesome, copy the missing ` +
