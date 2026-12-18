@@ -67,15 +67,7 @@ let _requiredFields: string[]      = [];
 // Per-tracker scrape-section state (edit mode).
 let _scrapeFloor   = 60;     // effective minimum interval = max(60, def request)
 let _scrapeCap     = 0;      // operator daily cap from the def (0 = none)
-let _apiOnlyLocked = false;  // def forbids scraping → API-only forced on
-/** Add mode: the user pressed through the "not approved" notice and wants to
- *  scrape after all, so the save has to say so — otherwise the server's
- *  API-only default would leave the cookie they just pasted unused. */
-let _scrapeAllowedAtAdd = false;
-/** Edit mode: nothing from this tracker's staff sanctions scraping (no def, or
- *  a def nobody has heard back on), so API-only carries a warning and puts the
- *  session cookie away while it is on. */
-let _scrapeUnsanctioned = false;
+let _apiOnlyLocked = false;  // scraping not allowed or not approved → API-only forced on
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Tracker definition helpers
@@ -422,7 +414,11 @@ export function onAddTypeSelect() {
   show('modal-name-url-group');
   show('modal-add-divider');
   showFormForType(typeKey);
-  applyUnapprovedScrapeNotice(typeKey, undefined);
+  // The cookie stays when the type's own API signs in with it: then it's the
+  // credential, not a scraping extra.
+  if (!_defsCache?.types.find(tt => tt.key === typeKey)?.needs_session_cookie) {
+    applyUnapprovedScrapeNotice(typeKey, undefined);
+  }
   setupManualSection(typeKey, undefined);
   setEl('modal-save-btn', 'Add Tracker');
   setTimeout(() => (document.getElementById('modal-name') as HTMLInputElement)?.focus(), 50);
@@ -481,7 +477,7 @@ function applyPredefinedDef(def: DefInfo) {
   // no scraping decision to put behind a notice either.
   if (!def.needs_session_cookie) {
     if (def.scrape_disabled) hide('modal-session-cookie-group');
-    else applyUnapprovedScrapeNotice(def.type, def.approval_status);
+    applyUnapprovedScrapeNotice(def.type, def.approval_status);
   }
   setEl('modal-save-btn', `Add ${def.name}`);
 }
@@ -552,31 +548,18 @@ function showFormForType(typeKey: string) {
   // decides the cookie's visibility from scratch, and a notice left over from
   // a previous selection would contradict whatever it just decided.
   hide('modal-noapproval-group');
-  _scrapeAllowedAtAdd = false;
 }
 
-/** Add mode: until someone from a tracker's staff has sanctioned scraping,
- *  the cookie field is put away behind a short notice instead of being offered
- *  as an ordinary credential — the server starts such a tracker API-only, so a
- *  cookie pasted here would sit unused. Covers both a tracker with no def at
- *  all and one whose def nobody has heard back on. Types that never scrape say
- *  nothing: there is no scraping to approve. */
+/** Add mode: scraping needs an approval from the tracker's staff, recorded in
+ *  its def, so without one the cookie field is replaced by a short notice that
+ *  Yata will use the API only. Covers a tracker with no def and one whose def
+ *  nobody has approved. Types that never scrape say nothing: there is no
+ *  scraping to approve. Mirrors ResolveScrape in internal/defs/resolve.go. */
 function applyUnapprovedScrapeNotice(typeKey: string, approval: string | undefined): void {
   if (typeKey === 'test' || typeKey === MANUAL_TYPE || typeKey === UNKNOWN_TYPE) return;
   if (scrapeSanctioned(approval)) return;
   hide('modal-session-cookie-group');
   show('modal-noapproval-group');
-}
-
-/** "Add session cookie anyway" — the user has checked the tracker's rules and
- *  wants to scrape. Revealing the field is not enough on its own: the save
- *  must also send api_only:false, or the server default would file the cookie
- *  away against a tracker it has been told never to scrape. */
-export function allowUnapprovedScrape(): void {
-  _scrapeAllowedAtAdd = true;
-  hide('modal-noapproval-group');
-  show('modal-session-cookie-group');
-  (document.getElementById('modal-session-cookie') as HTMLInputElement | null)?.focus();
 }
 
 /** Session cookie field text. The cookie is always the optional scraping
@@ -1196,7 +1179,10 @@ export function openEditModal(
   // defs.needs_session_cookie is available — in BOTH directions, so a wrong
   // initial guess (a custom def whose API authenticates by cookie) gets
   // corrected instead of staying stuck hidden.
-  if (t.supports_html_scrape === false || t.type === MANUAL_TYPE) hide('modal-session-cookie-group');
+  // required_fields carries the API's own need for the cookie, from the def or
+  // the type, so a tracker that is never scraped still shows its credential.
+  const apiNeedsCookie = !!t.required_fields?.includes('session_cookie');
+  if ((t.supports_html_scrape === false && !apiNeedsCookie) || t.type === MANUAL_TYPE) hide('modal-session-cookie-group');
   else show('modal-session-cookie-group');
 
   void ensureDefsLoaded().then(() => {
@@ -1206,7 +1192,7 @@ export function openEditModal(
     if (t.type === MANUAL_TYPE) return;
     if (t.supports_html_scrape === false) {
       const editDefInfo = _defsCache?.trackers.find(dd => dd.key === t.def_key);
-      if (editDefInfo?.needs_session_cookie) show('modal-session-cookie-group');
+      if (editDefInfo?.needs_session_cookie || apiNeedsCookie) show('modal-session-cookie-group');
       else hide('modal-session-cookie-group');
     }
   });
@@ -1341,32 +1327,22 @@ function setupScrapeSection(t: Tracker) {
     else maxScrapesInput.removeAttribute('max');
   }
 
-  _scrapeUnsanctioned = !_apiOnlyLocked && !scrapeSanctioned(t.def_approval);
-
   const apiOnlyOn = _apiOnlyLocked || !!t.api_only;
   const track = document.getElementById('modal-api-only-track');
   if (track) setSwitch(track, apiOnlyOn);
   const apiHint = document.getElementById('modal-api-only-hint');
   if (apiHint) {
-    // The unsanctioned wording replaces the neutral one rather than joining it:
-    // what the toggle does is obvious from its name, what turning it off means
-    // for this particular tracker is not.
-    apiHint.textContent = _apiOnlyLocked
+    apiHint.textContent = t.scrape_not_approved
+      ? 'This tracker is API-only — its staff haven’t approved scraping.'
+      : _apiOnlyLocked
       ? 'This tracker is API-only — its definition does not support profile scraping.'
-      : _scrapeUnsanctioned
-      ? 'Scraping has not been approved by this tracker — check its rules or ask staff before turning this off.'
       : 'Only use the tracker API for this tracker — never scrape the profile page.';
-    // Named explicitly in both directions: the template sets this colour
-    // inline, so clearing the property would strip the default rather than
-    // fall back to it.
-    apiHint.style.color = _scrapeUnsanctioned && !_apiOnlyLocked ? 'var(--amber)' : 'var(--text3)';
   }
   const apiLabel = document.getElementById('modal-api-only-label');
   if (apiLabel) apiLabel.style.opacity = _apiOnlyLocked ? '0.7' : '';
 
   renderScrapeReq(t);
   applyScrapeLockState();
-  applyUnsanctionedCookieState();
   modalValidateInterval();
   modalValidateMaxScrapes();
 }
@@ -1416,19 +1392,6 @@ function recomputeAutoInterval() {
   modalValidateInterval();
 }
 
-/** The session cookie is a scraping credential and nothing else, so on a
- *  tracker whose staff have never sanctioned scraping it appears only once the
- *  user has turned API-only off. Left alone on sanctioned trackers: a stored
- *  cookie vanishing from a form it has always been part of reads as data loss.
- *  The input itself stays in the DOM either way, so the "keep current" mask
- *  still round-trips through save. */
-function applyUnsanctionedCookieState(): void {
-  if (!_scrapeUnsanctioned) return;
-  const apiOnly = document.getElementById('modal-api-only-track')?.classList.contains('on') ?? false;
-  if (apiOnly) hide('modal-session-cookie-group');
-  else show('modal-session-cookie-group');
-}
-
 /** Toggle the per-tracker API-only setting (no-op when locked by the def). */
 export function modalToggleApiOnly() {
   if (_apiOnlyLocked) return;
@@ -1436,7 +1399,6 @@ export function modalToggleApiOnly() {
   if (!track) return;
   flipSwitch(track);
   applyScrapeLockState();
-  applyUnsanctionedCookieState();
   modalValidateInterval();
   modalValidateMaxScrapes();
 }
@@ -1688,11 +1650,6 @@ function readTrackerForm(isNew: boolean, isDemo: boolean, name: string, url: str
     if (!_apiOnlyLocked) {
       payload.api_only = document.getElementById('modal-api-only-track')?.classList.contains('on') ?? false;
     }
-  } else if (_scrapeAllowedAtAdd) {
-    // Add mode has no scraping section, so the only way to say "scrape this
-    // one" is here — without it the server's API-only default for an unknown
-    // tracker would silently outrank the cookie the user just pasted.
-    payload.api_only = false;
   }
 
   if (isDemo || (!isNew && document.getElementById('modal-mock-group')?.style.display !== 'none')) {
@@ -2010,6 +1967,7 @@ function clearModal() {
   // A Test still running for the panel before this one no longer owns it.
   const testBtn = document.getElementById('modal-test-btn') as HTMLButtonElement | null;
   if (testBtn) testBtn.disabled = false;
+  hide('modal-noapproval-group');
   hide('modal-url-cred-hint');
   // Reset the target builder + group summary between trackers.
   _editTargets = {};

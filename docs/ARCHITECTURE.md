@@ -31,7 +31,7 @@ has learned and recorded).
 | `web/src` | Frontend source (TypeScript, Vite). Built into `static/`. |
 | `static/`, `templates/index.html` | Built frontend, CSS, icons, themes; the single HTML page. |
 | `defs/` | Tracker definitions (`trackers/`), platform types (`types/`), pathways data, opt-outs, templates. |
-| `tools/` | Dev tools: `pathsync` (pathways import), `genversions`, `defsdoc`, `screenshots.mjs`, test seeders. |
+| `tools/` | Dev tools: `pathsync` (pathways import; `-audit` lists route text the defs' ranks can't match), `genversions`, `defsdoc`, `screenshots.mjs`, test seeders. |
 
 ## The big picture
 
@@ -93,7 +93,9 @@ the frontend's per-tracker button and auto-sync call. Every scrape, whatever
 triggered it, goes through the same policy check (`internal/scrape/policy.go`)
 and the persistent `scrape_log`, so nothing can hammer a tracker's site. If the log can't be read,
 the scrape is refused (`ledger_error`). A Test of a tracker that isn't saved yet never scrapes: it
-has no log to count against.
+has no log to count against. Nor is a tracker scraped without an approval from its staff in its def
+(`approved_by`): `defs.ResolveScrape` turns scraping off for a tracker with no def or an unapproved
+one, whatever its type allows, and the policy says `not_approved`.
 
 ## Stat layers and the merge
 

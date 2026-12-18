@@ -72,10 +72,9 @@ func TestDetectCandidatesAreReal(t *testing.T) {
 }
 
 // Detect saves the type it found and then runs the Test a saved tracker gets.
-// Its scrape takes the lock and the scrape log, so a second Detect inside the
-// cooldown leaves the profile page alone, and what it scraped is stored like
-// any other scrape of the tracker.
-func TestDetectScrapeCountsTowardTheLimitsAndIsStored(t *testing.T) {
+// Detect is only for trackers with no def, so nobody has approved scraping
+// them: that Test never requests the profile page, and says why.
+func TestDetectNeverScrapes(t *testing.T) {
 	var profileHits atomic.Int32
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.HasPrefix(r.URL.Path, "/api/") {
@@ -109,14 +108,13 @@ func TestDetectScrapeCountsTowardTheLimitsAndIsStored(t *testing.T) {
 			t.Fatalf("detect %d: %+v, want unit3d applied", i+1, resp)
 		}
 	}
-	if n := profileHits.Load(); n != 1 {
-		t.Errorf("two Detects requested the profile page %d times, want 1: the second is inside the cooldown", n)
+	if n := profileHits.Load(); n != 0 {
+		t.Errorf("two Detects requested the profile page %d times, want 0", n)
 	}
-	if last, err := d.DB.LastScrape("nodef"); err != nil || last == 0 {
-		t.Errorf("Detect's scrape is not in the scrape log: last=%d err=%v", last, err)
+	if last, err := d.DB.LastScrape("nodef"); err != nil || last != 0 {
+		t.Errorf("a scrape was logged: last=%d err=%v", last, err)
 	}
-	layer, err := d.DB.Layer("nodef", "scrape")
-	if err != nil || layer["uploaded"].Value == nil {
-		t.Errorf("Detect's scrape was not stored: layer=%v err=%v", layer, err)
+	if got := currentTestStatus(d)["nodef"].Scrape; got.Detail != "not_approved" {
+		t.Errorf("Detect's Test scrape = %+v, want not_approved", got)
 	}
 }

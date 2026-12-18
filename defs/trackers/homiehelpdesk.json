@@ -5,7 +5,13 @@
   "abbr": "HHD",
   "url": "https://homiehelpdesk.net",
   "type": "unit3d",
-  "last_updated": "2026-12-16",
+  "last_updated": "2026-12-18",
+  "approved_by": {
+    "name": "homie",
+    "role": "Owner",
+    "date": "2026-11-24",
+    "note": "API only."
+  },
   "api_field_map": {
     "joined_at": "join_date",
     "seedtime_total": "total_seedtime",

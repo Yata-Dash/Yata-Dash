@@ -78,6 +78,23 @@ func TestShippedDefsLoadClean(t *testing.T) {
 // group counts, colours or ladder order in Go would just mean every routine
 // def edit also breaks a test, without catching anything a load issue or a
 // fetch test wouldn't.
+// TestShippedDefsScrapeOnlyWhenApproved: a shipped def scrapes only once its
+// tracker's staff have approved Yata (approved_by); every other def is API only.
+func TestShippedDefsScrapeOnlyWhenApproved(t *testing.T) {
+	r, err := Load("../../defs")
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	for _, d := range r.Trackers() {
+		if d.Type == "test" || d.ApprovalStatus() == ApprovalApproved {
+			continue
+		}
+		if rs := r.ResolveScrape(d.URL, d.Type); !rs.DisableScraping && !rs.SkipHTMLScrape {
+			t.Errorf("trackers/%s can scrape without an approval: add \"scrape\": {\"disable_scraping\": true}", d.Key)
+		}
+	}
+}
+
 func TestShippedDefsResolveTheirFetcher(t *testing.T) {
 	r, err := Load("../../defs")
 	if err != nil {

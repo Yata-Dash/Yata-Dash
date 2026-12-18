@@ -170,7 +170,7 @@ Questions, corrections, or requests — please open an issue.
 
 ## Bundled tracker definitions
 
-Any trackers not approved should only be used in API only mode until approval has been confirmed. A warning will appear in app.
+Yata uses only the API of a tracker that hasn't approved it, and never scrapes it. That includes a tracker added by hand without a definition. A warning appears in the app.
 If you are a tracker not on this list please reach out.
 If you are a tracker on this list and wish to approve or ask to opt out entirely, please reach out. 
 
@@ -187,10 +187,10 @@ If you are a tracker on this list and wish to approve or ask to opt out entirely
 | CapybaraBR | UNIT3D | No | 3/5 | API only |  |
 | Crumbs | Gazelle (ajax.php) | No | 3/3 | API only | Ranks count actual upload, not credit |
 | DarkPeers | UNIT3D | Yes | 3/6 (4 scraped) | 180min |  |
-| DreadVault | UNIT3D | No | 3/6 (4 scraped) | Default |  |
+| DreadVault | UNIT3D | No | 3/6 | API only |  |
 | GazelleGames | GazelleGames | No | 1/1 | API only |  |
 | Hawke-uno | UNIT3D | No | 6/6 | API only | Not on this tracker can't seek approval |
-| HHD | UNIT3D | No | 7/7 | API only |  |
+| HHD | UNIT3D | Yes | 7/7 | API only |  |
 | InfinityHD | UNIT3D | Yes | 7/7 | API only |  |
 | LST | UNIT3D | Yes | 3/6 (5 scraped) | 180min |  |
 | Luminarr | UNIT3D | Yes | 3/6 (4 scraped) | 120min |  |

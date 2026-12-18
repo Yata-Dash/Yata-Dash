@@ -177,6 +177,7 @@ export function buildScrapeRefreshBtn(tracker: Tracker): string {
     let tip: string;
     switch (ss.reason) {
       case 'retired':           tip = 'Tracker has shut down — your history is kept'; break;
+      case 'not_approved':      tip = 'Scraping not approved by this tracker’s staff'; break;
       case 'api_only':          tip = 'API only mode — scraping disabled'; break;
       case 'scrape_disabled':   tip = 'Scrape disabled by tracker operator'; break;
       case 'ledger_error':      tip = 'Scrape log can’t be read or written — scraping paused until it can'; break;

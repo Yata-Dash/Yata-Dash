@@ -139,7 +139,8 @@ func TestScrapeCapabilityFollowsPolicy(t *testing.T) {
 			"presence_flags":{"unread_mail":{"link_suffix":"/c","marker":"svg"}}}}`
 
 	allowed := capsRegistry(t, typeJSON,
-		`{"schema_version":1,"key":"t","name":"T","url":"https://t.example","type":"fam"}`)
+		`{"schema_version":1,"key":"t","name":"T","url":"https://t.example","type":"fam",
+		  "approved_by":{"name":"alice","date":"2026-01-01"}}`)
 	caps := allowed.ResolveCapabilities("https://t.example", "")
 	if !caps.ScrapePossible {
 		t.Fatal("scraping should be possible when nothing forbids it")
@@ -165,6 +166,13 @@ func TestScrapeCapabilityFollowsPolicy(t *testing.T) {
 	caps = forbidden.ResolveCapabilities("https://t.example", "")
 	if caps.ScrapePossible || len(caps.ScrapeStats) != 0 {
 		t.Errorf("an operator's disable_scraping must empty the scrape set, got %v", caps.ScrapeStats)
+	}
+
+	unapproved := capsRegistry(t, typeJSON,
+		`{"schema_version":1,"key":"t","name":"T","url":"https://t.example","type":"fam"}`)
+	caps = unapproved.ResolveCapabilities("https://t.example", "")
+	if caps.ScrapePossible || len(caps.ScrapeStats) != 0 {
+		t.Errorf("a def with no approval must empty the scrape set, got %v", caps.ScrapeStats)
 	}
 }
 

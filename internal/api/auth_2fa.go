@@ -147,7 +147,9 @@ func totpDisable(d *Deps) http.HandlerFunc {
 			return
 		}
 		// A wrong code counts towards the lockout like a wrong password.
-		u, ok := verifyAccountHolder(d, w, r, decodeCreds(r), "two-factor disable", true)
+		disabled := false
+		spend := spendingWith(d, &disabled, d.DB.DisableTOTPSpending)
+		u, ok := verifyAccountHolderSpending(d, w, r, decodeCreds(r), "two-factor disable", spend)
 		if !ok {
 			return
 		}
@@ -155,9 +157,11 @@ func totpDisable(d *Deps) http.HandlerFunc {
 			jsonError(w, "totp_not_enabled", http.StatusBadRequest)
 			return
 		}
-		if err := d.DB.DisableTOTP(); err != nil {
-			jsonError(w, "store_error", http.StatusInternalServerError)
-			return
+		if !disabled {
+			if err := d.DB.DisableTOTP(); err != nil {
+				jsonError(w, "store_error", http.StatusInternalServerError)
+				return
+			}
 		}
 		d.logWarnf("auth: two-factor authentication disabled for %q", u.Username)
 		jsonOK(w, map[string]any{"ok": true})
@@ -179,18 +183,10 @@ func totpRegenerateRecovery(d *Deps) http.HandlerFunc {
 			jsonError(w, "secret_error", http.StatusInternalServerError)
 			return
 		}
-		// A recovery code is spent in the same write that replaces the set, so
-		// a failed write leaves it working: it may be the account's last one.
 		replaced := false
-		spend := func(u store.User, code string, now time.Time) (bool, error) {
-			if !looksLikeRecoveryCode(code) {
-				ok, _, err := consumeSecondFactor(d, u, code, now)
-				return ok, err
-			}
-			ok, err := d.DB.ReplaceRecoveryCodesSpending(hashRecoveryCode(code), hashes, now)
-			replaced = ok && err == nil
-			return ok, err
-		}
+		spend := spendingWith(d, &replaced, func(spend string, now time.Time) (bool, error) {
+			return d.DB.ReplaceRecoveryCodesSpending(spend, hashes, now)
+		})
 		u, ok := verifyAccountHolderSpending(d, w, r, decodeCreds(r), "recovery code regeneration", spend)
 		if !ok {
 			return

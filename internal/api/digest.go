@@ -507,12 +507,11 @@ func digestEventLines(d *Deps, trackersByID map[string]models.Tracker, since tim
 		if td, ok := d.Reg.TrackerByURL(t.URL); ok {
 			groups = groupsFor(d, td, t.ID)
 		}
-		oldIdx, newIdx := defs.LadderIndex(groups, oldGroup), defs.LadderIndex(groups, newGroup)
 		symbol, verb := "•", "changed"
-		switch {
-		case oldIdx >= 0 && newIdx >= 0 && newIdx > oldIdx:
+		switch defs.RankStep(groups, oldGroup, newGroup) {
+		case 1:
 			symbol, verb = "▲", "promoted"
-		case oldIdx >= 0 && newIdx >= 0 && newIdx < oldIdx:
+		case -1:
 			symbol, verb = "▼", "demoted"
 		}
 		day := time.Unix(e.At, 0).Format("Mon")

@@ -24,6 +24,11 @@ type Req struct {
 	Value float64 `json:"value,omitempty"`
 	// Field is the stat a kind "count" counts.
 	Field string `json:"field,omitempty"`
+	// Approx is set on an "uploads" count the route qualifies ("200 personal
+	// uploads", "5 seeded uploads"): the qualifier, lower-case. No tracker
+	// reports those counts apart, so the user's total uploads stand in for
+	// them — a guide shown with an asterisk, never a confirmed requirement.
+	Approx string `json:"approx,omitempty"`
 	// AnyOf holds the alternative requirement SETS of kind "any_of", parsed
 	// from "A or B and C": the token is satisfied when every atom of ANY ONE
 	// set is met ("9 months or 6 months and 10+ uploads" → [[9mo], [6mo, 10
@@ -36,12 +41,29 @@ type Req struct {
 var (
 	durRe   = regexp.MustCompile(`(?i)^(\d+(?:\.\d+)?)\s*(years?|yrs?|y|months?|mos?|weeks?|wks?|w|days?|d)$`)
 	ratioRe = regexp.MustCompile(`(?i)^ratio\s*>?=?\s*(\d+(?:\.\d+)?)$`)
-	sizeRe  = regexp.MustCompile(`(?i)^(?:upload\s+)?(\d+(?:\.\d+)?)\s*(TiB|TB|GiB|GB|MiB|MB)\s*(upload(?:ed)?|seed\s*size|buffer)?$`)
+	sizeRe  = regexp.MustCompile(`(?i)^(?:upload\s+)?(\d+(?:\.\d+)?)\s*(TiB|TB|GiB|GB|MiB|MB)\s*(?:of\s+)?(upload(?:ed)?|seed\s*size|buffer)?$`)
+	// seedSizeFirstRe: the size after the words ("seedsize > 2TB").
+	seedSizeFirstRe = regexp.MustCompile(`(?i)^seed\s*size\s*(?:>=?|≥)?\s*(\d+(?:\.\d+)?)\s*(TiB|TB|GiB|GB|MiB|MB)$`)
 	// countRe: "200 uploads", "10+ uploads" (the "+" is part of the quantity —
 	// "at least" — never a conjunction), "75 adopted torrents".
 	countRe = regexp.MustCompile(`(?i)^(\d+)\+?\s*(adopted\s+torrents?|adoptions?|uploads?|torrents?)$`)
-	bpRe    = regexp.MustCompile(`(?i)^(\d+(?:\.\d+)?)\s*([km])?\s*BP$`)
-	stRe    = regexp.MustCompile(`(?i)^avg\.?\s*seed\s*time\s*>?=?\s*(.+)$`)
+	// qualCountRe: an upload count with a word or two in front ("200 personal
+	// uploads", "5+ video game uploads", "10 music torrents").
+	qualCountRe = regexp.MustCompile(`(?i)^(\d+)\+?\s+([a-z][a-z-]*(?:\s+[a-z][a-z-]*)?)\s+(uploads?|torrents?)$`)
+	// notUploadsRe: qualifiers that make the count something other than
+	// uploads — torrents seeded, snatched or downloaded.
+	notUploadsRe = regexp.MustCompile(`(?i)\b(?:seeding|leeching|snatch(?:ed|es)?|downloaded|completed|grabbed)\b`)
+	bpRe         = regexp.MustCompile(`(?i)^(\d+(?:\.\d+)?)\s*([km])?\s*BP$`)
+	stRe         = regexp.MustCompile(`(?i)^(?:avg\.?|average)\s*seed\s*-?\s*time\s*(?:>=?|≥)?\s*(.+)$`)
+	// stLastRe: the duration first ("3-month average seed time").
+	stLastRe = regexp.MustCompile(`(?i)^(.+?)\s+(?:avg\.?|average)\s+seed\s*-?\s*time$`)
+	// Account age written out: "1 year account age", "Account age >= 4
+	// months minimum".
+	ageLastRe  = regexp.MustCompile(`(?i)^(.+?)\s+account\s+age$`)
+	ageFirstRe = regexp.MustCompile(`(?i)^account\s+age\s*(?:>=?|≥|of)?\s*(.+?)(?:\s+minimum)?$`)
+	// restatedRe: a duration followed by the same span in other units, "6
+	// months (180 days)".
+	restatedRe = regexp.MustCompile(`(?i)^(.+?)\s*\(\d+\s*(?:days?|weeks?|months?)\)$`)
 )
 
 // unitDays maps duration units to days.
@@ -182,6 +204,10 @@ func onlyClasses(q Req) bool {
 // a sentence would be worse than not reading it.
 var (
 	orRe = regexp.MustCompile(`(?i)\s+or\s+`)
+	// altRe also takes "/" as "or" ("Helios+/Eos+"). A "/" inside prose
+	// ("Japanese/anime uploads") leaves a piece that doesn't parse, so the
+	// all-or-nothing rule below keeps that token whole.
+	altRe = regexp.MustCompile(`(?i)\s+or\s+|\s*/\s*`)
 	// The "+" conjunction must be SPACED: an attached one is part of the
 	// quantity ("10+ uploads") or a class suffix ("Prometheus+").
 	andRe = regexp.MustCompile(`(?i)\s+(?:and|\+)\s+`)
@@ -218,7 +244,7 @@ func parseToken(tok string) Req {
 // already expressed as one class requirement with several Classes, and that
 // shape carries the def-ladder dedupe (see classImplies).
 func parseAltSets(tok string) ([][]Req, bool) {
-	alts := orRe.Split(tok, -1)
+	alts := altRe.Split(tok, -1)
 	var sets [][]Req
 	allLoneClass := true
 	for _, alt := range alts {
@@ -259,6 +285,29 @@ func parseAltSets(tok string) ([][]Req, bool) {
 	return sets, true
 }
 
+// classAlts splits a class token into its alternatives: on "or", and on "/"
+// only when every piece looks like a rank ("Helios+/Eos+"), so a slash in
+// prose stays part of the text.
+func classAlts(tok string) []string {
+	var out []string
+	for _, alt := range orRe.Split(tok, -1) {
+		pieces := strings.Split(alt, "/")
+		ok := len(pieces) > 1
+		for _, p := range pieces {
+			if !looksLikeClassName(p) {
+				ok = false
+				break
+			}
+		}
+		if !ok {
+			out = append(out, alt)
+			continue
+		}
+		out = append(out, pieces...)
+	}
+	return out
+}
+
 // classNameRe: letters/digits and the punctuation real rank names use, with
 // the optional "+" suffix. No comparison operators, brackets or quotes —
 // those mark prose or an unparsed threshold, never a class.
@@ -282,6 +331,14 @@ func parseAtom(tok string) Req {
 		n, _ := strconv.ParseFloat(m[1], 64)
 		return Req{Kind: "age", Days: int(n*unitDays(m[2]) + 0.5), Raw: tok}
 	}
+	for _, re := range []*regexp.Regexp{ageLastRe, ageFirstRe, restatedRe} {
+		if m := re.FindStringSubmatch(tok); m != nil {
+			if q := parseAtom(m[1]); q.Kind == "age" {
+				q.Raw = tok
+				return q
+			}
+		}
+	}
 	if ratioRe.MatchString(tok) {
 		m := ratioRe.FindStringSubmatch(tok)
 		v, _ := strconv.ParseFloat(m[1], 64)
@@ -295,6 +352,10 @@ func parseAtom(tok string) Req {
 		}
 		return Req{Kind: kind, Value: sizeGiB(n, m[2]), Raw: tok}
 	}
+	if m := seedSizeFirstRe.FindStringSubmatch(tok); m != nil {
+		n, _ := strconv.ParseFloat(m[1], 64)
+		return Req{Kind: "seed_size", Value: sizeGiB(n, m[2]), Raw: tok}
+	}
 	if m := countRe.FindStringSubmatch(tok); m != nil {
 		n, _ := strconv.ParseFloat(m[1], 64)
 		kind := "uploads"
@@ -302,6 +363,15 @@ func parseAtom(tok string) Req {
 			kind = "adoptions"
 		}
 		return Req{Kind: kind, Value: n, Raw: tok}
+	}
+	if m := qualCountRe.FindStringSubmatch(tok); m != nil && !notUploadsRe.MatchString(m[2]) {
+		n, _ := strconv.ParseFloat(m[1], 64)
+		q := Req{Kind: "uploads", Value: n, Raw: tok}
+		// "uploaded torrents" and "torrent uploads" are plain uploads.
+		if w := strings.ToLower(m[2]); w != "uploaded" && w != "torrent" {
+			q.Approx = w
+		}
+		return q
 	}
 	if m := bpRe.FindStringSubmatch(tok); m != nil {
 		n, _ := strconv.ParseFloat(m[1], 64)
@@ -313,9 +383,11 @@ func parseAtom(tok string) Req {
 		}
 		return Req{Kind: "bonus", Value: n, Raw: tok}
 	}
-	if m := stRe.FindStringSubmatch(tok); m != nil {
-		if days, ok := ParseDurationDays(m[1]); ok {
-			return Req{Kind: "seedtime", Value: days * 86400, Raw: tok}
+	for _, re := range []*regexp.Regexp{stRe, stLastRe} {
+		if m := re.FindStringSubmatch(tok); m != nil {
+			if days, ok := ParseDurationDays(strings.ReplaceAll(m[1], "-", " ")); ok {
+				return Req{Kind: "seedtime", Value: days * 86400, Raw: tok}
+			}
 		}
 	}
 	// "Invite forum access": whatever the FROM tracker's own invite forum
@@ -329,7 +401,7 @@ func parseAtom(tok string) Req {
 	if classLeadRe.MatchString(tok) && len(tok) <= 60 && !notClassRe.MatchString(tok) {
 		plus := false
 		var classes []string
-		for _, alt := range orRe.Split(tok, -1) { // same pattern as the token grammar's "or"
+		for _, alt := range classAlts(tok) {
 			alt = strings.TrimSpace(alt)
 			if strings.HasSuffix(alt, "+") {
 				plus = true

@@ -403,7 +403,9 @@ func authSetup(d *Deps) http.HandlerFunc {
 			jsonError(w, "already_configured", http.StatusConflict)
 			return
 		}
-		issueSession(d, w, r)
+		if !issueSession(d, w, r) {
+			return
+		}
 		d.logInfof("auth: account %q created — login protection enabled", c.Username)
 		jsonOK(w, map[string]any{"ok": true, "username": c.Username})
 	}
@@ -468,12 +470,22 @@ func authLogin(d *Deps) http.HandlerFunc {
 		// Second factor. The password was right, so an absent code is the
 		// normal first leg of the flow rather than a failure — only a WRONG
 		// code counts towards the lockout.
+		token := "" // the session, when the second factor stored it
 		if u.TOTPEnabled {
 			if strings.TrimSpace(c.Code) == "" {
 				jsonStatus(w, http.StatusUnauthorized, map[string]any{"error": "totp_required"})
 				return
 			}
-			okCode, usedRecovery, err := consumeSecondFactor(d, u, c.Code, now)
+			var okCode, usedRecovery bool
+			if looksLikeRecoveryCode(c.Code) {
+				// Spent in the same write that stores the session, so a failed
+				// write leaves it working: it may be the account's last one.
+				token = newToken()
+				okCode, err = d.DB.CreateSessionSpending(hashRecoveryCode(c.Code), token, now.Add(sessionTTL), now)
+				usedRecovery = okCode
+			} else {
+				okCode, usedRecovery, err = consumeSecondFactor(d, u, c.Code, now)
+			}
 			if err != nil {
 				jsonError(w, "store_error", http.StatusInternalServerError)
 				return
@@ -502,7 +514,11 @@ func authLogin(d *Deps) http.HandlerFunc {
 		// password measured against the current length floor.
 		upgradeStoredHash(d, u, c.Password)
 		_ = d.DB.SetWeakPassword(len(c.Password) < minPasswordLen)
-		issueSession(d, w, r)
+		if token != "" {
+			setSessionCookie(d, w, r, token)
+		} else if !issueSession(d, w, r) {
+			return
+		}
 		d.logInfof("auth: %q logged in", u.Username)
 		jsonOK(w, map[string]any{"ok": true, "username": u.Username})
 	}
@@ -588,7 +604,9 @@ func authChangePassword(d *Deps) http.HandlerFunc {
 		}
 		// Invalidate other sessions, then re-issue one for the caller.
 		_ = d.DB.ClearSessions()
-		issueSession(d, w, r)
+		if !issueSession(d, w, r) {
+			return
+		}
 		jsonOK(w, map[string]any{"ok": true})
 	}
 }
@@ -602,13 +620,16 @@ func authDisable(d *Deps) http.HandlerFunc {
 			jsonError(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
-		c := decodeCreds(r)
-		if _, ok := verifyAccountHolder(d, w, r, c, "login protection disable", true); !ok {
+		deleted := false
+		spend := spendingWith(d, &deleted, d.DB.DeleteUserSpending)
+		if _, ok := verifyAccountHolderSpending(d, w, r, decodeCreds(r), "login protection disable", spend); !ok {
 			return
 		}
-		if err := d.DB.DeleteUser(); err != nil {
-			jsonError(w, "store_error", http.StatusInternalServerError)
-			return
+		if !deleted {
+			if err := d.DB.DeleteUser(); err != nil {
+				jsonError(w, "store_error", http.StatusInternalServerError)
+				return
+			}
 		}
 		clearSessionCookie(d, w, r)
 		d.logInfof("auth: login protection disabled (account removed)")
@@ -656,6 +677,24 @@ func verifyAccountHolder(d *Deps, w http.ResponseWriter, r *http.Request, c auth
 
 // factorSpender checks a second-factor code and spends it.
 type factorSpender func(u store.User, code string, now time.Time) (bool, error)
+
+// spendingWith returns a factorSpender that spends a recovery code in the same
+// write as the caller's change, so a failed write leaves the code working: it
+// may be the account's last way past 2FA. write is that change, spending the
+// code it's given (as the store's ...Spending methods do); done reports
+// whether it ran. An authenticator code is spent as usual, and the caller
+// makes its change after.
+func spendingWith(d *Deps, done *bool, write func(spend string, now time.Time) (bool, error)) factorSpender {
+	return func(u store.User, code string, now time.Time) (bool, error) {
+		if !looksLikeRecoveryCode(code) {
+			ok, _, err := consumeSecondFactor(d, u, code, now)
+			return ok, err
+		}
+		ok, err := write(hashRecoveryCode(code), now)
+		*done = ok && err == nil
+		return ok, err
+	}
+}
 
 // verifyAccountHolderSpending is verifyAccountHolder with the caller's own way
 // of spending the second factor, for a caller that must spend it in the same
@@ -710,12 +749,19 @@ func verifyAccountHolderSpending(d *Deps, w http.ResponseWriter, r *http.Request
 }
 
 // issueSession generates a token, stores it, and sets the session cookie.
-func issueSession(d *Deps, w http.ResponseWriter, r *http.Request) {
+// On a failed write it has answered with store_error and returns false.
+func issueSession(d *Deps, w http.ResponseWriter, r *http.Request) bool {
 	token := newToken()
 	if err := d.DB.CreateSession(token, time.Now().Add(sessionTTL)); err != nil {
 		jsonError(w, "store_error", http.StatusInternalServerError)
-		return
+		return false
 	}
+	setSessionCookie(d, w, r, token)
+	return true
+}
+
+// setSessionCookie hands the browser a session already stored.
+func setSessionCookie(d *Deps, w http.ResponseWriter, r *http.Request, token string) {
 	http.SetCookie(w, &http.Cookie{
 		Name:     sessionCookie,
 		Value:    token,

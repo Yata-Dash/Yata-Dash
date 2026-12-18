@@ -323,6 +323,22 @@ func LadderIndex(groups []GroupDef, name string) int {
 	return -1
 }
 
+// RankStep says whether a change from one rank to another went up the ladder
+// (1), down it (-1) or neither (0). Neither covers a rank the ladder doesn't
+// know, the same rank, and a move between tracks: a rank staff give, or one on
+// a side ladder, isn't above or below the main ladder's ranks however the def
+// happens to list it.
+func RankStep(groups []GroupDef, from, to string) int {
+	fi, ti := LadderIndex(groups, from), LadderIndex(groups, to)
+	switch {
+	case fi < 0 || ti < 0 || fi == ti, groups[fi].Track != groups[ti].Track:
+		return 0
+	case ti > fi:
+		return 1
+	}
+	return -1
+}
+
 // HoldsRank reports whether an account whose tracker says it holds one rank has
 // reached another: the same one, or a lower one on the same track. known is
 // false when the held rank can't tell, because it isn't in the ladder, is on
