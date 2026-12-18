@@ -8,6 +8,8 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 ### Fixed
 
+- **Pathways read more of the route text**: "/" between options, such as "Helios+/Eos+", more ways of writing account age, average seed time and seed size, and upload counts such as "200 personal uploads", which show your total uploads with an asterisk as a guide.
+- **A pathway option that needs a rank counts the account age that rank still needs**, so it no longer reads as 0 days away.
 - **A recovery code isn't used up when what you gave it for fails**: signing in, turning 2FA off, removing the account or exporting the config. Before, a failed save left the code spent, and with your last code that meant `-reset-auth`.
 - **When the new session can't be saved, setup, sign-in and password change answer only with the error**, not also with success.
 

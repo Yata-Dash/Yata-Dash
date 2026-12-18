@@ -93,6 +93,11 @@ type ReqProgress struct {
 	// The requirement always still applies — unavailable is not "met".
 	Unavail string `json:"unavail,omitempty"`
 
+	// Approx marks a row met, or measured, only by a stand-in stat: total
+	// uploads for the route's "personal" or "seeded" ones. It is a guide, so a
+	// step that relies on it is never reported as ready for certain.
+	Approx bool `json:"approx,omitempty"`
+
 	// HasUnknown marks a class row whose ETADays is a LOWER BOUND: some
 	// component couldn't be projected but the known parts (account age in
 	// particular — always exact, never compressible) still give a floor.
@@ -471,7 +476,7 @@ func evalRouteReqs(r Route, u UserTracker, firstHop bool, d *Data,
 		case "any_of":
 			otherRows = append(otherRows, anyOfProgress(q, u, groupsFor))
 		case "ratio", "uploaded", "downloaded", "seed_size", "uploads", "adoptions", "bonus", "seedtime":
-			if classCovers(classRows, q.Kind, q.Value) {
+			if q.Approx == "" && classCovers(classRows, q.Kind, q.Value) {
 				continue // every required class alternative already demands this
 			}
 			otherRows = append(otherRows, statProgress(q, u))
@@ -494,7 +499,7 @@ func evalRouteReqs(r Route, u UserTracker, firstHop bool, d *Data,
 	if len(classRows) > 0 {
 		filtered := otherRows[:0]
 		for _, row := range otherRows {
-			if row.Kind != "" && row.Kind != "age" && classCovers(classRows, row.Kind, row.Need) {
+			if row.Kind != "" && row.Kind != "age" && !row.Approx && classCovers(classRows, row.Kind, row.Need) {
 				continue
 			}
 			filtered = append(filtered, row)
@@ -515,6 +520,9 @@ func evalRouteReqs(r Route, u UserTracker, firstHop bool, d *Data,
 	unknown := false
 	for _, p := range step.Reqs {
 		if p.Met {
+			if p.Approx {
+				unknown = true // met only by a stand-in stat: a guide, not a certainty
+			}
 			continue
 		}
 		isAge := p.Kind == "age"
@@ -637,6 +645,11 @@ func statProgress(q Req, u UserTracker) ReqProgress {
 		Kind:  q.Kind, Have: finiteStat(have), Need: finiteStat(q.Value),
 		HaveText: fmtStat(q.Kind, have), NeedText: fmtStat(q.Kind, q.Value),
 	}
+	if q.Approx != "" {
+		p.Label += "*"
+		p.Approx = true
+		p.Note = "a guide: Yata counts all your uploads, and the route counts " + q.Approx + " uploads"
+	}
 	if have < 0 {
 		p.ETADays = -1
 		p.Unavail = "stat"
@@ -686,11 +699,11 @@ func anyOfProgress(q Req, u UserTracker, groupsFor func(string) []defs.GroupDef)
 		return p
 	}
 	best, floor := math.Inf(1), math.Inf(1)
-	bestKnown := false
+	bestKnown, metExactly := false, false
 	for _, set := range q.AnyOf {
 		var rows []ReqProgress
 		eta := 0.0
-		unknown, met := false, true
+		unknown, met, approx := false, true, false
 		for _, atom := range set {
 			var row ReqProgress
 			switch atom.Kind {
@@ -704,18 +717,30 @@ func anyOfProgress(q Req, u UserTracker, groupsFor func(string) []defs.GroupDef)
 			}
 			rows = append(rows, row)
 			if row.Met {
+				approx = approx || row.Approx
 				continue
 			}
 			met = false
-			if row.Kind == "age" && row.ETADays >= 0 {
+			switch {
+			case row.Kind == "age" && row.ETADays >= 0:
 				eta = math.Max(eta, row.ETADays)
-			} else {
+			case len(row.Classes) > 0:
+				// A rank's ETA is the account age it still needs — a real
+				// floor for this alternative, as it is outside one.
+				if row.ETADays > 0 {
+					eta = math.Max(eta, row.ETADays)
+				}
+				if row.ETADays < 0 || row.HasUnknown {
+					unknown = true
+				}
+			default:
 				unknown = true
 			}
 		}
 		p.AnyOf = append(p.AnyOf, rows)
 		if met {
 			p.Met = true
+			metExactly = metExactly || !approx
 			continue // keep going so every alternative still renders
 		}
 		if !unknown && eta < best {
@@ -727,6 +752,7 @@ func anyOfProgress(q Req, u UserTracker, groupsFor func(string) []defs.GroupDef)
 	}
 	if p.Met {
 		p.ETADays = 0
+		p.Approx = !metExactly // every met alternative leans on a stand-in stat
 		return p
 	}
 	if bestKnown {
@@ -1025,7 +1051,7 @@ func mergeInviteReqs(community, def []Req, groups []defs.GroupDef) []Req {
 		if dq.Kind == "class" && len(dq.Classes) > 0 {
 			covered := false
 			for _, q := range out {
-				if q.Kind == "class" && classImplies(q, dq, groups) {
+				if (q.Kind == "class" && classImplies(q, dq, groups)) || anyOfImplies(q, dq, groups) {
 					covered = true
 					break
 				}
@@ -1086,6 +1112,29 @@ func classImplies(have, want Req, groups []defs.GroupDef) bool {
 	}
 	for _, alt := range have.Classes {
 		if !satisfiesAny(alt, want.Classes, groups) {
+			return false
+		}
+	}
+	return true
+}
+
+// anyOfImplies is classImplies for an "A or B and C" route token: it holds
+// when EVERY alternative demands a class that implies the def's — Aither's
+// "Iapetus+/Gigantes+ and 200 personal uploads/Titan+ and 200 uploads" all sit
+// above the Prometheus-or-Epimetheus invite forum.
+func anyOfImplies(q, want Req, groups []defs.GroupDef) bool {
+	if q.Kind != "any_of" || len(q.AnyOf) == 0 {
+		return false
+	}
+	for _, set := range q.AnyOf {
+		implied := false
+		for _, atom := range set {
+			if atom.Kind == "class" && classImplies(atom, want, groups) {
+				implied = true
+				break
+			}
+		}
+		if !implied {
 			return false
 		}
 	}

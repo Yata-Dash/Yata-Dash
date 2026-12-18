@@ -85,7 +85,16 @@ func main() {
 	local := flag.String("local", "", "convert a local trackers.json instead of fetching")
 	out := flag.String("out", filepath.Join("defs", "pathways", "routes.json"), "output path")
 	check := flag.Bool("check", false, "report whether upstream is newer than the current snapshot, then exit without writing")
+	auditOnly := flag.Bool("audit", false, "check the current snapshot's routes against the defs' ranks, then exit")
+	defsDir := flag.String("defs", "defs", "the defs folder the audit reads ranks from")
 	flag.Parse()
+
+	if *auditOnly {
+		if err := audit(*out, *defsDir); err != nil {
+			log.Fatal(err)
+		}
+		return
+	}
 
 	var raw []byte
 	var err error
@@ -202,6 +211,9 @@ func main() {
 	fmt.Printf("wrote %s: %d routes, %d unlock entries — data %s, fetched %s\n",
 		*out, len(o.Routes), len(o.Unlocks), dispDate(o.Source.Updated), o.Source.Fetched)
 	fmt.Println("note: run genversions next so versions.json reflects the new pathways date.")
+	if err := audit(*out, *defsDir); err != nil {
+		log.Printf("audit: %v", err)
+	}
 }
 
 // deriveUpdated returns the newest route date as YYYY-MM — the true freshness of
