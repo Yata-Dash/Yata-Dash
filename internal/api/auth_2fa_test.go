@@ -677,7 +677,9 @@ func TestFailedWriteKeepsTheRecoveryCode(t *testing.T) {
 		{name: "login", path: "/api/auth/login", username: true, table: "sessions", op: "INSERT", wantErr: "store_error"},
 		{name: "new recovery codes", path: "/api/auth/totp/recovery", table: "recovery_codes", op: "INSERT", wantErr: "store_error"},
 		{name: "2FA off", path: "/api/auth/totp/disable", table: "auth", op: "UPDATE", wantErr: "store_error"},
+		{name: "2FA off, last step", path: "/api/auth/totp/disable", table: "recovery_codes", op: "DELETE", wantErr: "store_error"},
 		{name: "account removal", path: "/api/auth/disable", table: "auth", op: "DELETE", wantErr: "store_error"},
+		{name: "account removal, last step", path: "/api/auth/disable", table: "recovery_codes", op: "DELETE", wantErr: "store_error"},
 		{name: "config export", path: "/api/config/export", wantErr: "read_error"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -744,6 +746,10 @@ func TestFailedWriteKeepsTheRecoveryCode(t *testing.T) {
 			}
 			if left, _ := d.DB.RecoveryCodesLeft(); left != recoveryCodeCount {
 				t.Fatalf("the failure spent a code: %d left, want %d", left, recoveryCodeCount)
+			}
+			// The steps before the failing one are undone with it.
+			if u, ok, err := d.DB.GetUser(); err != nil || !ok || !u.TOTPEnabled {
+				t.Fatalf("the failure changed the account: exists %v, 2FA on %v, err %v", ok, u.TOTPEnabled, err)
 			}
 			mendIt()
 			if status, body, _ := authPost(t, router, c.path, creds, cookie); status != http.StatusOK {
