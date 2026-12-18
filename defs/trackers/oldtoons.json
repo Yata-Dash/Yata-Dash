@@ -46,7 +46,7 @@
       "requirements": {},
       "perks": [
         {
-          "icon": "fal fa-arrow-down-short-wide text-blue",
+          "icon": "fas fa-arrow-down-short-wide text-blue",
           "label": "DL slots: 0"
         }
       ]
@@ -62,11 +62,11 @@
       },
       "perks": [
         {
-          "icon": "fal fa-arrow-down-short-wide text-blue",
+          "icon": "fas fa-arrow-down-short-wide text-blue",
           "label": "DL slots: ∞"
         },
         {
-          "icon": "fal fa-upload text-success",
+          "icon": "fas fa-upload text-success",
           "label": "Upload Torrents"
         }
       ]
@@ -85,15 +85,15 @@
       },
       "perks": [
         {
-          "icon": "fal fa-arrow-down-short-wide text-blue",
+          "icon": "fas fa-arrow-down-short-wide text-blue",
           "label": "DL slots: ∞"
         },
         {
-          "icon": "fal fa-upload text-success",
+          "icon": "fas fa-upload text-success",
           "label": "Upload Torrents"
         },
         {
-          "icon": "fal fa-paper-plane",
+          "icon": "fas fa-paper-plane",
           "label": "Send invite"
         }
       ]
@@ -112,15 +112,15 @@
       },
       "perks": [
         {
-          "icon": "fal fa-arrow-down-short-wide text-blue",
+          "icon": "fas fa-arrow-down-short-wide text-blue",
           "label": "DL slots: ∞"
         },
         {
-          "icon": "fal fa-upload text-success",
+          "icon": "fas fa-upload text-success",
           "label": "Upload Torrents"
         },
         {
-          "icon": "fal fa-paper-plane",
+          "icon": "fas fa-paper-plane",
           "label": "Send invite"
         }
       ]
@@ -139,15 +139,15 @@
       },
       "perks": [
         {
-          "icon": "fal fa-arrow-down-short-wide text-blue",
+          "icon": "fas fa-arrow-down-short-wide text-blue",
           "label": "DL slots: ∞"
         },
         {
-          "icon": "fal fa-upload text-success",
+          "icon": "fas fa-upload text-success",
           "label": "Upload Torrents"
         },
         {
-          "icon": "fal fa-paper-plane",
+          "icon": "fas fa-paper-plane",
           "label": "Send invite"
         },
         {
@@ -170,15 +170,15 @@
       },
       "perks": [
         {
-          "icon": "fal fa-arrow-down-short-wide text-blue",
+          "icon": "fas fa-arrow-down-short-wide text-blue",
           "label": "DL slots: ∞"
         },
         {
-          "icon": "fal fa-upload text-success",
+          "icon": "fas fa-upload text-success",
           "label": "Upload Torrents"
         },
         {
-          "icon": "fal fa-paper-plane",
+          "icon": "fas fa-paper-plane",
           "label": "Send invite"
         },
         {
@@ -202,19 +202,19 @@
       },
       "perks": [
         {
-          "icon": "fal fa-arrow-down-short-wide text-blue",
+          "icon": "fas fa-arrow-down-short-wide text-blue",
           "label": "DL slots: ∞"
         },
         {
-          "icon": "fal fa-upload text-success",
+          "icon": "fas fa-upload text-success",
           "label": "Upload Torrents"
         },
         {
-          "icon": "fal fa-paper-plane",
+          "icon": "fas fa-paper-plane",
           "label": "Send invite"
         },
         {
-          "icon": "fal fa-star text-gold",
+          "icon": "fas fa-star text-gold",
           "label": "Freeleech"
         },
         {
@@ -238,19 +238,19 @@
       },
       "perks": [
         {
-          "icon": "fal fa-arrow-down-short-wide text-blue",
+          "icon": "fas fa-arrow-down-short-wide text-blue",
           "label": "DL slots: ∞"
         },
         {
-          "icon": "fal fa-upload text-success",
+          "icon": "fas fa-upload text-success",
           "label": "Upload Torrents"
         },
         {
-          "icon": "fal fa-paper-plane",
+          "icon": "fas fa-paper-plane",
           "label": "Send invite"
         },
         {
-          "icon": "fal fa-syringe",
+          "icon": "fas fa-syringe",
           "label": "Immune to automated HnR warnings"
         },
         {
@@ -275,23 +275,23 @@
       },
       "perks": [
         {
-          "icon": "fal fa-arrow-down-short-wide text-blue",
+          "icon": "fas fa-arrow-down-short-wide text-blue",
           "label": "DL slots: ∞"
         },
         {
-          "icon": "fal fa-upload text-success",
+          "icon": "fas fa-upload text-success",
           "label": "Upload Torrents"
         },
         {
-          "icon": "fal fa-paper-plane",
+          "icon": "fas fa-paper-plane",
           "label": "Send invite"
         },
         {
-          "icon": "fal fa-star text-gold",
+          "icon": "fas fa-star text-gold",
           "label": "Freeleech"
         },
         {
-          "icon": "fal fa-syringe",
+          "icon": "fas fa-syringe",
           "label": "Immune to automated HnR warnings"
         },
         {
@@ -310,23 +310,23 @@
       "requirements": {},
       "perks": [
         {
-          "icon": "fal fa-arrow-down-short-wide text-blue",
+          "icon": "fas fa-arrow-down-short-wide text-blue",
           "label": "DL slots: ∞"
         },
         {
-          "icon": "fal fa-upload text-success",
+          "icon": "fas fa-upload text-success",
           "label": "Upload Torrents"
         },
         {
-          "icon": "fal fa-paper-plane",
+          "icon": "fas fa-paper-plane",
           "label": "Send invite"
         },
         {
-          "icon": "fal fa-star text-gold",
+          "icon": "fas fa-star text-gold",
           "label": "Freeleech"
         },
         {
-          "icon": "fal fa-syringe",
+          "icon": "fas fa-syringe",
           "label": "Immune to automated HnR warnings"
         },
         {
@@ -345,23 +345,23 @@
       "requirements": {},
       "perks": [
         {
-          "icon": "fal fa-arrow-down-short-wide text-blue",
+          "icon": "fas fa-arrow-down-short-wide text-blue",
           "label": "DL slots: ∞"
         },
         {
-          "icon": "fal fa-upload text-success",
+          "icon": "fas fa-upload text-success",
           "label": "Upload Torrents"
         },
         {
-          "icon": "fal fa-paper-plane",
+          "icon": "fas fa-paper-plane",
           "label": "Send invite"
         },
         {
-          "icon": "fal fa-star text-gold",
+          "icon": "fas fa-star text-gold",
           "label": "Freeleech"
         },
         {
-          "icon": "fal fa-syringe",
+          "icon": "fas fa-syringe",
           "label": "Immune to automated HnR warnings"
         },
         {
@@ -381,19 +381,19 @@
       "requirements": {},
       "perks": [
         {
-          "icon": "fal fa-arrow-down-short-wide text-blue",
+          "icon": "fas fa-arrow-down-short-wide text-blue",
           "label": "DL slots: ∞"
         },
         {
-          "icon": "fal fa-upload text-success",
+          "icon": "fas fa-upload text-success",
           "label": "Upload Torrents"
         },
         {
-          "icon": "fal fa-paper-plane",
+          "icon": "fas fa-paper-plane",
           "label": "Send invite"
         },
         {
-          "icon": "fal fa-star text-gold",
+          "icon": "fas fa-star text-gold",
           "label": "Freeleech"
         },
         {
@@ -401,7 +401,7 @@
           "label": "Double upload"
         },
         {
-          "icon": "fal fa-syringe",
+          "icon": "fas fa-syringe",
           "label": "Immune to automated HnR warnings"
         },
         {
@@ -420,23 +420,23 @@
       "requirements": {},
       "perks": [
         {
-          "icon": "fal fa-arrow-down-short-wide text-blue",
+          "icon": "fas fa-arrow-down-short-wide text-blue",
           "label": "DL slots: ∞"
         },
         {
-          "icon": "fal fa-upload text-success",
+          "icon": "fas fa-upload text-success",
           "label": "Upload Torrents"
         },
         {
-          "icon": "fal fa-paper-plane",
+          "icon": "fas fa-paper-plane",
           "label": "Send invite"
         },
         {
-          "icon": "fal fa-star text-gold",
+          "icon": "fas fa-star text-gold",
           "label": "Freeleech"
         },
         {
-          "icon": "fal fa-syringe",
+          "icon": "fas fa-syringe",
           "label": "Immune to automated HnR warnings"
         },
         {
@@ -455,23 +455,23 @@
       "requirements": {},
       "perks": [
         {
-          "icon": "fal fa-arrow-down-short-wide text-blue",
+          "icon": "fas fa-arrow-down-short-wide text-blue",
           "label": "DL slots: ∞"
         },
         {
-          "icon": "fal fa-upload text-success",
+          "icon": "fas fa-upload text-success",
           "label": "Upload Torrents"
         },
         {
-          "icon": "fal fa-paper-plane",
+          "icon": "fas fa-paper-plane",
           "label": "Send invite"
         },
         {
-          "icon": "fal fa-star text-gold",
+          "icon": "fas fa-star text-gold",
           "label": "Freeleech"
         },
         {
-          "icon": "fal fa-syringe",
+          "icon": "fas fa-syringe",
           "label": "Immune to automated HnR warnings"
         },
         {
@@ -485,28 +485,28 @@
       "track": "Staff allocated",
       "style": {
         "color": "#15B097",
-        "icon": "fal fa-badge-check"
+        "icon": "fas fa-badge-check"
       },
       "requirements": {},
       "perks": [
         {
-          "icon": "fal fa-arrow-down-short-wide text-blue",
+          "icon": "fas fa-arrow-down-short-wide text-blue",
           "label": "DL slots: ∞"
         },
         {
-          "icon": "fal fa-upload text-success",
+          "icon": "fas fa-upload text-success",
           "label": "Upload Torrents"
         },
         {
-          "icon": "fal fa-paper-plane",
+          "icon": "fas fa-paper-plane",
           "label": "Send invite"
         },
         {
-          "icon": "fal fa-star text-gold",
+          "icon": "fas fa-star text-gold",
           "label": "Freeleech"
         },
         {
-          "icon": "fal fa-syringe",
+          "icon": "fas fa-syringe",
           "label": "Immune to automated HnR warnings"
         },
         {

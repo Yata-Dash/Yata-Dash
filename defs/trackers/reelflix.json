@@ -27,16 +27,16 @@
       "name": "Leech",
       "style": {
         "color": "#96281b",
-        "icon": "fal fa-user-ninja"
+        "icon": "fas fa-user-ninja"
       },
       "requirements": {},
       "perks": [
         {
-          "icon": "fal fa-upload text-success",
+          "icon": "fas fa-upload text-success",
           "label": "Upload torrents"
         },
         {
-          "icon": "fal fa-arrow-down-short-wide text-blue",
+          "icon": "fas fa-arrow-down-short-wide text-blue",
           "label": "0 download slots"
         }
       ]
@@ -45,7 +45,7 @@
       "name": "User",
       "style": {
         "color": "#adb0b7",
-        "icon": "fal fa-user-large"
+        "icon": "fas fa-user-large"
       },
       "requirements": {
         "min_uploaded": "50 GiB",
@@ -53,11 +53,11 @@
       },
       "perks": [
         {
-          "icon": "fal fa-upload text-success",
+          "icon": "fas fa-upload text-success",
           "label": "Upload torrents"
         },
         {
-          "icon": "fal fa-arrow-down-short-wide text-blue",
+          "icon": "fas fa-arrow-down-short-wide text-blue",
           "label": "1 download slot"
         }
       ]
@@ -66,7 +66,7 @@
       "name": "Member",
       "style": {
         "color": "#f2f2f2",
-        "icon": "fal fa-user-graduate"
+        "icon": "fas fa-user-graduate"
       },
       "requirements": {
         "min_uploaded": "100 GiB",
@@ -76,11 +76,11 @@
       },
       "perks": [
         {
-          "icon": "fal fa-upload text-success",
+          "icon": "fas fa-upload text-success",
           "label": "Upload torrents"
         },
         {
-          "icon": "fal fa-arrow-down-short-wide text-blue",
+          "icon": "fas fa-arrow-down-short-wide text-blue",
           "label": "5 download slots"
         }
       ]
@@ -89,7 +89,7 @@
       "name": "Pro",
       "style": {
         "color": "#50c878",
-        "icon": "fal fa-user-helmet-safety"
+        "icon": "fas fa-user-helmet-safety"
       },
       "requirements": {
         "min_uploaded": "500 GiB",
@@ -99,15 +99,15 @@
       },
       "perks": [
         {
-          "icon": "fal fa-upload text-success",
+          "icon": "fas fa-upload text-success",
           "label": "Upload torrents"
         },
         {
-          "icon": "fal fa-arrow-down-short-wide text-blue",
+          "icon": "fas fa-arrow-down-short-wide text-blue",
           "label": "10 download slots"
         },
         {
-          "icon": "fal fa-hands-helping",
+          "icon": "fas fa-hands-helping",
           "label": "Request torrents"
         }
       ]
@@ -116,7 +116,7 @@
       "name": "Expert",
       "style": {
         "color": "#b2f7b2",
-        "icon": "fal fa-user-astronaut"
+        "icon": "fas fa-user-astronaut"
       },
       "requirements": {
         "min_uploaded": "1 TiB",
@@ -126,15 +126,15 @@
       },
       "perks": [
         {
-          "icon": "fal fa-upload text-success",
+          "icon": "fas fa-upload text-success",
           "label": "Upload torrents"
         },
         {
-          "icon": "fal fa-arrow-down-short-wide text-blue",
+          "icon": "fas fa-arrow-down-short-wide text-blue",
           "label": "Unlimited download slots"
         },
         {
-          "icon": "fal fa-hands-helping",
+          "icon": "fas fa-hands-helping",
           "label": "Request torrents"
         },
         {
@@ -147,7 +147,7 @@
       "name": "Elite",
       "style": {
         "color": "#39ff14",
-        "icon": "fal fa-user-crown"
+        "icon": "fas fa-user-crown"
       },
       "requirements": {
         "min_uploaded": "2.5 TiB",
@@ -157,19 +157,19 @@
       },
       "perks": [
         {
-          "icon": "fal fa-upload text-success",
+          "icon": "fas fa-upload text-success",
           "label": "Upload torrents"
         },
         {
-          "icon": "fal fa-arrow-down-short-wide text-blue",
+          "icon": "fas fa-arrow-down-short-wide text-blue",
           "label": "Unlimited download slots"
         },
         {
-          "icon": "fal fa-paper-plane",
+          "icon": "fas fa-paper-plane",
           "label": "Send invites"
         },
         {
-          "icon": "fal fa-hands-helping",
+          "icon": "fas fa-hands-helping",
           "label": "Request torrents"
         },
         {
@@ -177,7 +177,7 @@
           "label": "Bypass torrent moderation"
         },
         {
-          "icon": "fab fa-wpforms",
+          "icon": "fas fa-wpforms",
           "label": "Access invite forums"
         }
       ]
@@ -186,7 +186,7 @@
       "name": "Distributor",
       "style": {
         "color": "#580aff",
-        "icon": "fal fa-hat-wizard"
+        "icon": "fas fa-hat-wizard"
       },
       "requirements": {
         "min_uploaded": "5 TiB",
@@ -197,19 +197,19 @@
       },
       "perks": [
         {
-          "icon": "fal fa-upload text-success",
+          "icon": "fas fa-upload text-success",
           "label": "Upload torrents"
         },
         {
-          "icon": "fal fa-arrow-down-short-wide text-blue",
+          "icon": "fas fa-arrow-down-short-wide text-blue",
           "label": "Unlimited download slots"
         },
         {
-          "icon": "fal fa-paper-plane",
+          "icon": "fas fa-paper-plane",
           "label": "Send invites"
         },
         {
-          "icon": "fal fa-hands-helping",
+          "icon": "fas fa-hands-helping",
           "label": "Request torrents"
         },
         {
@@ -217,7 +217,7 @@
           "label": "Bypass torrent moderation"
         },
         {
-          "icon": "fab fa-wpforms",
+          "icon": "fas fa-wpforms",
           "label": "Access invite forums"
         },
         {
@@ -230,7 +230,7 @@
       "name": "Curator",
       "style": {
         "color": "#5c95ff",
-        "icon": "fal fa-helmet-battle"
+        "icon": "fas fa-helmet-battle"
       },
       "requirements": {
         "min_uploaded": "10 TiB",
@@ -241,19 +241,19 @@
       },
       "perks": [
         {
-          "icon": "fal fa-upload text-success",
+          "icon": "fas fa-upload text-success",
           "label": "Upload torrents"
         },
         {
-          "icon": "fal fa-arrow-down-short-wide text-blue",
+          "icon": "fas fa-arrow-down-short-wide text-blue",
           "label": "Unlimited download slots"
         },
         {
-          "icon": "fal fa-paper-plane",
+          "icon": "fas fa-paper-plane",
           "label": "Send invites"
         },
         {
-          "icon": "fal fa-hands-helping",
+          "icon": "fas fa-hands-helping",
           "label": "Request torrents"
         },
         {
@@ -261,11 +261,11 @@
           "label": "Bypass torrent moderation"
         },
         {
-          "icon": "fab fa-wpforms",
+          "icon": "fas fa-wpforms",
           "label": "Access invite forums"
         },
         {
-          "icon": "fal fa-star text-gold",
+          "icon": "fas fa-star text-gold",
           "label": "25% freeleech"
         }
       ]
@@ -274,7 +274,7 @@
       "name": "Archivist",
       "style": {
         "color": "#0aefff",
-        "icon": "fal fa-crown"
+        "icon": "fas fa-crown"
       },
       "requirements": {
         "min_uploaded": "25 TiB",
@@ -285,19 +285,19 @@
       },
       "perks": [
         {
-          "icon": "fal fa-upload text-success",
+          "icon": "fas fa-upload text-success",
           "label": "Upload torrents"
         },
         {
-          "icon": "fal fa-arrow-down-short-wide text-blue",
+          "icon": "fas fa-arrow-down-short-wide text-blue",
           "label": "Unlimited download slots"
         },
         {
-          "icon": "fal fa-paper-plane",
+          "icon": "fas fa-paper-plane",
           "label": "Send invites"
         },
         {
-          "icon": "fal fa-hands-helping",
+          "icon": "fas fa-hands-helping",
           "label": "Request torrents"
         },
         {
@@ -305,11 +305,11 @@
           "label": "Bypass torrent moderation"
         },
         {
-          "icon": "fab fa-wpforms",
+          "icon": "fas fa-wpforms",
           "label": "Access invite forums"
         },
         {
-          "icon": "fal fa-star text-gold",
+          "icon": "fas fa-star text-gold",
           "label": "50% freeleech"
         }
       ]
@@ -319,7 +319,7 @@
       "track": "Uploader",
       "style": {
         "color": "#ff5f1f",
-        "icon": "fal fa-video-plus"
+        "icon": "fas fa-video-plus"
       },
       "requirements": {
         "min_uploaded": "500 GiB",
@@ -330,19 +330,19 @@
       },
       "perks": [
         {
-          "icon": "fal fa-upload text-success",
+          "icon": "fas fa-upload text-success",
           "label": "Upload torrents"
         },
         {
-          "icon": "fal fa-arrow-down-short-wide text-blue",
+          "icon": "fas fa-arrow-down-short-wide text-blue",
           "label": "Unlimited download slots"
         },
         {
-          "icon": "fal fa-paper-plane",
+          "icon": "fas fa-paper-plane",
           "label": "Send invites"
         },
         {
-          "icon": "fal fa-hands-helping",
+          "icon": "fas fa-hands-helping",
           "label": "Request torrents"
         },
         {
@@ -350,7 +350,7 @@
           "label": "Bypass torrent moderation"
         },
         {
-          "icon": "fab fa-wpforms",
+          "icon": "fas fa-wpforms",
           "label": "Access invite forums"
         },
         {
@@ -368,18 +368,18 @@
       "track": "Staff allocated",
       "style": {
         "color": "#af7ac5",
-        "icon": "fal fa-martini-glass-citrus"
+        "icon": "fas fa-martini-glass-citrus"
       },
       "requirements": {
         "description": "Internal member or staff member from another respected tracker."
       },
       "perks": [
         {
-          "icon": "fal fa-paper-plane",
+          "icon": "fas fa-paper-plane",
           "label": "Send invites"
         },
         {
-          "icon": "fab fa-wpforms",
+          "icon": "fas fa-wpforms",
           "label": "Access invite forums"
         },
         {
@@ -393,7 +393,7 @@
       "track": "Staff allocated",
       "style": {
         "color": "#dbb42c",
-        "icon": "fal fa-star-shooting",
+        "icon": "fas fa-star-shooting",
         "sparkle": true
       },
       "requirements": {
@@ -401,15 +401,15 @@
       },
       "perks": [
         {
-          "icon": "fal fa-paper-plane",
+          "icon": "fas fa-paper-plane",
           "label": "Send invites"
         },
         {
-          "icon": "fab fa-wpforms",
+          "icon": "fas fa-wpforms",
           "label": "Access invite forums"
         },
         {
-          "icon": "fal fa-star text-gold",
+          "icon": "fas fa-star text-gold",
           "label": "100% freeleech"
         }
       ]
@@ -419,22 +419,22 @@
       "track": "Staff allocated",
       "style": {
         "color": "#c40018",
-        "icon": "far fa-cassette-vhs"
+        "icon": "fas fa-cassette-vhs"
       },
       "requirements": {
         "description": "Internal release-group member of ReelFliX."
       },
       "perks": [
         {
-          "icon": "fal fa-paper-plane",
+          "icon": "fas fa-paper-plane",
           "label": "Send invites"
         },
         {
-          "icon": "fab fa-wpforms",
+          "icon": "fas fa-wpforms",
           "label": "Access invite forums"
         },
         {
-          "icon": "fal fa-star text-gold",
+          "icon": "fas fa-star text-gold",
           "label": "100% freeleech"
         }
       ]
@@ -444,22 +444,22 @@
       "track": "Staff allocated",
       "style": {
         "color": "#15b097",
-        "icon": "fal fa-badge-check"
+        "icon": "fas fa-badge-check"
       },
       "requirements": {
         "description": "Checks uploaded torrents for compliance with ReelFliX rules."
       },
       "perks": [
         {
-          "icon": "fal fa-paper-plane",
+          "icon": "fas fa-paper-plane",
           "label": "Send invites"
         },
         {
-          "icon": "fab fa-wpforms",
+          "icon": "fas fa-wpforms",
           "label": "Access invite forums"
         },
         {
-          "icon": "fal fa-star text-gold",
+          "icon": "fas fa-star text-gold",
           "label": "100% freeleech"
         }
       ]

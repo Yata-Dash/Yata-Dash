@@ -196,7 +196,7 @@
       "name": "Ascendan",
       "style": {
         "color": "#15B097",
-        "icon": "far fa-mountains",
+        "icon": "fas fa-mountains",
         "sparkle": true
       },
       "requirements": {
@@ -271,7 +271,7 @@
       "track": "Seeder",
       "style": {
         "color": "#BF55EC",
-        "icon": "fal fa-home-heart",
+        "icon": "fas fa-home-heart",
         "sparkle": true
       },
       "requirements": {
@@ -355,7 +355,7 @@
       "track": "Special",
       "style": {
         "color": "#00F4C8",
-        "icon": "fal fa-crown",
+        "icon": "fas fa-crown",
         "sparkle": true
       },
       "requirements": {
@@ -402,7 +402,7 @@
       "track": "Special",
       "style": {
         "color": "#EEDC82",
-        "icon": "fal fa-search-dollar",
+        "icon": "fas fa-search-dollar",
         "sparkle": true
       },
       "requirements": {
@@ -475,7 +475,7 @@
       "track": "Staff allocated",
       "style": {
         "color": "#DCFF00",
-        "icon": "far fa-thunderstorm",
+        "icon": "fas fa-thunderstorm",
         "sparkle": true
       },
       "requirements": {
@@ -593,7 +593,7 @@
       "track": "Staff allocated",
       "style": {
         "color": "#DAF7A6",
-        "icon": "far fa-space-station-moon-alt"
+        "icon": "fas fa-space-station-moon-alt"
       },
       "requirements": {
         "description": "For those learning the ropes of uploading. Would be called Junior Uploader other places."

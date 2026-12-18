@@ -90,7 +90,7 @@
       "name": "Leech",
       "style": {
         "color": "#96281B",
-        "icon": "far fa-locust"
+        "icon": "fas fa-locust"
       },
       "requirements": {}
     },
@@ -98,7 +98,7 @@
       "name": "User",
       "style": {
         "color": "#A3E317",
-        "icon": "far fa-worm"
+        "icon": "fas fa-worm"
       },
       "requirements": {},
       "perks": [
@@ -120,7 +120,7 @@
       "name": "Explorer",
       "style": {
         "color": "#50c7f6",
-        "icon": "far fa-rabbit"
+        "icon": "fas fa-rabbit"
       },
       "requirements": {
         "min_seed_size": "1 TiB",
@@ -152,7 +152,7 @@
       "track": "Uploader",
       "style": {
         "color": "#a61c97",
-        "icon": "far fa-squirrel"
+        "icon": "fas fa-squirrel"
       },
       "requirements": {
         "min_seed_size": "512 GiB",
@@ -184,7 +184,7 @@
       "name": "Climber",
       "style": {
         "color": "#9a3ecd",
-        "icon": "far fa-ram"
+        "icon": "fas fa-ram"
       },
       "requirements": {
         "min_seed_size": "4 TiB",
@@ -216,7 +216,7 @@
       "track": "Uploader",
       "style": {
         "color": "#ff902e",
-        "icon": "far fa-skull-cow"
+        "icon": "fas fa-skull-cow"
       },
       "requirements": {
         "min_seed_size": "1.5 TiB",
@@ -256,7 +256,7 @@
       "name": "Builder",
       "style": {
         "color": "#dc7303",
-        "icon": "far fa-paw-claws"
+        "icon": "fas fa-paw-claws"
       },
       "requirements": {
         "min_seed_size": "16 TiB",
@@ -378,7 +378,7 @@
       "track": "Staff allocated",
       "style": {
         "color": "#2ECC71",
-        "icon": "far fa-volcano"
+        "icon": "fas fa-volcano"
       },
       "requirements": {
         "description": "Given by staff."
@@ -501,7 +501,7 @@
       "track": "Staff allocated",
       "style": {
         "color": "#008000",
-        "icon": "far fa-dog"
+        "icon": "fas fa-dog"
       },
       "requirements": {
         "description": "Given by staff."
@@ -542,7 +542,7 @@
       "track": "Staff allocated",
       "style": {
         "color": "#ffa500",
-        "icon": "far fa-diagram-project"
+        "icon": "fas fa-diagram-project"
       },
       "requirements": {
         "description": "Given by staff. Recruiters and external PT affiliates."
@@ -631,7 +631,7 @@
       "track": "Staff allocated",
       "style": {
         "color": "#f1c40f",
-        "icon": "fab fa-android"
+        "icon": "fas fa-android"
       },
       "requirements": {
         "description": "Site bot account."

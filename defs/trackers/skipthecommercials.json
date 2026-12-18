@@ -131,7 +131,7 @@
         { "icon": "fas fa-star text-gold", "label": "Freeleech" },
         { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" },
         { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" },
-        { "icon": "fal fa-door-open text-purple", "label": "Access to Invite Forum" }
+        { "icon": "fas fa-door-open text-purple", "label": "Access to Invite Forum" }
       ]
     },
     {
@@ -145,7 +145,7 @@
         { "icon": "fas fa-star text-gold", "label": "Freeleech" },
         { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" },
         { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" },
-        { "icon": "fal fa-door-open text-purple", "label": "Access to Invite Forum" }
+        { "icon": "fas fa-door-open text-purple", "label": "Access to Invite Forum" }
       ]
     },
     {
@@ -159,7 +159,7 @@
         { "icon": "fas fa-star text-gold", "label": "Freeleech" },
         { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" },
         { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" },
-        { "icon": "fal fa-door-open text-purple", "label": "Access to Invite Forum" }
+        { "icon": "fas fa-door-open text-purple", "label": "Access to Invite Forum" }
       ]
     },
     {
@@ -173,7 +173,7 @@
         { "icon": "fas fa-paper-plane", "label": "Send invite" },
         { "icon": "fas fa-star text-gold", "label": "Freeleech" },
         { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" },
-        { "icon": "fal fa-door-open text-purple", "label": "Access to Invite Forum" }
+        { "icon": "fas fa-door-open text-purple", "label": "Access to Invite Forum" }
       ]
     },
     {
@@ -188,7 +188,7 @@
         { "icon": "fas fa-star text-gold", "label": "Freeleech" },
         { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" },
         { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" },
-        { "icon": "fal fa-door-open text-purple", "label": "Access to Invite Forum" }
+        { "icon": "fas fa-door-open text-purple", "label": "Access to Invite Forum" }
       ]
     },
     {
@@ -203,13 +203,13 @@
         { "icon": "fas fa-star text-gold", "label": "Freeleech" },
         { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" },
         { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" },
-        { "icon": "fal fa-door-open text-purple", "label": "Access to Invite Forum" }
+        { "icon": "fas fa-door-open text-purple", "label": "Access to Invite Forum" }
       ]
     },
     {
       "name": "VIP",
       "track": "Staff allocated",
-      "style": { "color": "#ff0000", "icon": "far fa-heart", "sparkle": true },
+      "style": { "color": "#ff0000", "icon": "fas fa-heart", "sparkle": true },
       "requirements": { "description": "Given for donating." },
       "perks": [
         { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: ∞" },
@@ -264,7 +264,7 @@
     {
       "name": "Internal",
       "track": "Staff allocated",
-      "style": { "color": "#baaf92", "icon": "far fa-user-tie" },
+      "style": { "color": "#baaf92", "icon": "fas fa-user-tie" },
       "requirements": { "description": "Given by staff." },
       "perks": [
         { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: ∞" },
