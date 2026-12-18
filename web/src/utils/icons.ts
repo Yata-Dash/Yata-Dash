@@ -97,10 +97,13 @@ function firstString(content: string): string {
 }
 
 // ── Glyph check ─────────────────────────────────────────────────────────────
-// A font that lacks a glyph draws it exactly as it draws a codepoint no font
-// has, so comparing the two on a canvas tells whether the glyph is there.
+// A browser draws a glyph the font lacks either with the font's own "missing"
+// glyph, the same for every codepoint (Chromium, Safari), or as a box showing
+// the codepoint, the same in every font (Firefox). Comparing on a canvas with
+// a codepoint no font has, and with a font that doesn't exist, catches both.
 
 const NO_GLYPH = '\u{10FFFD}';
+const NO_FONT = 'yata-no-such-font';
 const SIZE = 40;
 let ink: CanvasRenderingContext2D | null = null;
 let canvasTrusted: boolean | undefined;
@@ -145,7 +148,8 @@ function fontHasGlyph(p: Probe): boolean {
   if (!ch || !canvasWorks()) return true;
   const font = `${p.weight} 24px ${p.family}`;
   if (!document.fonts.check(font, ch)) return true; // its font hasn't loaded: can't tell
-  return !sameInk(drawn(font, ch), drawn(font, NO_GLYPH));
+  const glyph = drawn(font, ch);
+  return !sameInk(glyph, drawn(font, NO_GLYPH)) && !sameInk(glyph, drawn(`${p.weight} 24px ${NO_FONT}`, ch));
 }
 
 // ── Dead font detection (partial self-hosted kits) ──────────────────────────
