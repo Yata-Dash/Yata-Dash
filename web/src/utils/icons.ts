@@ -157,9 +157,9 @@ function fontHasGlyph(p: Probe): boolean {
 /** One icon style whose font file failed to load. */
 export interface DeadFontStyle {
   prefix: string; // fas | far | fal | fat | fad | fab
-  family: string; // computed font-family, e.g. "Font Awesome 6 Pro"
+  family: string; // computed font-family, e.g. "Font Awesome 7 Pro"
   weight: string; // 900 | 400 | 300 | 100
-  label: string;  // human-readable, e.g. "Light 300 (Font Awesome 6 Pro)"
+  label: string;  // human-readable, e.g. "Light 300 (Font Awesome 7 Pro)"
 }
 
 const WEIGHT_STYLE: Record<string, string> = {

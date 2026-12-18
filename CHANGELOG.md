@@ -6,6 +6,10 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 ## [Unreleased]
 
+### Changed
+
+- **Icons use Font Awesome Free 7.3.1**, up from 6.7.2: each icon takes a fixed width, as with a self-hosted Font Awesome 7.
+
 ### Fixed
 
 - **Without Font Awesome Pro, a rank or perk icon in a Pro style shows the free version of the same icon** where there is one, instead of a blank or a box.
