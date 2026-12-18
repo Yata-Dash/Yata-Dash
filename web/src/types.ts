@@ -49,6 +49,8 @@ export interface Tracker {
   no_api?: boolean;
   /** True when the tracker def itself disables scraping (operator request). */
   scrape_disabled_by_tracker: boolean;
+  /** Scraping is off because the tracker's staff haven't approved it. */
+  scrape_not_approved?: boolean;
   api_key_hint?: string;
   /** Direct link to the user's profile page ("" / absent when unknown). */
   profile_url?: string;
@@ -223,7 +225,7 @@ export interface TrackerTestOverrides {
 
 export interface ScrapeStatus {
   allowed: boolean;
-  reason?: 'retired' | 'api_only' | 'no_scrape_support' | 'scrape_disabled' | 'no_username' | 'no_cookie' | 'ledger_error' | 'daily_limit' | 'cooldown';
+  reason?: 'retired' | 'not_approved' | 'api_only' | 'no_scrape_support' | 'scrape_disabled' | 'no_username' | 'no_cookie' | 'ledger_error' | 'daily_limit' | 'cooldown';
   next_allowed_at?: number;          // unix sec, set for "cooldown"
   effective_interval_minutes: number;
   effective_max_per_day: number;     // 0 = unlimited

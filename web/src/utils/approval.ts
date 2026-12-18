@@ -30,11 +30,10 @@ export function approvalIcon(status?: string, note?: string): string {
   return `<i class="fas fa-triangle-exclamation approval-warn${status === 'informal' ? ' informal' : ''}" title="${esc(approvalTitle(status, note))}"></i>`;
 }
 
-/** Whether scraping this tracker has any staff blessing at all. A def nobody
- *  has asked — or is still waiting on — counts the same as no def: Yata starts
- *  API-only and the user turns scraping on deliberately, after reading the
- *  tracker's rules. Mirrors applyScrapeDefault in internal/api/trackers.go. */
+/** Whether the tracker's staff have approved scraping. Without that Yata
+ *  never scrapes it: no def, a def nobody has asked, one still waiting and an
+ *  informal OK all count as no. Mirrors ResolveScrape in
+ *  internal/defs/resolve.go. */
 export function scrapeSanctioned(status?: string): boolean {
-  const s = status ?? 'unknown';
-  return s === 'approved' || s === 'informal';
+  return status === 'approved';
 }

@@ -176,6 +176,9 @@ type TrackerView struct {
 	// ScrapeDisabledByTracker is true when the tracker def itself disables
 	// scraping (operator request) — shown distinctly in the UI.
 	ScrapeDisabledByTracker bool `json:"scrape_disabled_by_tracker"`
+	// ScrapeNotApproved is true when scraping is off because no def records
+	// an approval from the tracker's staff (no def at all counts as none).
+	ScrapeNotApproved bool `json:"scrape_not_approved,omitempty"`
 	// APIKeyHint is custom hint text for where to find the API key/token.
 	APIKeyHint string `json:"api_key_hint,omitempty"`
 	// ProfileURL is the user's profile page on the tracker ("" when unknown).

@@ -8,6 +8,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 ### Changed
 
+- **Yata never scrapes a tracker whose staff haven't approved it**, including one added by hand without a definition; before, you could turn scraping on yourself.
 - **HHD is approved** by its owner, API only, so Yata no longer warns about it.
 - **DreadVault no longer scrapes**: it isn't approved, so it's API only.
 

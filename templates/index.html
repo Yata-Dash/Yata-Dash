@@ -1007,15 +1007,14 @@
                     <input class="form-input" type="password" id="modal-key" placeholder="Your API token" data-input="checkUrlCredentialHint"/>
                     <span class="form-hint" id="modal-key-hint">Profile → API Token settings</span>
                   </div>
-                  <!-- Add mode, no def: nobody has asked this tracker's staff
-                       whether scraping is welcome, so it starts API-only and the
-                       cookie stays out of the way until the user says otherwise. -->
+                  <!-- Add mode, no approval (no def, or a def nobody approved):
+                       Yata never scrapes the tracker, so the scraping cookie
+                       isn't asked for. -->
                   <div class="form-group" id="modal-noapproval-group" style="display:none">
                     <div class="modal-def-approval">
                       <i class="fas fa-triangle-exclamation approval-warn"></i>
-                      Not approved for scraping &mdash; Yata will use this tracker&rsquo;s API only. Check its rules or ask staff first.
+                      Not approved for scraping &mdash; Yata uses this tracker&rsquo;s API only until its staff approve.
                     </div>
-                    <button type="button" class="btn btn-ghost btn-sm" data-click="allowUnapprovedScrape" style="margin-top:8px">Add session cookie anyway</button>
                   </div>
                   <div class="form-group" id="modal-session-cookie-group">
                     <label class="form-label" id="modal-session-cookie-label">Session Cookie <span class="opt">(optional — for extended profile stats)</span></label>

@@ -193,6 +193,7 @@ func TestManualLayerFillsGaps(t *testing.T) {
 // tabs / auto-sync / API-fallback fire at once.
 func TestConcurrentScrapesNeverDoubleHit(t *testing.T) {
 	d := testDeps(t)
+	approvedSite(t, d, "http://127.0.0.1:1")
 
 	tr := models.Tracker{
 		ID:            "race1",

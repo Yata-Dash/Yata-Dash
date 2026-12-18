@@ -170,7 +170,7 @@ Questions, corrections, or requests — please open an issue.
 
 ## Bundled tracker definitions
 
-Any trackers not approved should only be used in API only mode until approval has been confirmed. A warning will appear in app.
+Yata uses only the API of a tracker that hasn't approved it, and never scrapes it. That includes a tracker added by hand without a definition. A warning appears in the app.
 If you are a tracker not on this list please reach out.
 If you are a tracker on this list and wish to approve or ask to opt out entirely, please reach out. 
 
