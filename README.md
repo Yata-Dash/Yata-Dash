@@ -201,7 +201,7 @@ If you are a tracker on this list and wish to approve or ask to opt out entirely
 | OldToonsWorld | UNIT3D | Yes | 6/6 | API only | Added all required stats to API - Thanks team! |
 | OnlyEncodes+ | UNIT3D | Yes | 3/6 (4 scraped) | Once per day |  |
 | Orpheus | Gazelle (ajax.php) | No | 6/6 | API only | Required ratio is calculated dynamically |
-| PeerGarden | traxary | No | Tracker-served | API only | Comments and forum posts not yet in the API |
+| PeerGarden | traxary | Yes | Tracker-served | API only | Comments and forum posts not yet in the API |
 | Redacted | Gazelle (ajax.php) | No | 6/6 | API only |  |
 | ReelFliX | UNIT3D | Yes | 6/6 | API only |  |
 | Retro Movies Club | UNIT3D | Yes | 5/5 | API only |  |
