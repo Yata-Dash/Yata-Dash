@@ -17,7 +17,7 @@ const HardFloorMinutes = 60
 // tracker at a point in time.
 type Policy struct {
 	Allowed bool   `json:"allowed"`
-	Reason  string `json:"reason,omitempty"` // opted_out | retired | api_only | no_scrape_support | scrape_disabled | no_username | no_cookie | ledger_error | daily_limit | cooldown
+	Reason  string `json:"reason,omitempty"` // opted_out | retired | not_approved | api_only | no_scrape_support | scrape_disabled | no_username | no_cookie | ledger_error | daily_limit | cooldown
 	// NextAllowedAt is set for reason "cooldown" (unix seconds).
 	NextAllowedAt int64 `json:"next_allowed_at,omitempty"`
 	// EffectiveIntervalMinutes is the resolved minimum gap between scrapes.
@@ -100,6 +100,11 @@ func Evaluate(set models.Settings, t models.Tracker, rs defs.ResolvedScrape, db 
 		// so the UI can say what actually happened rather than implying the
 		// operator switched something off or the user configured it that way.
 		p.Reason = "retired"
+	case rs.Unapproved && !rs.SkipHTMLScrape:
+		// No approval from the tracker's staff. Above the user's own API-only
+		// setting so the reason shown is the one that can't be switched off;
+		// below "can't scrape at all", which says more for a manual tracker.
+		p.Reason = "not_approved"
 	case set.APIOnlyMode || t.APIOnly:
 		p.Reason = "api_only"
 	case rs.SkipHTMLScrape:

@@ -89,6 +89,7 @@ func TestStatusFollowsRefreshesAndConfiguration(t *testing.T) {
 // not show "Not tried yet" for a day after the upgrade that added the table.
 func TestStatusFallsBackToScrapeLog(t *testing.T) {
 	d := testDeps(t)
+	approvedSite(t, d, "http://log.local")
 	tr := models.Tracker{ID: "tlog1", Name: "Log", URL: "http://log.local", Type: "unit3d",
 		APIKey: "k", Username: "u", SessionCookie: "c", Enabled: true}
 	if err := d.Cfg.AddTracker(tr); err != nil {

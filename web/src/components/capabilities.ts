@@ -47,9 +47,9 @@ export function capabilityRow(
   const parts: string[] = [];
 
   if (caps.ladder_total > 0) {
-    // Two figures rather than one: scraping is off by default on unapproved
-    // trackers and needs a session cookie, so an API-only number understates
-    // an approved tracker and a combined one flatters everything else.
+    // Two figures rather than one: scraping needs the tracker's approval and
+    // a session cookie, so an API-only number understates an approved tracker
+    // and a combined one flatters everything else.
     const extra = caps.scrape_possible && caps.met_scrape > caps.met_api;
     const cls = caps.met_api === caps.ladder_total ? 'cap-full'
       : caps.met_api === 0 ? 'cap-none' : 'cap-part';
@@ -73,23 +73,18 @@ export function capabilityRow(
       <i class="fas ${n.icon}"></i></span>`);
   }
 
-  // Two ways a tracker ends up API-only, and they are not the same fact. One
-  // is the operator's decision and is a property of the tracker; the other is
-  // the user's own per-tracker override, which was invisible here — so a
-  // tracker that does allow scraping looked as though it never had, and the
-  // only way to find out was to open Edit. Same mark, since the effect on what
-  // Yata collects is identical; the tooltip says which.
+  // Three ways a tracker ends up API-only, and they are not the same fact:
+  // its staff haven't approved scraping, the tracker or its software doesn't
+  // allow it, or the user switched it off for this tracker. Same mark, since
+  // the effect on what Yata collects is identical; the tooltip says which.
   if (!caps.scrape_possible) {
-    parts.push(`<span class="cap-icon cap-apionly" title="${esc('API only — scraping not allowed')}">
+    const tip = opts?.unsanctioned
+      ? 'API only — scraping not approved by this tracker'
+      : 'API only — scraping not allowed';
+    parts.push(`<span class="cap-icon cap-apionly" title="${esc(tip)}">
       <i class="fas fa-plug"></i></span>`);
   } else if (opts?.userApiOnly) {
-    // "User set" is only the whole truth on a tracker whose staff have
-    // sanctioned scraping. Everywhere else API-only is where Yata starts, and
-    // saying why is more use than saying who.
-    const tip = opts.unsanctioned
-      ? 'API only — scraping not approved by this tracker'
-      : 'API only — user set';
-    parts.push(`<span class="cap-icon cap-apionly" title="${esc(tip)}">
+    parts.push(`<span class="cap-icon cap-apionly" title="${esc('API only — user set')}">
       <i class="fas fa-plug"></i></span>`);
   }
   return `<span class="cap-row">${parts.join('')}</span>`;

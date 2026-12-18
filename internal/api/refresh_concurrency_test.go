@@ -24,7 +24,8 @@ import (
 func laddered(t *testing.T, d *Deps, baseURL string) {
 	t.Helper()
 	onlyDef(t, d, fmt.Sprintf(`{"schema_version":1,"key":"ladder","name":"Ladder","abbr":"LAD",
-		"url":%q,"type":"unit3d","groups":[{"name":"User"},{"name":"Power User"}]}`, baseURL))
+		"url":%q,"type":"unit3d","groups":[{"name":"User"},{"name":"Power User"}],
+		"approved_by":{"name":"alice","date":"2026-01-01"}}`, baseURL))
 }
 
 // retiredSite points d at a one-tracker registry whose tracker, at the URL it

@@ -709,6 +709,7 @@ async function scrapeProfile(id: string, silent = false): Promise<void> {
     // Rate-limited — keep displaying what we have.
     const blocked = res.data as unknown as ScrapeBlocked;
     const reasons: Record<string, string> = {
+      not_approved:      'the tracker’s staff haven’t approved scraping',
       api_only:          'API only mode is on',
       no_scrape_support: 'tracker type does not support scraping',
       scrape_disabled:   'scraping disabled by tracker operator',
@@ -1064,7 +1065,6 @@ registerActions('click', {
   modalAddManualRow: () => panel.modalAddManualRow(),
   toggleEnabled: () => panel.toggleEnabled(),
   modalToggleApiOnly: () => panel.modalToggleApiOnly(),
-  allowUnapprovedScrape: () => panel.allowUnapprovedScrape(),
   showDeleteConfirm: () => panel.showDeleteConfirm(),
   closeDeletePopup: () => panel.closeDeletePopup(),
   confirmDeletePopup: () => { void panel.confirmDeletePopup(state.trackers, state.statsCache, state.expandedRows, { loadTrackers, loadScrapeStatus, toast }); },

@@ -29,7 +29,8 @@ Trackers are data, not code: one JSON file each in `defs/trackers/`.
    README from the definitions.
 
 Only add scraping (`scrape` block) with the tracker's permission — record who
-approved it in `approved_by`. Without it, leave the def API-only. Trackers on
+approved it in `approved_by`. Without it Yata doesn't scrape the tracker,
+whatever the def says, so leave the block out. Trackers on
 `defs/optout.json` have asked not to be supported and must stay there.
 
 ## Building and running

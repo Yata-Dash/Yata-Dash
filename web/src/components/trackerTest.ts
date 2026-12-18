@@ -20,6 +20,7 @@ export function friendlyDetail(detail?: string): string {
     opted_out: 'The tracker operator opted out — Yata no longer contacts this tracker',
     retired: 'This tracker has shut down — Yata no longer contacts it',
     scrape_disabled: 'The tracker operator disabled scraping',
+    not_approved: 'This tracker’s staff haven’t approved scraping, so Yata uses its API only',
     api_only: 'API-only mode is on for this tracker',
     // Blocked (rate limits — no request was sent)
     cooldown: 'Scrape cooldown active — testing now would exceed the tracker’s rate limit',

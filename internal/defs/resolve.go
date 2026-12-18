@@ -24,7 +24,12 @@ type ResolvedScrape struct {
 	// DOWN. It also forces DisableScraping, so a caller that doesn't know
 	// about retirement still refuses to fetch the page; this flag exists so
 	// the ones that do can say why, instead of blaming the operator.
-	Retired         bool
+	Retired bool
+	// Unapproved is true when no def records an approval from the tracker's
+	// staff: no def at all (a tracker added by hand), or one whose approval is
+	// unknown, pending or only informal. Scraping needs an approval (Mystery,
+	// 2026-12-18), so it also forces DisableScraping; this flag says why.
+	Unapproved      bool
 	ProfilePath     string
 	Labels          map[string]string
 	EventTitleClass string
@@ -74,6 +79,13 @@ func (r *Registry) ResolveScrape(trackerURL, typeKey string) ResolvedScrape {
 	// retirement itself for the wording.
 	if hasDef && td.Retired != nil {
 		out.Retired = true
+		out.DisableScraping = true
+	}
+	// No approval, no scraping — whatever the type allows. A layer can only
+	// switch scraping off, so the def's own settings can't undo this; only
+	// approved_by can.
+	if !hasDef || td.ApprovalStatus() != ApprovalApproved {
+		out.Unapproved = true
 		out.DisableScraping = true
 	}
 	return out

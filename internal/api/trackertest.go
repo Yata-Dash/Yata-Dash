@@ -426,7 +426,7 @@ func scrapeStatic(d *Deps, t models.Tracker) (CheckResult, bool) {
 		return CheckResult{}, false
 	}
 	switch pol.Reason {
-	case "opted_out", "retired", "api_only", "no_scrape_support", "scrape_disabled":
+	case "opted_out", "retired", "not_approved", "api_only", "no_scrape_support", "scrape_disabled":
 		return CheckResult{Status: "not_applicable", Detail: pol.Reason}, true
 	case "no_username", "no_cookie":
 		return CheckResult{Status: "not_configured", Detail: pol.Reason}, true
@@ -524,7 +524,7 @@ func testScrape(d *Deps, t models.Tracker, persist bool) CheckResult {
 // policyCheck is a refused scrape policy as a check result.
 func policyCheck(pol scrape.Policy) CheckResult {
 	switch pol.Reason {
-	case "opted_out", "retired", "api_only", "no_scrape_support", "scrape_disabled":
+	case "opted_out", "retired", "not_approved", "api_only", "no_scrape_support", "scrape_disabled":
 		return CheckResult{Status: "not_applicable", Detail: pol.Reason}
 	case "no_username", "no_cookie":
 		return CheckResult{Status: "not_configured", Detail: pol.Reason}
