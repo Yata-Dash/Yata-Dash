@@ -6,6 +6,10 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 ## [Unreleased]
 
+### Added
+
+- **Seedpool's Uploader rank**, which staff give.
+
 ### Changed
 
 - **Yata never scrapes a tracker whose staff haven't approved it**, including one added by hand without a definition; before, you could turn scraping on yourself.
