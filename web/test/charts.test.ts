@@ -244,6 +244,9 @@ test('a change of rank reads as a promotion or demotion by the order of the def\
   assert.equal(groupChangeDirection(ranks, 'User → Retired'), 'neutral', 'a rank the def does not list');
   assert.equal(groupChangeDirection(undefined, 'User → Elite'), 'neutral', 'no def');
   assert.equal(groupChangeDirection(ranks, 'User'), 'neutral', 'not a change');
+  const withStaff = [...ranks, { name: 'Sender', track: 'Staff allocated' }] as any;
+  assert.equal(groupChangeDirection(withStaff, 'Elite → Sender'), 'neutral', 'a rank staff give is off the ladder');
+  assert.equal(groupChangeDirection(withStaff, 'Sender → User'), 'neutral', 'and so is leaving it');
 });
 
 test('a change is always signed, in its own unit', () => {

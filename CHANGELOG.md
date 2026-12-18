@@ -18,6 +18,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 ### Fixed
 
+- **A move to or from a rank staff give is no longer called a promotion or demotion** in alerts, the digest and the timeline, and the coach measures such an account against the main ranks.
 - **Pathways read more of the route text**: "/" between options, such as "Helios+/Eos+", more ways of writing account age, average seed time and seed size, and upload counts such as "200 personal uploads", which show your total uploads with an asterisk as a guide.
 - **A pathway option that needs a rank counts the account age that rank still needs**, so it no longer reads as 0 days away.
 - **A recovery code isn't used up when what you gave it for fails**: signing in, turning 2FA off, removing the account or exporting the config. Before, a failed save left the code spent, and with your last code that meant `-reset-auth`.

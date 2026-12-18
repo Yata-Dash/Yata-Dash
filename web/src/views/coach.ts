@@ -89,10 +89,14 @@ const indexOfRank = (groups: GroupDef[], name: string) =>
   groups.findIndex(g => g.name.toLowerCase() === name.trim().toLowerCase());
 
 /** The ranks to work toward from the one held: those after it on its track.
- *  From a rank the def doesn't know, the whole main ladder. */
+ *  From a rank the def doesn't know, the whole main ladder, and the same from
+ *  a side-track rank with nothing to earn after it (one staff give): it says
+ *  nothing about where the account stands on the main ladder. */
 export function ranksAhead(groups: GroupDef[], held: string): GroupDef[] {
   const at = indexOfRank(groups, held);
-  return groups.filter((g, i) => i > at && trackOf(g) === trackOf(groups[at]) && canBeEarned(g));
+  const ahead = groups.filter((g, i) => i > at && trackOf(g) === trackOf(groups[at]) && canBeEarned(g));
+  if (ahead.length || trackOf(groups[at]) === '') return ahead;
+  return groups.filter(g => trackOf(g) === '' && canBeEarned(g));
 }
 
 // ── Suggestions ─────────────────────────────────────────────────────────────

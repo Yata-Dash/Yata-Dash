@@ -444,13 +444,13 @@ func recordGroupChange(d *Deps, t models.Tracker, merged models.MergedStats, old
 		return
 	}
 	ladder := groupsFor(d, td, t.ID)
-	oldIdx, newIdx := defs.LadderIndex(ladder, oldGroup), defs.LadderIndex(ladder, newGroup)
-	if oldIdx < 0 || newIdx < 0 || oldIdx == newIdx {
-		// Unranked (not in this def's ladder) or same rung either way — the
-		// neutral "group changed" rule still catches this via polling.
+	step := defs.RankStep(ladder, oldGroup, newGroup)
+	if step == 0 {
+		// Unranked, the same rung, or a move between tracks (a rank staff
+		// give) — the neutral "group changed" rule still catches this.
 		return
 	}
-	if newIdx > oldIdx {
+	if step > 0 {
 		d.Alerts.EvaluateEvent(labelled(d, t), merged, notify.EventContext{Kind: "promoted", Detail: "promoted: " + oldGroup + " → " + newGroup}, trends)
 	} else {
 		d.Alerts.EvaluateEvent(labelled(d, t), merged, notify.EventContext{Kind: "demoted", Detail: "demoted: " + oldGroup + " → " + newGroup}, trends)
