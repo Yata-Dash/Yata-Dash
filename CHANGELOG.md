@@ -9,6 +9,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 ### Changed
 
 - **Icons use Font Awesome Free 7.3.1**, up from 6.7.2: each icon takes a fixed width, as with a self-hosted Font Awesome 7.
+- **PeerGarden is approved** by its staff, API only, so Yata no longer warns about it.
 
 ### Fixed
 
