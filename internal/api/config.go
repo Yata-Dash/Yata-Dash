@@ -42,16 +42,18 @@ func registerConfigIO(r chi.Router, d *Deps) {
 // deliberately — that is what the warning on the button is for.
 func exportConfig(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if !reauthenticate(d, w, r, "config export") {
-			return
-		}
 		// Read rather than ServeFile: this is a POST, and ServeFile's
 		// conditional/range handling assumes a GET. The config is small and
 		// saveLocked writes it by atomic rename, so a concurrent save yields
 		// either the whole old file or the whole new one, never a torn read.
+		// Read, and a failure reported, before the check, so a failed read
+		// spends no recovery code. The error tells a caller nothing secret.
 		data, err := os.ReadFile(d.Cfg.Path())
 		if err != nil {
 			jsonError(w, "read_error", http.StatusInternalServerError)
+			return
+		}
+		if !reauthenticate(d, w, r, "config export") {
 			return
 		}
 		d.logInfof("config: exported (%d bytes) — the file contains every stored credential", len(data))
