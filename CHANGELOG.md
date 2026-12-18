@@ -6,6 +6,11 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 ## [Unreleased]
 
+### Changed
+
+- **HHD is approved** by its owner, API only, so Yata no longer warns about it.
+- **DreadVault no longer scrapes**: it isn't approved, so it's API only.
+
 ### Fixed
 
 - **A recovery code isn't used up when what you gave it for fails**: signing in, turning 2FA off, removing the account or exporting the config. Before, a failed save left the code spent, and with your last code that meant `-reset-auth`.
