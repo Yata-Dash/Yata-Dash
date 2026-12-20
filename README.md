@@ -187,7 +187,6 @@ If you are a tracker on this list and wish to approve or ask to opt out entirely
 | CapybaraBR | UNIT3D | No | 3/5 | API only |  |
 | Crumbs | Gazelle (ajax.php) | No | 3/3 | API only | Ranks count actual upload, not credit |
 | DarkPeers | UNIT3D | Yes | 3/6 (4 scraped) | 180min |  |
-| DreadVault | UNIT3D | No | 3/6 | API only |  |
 | GazelleGames | GazelleGames | No | 1/1 | API only |  |
 | Hawke-uno | UNIT3D | No | 6/6 | API only | Not on this tracker can't seek approval |
 | HHD | UNIT3D | Yes | 7/7 | API only |  |
