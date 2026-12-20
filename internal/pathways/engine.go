@@ -145,6 +145,16 @@ type Step struct {
 	ETADays    float64       `json:"eta_days"`
 	HasUnknown bool          `json:"has_unknown"` // some requirement not estimable → ETADays is a floor
 	Estimated  bool          `json:"estimated"`   // true beyond the first hop (no live stats)
+	// PaceDays is how long the step should take at the account's recent pace:
+	// the account age it needs, and the time each projectable stat (upload,
+	// seed size, bonus points, seed time) takes to grow at its recent daily
+	// rate. A later hop carries its community estimate (ETADays). -1 means no
+	// estimate: the join date is unknown, the start tracker is disabled, or
+	// the projection runs past PaceHorizonDays.
+	PaceDays float64 `json:"pace_days"`
+	// PaceUnknown: some unmet requirement can't be projected (a ratio, an
+	// upload count, a stat with no recent growth), so PaceDays is a floor.
+	PaceUnknown bool `json:"pace_unknown,omitempty"`
 	// DefNote is extra context from the FROM tracker's def invite_requirements
 	// (shown distinctly from the community reqs_raw text).
 	DefNote string `json:"def_note,omitempty"`
@@ -160,6 +170,10 @@ type Path struct {
 	Steps          []Step  `json:"steps"`
 	TotalETADays   float64 `json:"total_eta_days"`
 	HasUnknown     bool    `json:"has_unknown"` // some requirement couldn't be estimated → total is a floor
+	// PaceDays sums the steps' PaceDays: the whole path at the account's
+	// recent pace, and what paths are ranked by. -1 when any step has none.
+	PaceDays    float64 `json:"pace_days"`
+	PaceUnknown bool    `json:"pace_unknown,omitempty"`
 	// StartDisabled: the path starts from a disabled tracker, so no stat is
 	// measurable. The UI badges it and shows no time estimate; these paths
 	// also rank below every enabled tracker's path.
@@ -248,6 +262,12 @@ func FindPaths(d *Data, users []UserTracker, target string,
 		if a.StartDisabled != b.StartDisabled {
 			return !a.StartDisabled
 		}
+		if ka, kb := paceKey(a.PaceDays), paceKey(b.PaceDays); ka != kb {
+			return ka < kb
+		}
+		if a.PaceUnknown != b.PaceUnknown {
+			return !a.PaceUnknown
+		}
 		if a.HasUnknown != b.HasUnknown {
 			return !a.HasUnknown
 		}
@@ -334,6 +354,12 @@ func DirectRoutesFrom(d *Data, u UserTracker, owned map[string]bool,
 		if aMet != bMet {
 			return aMet
 		}
+		if ka, kb := paceKey(a.PaceDays), paceKey(b.PaceDays); ka != kb {
+			return ka < kb
+		}
+		if a.PaceUnknown != b.PaceUnknown {
+			return !a.PaceUnknown
+		}
 		if a.HasUnknown != b.HasUnknown {
 			return !a.HasUnknown
 		}
@@ -355,8 +381,120 @@ func buildPath(u UserTracker, steps []Step) Path {
 		if s.HasUnknown {
 			p.HasUnknown = true
 		}
+		if s.PaceDays < 0 || p.PaceDays < 0 {
+			p.PaceDays = -1
+		} else {
+			p.PaceDays += s.PaceDays
+		}
+		p.PaceUnknown = p.PaceUnknown || s.PaceUnknown
+	}
+	if p.StartDisabled {
+		p.PaceDays = -1
 	}
 	return p
+}
+
+// PaceHorizonDays is as far ahead as a pace estimate goes, as the progression
+// coach's does: a trend projected years out (an upload that takes 17 years at
+// this month's rate) says nothing useful, and would bury the routes that can
+// be estimated behind a number nobody believes.
+const PaceHorizonDays = 2 * 365
+
+// paceKey orders by pace estimate, those with none after every one with one.
+func paceKey(days float64) float64 {
+	if days < 0 {
+		return math.Inf(1)
+	}
+	return days
+}
+
+// firstHopPace is a first hop's pace estimate (see Step.PaceDays). The
+// horizon applies to the stats' projections only: an account age that still
+// needs three years is three years, exactly.
+func firstHopPace(rows []ReqProgress, ageDays float64) (float64, bool) {
+	days, unknown, ok := paceOf(rows)
+	if !ok || (days > PaceHorizonDays && days > ageDays+0.5) {
+		return -1, true
+	}
+	return days, unknown
+}
+
+// paceOf is how long rows take to be met at the account's recent pace: the
+// longest wait among the unmet ones, from account age (exact) and each
+// projectable stat (its recent daily rate). unknown: some unmet row can't be
+// projected. ok is false when an unmet account age can't be measured (join
+// date unknown): without the one wait that can't be shortened, no number is
+// honest.
+func paceOf(rows []ReqProgress) (days float64, unknown, ok bool) {
+	for _, r := range rows {
+		if r.Met {
+			unknown = unknown || r.Approx // met only by a stand-in stat
+			continue
+		}
+		d, u, k := 0.0, true, true
+		switch {
+		case len(r.Classes) > 0:
+			d, u, k = classPace(r.Classes)
+		case len(r.AnyOf) > 0:
+			d, u, k = bestPace(r.AnyOf)
+		case r.ETADays >= 0:
+			d, u = r.ETADays, false
+		case r.Kind == "age":
+			k = false
+		}
+		if !k {
+			return 0, true, false
+		}
+		days = math.Max(days, d)
+		unknown = unknown || u
+	}
+	return days, unknown, true
+}
+
+// bestPace is the pace of "one of these sets": the fastest set whose pace is
+// fully known, or failing that the smallest floor, marked unknown — the same
+// rule classProgress and anyOfProgress use for the age floor.
+func bestPace(sets [][]ReqProgress) (float64, bool, bool) {
+	best, floor := math.Inf(1), math.Inf(1)
+	for _, rows := range sets {
+		d, u, k := paceOf(rows)
+		if !k {
+			continue
+		}
+		if !u && d < best {
+			best = d
+		}
+		floor = math.Min(floor, d)
+	}
+	switch {
+	case !math.IsInf(best, 1):
+		return best, false, true
+	case !math.IsInf(floor, 1):
+		return floor, true, true
+	}
+	return 0, true, false
+}
+
+// classPace is the pace of "reach one of these ranks": each rank's own
+// requirements, plus the best of its either/or sets. A rank held or reached
+// takes nothing; one still to be bought can't be projected.
+func classPace(classes []ClassEval) (float64, bool, bool) {
+	sets := make([][]ReqProgress, 0, len(classes))
+	for _, ce := range classes {
+		switch {
+		case ce.Met:
+			sets = append(sets, nil)
+		case ce.Buy:
+			sets = append(sets, []ReqProgress{{ETADays: -1}})
+		default:
+			rows := ce.Reqs
+			if len(ce.AnyOf) > 0 {
+				rows = append(append([]ReqProgress(nil), rows...), ReqProgress{AnyOf: ce.AnyOf})
+			}
+			sets = append(sets, rows)
+		}
+	}
+	return bestPace(sets)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -382,6 +520,7 @@ func evalStep(r Route, u UserTracker, firstHop bool, d *Data,
 	// "Timeline unknown" instead of a confident "Ready now".
 	if u.Disabled {
 		step.HasUnknown = true
+		step.PaceDays, step.PaceUnknown = -1, true
 	}
 	return step
 }
@@ -452,6 +591,7 @@ func evalRouteReqs(r Route, u UserTracker, firstHop bool, d *Data,
 		}
 		step.ETADays = eta
 		step.HasUnknown = unknown
+		step.PaceDays, step.PaceUnknown = eta, unknown
 		return step
 	}
 
@@ -541,6 +681,7 @@ func evalRouteReqs(r Route, u UserTracker, firstHop bool, d *Data,
 	}
 	step.ETADays = eta
 	step.HasUnknown = unknown
+	step.PaceDays, step.PaceUnknown = firstHopPace(step.Reqs, eta)
 	return step
 }
 
