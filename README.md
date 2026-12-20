@@ -207,7 +207,7 @@ If you are a tracker on this list and wish to approve or ask to opt out entirely
 | Retro Movies Club | UNIT3D | Yes | 5/5 | API only |  |
 | RetroFlix | Custom API | Yes | 3/3 | API only | Added API stats - Thanks team! |
 | RocketHD | UNIT3D | Yes | 3/6 | API only |  |
-| Samaritano | UNIT3D | No | 3/6 | API only |  |
+| Samaritano | UNIT3D | Yes | 3/6 (5 scraped) | 180min |  |
 | Seedpool | UNIT3D | Yes | 2/3 (3 scraped) | 180min |  |
 | Skip the Commercials | UNIT3D | No | 3/6 | API only |  |
 | SpeedApp | Custom API | Yes | 3/3 | API only | Added API stats - Thanks team! |
