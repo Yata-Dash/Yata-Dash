@@ -1,0 +1,185 @@
+{
+  "schema_version": 1,
+  "key": "orchard",
+  "name": "Orchard",
+  "abbr": "ORC",
+  "url": "https://orchard.example",
+  "type": "unit3d",
+  "last_updated": "2026-12-21",
+  "approved_by": {
+    "name": "alice",
+    "role": "Staff",
+    "date": "2026-12-21",
+    "note": "A made-up tracker for the demo."
+  },
+  "scrape": {
+    "min_interval_minutes": 120,
+    "max_scrapes_per_day": 8
+  },
+  "rules": {
+    "min_ratio": 0.4,
+    "min_seed_days": 3,
+    "max_login_gap_days": 90
+  },
+  "notes": "A made-up tracker for Yata's demo instance and screenshots: no such site exists.",
+  "groups": [
+    {
+      "name": "Seed",
+      "style": {
+        "color": "#8d6e63",
+        "icon": "fas fa-circle-dot"
+      },
+      "requirements": {
+        "description": "Ratio under 0.4: downloading is paused until it recovers."
+      }
+    },
+    {
+      "name": "Sprout",
+      "style": {
+        "color": "#9ccc65",
+        "icon": "fas fa-seedling"
+      },
+      "requirements": {
+        "description": "Every new account starts here."
+      },
+      "perks": [
+        {
+          "icon": "fas fa-arrow-down-short-wide text-blue",
+          "label": "DL Slots: 5"
+        }
+      ]
+    },
+    {
+      "name": "Sapling",
+      "style": {
+        "color": "#66bb6a",
+        "icon": "fas fa-leaf"
+      },
+      "requirements": {
+        "min_uploaded": "1 TiB",
+        "min_ratio": 0.6,
+        "min_age": "1M",
+        "min_seedtime": "2W"
+      },
+      "perks": [
+        {
+          "icon": "fas fa-arrow-down-short-wide text-blue",
+          "label": "DL Slots: 10"
+        },
+        {
+          "icon": "fas fa-hand-holding-heart",
+          "label": "Fill requests"
+        }
+      ]
+    },
+    {
+      "name": "Blossom",
+      "style": {
+        "color": "#f48fb1",
+        "icon": "fas fa-spa"
+      },
+      "requirements": {
+        "min_uploaded": "5 TiB",
+        "min_ratio": 0.8,
+        "min_age": "6M",
+        "min_seedtime": "1M"
+      },
+      "perks": [
+        {
+          "icon": "fas fa-arrow-down-short-wide text-blue",
+          "label": "DL Slots: 20"
+        },
+        {
+          "icon": "fas fa-ticket",
+          "label": "2 freeleech tokens a month"
+        },
+        {
+          "icon": "fas fa-paper-plane",
+          "label": "Send invites"
+        }
+      ]
+    },
+    {
+      "name": "Grove",
+      "style": {
+        "color": "#43a047",
+        "icon": "fas fa-tree"
+      },
+      "requirements": {
+        "min_uploaded": "10 TiB",
+        "min_ratio": 1.0,
+        "min_seed_size": "1 TiB",
+        "min_age": "6M",
+        "min_seedtime": "1M 2W"
+      },
+      "perks": [
+        {
+          "icon": "fas fa-arrow-down-short-wide text-blue",
+          "label": "DL Slots: 30"
+        },
+        {
+          "icon": "fas fa-ticket",
+          "label": "4 freeleech tokens a month"
+        },
+        {
+          "icon": "fas fa-paper-plane",
+          "label": "Send invites"
+        },
+        {
+          "icon": "fas fa-shield-halved",
+          "label": "Immune to hit and runs"
+        }
+      ]
+    },
+    {
+      "name": "Orchard Keeper",
+      "style": {
+        "color": "#ffb300",
+        "icon": "fas fa-apple-whole"
+      },
+      "requirements": {
+        "min_uploaded": "25 TiB",
+        "min_ratio": 1.5,
+        "min_seed_size": "5 TiB",
+        "min_age": "1Y",
+        "min_seedtime": "3M",
+        "min_uploads": 10
+      },
+      "perks": [
+        {
+          "icon": "fas fa-arrow-down-short-wide text-blue",
+          "label": "DL Slots: ∞"
+        },
+        {
+          "icon": "fas fa-ticket",
+          "label": "8 freeleech tokens a month"
+        },
+        {
+          "icon": "fas fa-paper-plane",
+          "label": "Send invites"
+        },
+        {
+          "icon": "fas fa-shield-halved",
+          "label": "Immune to hit and runs"
+        }
+      ]
+    },
+    {
+      "name": "Uploader",
+      "track": "Staff allocated",
+      "style": {
+        "color": "#26a69a",
+        "icon": "fas fa-upload"
+      },
+      "requirements": {
+        "description": "Given by staff to regular uploaders."
+      },
+      "perks": [
+        {
+          "icon": "fas fa-upload text-success",
+          "label": "Upload torrents"
+        }
+      ]
+    }
+  ]
+}

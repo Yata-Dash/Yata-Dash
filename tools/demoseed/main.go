@@ -1,29 +1,41 @@
-// demoseed builds a complete DEMO instance for screenshots/docs: real tracker
-// defs, a dummy user, and varied synthetic stats. It REPLACES the trackers,
-// notifications, and relevant settings of the target config and RECREATES the
-// database. Point it at a scratch config/db — never at your real instance.
+// demoseed builds a complete DEMO instance for screenshots/docs: made-up
+// trackers (their defs and pathways data are in defs/ here), a dummy user, and
+// varied synthetic stats. It REPLACES the trackers, notifications, and
+// relevant settings of the target config, RECREATES the database, and writes
+// a definitions folder: the made-up trackers beside the real platform types.
+// Point it at scratch files — never at your real instance.
 //
-//	go run ./tools/demoseed -config path\to\demo.json -db path\to\demo.db
+//	go run ./tools/demoseed -config demo\config.json -db demo\yata.db -defs demo\defs
+//	yata --config demo\config.json --data demo\yata.db --defs demo\defs
 //
-// No credentials are written, so the app never contacts the real trackers
-// (API fetches fail pre-flight with no_key; scrapes are blocked by no_cookie).
+// The made-up trackers live on .example addresses and no credentials are
+// written, so the app contacts no tracker at all.
 package main
 
 import (
+	"embed"
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io/fs"
 	"log"
 	"math"
 	"os"
+	"path/filepath"
 	"time"
 
+	"github.com/Yata-Dash/Yata-Dash/internal/defs"
 	"github.com/Yata-Dash/Yata-Dash/internal/models"
 	"github.com/Yata-Dash/Yata-Dash/internal/stats"
 	"github.com/Yata-Dash/Yata-Dash/internal/store"
 )
 
 const user = "DemoUser"
+
+// demoDefs holds the made-up trackers' defs and pathways data.
+//
+//go:embed defs
+var demoDefs embed.FS
 
 type demo struct {
 	t        models.Tracker
@@ -39,16 +51,20 @@ type demo struct {
 	bonRate  float64
 	seeds    float64 // current seeding count
 	seedRate float64 // seeds/day growth
+	seedDays float64 // current average seed time, days (0 = not charted)
 }
 
 func main() {
 	cfgPath := flag.String("config", "", "config.json to REPLACE demo sections in")
 	dbPath := flag.String("db", "", "SQLite database path (recreated)")
+	defsOut := flag.String("defs", "", "definitions folder to write (replaced)")
+	typesDir := flag.String("types", filepath.Join("defs", "types"), "the real platform types, copied into -defs")
 	bulk := flag.Int("bulk", 0, "pad to this many trackers with synthetic ones (overflow testing)")
 	flag.Parse()
-	if *cfgPath == "" || *dbPath == "" {
-		log.Fatal("-config and -db are required")
+	if *cfgPath == "" || *dbPath == "" || *defsOut == "" {
+		log.Fatal("-config, -db and -defs are required")
 	}
+	writeDefs(*defsOut, *typesDir)
 
 	now := time.Now()
 	flEnds := now.Add(50 * time.Hour).Unix()
@@ -56,28 +72,28 @@ func main() {
 	demos := []demo{
 		{
 			t: models.Tracker{
-				ID: "demoseedpool0001", Name: "seedpool", URL: "https://seedpool.org", Type: "unit3d",
-				Enabled: true, Username: user, JoinDate: "2024-06-15", TargetGroup: "SuperPool",
-				Targets: map[string]string{"ratio": "1", "days": "183", "seed_size": "1 TiB"},
+				ID: "demoorchard00001", Name: "Orchard", URL: "https://orchard.example", Type: "unit3d",
+				Enabled: true, Username: user, JoinDate: "2024-06-15", TargetGroup: "Grove",
+				Targets: map[string]string{"uploaded": "10 TiB", "ratio": "1", "days": "183", "seed_size": "1 TiB"},
 			},
 			api: map[string]any{
-				"username": user, "group": "PowerPool", "uploaded": "8.60 TiB", "downloaded": "2.10 TiB",
+				"username": user, "group": "Blossom", "uploaded": "8.60 TiB", "downloaded": "2.10 TiB",
 				"buffer": "6.50 TiB", "ratio": 4.10, "seeding": 640, "leeching": 1, "hit_and_runs": 0,
-				"bonus_points": "126400", "join_date": "2024-06-15",
+				"bonus_points": "126400", "uploads_approved": "4", "join_date": "2024-06-15",
 			},
 			scr: map[string]any{"seed_size": "870.00 GiB", "avg_seed_time": "3M 2W", "fl_tokens": "6", "warnings": "0",
 				"unread_mail": "true", "unread_notifications": "false"},
 			upGiB: 8806, upRate: 35, downGiB: 2150, downRate: 7, ssGiB: 870, ssRate: 11,
-			bonus: 126400, bonRate: 3400, seeds: 640, seedRate: 1.4,
+			bonus: 126400, bonRate: 3400, seeds: 640, seedRate: 1.4, seedDays: 104,
 		},
 		{
 			t: models.Tracker{
-				ID: "demoaither000001", Name: "Aither", URL: "https://aither.cc", Type: "unit3d",
-				Enabled: true, Username: user, JoinDate: "2024-11-08", TargetGroup: "Helios",
-				Targets: map[string]string{"ratio": "0.8", "days": "183", "avg_seed": "1728000", "total_uploads": "1"},
+				ID: "demokestrel00001", Name: "Kestrel", URL: "https://kestrel.example", Type: "unit3d",
+				Enabled: true, Username: user, JoinDate: "2024-11-08", TargetGroup: "Raptor",
+				Targets: map[string]string{"uploaded": "20 TiB", "ratio": "1", "days": "365", "avg_seed": "2592000", "total_uploads": "10"},
 			},
 			api: map[string]any{
-				"username": user, "group": "Zeus", "uploaded": "12.40 TiB", "downloaded": "3.20 TiB",
+				"username": user, "group": "Peregrine", "uploaded": "12.40 TiB", "downloaded": "3.20 TiB",
 				"buffer": "9.20 TiB", "ratio": 3.88, "seeding": 412, "leeching": 2, "hit_and_runs": 0,
 				"bonus_points": "84250", "uploads_approved": "6", "join_date": "2024-11-08",
 				"active_event": "Global Freeleech", "active_event_ends_at": flEnds,
@@ -85,28 +101,28 @@ func main() {
 			scr: map[string]any{"seed_size": "6.90 TiB", "avg_seed_time": "2M 1W", "fl_tokens": "8", "warnings": "0",
 				"unread_mail": "true", "unread_notifications": "true"},
 			upGiB: 12697, upRate: 42, downGiB: 3277, downRate: 11, ssGiB: 7066, ssRate: 15,
-			bonus: 84250, bonRate: 2900, seeds: 412, seedRate: 1.1,
+			bonus: 84250, bonRate: 2900, seeds: 412, seedRate: 1.1, seedDays: 67,
 		},
 		{
 			t: models.Tracker{
-				ID: "demolst000000001", Name: "LST", URL: "https://lst.gg", Type: "unit3d",
-				Enabled: true, Username: user, JoinDate: "2025-02-14", TargetGroup: "Dolphin",
-				Targets: map[string]string{"total_uploads": "5", "ratio": "1", "avg_seed": "1728000", "days": "91"},
+				ID: "demotidepool0001", Name: "Tidepool", URL: "https://tidepool.example", Type: "unit3d",
+				Enabled: true, Username: user, JoinDate: "2025-02-14", TargetGroup: "Goldfish",
+				Targets: map[string]string{"uploaded": "5 TiB", "total_uploads": "5", "ratio": "1", "seed_size": "1 TiB", "avg_seed": "1814400", "days": "91"},
 			},
 			api: map[string]any{
-				"username": user, "group": "Goldfish", "uploaded": "3.60 TiB", "downloaded": "1.10 TiB",
+				"username": user, "group": "Minnow", "uploaded": "3.60 TiB", "downloaded": "1.10 TiB",
 				"buffer": "2.50 TiB", "ratio": 3.27, "seeding": 188, "leeching": 1, "hit_and_runs": 0,
 				"bonus_points": "15400", "join_date": "2025-02-14", "uploads_approved": "3",
 			},
 			scr:   map[string]any{"seed_size": "1.35 TiB", "avg_seed_time": "3W 2D", "fl_tokens": "3"},
 			upGiB: 3686, upRate: 18, downGiB: 1126, downRate: 6, ssGiB: 1382, ssRate: 9,
-			bonus: 15400, bonRate: 950, seeds: 188, seedRate: 0.6,
+			bonus: 15400, bonRate: 950, seeds: 188, seedRate: 0.6, seedDays: 23,
 		},
 		{
 			t: models.Tracker{
 				// Deliberately young account (~2 months) — exercises the History
 				// view's short-data cases (range clamping, sparse charts).
-				ID: "demoant000000001", Name: "Anthelion", URL: "https://anthelion.me", Type: "gazelle_antneb",
+				ID: "demolantern00001", Name: "Lantern", URL: "https://lantern.example", Type: "gazelle_antneb",
 				Enabled: true, Username: user, JoinDate: "2026-05-11", TargetGroup: "Power User",
 				Targets: map[string]string{"uploaded": "1 TiB", "ratio": "1", "bonus_points": "25000", "days": "30"},
 			},
@@ -124,27 +140,27 @@ func main() {
 		},
 		{
 			t: models.Tracker{
-				ID: "demozenith000001", Name: "Zenith", URL: "https://znth.cx", Type: "unit3d",
-				Enabled: true, Username: user, JoinDate: "2025-05-02", TargetGroup: "Bulker",
-				Targets: map[string]string{"ratio": "0.69", "days": "21", "avg_seed": "604800"},
+				ID: "demobasalt000001", Name: "Basalt", URL: "https://basalt.example", Type: "unit3d",
+				Enabled: true, Username: user, JoinDate: "2025-05-02", TargetGroup: "Obsidian",
+				Targets: map[string]string{"seed_size": "5 TiB", "ratio": "1", "days": "183", "avg_seed": "2592000"},
 			},
 			api: map[string]any{
-				"username": user, "group": "Seeker", "uploaded": "2.20 TiB", "downloaded": "800.00 GiB",
+				"username": user, "group": "Granite", "uploaded": "2.20 TiB", "downloaded": "800.00 GiB",
 				"buffer": "1.42 TiB", "ratio": 2.82, "seeding": 143, "leeching": 3, "hit_and_runs": 0,
 				"bonus_points": "9800", "join_date": "2025-05-02",
 			},
 			scr:   map[string]any{"seed_size": "3.10 TiB", "avg_seed_time": "1M 1W"},
 			upGiB: 2252, upRate: 22, downGiB: 819, downRate: 8, ssGiB: 3174, ssRate: 20,
-			bonus: 9800, bonRate: 410, seeds: 143, seedRate: 0.5,
+			bonus: 9800, bonRate: 410, seeds: 143, seedRate: 0.5, seedDays: 37,
 		},
 		{
 			t: models.Tracker{
-				ID: "demomam000000001", Name: "MyAnonamouse", URL: "https://www.myanonamouse.net", Type: "custom",
-				Enabled: true, Username: user, JoinDate: "2023-09-01",
-				Targets: map[string]string{"uploaded": "10 TiB", "ratio": "2"},
+				ID: "demomarigold0001", Name: "Marigold", URL: "https://marigold.example", Type: "unit3d",
+				Enabled: true, Username: user, JoinDate: "2023-09-01", TargetGroup: "Elite",
+				Targets: map[string]string{"uploaded": "10 TiB", "ratio": "2", "days": "365", "avg_seed": "5184000"},
 			},
 			api: map[string]any{
-				"username": user, "group": "Power User", "uploaded": "5.10 TiB", "downloaded": "1.20 TiB",
+				"username": user, "group": "Power User", "house": "Lynx", "uploaded": "5.10 TiB", "downloaded": "1.20 TiB",
 				"buffer": "3.90 TiB", "ratio": 4.25, "seeding": 350, "leeching": 0,
 				"bonus_points": "152430", "join_date": "2023-09-01",
 				"seed_size": "4.20 TiB",
@@ -210,7 +226,7 @@ func main() {
 				Destinations: []string{"demodest00000001"}},
 			{ID: "demorule00000002", Name: "Freeleech spotter", Enabled: true,
 				TrackerMode: "include", Match: "any", CooldownMins: 720,
-				TrackerIDs: []string{"demoaither000001", "demolst000000001"},
+				TrackerIDs: []string{"demokestrel00001", "demotidepool0001"},
 				Conditions: []models.Condition{{Field: "freeleech_active", Op: "is_true"}}},
 		},
 	}
@@ -248,7 +264,71 @@ func main() {
 		seedHistory(db, dm, now)
 	}
 	seedEvents(db, now)
-	fmt.Printf("demo instance ready: %d trackers → %s / %s\n", len(demos), *cfgPath, *dbPath)
+	fmt.Printf("demo instance ready: %d trackers → %s / %s / %s\n", len(demos), *cfgPath, *dbPath, *defsOut)
+}
+
+// marker names a folder demoseed wrote, so it can be replaced next time and
+// no other folder ever is.
+const marker = ".demoseed"
+
+// writeDefs replaces dir with the made-up trackers and pathways data plus a
+// copy of the real platform types, and stops if any def fails to load.
+func writeDefs(dir, typesDir string) {
+	if entries, err := os.ReadDir(dir); err == nil && len(entries) > 0 {
+		if _, err := os.Stat(filepath.Join(dir, marker)); err != nil {
+			log.Fatalf("%s isn't a folder demoseed wrote: choose a new or empty one", dir)
+		}
+		if err := os.RemoveAll(dir); err != nil {
+			log.Fatal(err)
+		}
+	}
+	err := fs.WalkDir(demoDefs, "defs", func(p string, e fs.DirEntry, err error) error {
+		if err != nil || e.IsDir() {
+			return err
+		}
+		b, err := demoDefs.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel("defs", filepath.FromSlash(p))
+		return writeFile(filepath.Join(dir, rel), b)
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	types, _ := filepath.Glob(filepath.Join(typesDir, "*.json"))
+	if len(types) == 0 {
+		log.Fatalf("no platform types in %s: run from the repo root or set -types", typesDir)
+	}
+	for _, t := range types {
+		b, err := os.ReadFile(t)
+		if err != nil {
+			log.Fatal(err)
+		}
+		if err := writeFile(filepath.Join(dir, "types", filepath.Base(t)), b); err != nil {
+			log.Fatal(err)
+		}
+	}
+	if err := writeFile(filepath.Join(dir, marker), nil); err != nil {
+		log.Fatal(err)
+	}
+	reg, err := defs.Load(dir)
+	if err != nil {
+		log.Fatal(err)
+	}
+	for _, is := range reg.Issues() {
+		if !is.Warning {
+			log.Fatalf("demo def %s: %s", is.File, is.Error)
+		}
+		log.Printf("demo def %s: %s", is.File, is.Error)
+	}
+}
+
+func writeFile(path string, b []byte) error {
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(path, b, 0o644)
 }
 
 // sizeStr formats a GiB value as a human size string for a stat layer.
@@ -268,12 +348,12 @@ func seedEvents(db *store.DB, now time.Time) {
 			log.Fatal(err)
 		}
 	}
-	// seedpool: a climb over the year (real seedpool group names → promotions).
-	add("demoseedpool0001", 300, "User→Pool")
-	add("demoseedpool0001", 150, "Pool→PowerPool")
-	// Zenith: a demotion then recovery (real zenith group names).
-	add("demozenith000001", 120, "Seeker→User")
-	add("demozenith000001", 40, "User→Seeker")
+	// Orchard: a climb over the year (its def's ranks → promotions).
+	add("demoorchard00001", 300, "Sprout→Sapling")
+	add("demoorchard00001", 60, "Sapling→Blossom")
+	// Basalt: a demotion then recovery.
+	add("demobasalt000001", 120, "Granite→Cobble")
+	add("demobasalt000001", 40, "Cobble→Granite")
 }
 
 // histDays caps how far back daily history goes (~13 months — enough to
@@ -323,6 +403,9 @@ func seedHistory(db *store.DB, dm demo, now time.Time) {
 		}
 		if dm.ssGiB > 0 {
 			f["seed_size"] = back(dm.ssGiB, dm.ssRate, ageDays)
+		}
+		if dm.seedDays > 0 {
+			f["avg_seed_time"] = back(dm.seedDays, 0.4, ageDays) * 86400 // seconds
 		}
 		return f
 	}

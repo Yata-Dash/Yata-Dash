@@ -1,8 +1,12 @@
-// README / forum screenshot harness. Run against a DEMO instance (tools/demoseed):
+// README / forum screenshot harness. Run against a DEMO instance (tools/demoseed),
+// whose trackers are made up:
 //
-//   go run ./tools/demoseed -config <demo.json> -db <demo.db>
-//   <start yata against those files>
+//   go run ./tools/demoseed -config <dir>/config.json -db <dir>/yata.db -defs <dir>/defs
+//   yata --port 8425 --config <dir>/config.json --data <dir>/yata.db --defs <dir>/defs
 //   node tools/screenshots.mjs http://localhost:8425
+//
+// Serve it a copy of static/ without fontawesome/ (--base), so the shots show
+// the free icons everyone gets.
 //
 // Captures docs/screenshots/*.png. Cosmetic-only tweaks are injected at
 // capture time (hide the "no API key" banners the credential-less demo
@@ -46,6 +50,10 @@ async function polish() {
     }
     const st = document.getElementById('t-sum-status');
     if (st) st.textContent = '6 / 6 active';
+    // The status filter counts every credential-less tracker as "No stats".
+    document.querySelectorAll('.df-chip[data-filter="status"][data-value="nostats"]').forEach(c => {
+      if (c.firstChild) c.firstChild.textContent = 'Live';
+    });
     document.querySelectorAll('span').forEach(sp => {
       if (sp.textContent.startsWith('API key not configured')) {
         const strip = sp.parentElement;
@@ -80,6 +88,7 @@ async function polish() {
       set('.qi-checking', '0');
       set('.qi-paused', '40');
       set('.qi-error', '2');
+      set('.qi-unregistered', '1');
     });
   });
 }
@@ -112,7 +121,7 @@ async function shot(name, opts = {}) {
 //    (it's showcased on the Detail view + its own shot).
 await fresh('#/');
 await page.evaluate(() => {
-  window.setView('grid');
+  document.querySelector('[data-click="setView"][data-id="grid"]').click();
   document.getElementById('qui-bars-grid')?.style.setProperty('display', 'none');
 });
 await sleep(800);
@@ -125,7 +134,7 @@ await shot('dashboard-grid');
 await page.setViewport({ width: 1440, height: 2200, deviceScaleFactor: 2 });
 await page.evaluate(() => { document.querySelector('.topbar').style.display = 'none'; });
 const antCard = await page.evaluateHandle(() => {
-  const c = [...document.querySelectorAll('.tracker-card')].find(x => x.innerText.includes('Anthelion'));
+  const c = [...document.querySelectorAll('.tracker-card')].find(x => x.innerText.includes('Lantern'));
   c?.scrollIntoView({ block: 'start' });
   return c;
 });
@@ -137,7 +146,7 @@ await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 2 });
 
 // 3. Detail (table) view — enter collapsed first for the qui-bar + private-mode
 //    crops, then expand a row for the full detail shot.
-await page.evaluate(() => window.setView('table'));
+await page.evaluate(() => document.querySelector('[data-click="setView"][data-id="table"]').click());
 await sleep(800);
 
 // 3a. qui bar close-up — top strip (topbar + aggregate cards + qui bar).
@@ -168,16 +177,16 @@ await sleep(900);
 await shot('dashboard-table');
 
 // 4. Pathways — pick a target, expand the first step chip.
-await page.evaluate(() => window.setView('pathways'));
+await page.evaluate(() => document.querySelector('[data-click="setView"][data-id="pathways"]').click());
 await sleep(1000);
 const target = await page.evaluate(async () => {
   const input = document.getElementById('pw-target-input');
   if (!input) return 'no-input';
   input.focus();
-  input.value = 'Blutopia';
+  input.value = 'Juniper';
   input.dispatchEvent(new Event('input', { bubbles: true }));
   await new Promise(r => setTimeout(r, 500));
-  const opt = [...document.querySelectorAll('#pw-combo-list *')].find(e => e.innerText?.trim().startsWith('Blutopia'));
+  const opt = [...document.querySelectorAll('#pw-combo-list *')].find(e => e.innerText?.trim().startsWith('Juniper'));
   opt?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
   opt?.click();
   return opt ? 'ok' : 'no-option';
@@ -188,7 +197,9 @@ await page.evaluate(() => document.querySelector('.pw-chip-step')?.click());
 await sleep(700);
 await shot('pathways');
 
-// 5–8. Settings tabs.
+// 5–8. Settings tabs, with Grid as the view the header shows (a goto that
+// only changes the hash doesn't reload the page).
+await page.evaluate(() => document.querySelector('[data-click="setView"][data-id="grid"]').click());
 for (const [tab, name] of [
   ['trackers', 'settings-trackers'],
   ['scraping', 'settings-scraping'],
@@ -196,17 +207,15 @@ for (const [tab, name] of [
   ['alerts', 'settings-alerts'],
 ]) {
   await fresh('#/settings');
-  await page.evaluate(t => window.switchSettingsTab(t), tab);
+  await page.evaluate(t => document.querySelector(`.settings-tab[data-tab="${t}"]`).click(), tab);
   await sleep(tab === 'alerts' ? 1500 : 1000);
   await shot(name);
 }
 
-// 9–10. History view (flag-gated — set the dev flag + preset UI state in
-// localStorage, then full-load so boot reads them). Captured for forums /
-// future use; the feature still ships dormant.
+// 9–10. History view (preset its UI state in localStorage, then full-load so
+// boot reads it).
 async function historyShot(name, ui) {
   await page.evaluate(u => {
-    localStorage.setItem('yata.features.history', '1');
     localStorage.setItem('u3d-view', 'history');
     localStorage.setItem('yata.history.ui', JSON.stringify(u));
   }, ui);
@@ -224,11 +233,40 @@ await historyShot('history', {
   mode: 'value', portfolio: false, projection: false,
 });
 // history-targets.png — single tracker with the projection tail crossing its
-// target line (seedpool seed size approaching the 1 TiB target).
+// target line (Orchard's seed size approaching its 1 TiB target).
 await historyShot('history-targets', {
-  metric: 'seed_size', range: '90d', trackers: ['demoseedpool0001'],
+  metric: 'seed_size', range: '90d', trackers: ['demoorchard00001'],
   mode: 'value', portfolio: false, projection: true,
 });
+await page.evaluate(() => localStorage.setItem('u3d-view', 'grid'));
+
+// 11–12. A tracker's Detail page, then its progression coach opened.
+await fresh('#/');
+await page.evaluate(() => document.querySelector('[data-click="setView"][data-id="grid"]').click());
+await sleep(600);
+await page.evaluate(() => document.querySelector('[data-click="openTrackerDetail"][data-id="demoorchard00001"]')?.click());
+await sleep(1500);
+// The coach remembers being open; this shot has it folded.
+await page.evaluate(() => {
+  const c = document.querySelector('details[data-coach="coach"]');
+  if (c) c.open = false;
+});
+await sleep(400);
+await shot('tracker-detail');
+// Narrower, so the coach's rank cards fill the width.
+await page.setViewport({ width: 960, height: 900, deviceScaleFactor: 2 });
+const coach = await page.evaluateHandle(() => {
+  const c = document.querySelector('details[data-coach="coach"]');
+  if (c) { c.open = true; c.scrollIntoView({ block: 'center' }); }
+  return c;
+});
+await sleep(800);
+if (coach && coach.asElement()) {
+  await polish();
+  await coach.asElement().screenshot({ path: `${OUT}coach.png` });
+  console.log('captured coach');
+}
+await page.setViewport({ width: 1440, height: 900, deviceScaleFactor: 2 });
 
 await browser.close();
 console.log('done →', OUT);

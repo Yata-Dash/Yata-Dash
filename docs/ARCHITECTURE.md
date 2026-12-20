@@ -31,7 +31,7 @@ has learned and recorded).
 | `web/src` | Frontend source (TypeScript, Vite). Built into `static/`. |
 | `static/`, `templates/index.html` | Built frontend, CSS, icons, themes; the single HTML page. |
 | `defs/` | Tracker definitions (`trackers/`), platform types (`types/`), pathways data, opt-outs, templates. |
-| `tools/` | Dev tools: `pathsync` (pathways import; `-audit` lists route text the defs' ranks can't match), `genversions`, `defsdoc`, `screenshots.mjs`, test seeders. |
+| `tools/` | Dev tools: `pathsync` (pathways import; `-audit` lists route text the defs' ranks can't match), `genversions`, `defsdoc`, `demoseed` (a demo instance whose trackers are made up) and `screenshots.mjs` (the README's screenshots, taken from it). |
 
 ## The big picture
 

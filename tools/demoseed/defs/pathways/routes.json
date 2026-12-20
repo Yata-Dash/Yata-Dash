@@ -1,0 +1,154 @@
+{
+  "schema_version": 1,
+  "source": {
+    "name": "trackerpathways",
+    "url": "https://github.com/handokota/trackerpathways",
+    "license": "MIT",
+    "fetched": "2026-12-21",
+    "updated": "2026-12"
+  },
+  "abbr": {
+    "Basalt": "BSL",
+    "Cobalt": "CBT",
+    "Foxglove": "FXG",
+    "Juniper": "JNP",
+    "Kestrel": "KES",
+    "Lantern": "LNT",
+    "Larkspur": "LRK",
+    "Marigold": "MRG",
+    "Orchard": "ORC",
+    "Tidepool": "TDP"
+  },
+  "routes": [
+    {
+      "from": "Kestrel",
+      "to": "Juniper",
+      "days": 0,
+      "reqs": "Raptor+",
+      "active": true,
+      "updated": "Dec 2026"
+    },
+    {
+      "from": "Orchard",
+      "to": "Juniper",
+      "days": 0,
+      "reqs": "Grove+",
+      "active": true,
+      "updated": "Dec 2026"
+    },
+    {
+      "from": "Marigold",
+      "to": "Foxglove",
+      "days": 0,
+      "reqs": "Invite forum access",
+      "active": true,
+      "updated": "Dec 2026"
+    },
+    {
+      "from": "Foxglove",
+      "to": "Juniper",
+      "days": 180,
+      "reqs": "6 months, 5TiB upload, ratio>=1.0",
+      "active": true,
+      "updated": "Dec 2026"
+    },
+    {
+      "from": "Tidepool",
+      "to": "Larkspur",
+      "days": 0,
+      "reqs": "Goldfish+",
+      "active": true,
+      "updated": "Dec 2026"
+    },
+    {
+      "from": "Larkspur",
+      "to": "Juniper",
+      "days": 90,
+      "reqs": "3 months",
+      "active": true,
+      "updated": "Dec 2026"
+    },
+    {
+      "from": "Lantern",
+      "to": "Cobalt",
+      "days": 0,
+      "reqs": "Elite+",
+      "active": true,
+      "updated": "Dec 2026"
+    },
+    {
+      "from": "Basalt",
+      "to": "Cobalt",
+      "days": 0,
+      "reqs": "Obsidian+",
+      "active": true,
+      "updated": "Dec 2026"
+    },
+    {
+      "from": "Cobalt",
+      "to": "Juniper",
+      "days": 0,
+      "reqs": "Invite forum access",
+      "active": true,
+      "updated": "Dec 2026"
+    },
+    {
+      "from": "Kestrel",
+      "to": "Tidepool",
+      "days": 0,
+      "reqs": "Falcon+",
+      "active": true,
+      "updated": "Dec 2026"
+    },
+    {
+      "from": "Orchard",
+      "to": "Basalt",
+      "days": 0,
+      "reqs": "Sapling+",
+      "active": true,
+      "updated": "Dec 2026"
+    },
+    {
+      "from": "Marigold",
+      "to": "Larkspur",
+      "days": 0,
+      "reqs": "Invite forum access",
+      "active": true,
+      "updated": "Dec 2026"
+    },
+    {
+      "from": "Juniper",
+      "to": "Kestrel",
+      "days": 0,
+      "reqs": "Invite forum access",
+      "active": true,
+      "updated": "Dec 2026"
+    },
+    {
+      "from": "Foxglove",
+      "to": "Lantern",
+      "days": 30,
+      "reqs": "1 month",
+      "active": true,
+      "updated": "Dec 2026"
+    }
+  ],
+  "unlocks": {
+    "Foxglove": {
+      "days": 182,
+      "text": "Elite: 6 months, 5TiB upload, ratio>=1.0"
+    },
+    "Larkspur": {
+      "days": 90,
+      "text": "Power User: 3 months, 1TiB upload, 10 uploads"
+    },
+    "Cobalt": {
+      "days": 30,
+      "text": "Member: 1 month, 500GB upload, ratio>=0.8"
+    },
+    "Juniper": {
+      "days": 365,
+      "text": "Veteran: 1 year, 25TiB upload, ratio>=1.5"
+    }
+  }
+}

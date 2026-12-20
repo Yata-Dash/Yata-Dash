@@ -23,17 +23,29 @@ Yata pulls your stats from each tracker's **API** (and, where the operator permi
 
 ### One dashboard, every tracker
 
-Grid or table, your choice. Cards show unified stats, styled group badges with the tracker's own rank icons, perk lists, active event banners (freeleech etc.), account age, and live progress toward your targets. Hover a stat for its recent per-day trend ("≈ 245.3 GiB per day"); the dot next to each value shows whether it came from the API or a profile scrape.
+Grid or table, your choice. Cards show unified stats, styled group badges with the tracker's own rank icons, perk lists, active event banners (freeleech etc.), account age, and live progress toward your targets. Hover a stat for its recent per-day trend ("≈ 245.3 GiB per day"); the dot next to each value shows whether it came from the API or a profile scrape. The filter bar narrows both views by status, platform, or what wants your attention: an event on, unread mail or notifications, a login due.
 
 ![Detail table](docs/screenshots/dashboard-table.png)
 
 ### Targets & promotions
 
-Load targets straight from a rank's real requirements ("Load from Group"), or set your own. Progress bars, time estimates from your recent growth, and full support for either/or requirements — e.g. Anthelion's *"5 uploads and/or 10 adoptions"*:
+Load targets straight from a rank's real requirements ("Load from Group"), or set your own. Progress bars, time estimates from your recent growth, and full support for either/or requirements, such as *"5 uploads or 10 adoptions"*:
 
 <p align="center"><img src="docs/screenshots/card-targets.png" width="420" alt="Targets with one-of requirements"></p>
 
 Requirements and estimates are guidance for planning, not guarantees — always check the tracker's own promotion rules.
+
+### Progression coach — what to work on next
+
+Open a tracker's **progression coach** and it reads your stats against every rank ahead: what the next one still needs, what to work on first, and what only takes time. Each coming rank gets its progress bars and an estimate at your current pace, ranks staff hand out are listed apart from the ones you can earn, and *Every rank* lays out the whole ladder with yours marked. It stays folded away until you open it.
+
+![Progression coach](docs/screenshots/coach.png)
+
+### Tracker Detail — one tracker, in depth
+
+Click a tracker's name for its Detail page: charts for each stat over 7 days to all-time, with your targets drawn in and a projection, plus the time spent in each rank and how fast your buffer and ratio are moving. Times the tracker couldn't be reached are shaded. Beside them sit the progression coach, every stat with its change over the range, your targets, the tracker's rules, the invite routes out of it, and timelines of your rank changes and its connection.
+
+![Tracker Detail](docs/screenshots/tracker-detail.png)
 
 ### History — see your growth
 
@@ -43,7 +55,7 @@ A dedicated view over the months of stats Yata records for every tracker. Pick a
 
 ### Pathways — where can I go from here?
 
-Estimated invite routes from the trackers you have to the one you want, powered by the community [trackerpathways](https://github.com/handokota/trackerpathways) dataset (MIT). The first hop is evaluated against your live stats — including the full class-requirement breakdown — and later hops use community estimates. Tracker-specific invite rules that the community data misses (e.g. MyAnonamouse's separate invite-forum requirements) are layered in from the tracker's definition, clearly marked:
+Estimated invite routes from the trackers you have to the one you want, powered by the community [trackerpathways](https://github.com/handokota/trackerpathways) dataset (MIT). The first hop is evaluated against your live stats — including the full class-requirement breakdown — and later hops use community estimates. Tracker-specific invite rules that the community data misses, such as an invite forum that asks for more than a rank, are layered in from the tracker's definition, clearly marked:
 
 ![Pathways](docs/screenshots/pathways.png)
 
@@ -64,7 +76,7 @@ The effective interval is the **maximum** of every layer — nothing can undercu
 | Layer | Set by | Notes |
 |---|---|---|
 | Hard floor | the app | 60 min — cannot be lowered by anyone |
-| Global setting | you (Settings → Scraping) | default 120 min (floor 60) |
+| Global setting | you (Settings → Data sources) | default 120 min (floor 60) |
 | Tracker type def | software def file | rarely used |
 | Tracker def | **tracker operator** | e.g. "≥ 120 min, max 6/day" |
 | Per-tracker setting | you (tracker edit) | can only make it stricter |
@@ -84,6 +96,8 @@ Tracker rank icons use the same Font Awesome classes the tracker sites themselve
 ### And the rest
 
 - **Connectivity test** per tracker — one click tells you whether the API, the scrape cookie, or both are working, and why not
+- **Account deadlines** — warnings before a tracker prunes you for inactivity or your API key expires; record a login with the sign-in button on the Detail page (or a browser script) where the tracker doesn't report it
+- **Manual trackers** — for sites Yata can't reach or shouldn't contact: type your stats in, and Yata uses them as it would fetched ones
 - **48-hour sparklines** and aggregate trend cards
 - **Login protection** — optional single-user auth (bcrypt + sessions) for instances reachable beyond localhost, with optional TOTP two-factor, single-use recovery codes and brute-force lockout
 - **Backups & portability** — one-click config export/import (with automatic pre-import backup), opt-in scheduled backups, tracker history CSV export
@@ -152,7 +166,7 @@ Reaching Yata by a **domain or Tailscale name** (rather than an IP or `localhost
 ## Integrations
 
 - **API** — `/api/summary` for Homepage, Homarr, Uptime Kuma or your own scripts, and `/api/history/series` for Grafana. You choose what each token may use; none can change settings or see credentials. See the **[API reference](docs/API.md)**.
-- **qui** — live qBittorrent seed-size bars and per-tracker problem counts (unregistered, tracker down/error) for alert rules.
+- **qui** — live qBittorrent stats, seed size for trackers that don't report it, torrents that still need seeding for the time a tracker asks, and per-tracker problem counts (unregistered, tracker down/error) for alert rules. It can also estimate average seed time where a tracker doesn't report it.
 - **Prowlarr / Jackett** — import your indexer list, credentials included, so trackers arrive ready to go. (Prowlarr hides the API keys of some trackers: enter those yourself.)
 - **Webhooks** — Discord, Telegram, Gotify or any JSON endpoint, for alerts and the weekly digest.
 
@@ -255,4 +269,4 @@ Yata is free and always will be. If it's useful to you and you'd like to help ke
 - [qui](https://github.com/autobrr/qui) — qBittorrent stats integration
 - Font Awesome Free — bundled icon set (Pro supported but never bundled; bring your own license)
 
-*All data in the screenshots above is synthetic demo data.*
+*The trackers in the screenshots are made up, and so is their data.*
