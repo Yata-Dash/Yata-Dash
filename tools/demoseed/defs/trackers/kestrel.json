@@ -1,0 +1,215 @@
+{
+  "schema_version": 1,
+  "key": "kestrel",
+  "name": "Kestrel",
+  "abbr": "KES",
+  "url": "https://kestrel.example",
+  "type": "unit3d",
+  "last_updated": "2026-12-21",
+  "approved_by": {
+    "name": "alice",
+    "role": "Staff",
+    "date": "2026-12-21",
+    "note": "A made-up tracker for the demo."
+  },
+  "scrape": {
+    "min_interval_minutes": 120,
+    "max_scrapes_per_day": 8
+  },
+  "rules": {
+    "min_ratio": 0.4,
+    "min_seed_days": 3,
+    "max_login_gap_days": 90
+  },
+  "invite_requirements": {
+    "min_class": "Peregrine",
+    "note": "The invite forum opens at Peregrine."
+  },
+  "notes": "A made-up tracker for Yata's demo instance and screenshots: no such site exists.",
+  "groups": [
+    {
+      "name": "Leech",
+      "style": {
+        "color": "#ef5350",
+        "icon": "fas fa-droplet"
+      },
+      "requirements": {
+        "description": "Ratio under 0.4: downloading is paused until it recovers."
+      }
+    },
+    {
+      "name": "Fledgling",
+      "style": {
+        "color": "#b0bec5",
+        "icon": "fas fa-egg"
+      },
+      "requirements": {
+        "description": "Every new account starts here."
+      },
+      "perks": [
+        {
+          "icon": "fas fa-arrow-down-short-wide text-blue",
+          "label": "DL Slots: 5"
+        }
+      ]
+    },
+    {
+      "name": "Glider",
+      "style": {
+        "color": "#90caf9",
+        "icon": "fas fa-feather"
+      },
+      "requirements": {
+        "min_uploaded": "500 GiB",
+        "min_ratio": 0.6,
+        "min_age": "1M"
+      },
+      "perks": [
+        {
+          "icon": "fas fa-arrow-down-short-wide text-blue",
+          "label": "DL Slots: 10"
+        }
+      ]
+    },
+    {
+      "name": "Hunter",
+      "style": {
+        "color": "#64b5f6",
+        "icon": "fas fa-kiwi-bird"
+      },
+      "requirements": {
+        "min_uploaded": "2 TiB",
+        "min_ratio": 0.7,
+        "min_age": "2M",
+        "min_seedtime": "2W"
+      },
+      "perks": [
+        {
+          "icon": "fas fa-arrow-down-short-wide text-blue",
+          "label": "DL Slots: 15"
+        },
+        {
+          "icon": "fas fa-hand-holding-heart",
+          "label": "Fill requests"
+        }
+      ]
+    },
+    {
+      "name": "Falcon",
+      "style": {
+        "color": "#42a5f5",
+        "icon": "fas fa-dove"
+      },
+      "requirements": {
+        "min_uploaded": "5 TiB",
+        "min_ratio": 0.8,
+        "min_age": "4M",
+        "min_seedtime": "3W",
+        "min_uploads": 1
+      },
+      "perks": [
+        {
+          "icon": "fas fa-arrow-down-short-wide text-blue",
+          "label": "DL Slots: 25"
+        },
+        {
+          "icon": "fas fa-ticket",
+          "label": "2 freeleech tokens a month"
+        }
+      ]
+    },
+    {
+      "name": "Peregrine",
+      "style": {
+        "color": "#7e57c2",
+        "icon": "fas fa-crow"
+      },
+      "requirements": {
+        "min_uploaded": "10 TiB",
+        "min_ratio": 0.8,
+        "min_age": "6M",
+        "min_seedtime": "1M",
+        "min_uploads": 3
+      },
+      "perks": [
+        {
+          "icon": "fas fa-arrow-down-short-wide text-blue",
+          "label": "DL Slots: 40"
+        },
+        {
+          "icon": "fas fa-ticket",
+          "label": "4 freeleech tokens a month"
+        },
+        {
+          "icon": "fas fa-paper-plane",
+          "label": "Send invites"
+        }
+      ]
+    },
+    {
+      "name": "Raptor",
+      "style": {
+        "color": "#ab47bc",
+        "icon": "fas fa-bolt"
+      },
+      "requirements": {
+        "min_uploaded": "20 TiB",
+        "min_ratio": 1.0,
+        "min_age": "1Y",
+        "min_seedtime": "1M",
+        "min_uploads": 10
+      },
+      "perks": [
+        {
+          "icon": "fas fa-arrow-down-short-wide text-blue",
+          "label": "DL Slots: 60"
+        },
+        {
+          "icon": "fas fa-ticket",
+          "label": "6 freeleech tokens a month"
+        },
+        {
+          "icon": "fas fa-paper-plane",
+          "label": "Send invites"
+        },
+        {
+          "icon": "fas fa-shield-halved",
+          "label": "Immune to hit and runs"
+        }
+      ]
+    },
+    {
+      "name": "Sky Lord",
+      "style": {
+        "color": "#ffca28",
+        "icon": "fas fa-crown",
+        "sparkle": true
+      },
+      "requirements": {
+        "min_uploaded": "75 TiB",
+        "min_ratio": 2.0,
+        "min_age": "2Y",
+        "min_seedtime": "3M",
+        "min_uploads": 50
+      },
+      "perks": [
+        {
+          "icon": "fas fa-arrow-down-short-wide text-blue",
+          "label": "DL Slots: ∞"
+        },
+        {
+          "icon": "fas fa-ticket",
+          "label": "12 freeleech tokens a month"
+        },
+        {
+          "icon": "fas fa-paper-plane",
+          "label": "Send invites"
+        },
+        {
+          "icon": "fas fa-shield-halved",
+          "label": "Immune to hit and runs"
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,205 @@
+{
+  "schema_version": 1,
+  "key": "tidepool",
+  "name": "Tidepool",
+  "abbr": "TDP",
+  "url": "https://tidepool.example",
+  "type": "unit3d",
+  "last_updated": "2026-12-21",
+  "approved_by": {
+    "name": "alice",
+    "role": "Staff",
+    "date": "2026-12-21",
+    "note": "A made-up tracker for the demo."
+  },
+  "scrape": {
+    "min_interval_minutes": 180,
+    "max_scrapes_per_day": 6
+  },
+  "rules": {
+    "min_ratio": 0.4,
+    "min_seed_days": 3,
+    "max_login_gap_days": 90
+  },
+  "notes": "A made-up tracker for Yata's demo instance and screenshots: no such site exists.",
+  "groups": [
+    {
+      "name": "Plankton",
+      "style": {
+        "color": "#78909c",
+        "icon": "fas fa-circle-dot"
+      },
+      "requirements": {
+        "description": "Ratio under 0.4: downloading is paused until it recovers."
+      }
+    },
+    {
+      "name": "Shrimp",
+      "style": {
+        "color": "#ff8a65",
+        "icon": "fas fa-fish-fins"
+      },
+      "requirements": {
+        "description": "Every new account starts here."
+      },
+      "perks": [
+        {
+          "icon": "fas fa-arrow-down-short-wide text-blue",
+          "label": "DL Slots: 5"
+        }
+      ]
+    },
+    {
+      "name": "Minnow",
+      "style": {
+        "color": "#4dd0e1",
+        "icon": "fas fa-fish"
+      },
+      "requirements": {
+        "min_uploaded": "1 TiB",
+        "min_ratio": 0.7,
+        "min_age": "1M",
+        "min_seedtime": "2W"
+      },
+      "perks": [
+        {
+          "icon": "fas fa-arrow-down-short-wide text-blue",
+          "label": "DL Slots: 10"
+        },
+        {
+          "icon": "fas fa-hand-holding-heart",
+          "label": "Fill requests"
+        }
+      ]
+    },
+    {
+      "name": "Goldfish",
+      "style": {
+        "color": "#ffb74d",
+        "icon": "fas fa-fish"
+      },
+      "requirements": {
+        "min_uploaded": "5 TiB",
+        "min_ratio": 1.0,
+        "min_seed_size": "1 TiB",
+        "min_age": "3M",
+        "min_seedtime": "3W",
+        "min_uploads": 5
+      },
+      "perks": [
+        {
+          "icon": "fas fa-arrow-down-short-wide text-blue",
+          "label": "DL Slots: 20"
+        },
+        {
+          "icon": "fas fa-ticket",
+          "label": "2 freeleech tokens a month"
+        },
+        {
+          "icon": "fas fa-paper-plane",
+          "label": "Send invites"
+        }
+      ]
+    },
+    {
+      "name": "Dolphin",
+      "style": {
+        "color": "#29b6f6",
+        "icon": "fas fa-water"
+      },
+      "requirements": {
+        "min_uploaded": "15 TiB",
+        "min_ratio": 1.2,
+        "min_seed_size": "5 TiB",
+        "min_age": "6M",
+        "min_seedtime": "1M",
+        "min_uploads": 15
+      },
+      "perks": [
+        {
+          "icon": "fas fa-arrow-down-short-wide text-blue",
+          "label": "DL Slots: 40"
+        },
+        {
+          "icon": "fas fa-ticket",
+          "label": "4 freeleech tokens a month"
+        },
+        {
+          "icon": "fas fa-paper-plane",
+          "label": "Send invites"
+        },
+        {
+          "icon": "fas fa-shield-halved",
+          "label": "Immune to hit and runs"
+        }
+      ]
+    },
+    {
+      "name": "Orca",
+      "style": {
+        "color": "#5c6bc0",
+        "icon": "fas fa-anchor"
+      },
+      "requirements": {
+        "min_uploaded": "40 TiB",
+        "min_ratio": 1.5,
+        "min_seed_size": "15 TiB",
+        "min_age": "1Y",
+        "min_seedtime": "2M",
+        "min_uploads": 40
+      },
+      "perks": [
+        {
+          "icon": "fas fa-arrow-down-short-wide text-blue",
+          "label": "DL Slots: 80"
+        },
+        {
+          "icon": "fas fa-ticket",
+          "label": "8 freeleech tokens a month"
+        },
+        {
+          "icon": "fas fa-paper-plane",
+          "label": "Send invites"
+        },
+        {
+          "icon": "fas fa-shield-halved",
+          "label": "Immune to hit and runs"
+        }
+      ]
+    },
+    {
+      "name": "Leviathan",
+      "style": {
+        "color": "#26c6da",
+        "icon": "fas fa-dragon",
+        "sparkle": true
+      },
+      "requirements": {
+        "min_uploaded": "100 TiB",
+        "min_ratio": 2.0,
+        "min_seed_size": "40 TiB",
+        "min_age": "2Y",
+        "min_seedtime": "4M",
+        "min_uploads": 100
+      },
+      "perks": [
+        {
+          "icon": "fas fa-arrow-down-short-wide text-blue",
+          "label": "DL Slots: ∞"
+        },
+        {
+          "icon": "fas fa-ticket",
+          "label": "16 freeleech tokens a month"
+        },
+        {
+          "icon": "fas fa-paper-plane",
+          "label": "Send invites"
+        },
+        {
+          "icon": "fas fa-shield-halved",
+          "label": "Immune to hit and runs"
+        }
+      ]
+    }
+  ]
+}

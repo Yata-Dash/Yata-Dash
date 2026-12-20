@@ -1,0 +1,144 @@
+{
+  "schema_version": 1,
+  "key": "lantern",
+  "name": "Lantern",
+  "abbr": "LNT",
+  "url": "https://lantern.example",
+  "type": "gazelle_antneb",
+  "last_updated": "2026-12-21",
+  "approved_by": {
+    "name": "alice",
+    "role": "Staff",
+    "date": "2026-12-21",
+    "note": "A made-up tracker for the demo."
+  },
+  "scrape": {
+    "min_interval_minutes": 120,
+    "max_scrapes_per_day": 8
+  },
+  "rules": {
+    "min_ratio": 0.6,
+    "max_login_gap_days": 120
+  },
+  "notes": "A made-up tracker for Yata's demo instance and screenshots: no such site exists.",
+  "groups": [
+    {
+      "name": "User",
+      "style": {
+        "color": "#b0bec5",
+        "icon": "fas fa-user"
+      },
+      "requirements": {
+        "description": "Every new account starts here."
+      }
+    },
+    {
+      "name": "Member",
+      "style": {
+        "color": "#90a4ae",
+        "icon": "fas fa-user-check"
+      },
+      "requirements": {
+        "min_uploaded": "100 GiB",
+        "min_ratio": 0.7,
+        "min_age": "1W"
+      },
+      "perks": [
+        {
+          "icon": "fas fa-bell",
+          "label": "Torrent notifications"
+        }
+      ]
+    },
+    {
+      "name": "Power User",
+      "style": {
+        "color": "#ffd54f",
+        "icon": "fas fa-lightbulb"
+      },
+      "requirements": {
+        "min_uploaded": "1 TiB",
+        "min_ratio": 1.0,
+        "min_bonus_points": 25000,
+        "min_age": "1M",
+        "any_of": [
+          {
+            "min_uploads": 5
+          },
+          {
+            "min_adoptions": 10
+          }
+        ]
+      },
+      "perks": [
+        {
+          "icon": "fas fa-bell",
+          "label": "Torrent notifications"
+        },
+        {
+          "icon": "fas fa-chart-bar",
+          "label": "Advanced top 10"
+        },
+        {
+          "icon": "fas fa-paper-plane",
+          "label": "Send invites"
+        }
+      ]
+    },
+    {
+      "name": "Elite",
+      "style": {
+        "color": "#ffb300",
+        "icon": "fas fa-fire"
+      },
+      "requirements": {
+        "min_uploaded": "5 TiB",
+        "min_ratio": 1.5,
+        "min_age": "6M",
+        "min_uploads": 25
+      },
+      "perks": [
+        {
+          "icon": "fas fa-chart-bar",
+          "label": "Advanced top 10"
+        },
+        {
+          "icon": "fas fa-paper-plane",
+          "label": "Send invites"
+        },
+        {
+          "icon": "fas fa-ticket",
+          "label": "4 freeleech tokens a month"
+        }
+      ]
+    },
+    {
+      "name": "Torchbearer",
+      "style": {
+        "color": "#ff7043",
+        "icon": "fas fa-fire-flame-curved",
+        "sparkle": true
+      },
+      "requirements": {
+        "min_uploaded": "20 TiB",
+        "min_ratio": 2.0,
+        "min_age": "1Y",
+        "min_uploads": 100
+      },
+      "perks": [
+        {
+          "icon": "fas fa-paper-plane",
+          "label": "Send invites"
+        },
+        {
+          "icon": "fas fa-ticket",
+          "label": "10 freeleech tokens a month"
+        },
+        {
+          "icon": "fas fa-shield-halved",
+          "label": "Immune to hit and runs"
+        }
+      ]
+    }
+  ]
+}
