@@ -12,6 +12,10 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 - **PeerGarden is approved** by its staff, API only, so Yata no longer warns about it.
 - **Samaritano is approved** by its staff, scraping included, so Yata again reads the stats its API lacks, such as join date and seed time.
 
+### Removed
+
+- **DreadVault's definition**, until its staff answer the approval request: an account already added stays, as a tracker added by hand (API only).
+
 ### Fixed
 
 - **Without Font Awesome Pro, a rank or perk icon in a Pro style shows the free version of the same icon** where there is one, instead of a blank or a box.
