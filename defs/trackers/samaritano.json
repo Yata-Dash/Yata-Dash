@@ -5,14 +5,20 @@
   "abbr": "SAM",
   "url": "https://samaritano.cc",
   "type": "unit3d",
-  "last_updated": "2026-12-11",
+  "last_updated": "2026-12-21",
+  "approved_by": {
+    "name": "perch",
+    "role": "Staff",
+    "date": "2026-12-21",
+    "note": "Scraping approved."
+  },
   "rules": {
     "min_ratio": 0.4,
     "min_seed_days": 3,
     "note": "Ratio below 1.00 with a negative buffer demotes the account to Leech."
   },
   "scrape": {
-    "disable_scraping": true,
+    "disable_scraping": false,
     "min_interval_minutes": 180,
     "max_scrapes_per_day": 8,
     "identify": "ua",

@@ -10,6 +10,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 - **Icons use Font Awesome Free 7.3.1**, up from 6.7.2: each icon takes a fixed width, as with a self-hosted Font Awesome 7.
 - **PeerGarden is approved** by its staff, API only, so Yata no longer warns about it.
+- **Samaritano is approved** by its staff, scraping included, so Yata again reads the stats its API lacks, such as join date and seed time.
 
 ### Fixed
 
