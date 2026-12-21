@@ -59,6 +59,10 @@ test('a path says how long it takes, and what sets the time', () => {
   // Account age is the longest wait: exact, no pace wording.
   assert.deepEqual(both(path(90, 90, false)), ['3M', '']);
   assert.equal(pathEtaLabel(path(90, 90, true)), '3M+');
+  // Less than half a day of account age left: in words, not "0D", and exact.
+  assert.deepEqual(both(path(0.25, 0.25, false)), ['under a day', '']);
+  assert.equal(pathEtaLabel(path(0.25, 0.25, true)), 'Only stats left');
+  assert.equal(pathEtaLabel(path(0.25, -1, true)), 'Only stats left');
   // Past the two-year horizon, or no join date: the age floor, or stats left.
   assert.equal(pathEtaLabel(path(90, -1, true)), '3M+');
   assert.equal(pathEtaLabel(path(0, -1, true)), 'Only stats left');
@@ -76,5 +80,6 @@ test('a route on the Detail page is short, and silent without a number', () => {
   assert.deepEqual(chip(0, 0, true), ['', ''], 'only stats with no rate left');
   assert.deepEqual(chip(0, 75), ['≈ 2M 2W', PACE_TITLE]);
   assert.deepEqual(chip(0, 0.25), ['under a day', PACE_TITLE]);
+  assert.deepEqual(chip(0.25, 0.25), ['under a day', '']);
   assert.deepEqual(chip(90, 90, true), ['3M+', '']);
 });
