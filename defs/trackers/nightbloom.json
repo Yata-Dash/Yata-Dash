@@ -23,7 +23,7 @@
       "seed_size"
     ]
   },
-  "last_updated": "2026-12-11",
+  "last_updated": "2026-12-22",
   "approved_by": {
     "name": "nightbloom",
     "role": "Owner",
@@ -336,7 +336,8 @@
       "perks": [
         {
           "icon": "fas fa-syringe",
-          "label": "No hit and run warnings"
+          "label": "No hit and run warnings",
+          "kind": "hnr_immune"
         },
         {
           "icon": "fas fa-tasks",
@@ -399,7 +400,8 @@
       "perks": [
         {
           "icon": "fas fa-syringe",
-          "label": "No hit and run warnings"
+          "label": "No hit and run warnings",
+          "kind": "hnr_immune"
         },
         {
           "icon": "fas fa-upload",
@@ -464,11 +466,14 @@
       "perks": [
         {
           "icon": "fas fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-syringe",
-          "label": "No hit and run warnings"
+          "label": "No hit and run warnings",
+          "kind": "hnr_immune"
         },
         {
           "icon": "fas fa-tasks",
@@ -501,7 +506,9 @@
       "perks": [
         {
           "icon": "fas fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-upload",
@@ -535,11 +542,14 @@
       "perks": [
         {
           "icon": "fas fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-syringe",
-          "label": "No hit and run warnings"
+          "label": "No hit and run warnings",
+          "kind": "hnr_immune"
         },
         {
           "icon": "fas fa-upload",
@@ -572,7 +582,9 @@
       "perks": [
         {
           "icon": "fas fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-tasks",
@@ -606,11 +618,14 @@
       "perks": [
         {
           "icon": "fas fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-syringe",
-          "label": "No hit and run warnings"
+          "label": "No hit and run warnings",
+          "kind": "hnr_immune"
         },
         {
           "icon": "fas fa-tasks",
@@ -643,11 +658,14 @@
       "perks": [
         {
           "icon": "fas fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-syringe",
-          "label": "No hit and run warnings"
+          "label": "No hit and run warnings",
+          "kind": "hnr_immune"
         },
         {
           "icon": "fas fa-upload",
@@ -679,11 +697,14 @@
       "perks": [
         {
           "icon": "fas fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-syringe",
-          "label": "No hit and run warnings"
+          "label": "No hit and run warnings",
+          "kind": "hnr_immune"
         },
         {
           "icon": "fas fa-tasks",
@@ -703,11 +724,14 @@
       "perks": [
         {
           "icon": "fas fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-syringe",
-          "label": "No hit and run warnings"
+          "label": "No hit and run warnings",
+          "kind": "hnr_immune"
         },
         {
           "icon": "fas fa-tasks",
@@ -727,11 +751,14 @@
       "perks": [
         {
           "icon": "fas fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-syringe",
-          "label": "No hit and run warnings"
+          "label": "No hit and run warnings",
+          "kind": "hnr_immune"
         },
         {
           "icon": "fas fa-tasks",
@@ -751,11 +778,14 @@
       "perks": [
         {
           "icon": "fas fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-syringe",
-          "label": "No hit and run warnings"
+          "label": "No hit and run warnings",
+          "kind": "hnr_immune"
         },
         {
           "icon": "fas fa-tasks",
@@ -775,11 +805,14 @@
       "perks": [
         {
           "icon": "fas fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-syringe",
-          "label": "No hit and run warnings"
+          "label": "No hit and run warnings",
+          "kind": "hnr_immune"
         },
         {
           "icon": "fas fa-tasks",
@@ -799,11 +832,14 @@
       "perks": [
         {
           "icon": "fas fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-syringe",
-          "label": "No hit and run warnings"
+          "label": "No hit and run warnings",
+          "kind": "hnr_immune"
         },
         {
           "icon": "fas fa-tasks",
@@ -823,11 +859,14 @@
       "perks": [
         {
           "icon": "fas fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-syringe",
-          "label": "No hit and run warnings"
+          "label": "No hit and run warnings",
+          "kind": "hnr_immune"
         },
         {
           "icon": "fas fa-tasks",
@@ -847,11 +886,14 @@
       "perks": [
         {
           "icon": "fas fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-syringe",
-          "label": "No hit and run warnings"
+          "label": "No hit and run warnings",
+          "kind": "hnr_immune"
         },
         {
           "icon": "fas fa-tasks",

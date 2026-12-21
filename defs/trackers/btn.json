@@ -5,7 +5,7 @@
   "abbr": "BTN",
   "url": "https://broadcasthe.net",
   "type": "custom",
-  "last_updated": "2026-12-16",
+  "last_updated": "2026-12-22",
   "scrape": {
     "disable_scraping": true
   },
@@ -41,6 +41,7 @@
     "min_seed_days_season": 5,
     "seed_exempt_ratio": 1,
     "login_immune_from_group": "Overlord",
+    "ratioless": true,
     "note": "Ratioless: seed time ~OR~ 1:1 ratio within 2 weeks. Over 15 H&Rs disables the account"
   },
   "invite_requirements": {

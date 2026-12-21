@@ -5,7 +5,7 @@
   "abbr": "OTW",
   "url": "https://oldtoons.world",
   "type": "unit3d",
-  "last_updated": "2026-12-11",
+  "last_updated": "2026-12-22",
   "notes": "Upload ranks need total upload, where upload bought with BON counts, plus a smaller amount of real upload. Figures from OTW's December 2026 announcement; its requirements page hasn't been updated yet.",
   "approved_by": {
     "name": "Jhonny",
@@ -215,7 +215,9 @@
         },
         {
           "icon": "fal fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-tasks",
@@ -251,7 +253,8 @@
         },
         {
           "icon": "fal fa-syringe",
-          "label": "Immune to automated HnR warnings"
+          "label": "Immune to automated HnR warnings",
+          "kind": "hnr_immune"
         },
         {
           "icon": "fas fa-tasks",
@@ -288,11 +291,14 @@
         },
         {
           "icon": "fal fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fal fa-syringe",
-          "label": "Immune to automated HnR warnings"
+          "label": "Immune to automated HnR warnings",
+          "kind": "hnr_immune"
         },
         {
           "icon": "fas fa-tasks",
@@ -323,11 +329,14 @@
         },
         {
           "icon": "fal fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fal fa-syringe",
-          "label": "Immune to automated HnR warnings"
+          "label": "Immune to automated HnR warnings",
+          "kind": "hnr_immune"
         },
         {
           "icon": "fas fa-tasks",
@@ -358,11 +367,14 @@
         },
         {
           "icon": "fal fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fal fa-syringe",
-          "label": "Immune to automated HnR warnings"
+          "label": "Immune to automated HnR warnings",
+          "kind": "hnr_immune"
         },
         {
           "icon": "fas fa-tasks",
@@ -394,15 +406,20 @@
         },
         {
           "icon": "fal fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-chevron-double-up torrent-icons__double-upload",
-          "label": "Double upload"
+          "label": "Double upload",
+          "kind": "upload_multiplier",
+          "value": 2
         },
         {
           "icon": "fal fa-syringe",
-          "label": "Immune to automated HnR warnings"
+          "label": "Immune to automated HnR warnings",
+          "kind": "hnr_immune"
         },
         {
           "icon": "fas fa-tasks",
@@ -433,11 +450,14 @@
         },
         {
           "icon": "fal fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fal fa-syringe",
-          "label": "Immune to automated HnR warnings"
+          "label": "Immune to automated HnR warnings",
+          "kind": "hnr_immune"
         },
         {
           "icon": "fas fa-tasks",
@@ -468,11 +488,14 @@
         },
         {
           "icon": "fal fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fal fa-syringe",
-          "label": "Immune to automated HnR warnings"
+          "label": "Immune to automated HnR warnings",
+          "kind": "hnr_immune"
         },
         {
           "icon": "fas fa-tasks",
@@ -503,11 +526,14 @@
         },
         {
           "icon": "fal fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fal fa-syringe",
-          "label": "Immune to automated HnR warnings"
+          "label": "Immune to automated HnR warnings",
+          "kind": "hnr_immune"
         },
         {
           "icon": "fas fa-tasks",

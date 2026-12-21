@@ -5,7 +5,7 @@
   "abbr": "GGn",
   "url": "https://gazellegames.net",
   "type": "gazelle_games",
-  "last_updated": "2026-12-16",
+  "last_updated": "2026-12-22",
   "api": {
     "api_key_hint": "Profile Settings → API Keys. Create a key with the User permission; it is shown only once."
   },
@@ -79,7 +79,7 @@
         { "icon": "fas fa-tags", "label": "Add internal links and delete tags" },
         { "icon": "fas fa-eye", "label": "View anonymized download and snatch lists" },
         { "icon": "fas fa-id-badge", "label": "Edit custom title with BBCode and double-post in forums" },
-        { "icon": "fas fa-syringe", "label": "Immune from Hit 'n' Runs" }
+        { "icon": "fas fa-syringe", "label": "Immune from Hit 'n' Runs", "kind": "hnr_immune" }
       ]
     },
     {

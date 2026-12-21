@@ -6,6 +6,10 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 ## [Unreleased]
 
+### Changed
+
+- **Other apps can read a rank's freeleech, double upload and hit and run immunity from the definitions**, whatever a perk's wording or language: each has a `kind`, and a tracker that asks for no ratio is marked `ratioless`.
+
 ### Fixed
 
 - **The "Ratio hits tracker min" alert works on Gazelle trackers**: it uses the required ratio the tracker reports for your account, as the dashboard already does, before the definition's.
