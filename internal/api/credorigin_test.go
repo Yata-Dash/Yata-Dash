@@ -237,6 +237,7 @@ func storeIntegrationSecrets(t *testing.T, d *Deps) {
 		s.QUIURL, s.QUIAPIKey = "http://qui.internal:7476", "stored-qui-key-invented"
 		s.ProwlarrURL, s.ProwlarrAPIKey = "http://prowlarr.internal:9696", "stored-prowlarr-key-invented"
 		s.JackettURL, s.JackettAdminPassword = "http://jackett.internal:9117", "stored-jackett-pw-invented"
+		s.QBittorrentURL, s.QBittorrentPassword = "http://qbittorrent.internal:8080", "stored-qbittorrent-pw-invented"
 	})
 }
 
@@ -249,16 +250,17 @@ func TestSettingsSaveClearsSecretsWhenTheOriginChanges(t *testing.T) {
 	s.QUIURL = "http://attacker.invalid:7476"
 	s.ProwlarrURL = "http://prowlarr.internal:9697" // another port is another origin
 	s.JackettURL = "https://jackett.internal:9117"  // and so is another scheme
+	s.QBittorrentURL = "http://qbittorrent.invalid:8080"
 	reply := putSettingsJSON(t, router, s)
 
 	got := d.Cfg.Settings()
-	if got.QUIAPIKey != "" || got.ProwlarrAPIKey != "" || got.JackettAdminPassword != "" {
-		t.Errorf("secrets survived the move: qui=%q prowlarr=%q jackett=%q",
-			got.QUIAPIKey, got.ProwlarrAPIKey, got.JackettAdminPassword)
+	if got.QUIAPIKey != "" || got.ProwlarrAPIKey != "" || got.JackettAdminPassword != "" || got.QBittorrentPassword != "" {
+		t.Errorf("secrets survived the move: qui=%q prowlarr=%q jackett=%q qbittorrent=%q",
+			got.QUIAPIKey, got.ProwlarrAPIKey, got.JackettAdminPassword, got.QBittorrentPassword)
 	}
-	if reply.QUIAPIKey != "" || reply.ProwlarrAPIKey != "" || reply.JackettAdminPassword != "" {
-		t.Errorf("reply still shows stored secrets: qui=%q prowlarr=%q jackett=%q",
-			reply.QUIAPIKey, reply.ProwlarrAPIKey, reply.JackettAdminPassword)
+	if reply.QUIAPIKey != "" || reply.ProwlarrAPIKey != "" || reply.JackettAdminPassword != "" || reply.QBittorrentPassword != "" {
+		t.Errorf("reply still shows stored secrets: qui=%q prowlarr=%q jackett=%q qbittorrent=%q",
+			reply.QUIAPIKey, reply.ProwlarrAPIKey, reply.JackettAdminPassword, reply.QBittorrentPassword)
 	}
 }
 
@@ -274,12 +276,12 @@ func TestSettingsSaveKeepsSecretsOnTheSameOrigin(t *testing.T) {
 
 	got := d.Cfg.Settings()
 	if got.QUIAPIKey != "stored-qui-key-invented" || got.ProwlarrAPIKey != "stored-prowlarr-key-invented" ||
-		got.JackettAdminPassword != "stored-jackett-pw-invented" {
-		t.Errorf("a same-origin save lost a secret: qui=%q prowlarr=%q jackett=%q",
-			got.QUIAPIKey, got.ProwlarrAPIKey, got.JackettAdminPassword)
+		got.JackettAdminPassword != "stored-jackett-pw-invented" || got.QBittorrentPassword != "stored-qbittorrent-pw-invented" {
+		t.Errorf("a same-origin save lost a secret: qui=%q prowlarr=%q jackett=%q qbittorrent=%q",
+			got.QUIAPIKey, got.ProwlarrAPIKey, got.JackettAdminPassword, got.QBittorrentPassword)
 	}
-	if reply.QUIAPIKey != maskedKey {
-		t.Errorf("reply qui key = %q, want the mask", reply.QUIAPIKey)
+	if reply.QUIAPIKey != maskedKey || reply.QBittorrentPassword != maskedKey {
+		t.Errorf("reply qui key = %q, qBittorrent password = %q; want the mask", reply.QUIAPIKey, reply.QBittorrentPassword)
 	}
 }
 

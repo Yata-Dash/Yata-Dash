@@ -1,13 +1,17 @@
 package api
 
 import (
+	"errors"
 	"fmt"
+	"time"
 
 	"github.com/Yata-Dash/Yata-Dash/internal/models"
+	"github.com/Yata-Dash/Yata-Dash/internal/qbittorrent"
 )
 
-// torrentSource is one torrent client a pass reads (see refreshQUI): a qui
-// instance is one. What the clients hold is added up.
+// torrentSource is one torrent client a pass reads (see refreshQUI): each qui
+// instance is one, and so is a qBittorrent read directly. What the clients
+// hold is added up.
 type torrentSource struct {
 	id string
 	// read returns nil when the client didn't answer. alerts: the per-tracker
@@ -18,30 +22,48 @@ type torrentSource struct {
 // clientSnapshot is one torrent client's answer for this refresh.
 type clientSnapshot struct {
 	id        string
-	seed      *quiSeeded                  // nil = unread
+	torrents  []quiTorrent                // nil = unread
+	seed      *quiSeeded                  // what they add up to; nil = unread
 	problems  map[string]quiProblemCounts // announce host → counts; nil = unread
 	truncated bool                        // the problem counts are a floor
+	// noHealth: the client can't say what its trackers answer, so only the
+	// errored torrents among the problems are counted.
+	noHealth     bool
+	unregistered *int // see quiInstanceNeed
 }
+
+func quiSourceID(instance int) string { return fmt.Sprintf("qui/%d", instance) }
+
+const qbittorrentSourceID = "qbittorrent"
 
 // torrentSources returns the torrent clients that are set up.
 func torrentSources(d *Deps, set models.Settings) []torrentSource {
-	if set.QUIURL == "" {
-		return nil
-	}
-	instances := set.QUIEnabledInstances
-	if len(instances) == 0 {
-		instances = []int{1}
-	}
 	var out []torrentSource
-	for _, id := range instances {
-		out = append(out, torrentSource{quiSourceID(id), func(alerts bool) *clientSnapshot {
-			return readQUIInstance(d, set, id, alerts)
+	if readsQUI(set) {
+		instances := set.QUIEnabledInstances
+		if len(instances) == 0 {
+			instances = []int{1}
+		}
+		for _, id := range instances {
+			out = append(out, torrentSource{quiSourceID(id), func(alerts bool) *clientSnapshot {
+				return readQUIInstance(d, set, id, alerts)
+			}})
+		}
+	}
+	if set.QBittorrentURL != "" {
+		out = append(out, torrentSource{qbittorrentSourceID, func(alerts bool) *clientSnapshot {
+			return readQBittorrent(d, set, alerts)
 		}})
 	}
 	return out
 }
 
-func quiSourceID(instance int) string { return fmt.Sprintf("qui/%d", instance) }
+// readsQUI reports whether qui is one of the clients. Its address is filled in
+// from the start, so where qBittorrent is read directly it takes more than an
+// address: a qui that isn't there would leave every count unread.
+func readsQUI(set models.Settings) bool {
+	return set.QUIURL != "" && (set.QBittorrentURL == "" || set.QUIAPIKey != "" || len(set.QUIEnabledInstances) > 0)
+}
 
 func readQUIInstance(d *Deps, set models.Settings, id int, alerts bool) *clientSnapshot {
 	first, err := quiTorrentsPage(set.QUIURL, set.QUIAPIKey, id, 0, quiPageSize)
@@ -55,7 +77,7 @@ func readQUIInstance(d *Deps, set models.Settings, id int, alerts bool) *clientS
 	if torrents, err := quiAllTorrents(set.QUIURL, set.QUIAPIKey, id, first); err != nil {
 		d.logWarnf("qui: instance %d torrents unavailable: %v", id, err)
 	} else {
-		snap.seed = quiSeededBy(torrents)
+		snap.torrents, snap.seed = torrents, quiSeededBy(torrents)
 	}
 	if alerts {
 		// A failed problem fetch does not unsay the counts fetch that just
@@ -69,4 +91,112 @@ func readQUIInstance(d *Deps, set models.Settings, id int, alerts bool) *clientS
 		}
 	}
 	return snap
+}
+
+func readQBittorrent(d *Deps, set models.Settings, alerts bool) *clientSnapshot {
+	list, err := d.qbit.client(set).Torrents()
+	if err != nil {
+		log := d.logWarnf
+		if errors.Is(err, qbittorrent.ErrUnreachable) {
+			log = d.logDebugf // switched off: nothing to do about it
+		}
+		log("qbittorrent: torrents unavailable: %v", err)
+		return nil
+	}
+	snap := &clientSnapshot{id: qbittorrentSourceID, torrents: make([]quiTorrent, 0, len(list))}
+	now, unregistered := time.Now(), 0
+	for _, t := range list {
+		health := t.Health(now)
+		if health == qbittorrent.Unregistered {
+			unregistered++
+		}
+		if t.Trackers == nil {
+			snap.noHealth = true // before 5.1
+		}
+		snap.torrents = append(snap.torrents, quiTorrent{
+			Hash: t.Hash, Name: t.Name, Tracker: t.Tracker, TrackersCount: t.TrackersCount, State: t.State,
+			Progress: t.Progress, Size: t.Size, TotalSize: t.TotalSize, Downloaded: t.Downloaded, Ratio: t.Ratio,
+			SeedingTime: t.SeedingTime, AddedOn: t.AddedOn, Health: health,
+		})
+	}
+	snap.seed = quiSeededBy(snap.torrents)
+	if !snap.noHealth {
+		snap.unregistered = &unregistered
+	}
+	if alerts {
+		snap.problems = problemsOf(snap.torrents)
+	}
+	return snap
+}
+
+// problemsOf counts the problem torrents by announce host, as fetchQUIProblems
+// does from what qui says.
+func problemsOf(torrents []quiTorrent) map[string]quiProblemCounts {
+	out := map[string]quiProblemCounts{}
+	for _, t := range torrents {
+		h := t.host()
+		if h == "" {
+			continue
+		}
+		c := out[h]
+		switch t.Health {
+		case qbittorrent.Unregistered:
+			c.Unregistered++
+		case qbittorrent.TrackerDown:
+			c.TrackerDown++
+		case qbittorrent.TrackerError:
+			c.TrackerError++
+		}
+		if t.State == "error" || t.State == "missingFiles" {
+			c.Errored++
+		}
+		out[h] = c
+	}
+	return out
+}
+
+// withoutRepeats leaves the qBittorrent read directly out where qui manages
+// the same one, or everything in it would count twice. unsure: a qui instance's
+// torrents weren't read, so it can't be told.
+func withoutRepeats(d *Deps, snaps []*clientSnapshot) (kept []*clientSnapshot, unsure bool) {
+	var direct *clientSnapshot
+	for _, s := range snaps {
+		if s.id == qbittorrentSourceID {
+			direct = s
+		} else {
+			kept = append(kept, s)
+		}
+	}
+	if direct == nil {
+		return snaps, false
+	}
+	for _, s := range kept {
+		if s.torrents == nil {
+			unsure = true
+		} else if sameClient(direct.torrents, s.torrents) {
+			d.logDebugf("qbittorrent: %s is the same client: counted once", s.id)
+			return kept, false
+		}
+	}
+	return append(kept, direct), unsure
+}
+
+// sameClient: both lists come from one client, read moments apart. The same
+// torrent in two clients was added to each at its own time.
+func sameClient(a, b []quiTorrent) bool {
+	type key struct {
+		hash  string
+		added int64
+	}
+	in := map[key]bool{}
+	for _, t := range b {
+		in[key{t.Hash, t.AddedOn}] = true
+	}
+	shared := 0
+	for _, t := range a {
+		if in[key{t.Hash, t.AddedOn}] {
+			shared++
+		}
+	}
+	return shared > 0 && shared*2 >= len(a)
 }

@@ -418,6 +418,16 @@ type Settings struct {
 	// Off by default: a few extra requests per refresh.
 	QUIAlertsEnabled bool `json:"qui_alerts_enabled"`
 
+	// ── qBittorrent, read directly instead of through qui ──────────────────
+	// Saved together, and only once they have worked (POST
+	// /api/qbittorrent/connect): a few wrong logins lock Yata out of it. The
+	// qui_* settings above that aren't about reaching qui cover it too.
+	QBittorrentURL      string `json:"qbittorrent_url"`
+	QBittorrentUsername string `json:"qbittorrent_username"`
+	QBittorrentPassword string `json:"qbittorrent_password"` // or an API key, which needs no username
+	// QBittorrentBarVisible shows its bar on the dashboard; nil = true.
+	QBittorrentBarVisible *bool `json:"qbittorrent_bar_visible"`
+
 	// ── Indexer-manager imports (saved on first successful fetch so the
 	//    import sections come prefilled; secrets are masked like QUIAPIKey) ──
 	ProwlarrURL          string `json:"prowlarr_url"`

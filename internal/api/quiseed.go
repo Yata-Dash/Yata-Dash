@@ -9,9 +9,14 @@ import (
 
 	"github.com/Yata-Dash/Yata-Dash/internal/models"
 	"github.com/Yata-Dash/Yata-Dash/internal/parse"
+	"github.com/Yata-Dash/Yata-Dash/internal/qbittorrent"
 	"github.com/Yata-Dash/Yata-Dash/internal/store"
 )
 
+// What the torrent clients know of each tracker: qui, and a qBittorrent read
+// directly (torrentsources.go). The names say qui, which came first: they are
+// stored, and alert rules use them.
+//
 // QUI seedsize: the size of the torrents qui says are being seeded on each
 // tracker, added up from its torrent list (see quitorrents.go). qui's own
 // per-tracker totals won't do: they include paused and unfinished torrents,
@@ -36,18 +41,20 @@ var quiWork sync.WaitGroup
 // it ran drops its results: it would write the old address's numbers, or
 // counts that were just switched off, and nothing after it would correct them.
 type quiConf struct {
-	url, key, seedMode, instances string
-	seedTime, alerts              bool
+	url, key, instances string
+	qbittorrent         qbittorrent.Config
+	seedMode            string
+	seedTime, alerts    bool
 }
 
 func quiConfOf(s models.Settings) quiConf {
-	return quiConf{url: s.QUIURL, key: s.QUIAPIKey, seedMode: s.QUISeedsizeMode,
-		instances: fmt.Sprint(s.QUIEnabledInstances), seedTime: s.QUISeedTimeEstimate, alerts: s.QUIAlertsEnabled}
+	return quiConf{url: s.QUIURL, key: s.QUIAPIKey, instances: fmt.Sprint(s.QUIEnabledInstances),
+		qbittorrent: qbittorrentConf(s), seedMode: s.QUISeedsizeMode, seedTime: s.QUISeedTimeEstimate, alerts: s.QUIAlertsEnabled}
 }
 
-// sameSource: both read the same qui, so what one stored the other may keep.
+// sameSource: both read the same clients, so what one stored the other may keep.
 func (c quiConf) sameSource(o quiConf) bool {
-	return c.url == o.url && c.key == o.key && c.instances == o.instances
+	return c.url == o.url && c.key == o.key && c.instances == o.instances && c.qbittorrent == o.qbittorrent
 }
 
 func quiSeedOn(s models.Settings) bool {
@@ -138,18 +145,23 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 	// only on a down one would otherwise read as total==0 and get its layer
 	// wiped. Treat that case as unknown rather than confirmed-empty.
 	partial := len(snaps) < len(sources)
-	problemsComplete = problemsComplete && !partial
+	snaps, unsure := withoutRepeats(d, snaps)
+	problemsComplete = problemsComplete && !partial && !unsure
+	noHealth := slices.ContainsFunc(snaps, func(s *clientSnapshot) bool { return s.noHealth })
 	if truncated {
 		d.logWarnf("qui: more than %d torrents in a problem class — counts are a floor", quiProblemLimit)
 	}
 
-	groups, err := quiCustomizations(set.QUIURL, set.QUIAPIKey)
-	if err != nil {
-		// Without them a tracker's mirror domains go uncounted, so anything
-		// added up from the torrents this pass would be a guess.
-		d.logWarnf("qui: torrents unavailable: tracker customizations: %v", err)
-		for i := range snaps {
-			snaps[i].seed = nil
+	var groups [][]string
+	if readsQUI(set) {
+		var err error
+		if groups, err = quiCustomizations(set.QUIURL, set.QUIAPIKey); err != nil {
+			// Without them a tracker's mirror domains go uncounted, so anything
+			// added up from the torrents this pass would be a guess.
+			d.logWarnf("qui: torrents unavailable: tracker customizations: %v", err)
+			for i := range snaps {
+				snaps[i].seed = nil
+			}
 		}
 	}
 	seedHosts := quiSeedHosts(d, groups)
@@ -158,7 +170,7 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 	loading := map[string]bool{} // clients whose needs aren't all known yet
 	for _, snap := range snaps {
 		if snap.seed != nil {
-			needs[snap.id] = &quiInstanceNeed{}
+			needs[snap.id] = &quiInstanceNeed{unregistered: snap.unregistered}
 		}
 	}
 
@@ -233,10 +245,12 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 				// Zeros are written on purpose: a count that fell to zero is
 				// how a "> 0" rule clears, and "qui answered, nothing wrong"
 				// is a different fact from "qui did not answer".
-				layer["qui_unregistered"] = c.Unregistered
-				layer["qui_tracker_down"] = c.TrackerDown
-				layer["qui_tracker_error"] = c.TrackerError
 				layer["qui_errored"] = c.Errored
+				if !noHealth {
+					layer["qui_unregistered"] = c.Unregistered
+					layer["qui_tracker_down"] = c.TrackerDown
+					layer["qui_tracker_error"] = c.TrackerError
+				}
 			}
 			if rules := quiNeedRules(d, t); rules != nil {
 				var need quiNeed

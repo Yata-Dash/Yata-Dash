@@ -33,6 +33,10 @@ var quiNeedFields = []string{"qui_seed_needed", "qui_seed_stopped"}
 type quiInstanceNeed struct {
 	quiNeed
 	Trackers []quiTrackerNeed `json:"trackers"` // most first; only those with any
+
+	// unregistered is how many torrents trackers have dropped, for the bar of a
+	// client that doesn't say itself; nil = not known.
+	unregistered *int
 }
 
 type quiTrackerNeed struct {
@@ -83,8 +87,9 @@ func (c *quiNeedCache) clear() {
 // trackers that say name. An upload or a cross-seed is below it.
 func (t quiTorrent) downloaded() bool { return t.Downloaded*10 > t.fullSize() }
 
-// fullSize includes the files the user chose not to download.
-func (t quiTorrent) fullSize() int64 { return max(t.TotalSize, t.Size) }
+// fullSize includes the files the user chose not to download. A magnet link
+// still looking for its files has a size of -1.
+func (t quiTorrent) fullSize() int64 { return max(t.TotalSize, t.Size, 0) }
 
 // idle reports whether a torrent isn't being seeded, nor downloaded.
 func (t quiTorrent) idle() bool {

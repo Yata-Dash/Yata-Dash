@@ -135,6 +135,7 @@ type seedTorrent struct {
 	Name     string  `json:"name,omitempty"`
 	Full     int64   `json:"total_size,omitempty"`
 	Got      int64   `json:"downloaded,omitempty"`
+	Added    int64   `json:"added_on,omitempty"`
 	Health   string  `json:"tracker_health,omitempty"`
 	Helper   string  `json:"qui_helper,omitempty"`
 }
