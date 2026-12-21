@@ -123,12 +123,15 @@ type ClassEval struct {
 	// its stats no longer reach the targets. Reqs and AnyOf are then empty.
 	Held bool `json:"held,omitempty"`
 	// Buy: every target is reached, but the rank still has to be bought.
-	Buy        bool            `json:"buy,omitempty"`
-	ETADays    float64         `json:"eta_days"`
-	HasUnknown bool            `json:"has_unknown,omitempty"`
-	Fastest    bool            `json:"fastest,omitempty"`
-	Reqs       []ReqProgress   `json:"reqs"`             // base requirements (ALL must be met)
-	AnyOf      [][]ReqProgress `json:"any_of,omitempty"` // alternatives (ONE must be met)
+	Buy        bool    `json:"buy,omitempty"`
+	ETADays    float64 `json:"eta_days"`
+	HasUnknown bool    `json:"has_unknown,omitempty"`
+	Fastest    bool    `json:"fastest,omitempty"`
+	// bought: a rank to buy, not yet held. Its targets don't give it, so a
+	// time to reach them is a floor.
+	bought bool
+	Reqs   []ReqProgress   `json:"reqs"`             // base requirements (ALL must be met)
+	AnyOf  [][]ReqProgress `json:"any_of,omitempty"` // alternatives (ONE must be met)
 }
 
 // Step is one edge of a path with its evaluated requirements.
@@ -408,12 +411,10 @@ func paceKey(days float64) float64 {
 	return days
 }
 
-// firstHopPace is a first hop's pace estimate (see Step.PaceDays). The
-// horizon applies to the stats' projections only: an account age that still
-// needs three years is three years, exactly.
-func firstHopPace(rows []ReqProgress, ageDays float64) (float64, bool) {
-	days, unknown, ok := paceOf(rows)
-	if !ok || (days > PaceHorizonDays && days > ageDays+0.5) {
+// firstHopPace is a first hop's pace estimate (see Step.PaceDays).
+func firstHopPace(rows []ReqProgress) (float64, bool) {
+	days, unknown, over, ok := paceOf(rows)
+	if !ok || over {
 		return -1, true
 	}
 	return days, unknown
@@ -422,63 +423,73 @@ func firstHopPace(rows []ReqProgress, ageDays float64) (float64, bool) {
 // paceOf is how long rows take to be met at the account's recent pace: the
 // longest wait among the unmet ones, from account age (exact) and each
 // projectable stat (its recent daily rate). unknown: some unmet row can't be
-// projected. ok is false when an unmet account age can't be measured (join
-// date unknown): without the one wait that can't be shortened, no number is
-// honest.
-func paceOf(rows []ReqProgress) (days float64, unknown, ok bool) {
+// projected. over: a stat's projection runs past PaceHorizonDays, so these
+// rows have no estimate. The horizon is applied to each stat, before any
+// either/or is decided: an account age that still needs three years is three
+// years, exactly, but it can't lend that to a stat beside it. ok is false
+// when an unmet account age can't be measured (join date unknown): without
+// the one wait that can't be shortened, no number is honest.
+func paceOf(rows []ReqProgress) (days float64, unknown, over, ok bool) {
 	for _, r := range rows {
 		if r.Met {
 			unknown = unknown || r.Approx // met only by a stand-in stat
 			continue
 		}
-		d, u, k := 0.0, true, true
+		d, u, o, k := 0.0, true, false, true
 		switch {
 		case len(r.Classes) > 0:
-			d, u, k = classPace(r.Classes)
+			d, u, o, k = classPace(r.Classes)
 		case len(r.AnyOf) > 0:
-			d, u, k = bestPace(r.AnyOf)
-		case r.ETADays >= 0:
-			d, u = r.ETADays, false
+			d, u, o, k = bestPace(r.AnyOf)
 		case r.Kind == "age":
-			k = false
+			if r.ETADays < 0 {
+				k = false
+			} else {
+				d, u = r.ETADays, false
+			}
+		case r.ETADays > PaceHorizonDays:
+			o = true
+		case r.ETADays >= 0:
+			d, u = r.ETADays, r.HasUnknown
 		}
 		if !k {
-			return 0, true, false
+			return 0, true, false, false
 		}
 		days = math.Max(days, d)
 		unknown = unknown || u
+		over = over || o
 	}
-	return days, unknown, true
+	return days, unknown, over, true
 }
 
-// bestPace is the pace of "one of these sets": the fastest set whose pace is
-// fully known, or failing that the smallest floor, marked unknown — the same
-// rule classProgress and anyOfProgress use for the age floor.
-func bestPace(sets [][]ReqProgress) (float64, bool, bool) {
-	best, floor := math.Inf(1), math.Inf(1)
+// bestPace is the pace of "one of these sets": one within the horizon before
+// one past it, then one fully known before a floor, then the fastest — the
+// same rule classProgress and anyOfProgress use for the age floor.
+func bestPace(sets [][]ReqProgress) (days float64, unknown, over, ok bool) {
 	for _, rows := range sets {
-		d, u, k := paceOf(rows)
+		d, u, o, k := paceOf(rows)
 		if !k {
 			continue
 		}
-		if !u && d < best {
-			best = d
+		better := !ok ||
+			(o != over && !o) ||
+			(o == over && u != unknown && !u) ||
+			(o == over && u == unknown && d < days)
+		if better {
+			days, unknown, over, ok = d, u, o, true
 		}
-		floor = math.Min(floor, d)
 	}
-	switch {
-	case !math.IsInf(best, 1):
-		return best, false, true
-	case !math.IsInf(floor, 1):
-		return floor, true, true
+	if !ok {
+		return 0, true, false, false
 	}
-	return 0, true, false
+	return days, unknown, over, true
 }
 
 // classPace is the pace of "reach one of these ranks": each rank's own
 // requirements, plus the best of its either/or sets. A rank held or reached
-// takes nothing; one still to be bought can't be projected.
-func classPace(classes []ClassEval) (float64, bool, bool) {
+// takes nothing; one still to be bought can't be timed, so it makes the time
+// a floor, whether its targets are met or not.
+func classPace(classes []ClassEval) (float64, bool, bool, bool) {
 	sets := make([][]ReqProgress, 0, len(classes))
 	for _, ce := range classes {
 		switch {
@@ -487,9 +498,12 @@ func classPace(classes []ClassEval) (float64, bool, bool) {
 		case ce.Buy:
 			sets = append(sets, []ReqProgress{{ETADays: -1}})
 		default:
-			rows := ce.Reqs
+			rows := append([]ReqProgress(nil), ce.Reqs...)
 			if len(ce.AnyOf) > 0 {
-				rows = append(append([]ReqProgress(nil), rows...), ReqProgress{AnyOf: ce.AnyOf})
+				rows = append(rows, ReqProgress{AnyOf: ce.AnyOf})
+			}
+			if ce.bought {
+				rows = append(rows, ReqProgress{ETADays: -1})
 			}
 			sets = append(sets, rows)
 		}
@@ -681,7 +695,7 @@ func evalRouteReqs(r Route, u UserTracker, firstHop bool, d *Data,
 	}
 	step.ETADays = eta
 	step.HasUnknown = unknown
-	step.PaceDays, step.PaceUnknown = firstHopPace(step.Reqs, eta)
+	step.PaceDays, step.PaceUnknown = firstHopPace(step.Reqs)
 	return step
 }
 
@@ -812,6 +826,11 @@ func statProgress(q Req, u UserTracker) ReqProgress {
 		// seeding — a rough optimistic floor.
 		p.ETADays = (q.Value - have) / 86400
 		p.Note = "approximate — assumes everything keeps seeding"
+		if u.Stats.AvgSeedEstimated {
+			// qui's estimate reads high: the real wait is longer.
+			p.HasUnknown = true
+			p.Note = "estimated from qui, which usually reads high — it may take longer"
+		}
 	case "ratio", "uploads", "adoptions", "total_seedtime", "count":
 		p.ETADays = -1 // progress is visible on the bar; no rate to project a date
 	default:
@@ -1017,6 +1036,7 @@ func heldClass(ce ClassEval, g defs.GroupDef, u UserTracker, groups []defs.Group
 	case known && !holds && ce.Met && g.Bought:
 		ce.Met, ce.Buy, ce.HasUnknown = false, true, true
 	}
+	ce.bought = g.Bought && !holds
 	return ce
 }
 
