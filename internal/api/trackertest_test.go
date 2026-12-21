@@ -4,10 +4,13 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/Yata-Dash/Yata-Dash/internal/defs"
 	"github.com/Yata-Dash/Yata-Dash/internal/models"
 	"github.com/Yata-Dash/Yata-Dash/internal/store"
 )
@@ -319,5 +322,43 @@ func TestAdhocEndpointReturnsResultAndPersistsNothing(t *testing.T) {
 	rec = postJSON(t, router, "/api/trackers/test-adhoc", `{"type":"test"}`)
 	if rec.Code != http.StatusBadRequest {
 		t.Errorf("adhoc test without url: status %d, want 400", rec.Code)
+	}
+}
+
+// TestCookieSignInAPIAsksForTheCookie: an API that signs in with the session
+// cookie (auth_method session_cookie) needs the cookie, not a key, before a
+// Test sends anything.
+func TestCookieSignInAPIAsksForTheCookie(t *testing.T) {
+	d := testDeps(t)
+	dir := t.TempDir()
+	for name, body := range map[string]string{
+		"types/custom.json": `{"schema_version":1,"key":"custom","label":"Custom API","api":{"kind":"custom"},"scrape":{"skip_html_scrape":true}}`,
+		"trackers/lantern.json": `{"schema_version":1,"key":"lantern","name":"Lantern","abbr":"LN","url":"https://lantern.invalid","type":"custom",
+			"api":{"path":"/api/me","auth_method":"session_cookie","cookie_name":"sid","field_map":{"user.class":"group"}}}`,
+	} {
+		path := filepath.Join(dir, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reg, err := defs.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(reg.Issues()) > 0 {
+		t.Fatalf("made-up def: %+v", reg.Issues())
+	}
+	d.Reg = reg
+	tr := models.Tracker{ID: "ln1", Name: "Lantern", URL: "https://lantern.invalid", Type: "custom", Enabled: true}
+
+	if c, static := apiStatic(d, tr); !static || c.Status != "not_configured" || c.Detail != "no_cookie" {
+		t.Errorf("no cookie: %+v (static %v), want not_configured no_cookie", c, static)
+	}
+	tr.SessionCookie = "c"
+	if c, static := apiStatic(d, tr); static {
+		t.Errorf("with its cookie and no key, the Test stops before sending: %+v", c)
 	}
 }
