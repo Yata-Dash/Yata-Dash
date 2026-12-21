@@ -21,4 +21,12 @@ export function paceTime(ageDays: number, paceDays: number | undefined, paceUnkn
   return { text: `≈ ${fmtEtaDays(pace)}${plus}`, byPace: true };
 }
 
+/** A requirement's or rank's wait, for its chip: under half a day reads
+ *  "under a day" rather than "0D", and beside something unprojectable gives
+ *  no number at all ("under a day+" would say nothing). null: no time. */
+export function waitWords(days: number, unknown?: boolean): string | null {
+  if (days < 0.5) return unknown ? null : 'under a day';
+  return fmtEtaDays(days) + (unknown ? '+' : '');
+}
+
 export const PACE_TITLE = 'At your pace over the last 7 days: upload or seed more and it comes sooner.';

@@ -83,3 +83,23 @@ test('a route on the Detail page is short, and silent without a number', () => {
   assert.deepEqual(chip(0.25, 0.25), ['under a day', '']);
   assert.deepEqual(chip(90, 90, true), ['3M+', '']);
 });
+
+// The expanded requirements and a rank's own row: never "0D" either.
+test('a requirement or rank due in under a day says so', () => {
+  const req = (kind: string, eta: number, unknown = false): PathwayReqProgress =>
+    ({ label: kind, met: false, eta_days: eta, has_unknown: unknown, kind, have: 29, need: 30, have_text: '29', need_text: '30' });
+  const chips = (ce: Partial<PathwayClassEval>) => {
+    const el = page.document.createElement('div');
+    el.innerHTML = classSection({ name: 'Silver', met: false, eta_days: 0, reqs: [], ...ce }, false);
+    return [...el.querySelectorAll('.pw-req-eta')].map(e => e.textContent);
+  };
+
+  // Account age is exact, a stat projected; under a day needs no "≈".
+  assert.deepEqual(chips({ eta_days: 0.25, reqs: [req('age', 0.25), req('uploaded', 0.25)] }),
+    ['under a day', 'in under a day', 'under a day']);
+  // Beside something unprojectable, under a day gives no number.
+  assert.deepEqual(chips({ eta_days: 0.25, has_unknown: true, reqs: [req('uploaded', 0.25, true)] }), []);
+  // A day or more reads as before.
+  assert.deepEqual(chips({ eta_days: 3, has_unknown: true, reqs: [req('age', 3), req('uploaded', 3, true)] }),
+    ['≈ 3D+', 'in 3D', '≈ 3D+']);
+});
