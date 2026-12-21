@@ -9,6 +9,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 ### Fixed
 
 - **The "Ratio hits tracker min" alert works on Gazelle trackers**: it uses the required ratio the tracker reports for your account, as the dashboard already does, before the definition's.
+- **`/api/summary` no longer calls old stats fresh**: `updated_at` is when the tracker's own totals were read, and a qui update doesn't change it. The Detail page's time for a tracker without an API follows the same rule.
 
 
 ## [Beta-20261222]

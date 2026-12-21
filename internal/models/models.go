@@ -608,6 +608,27 @@ func (m MergedStats) Estimated(field string) bool {
 	return field == "avg_seed_time" && m[field].Source == SourceQUI
 }
 
+// ReadAt is when the account's totals were last read from the tracker, or typed
+// in (unix seconds; 0 = never): the newest of uploaded, downloaded and ratio,
+// or of the other stats when it has none of those. What qui counts is left
+// out: it is written every few minutes, whether the tracker answers or not.
+func (m MergedStats) ReadAt() int64 {
+	var totals, others int64
+	for name, f := range m {
+		switch {
+		case f.Source == SourceQUI:
+		case name == "uploaded" || name == "downloaded" || name == "ratio":
+			totals = max(totals, f.UpdatedAt)
+		default:
+			others = max(others, f.UpdatedAt)
+		}
+	}
+	if totals > 0 {
+		return totals
+	}
+	return others
+}
+
 // TrackerStatsResponse is the per-tracker entry in the /api/stats response.
 type TrackerStatsResponse struct {
 	TrackerID string      `json:"tracker_id"`

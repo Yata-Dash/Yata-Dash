@@ -25,6 +25,9 @@ test('the data stamp is the last answer, not the last attempt', () => {
   const scraped = { fetched_at: 9000, fields: { ratio: { updated_at: 700 }, uploaded: { updated_at: 800 } } };
   assert.deepEqual(dataStamp(scraped, true), { label: 'data', at: 800, tried: 9000 });
   assert.deepEqual(dataStamp({ fetched_at: 9000, fields: {} }, true), { label: 'never', at: 0, tried: 9000 });
+  // What qui counted since says nothing about when the site was read.
+  const withQui = { ...scraped, fields: { ...scraped.fields, qui_unregistered: { updated_at: 8900, source: 'qui' } } };
+  assert.deepEqual(dataStamp(withQui, true), { label: 'data', at: 800, tried: 9000 });
 });
 
 test('a failed reload keeps the last good answer, marked stale', () => {

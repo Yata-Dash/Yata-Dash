@@ -54,8 +54,7 @@ type summaryTracker struct {
 	UnreadMail          bool `json:"unread_mail"`
 	UnreadNotifications bool `json:"unread_notifications"`
 
-	// UpdatedAt is the newest stored stat's timestamp (unix seconds; 0 = no
-	// data yet).
+	// UpdatedAt is when the totals above were read (MergedStats.ReadAt).
 	UpdatedAt int64 `json:"updated_at"`
 }
 
@@ -126,11 +125,7 @@ func getSummary(d *Deps) http.HandlerFunc {
 				st.Warnings = summaryCount(merged, "warnings")
 				st.UnreadMail = str("unread_mail") == "true"
 				st.UnreadNotifications = str("unread_notifications") == "true"
-				for _, f := range merged {
-					if f.UpdatedAt > st.UpdatedAt {
-						st.UpdatedAt = f.UpdatedAt
-					}
-				}
+				st.UpdatedAt = merged.ReadAt()
 			}
 
 			st.Status, st.ErrorKind = trackerStatus(d, t)

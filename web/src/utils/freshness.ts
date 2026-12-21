@@ -34,20 +34,21 @@ interface StampStats {
   manual_entry?: boolean;
   api_updated_at?: number;
   fetched_at?: number;
-  fields?: Record<string, { updated_at?: number } | undefined>;
+  fields?: Record<string, { updated_at?: number; source?: string } | undefined>;
 }
 
 /** When a tracker's numbers are from (unix seconds), as the Detail header
  *  says it. Not fetched_at: that is the last attempt, success or not, and an
  *  API failing for a week was still "updated 5 minutes ago". The API's last
  *  answer, as the card footer shows it; for a tracker without an API, the
- *  newest stored field. */
+ *  newest stored field that isn't qui's: qui counts whether the site was read
+ *  or not. */
 export function dataStamp(s: StampStats | undefined, noApi: boolean): { label: 'manual' | 'api' | 'data' | 'never'; at: number; tried: number } {
   const tried = s?.fetched_at ?? 0;
   if (s?.manual_entry) return { label: 'manual', at: 0, tried: 0 };
   if (!noApi) return s?.api_updated_at ? { label: 'api', at: s.api_updated_at, tried } : { label: 'never', at: 0, tried };
   let newest = 0;
-  for (const f of Object.values(s?.fields ?? {})) newest = Math.max(newest, f?.updated_at ?? 0);
+  for (const f of Object.values(s?.fields ?? {})) if (f?.source !== 'qui') newest = Math.max(newest, f?.updated_at ?? 0);
   return newest ? { label: 'data', at: newest, tried } : { label: 'never', at: 0, tried };
 }
 
