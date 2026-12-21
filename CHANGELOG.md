@@ -4,6 +4,13 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 `Beta-YYYYMMDD[letter]`.
 
 
+## [Unreleased]
+
+### Fixed
+
+- **The "Ratio hits tracker min" alert works on Gazelle trackers**: it uses the required ratio the tracker reports for your account, as the dashboard already does, before the definition's.
+
+
 ## [Beta-20261222]
 
 ### Changed

@@ -88,6 +88,33 @@ func TestBuildTrendContextSkipsWithNoRules(t *testing.T) {
 	}
 }
 
+// The ratio a tracker reports for the account comes before the def's (0.4 for
+// test.local), and is enough by itself where a def has none.
+func TestRequiredRatioPrefersTheAccountsOwn(t *testing.T) {
+	d := testDeps(t)
+	cases := []struct {
+		name, url string
+		reported  any
+		want      float64
+	}{
+		{"reported beats the def's", "//test.local", 0.6, 0.6},
+		{"reported as text", "//test.local", "0.60", 0.6},
+		{"reported, no def", "https://nodef.invalid", 0.6, 0.6},
+		{"reported as 0: the def's", "//test.local", 0.0, 0.4},
+		{"not reported: the def's", "//test.local", nil, 0.4},
+		{"neither", "https://nodef.invalid", nil, 0},
+	}
+	for _, c := range cases {
+		merged := models.MergedStats{}
+		if c.reported != nil {
+			merged["required_ratio"] = models.StatField{Value: c.reported}
+		}
+		if got := requiredRatio(d, models.Tracker{ID: "t1", URL: c.url}, merged); got != c.want {
+			t.Errorf("%s: got %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
 // TestBuildTrendContextUsesDefMinRatio confirms the minRatio lookup wires
 // through to the tracker's def (test_tracker.json declares rules.min_ratio:
 // 0.4) end-to-end into a real RatioMinEtaDays, given a genuinely declining
@@ -115,5 +142,11 @@ func TestBuildTrendContextUsesDefMinRatio(t *testing.T) {
 		if got := buildTrendContext(d, tr, merged, nil); got.RatioMinEtaDays == nil {
 			t.Errorf("ratio %#v: expected a ratio ETA using the def's min_ratio", ratio)
 		}
+	}
+	// A tracker with no minimum in a def, which reports the account's own.
+	tr.URL = "https://nodef.invalid"
+	merged := models.MergedStats{"ratio": {Value: 0.58}, "required_ratio": {Value: 0.5}}
+	if got := buildTrendContext(d, tr, merged, nil); got.RatioMinEtaDays == nil {
+		t.Error("expected a ratio ETA using the ratio the tracker reports")
 	}
 }
