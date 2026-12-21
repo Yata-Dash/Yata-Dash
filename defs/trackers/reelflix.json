@@ -5,7 +5,7 @@
   "abbr": "RFX",
   "url": "https://reelflix.cc",
   "type": "unit3d",
-  "last_updated": "2026-12-16",
+  "last_updated": "2026-12-22",
   "approved_by": {
     "name": "Slikk",
     "role": "SysOp",
@@ -266,7 +266,9 @@
         },
         {
           "icon": "fal fa-star text-gold",
-          "label": "25% freeleech"
+          "label": "25% freeleech",
+          "kind": "freeleech",
+          "value": 25
         }
       ]
     },
@@ -310,7 +312,9 @@
         },
         {
           "icon": "fal fa-star text-gold",
-          "label": "50% freeleech"
+          "label": "50% freeleech",
+          "kind": "freeleech",
+          "value": 50
         }
       ]
     },
@@ -359,7 +363,9 @@
         },
         {
           "icon": "fas fa-chevron-double-up torrent-icons__double-upload",
-          "label": "Double upload"
+          "label": "Double upload",
+          "kind": "upload_multiplier",
+          "value": 2
         }
       ]
     },
@@ -410,7 +416,9 @@
         },
         {
           "icon": "fal fa-star text-gold",
-          "label": "100% freeleech"
+          "label": "100% freeleech",
+          "kind": "freeleech",
+          "value": 100
         }
       ]
     },
@@ -435,7 +443,9 @@
         },
         {
           "icon": "fal fa-star text-gold",
-          "label": "100% freeleech"
+          "label": "100% freeleech",
+          "kind": "freeleech",
+          "value": 100
         }
       ]
     },
@@ -460,7 +470,9 @@
         },
         {
           "icon": "fal fa-star text-gold",
-          "label": "100% freeleech"
+          "label": "100% freeleech",
+          "kind": "freeleech",
+          "value": 100
         }
       ]
     }

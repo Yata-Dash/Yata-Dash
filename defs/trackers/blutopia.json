@@ -5,7 +5,7 @@
   "abbr": "BLU",
   "url": "https://blutopia.cc",
   "type": "unit3d",
-  "last_updated": "2026-12-18",
+  "last_updated": "2026-12-22",
   "scrape": {
     "disable_scraping": true
   },
@@ -71,7 +71,7 @@
       "requirements": { "description": "Account parked by staff, with no hit-and-run warnings." },
       "perks": [
         { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 0" },
-        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" }
+        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings", "kind": "hnr_immune" }
       ]
     },
     {
@@ -172,7 +172,7 @@
         { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
         { "icon": "fas fa-paper-plane", "label": "Send invite" },
         { "icon": "fas fa-comments", "label": "Invites Forum" },
-        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" },
+        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings", "kind": "hnr_immune" },
         { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" }
       ]
     },
@@ -190,8 +190,8 @@
         { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
         { "icon": "fas fa-paper-plane", "label": "Send invite" },
         { "icon": "fas fa-comments", "label": "Invites Forum" },
-        { "icon": "fas fa-star text-gold", "label": "Freeleech" },
-        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" },
+        { "icon": "fas fa-star text-gold", "label": "Freeleech", "kind": "freeleech", "value": 100 },
+        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings", "kind": "hnr_immune" },
         { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" }
       ]
     },
@@ -211,8 +211,8 @@
         { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
         { "icon": "fas fa-paper-plane", "label": "Send invite" },
         { "icon": "fas fa-comments", "label": "Invites Forum" },
-        { "icon": "fas fa-star text-gold", "label": "Freeleech" },
-        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" },
+        { "icon": "fas fa-star text-gold", "label": "Freeleech", "kind": "freeleech", "value": 100 },
+        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings", "kind": "hnr_immune" },
         { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" }
       ]
     },
@@ -232,9 +232,9 @@
         { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
         { "icon": "fas fa-paper-plane", "label": "Send invite" },
         { "icon": "fas fa-comments", "label": "Invites Forum" },
-        { "icon": "fas fa-star text-gold", "label": "Freeleech" },
-        { "icon": "fas fa-chevron-double-up torrent-icons__double-upload", "label": "Double upload" },
-        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" },
+        { "icon": "fas fa-star text-gold", "label": "Freeleech", "kind": "freeleech", "value": 100 },
+        { "icon": "fas fa-chevron-double-up torrent-icons__double-upload", "label": "Double upload", "kind": "upload_multiplier", "value": 2 },
+        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings", "kind": "hnr_immune" },
         { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" }
       ]
     },
@@ -259,8 +259,8 @@
         { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 50" },
         { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
         { "icon": "fas fa-paper-plane", "label": "Send invite" },
-        { "icon": "fas fa-star text-gold", "label": "Freeleech" },
-        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" },
+        { "icon": "fas fa-star text-gold", "label": "Freeleech", "kind": "freeleech", "value": 100 },
+        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings", "kind": "hnr_immune" },
         { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" }
       ]
     },
@@ -273,7 +273,7 @@
         { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 35" },
         { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
         { "icon": "fas fa-paper-plane", "label": "Send invite" },
-        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" },
+        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings", "kind": "hnr_immune" },
         { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" }
       ]
     },
@@ -286,8 +286,8 @@
         { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: ∞" },
         { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
         { "icon": "fas fa-paper-plane", "label": "Send invite" },
-        { "icon": "fas fa-star text-gold", "label": "Freeleech" },
-        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" },
+        { "icon": "fas fa-star text-gold", "label": "Freeleech", "kind": "freeleech", "value": 100 },
+        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings", "kind": "hnr_immune" },
         { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" }
       ]
     },
@@ -300,8 +300,8 @@
         { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: ∞" },
         { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
         { "icon": "fas fa-paper-plane", "label": "Send invite" },
-        { "icon": "fas fa-star text-gold", "label": "Freeleech" },
-        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" },
+        { "icon": "fas fa-star text-gold", "label": "Freeleech", "kind": "freeleech", "value": 100 },
+        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings", "kind": "hnr_immune" },
         { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" }
       ]
     },
@@ -314,9 +314,9 @@
         { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 160" },
         { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
         { "icon": "fas fa-paper-plane", "label": "Send invite" },
-        { "icon": "fas fa-star text-gold", "label": "Freeleech" },
-        { "icon": "fas fa-chevron-double-up torrent-icons__double-upload", "label": "Double upload" },
-        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" },
+        { "icon": "fas fa-star text-gold", "label": "Freeleech", "kind": "freeleech", "value": 100 },
+        { "icon": "fas fa-chevron-double-up torrent-icons__double-upload", "label": "Double upload", "kind": "upload_multiplier", "value": 2 },
+        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings", "kind": "hnr_immune" },
         { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" }
       ]
     },
@@ -329,8 +329,8 @@
         { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: ∞" },
         { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
         { "icon": "fas fa-paper-plane", "label": "Send invite" },
-        { "icon": "fas fa-star text-gold", "label": "Freeleech" },
-        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" },
+        { "icon": "fas fa-star text-gold", "label": "Freeleech", "kind": "freeleech", "value": 100 },
+        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings", "kind": "hnr_immune" },
         { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" }
       ]
     },
@@ -343,8 +343,8 @@
         { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: ∞" },
         { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
         { "icon": "fas fa-paper-plane", "label": "Send invite" },
-        { "icon": "fas fa-star text-gold", "label": "Freeleech" },
-        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" },
+        { "icon": "fas fa-star text-gold", "label": "Freeleech", "kind": "freeleech", "value": 100 },
+        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings", "kind": "hnr_immune" },
         { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" }
       ]
     },
@@ -357,8 +357,8 @@
         { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: ∞" },
         { "icon": "fas fa-upload text-success", "label": "Upload Torrents" },
         { "icon": "fas fa-paper-plane", "label": "Send invite" },
-        { "icon": "fas fa-star text-gold", "label": "Freeleech" },
-        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings" },
+        { "icon": "fas fa-star text-gold", "label": "Freeleech", "kind": "freeleech", "value": 100 },
+        { "icon": "fas fa-syringe", "label": "Immune to automated HnR warnings", "kind": "hnr_immune" },
         { "icon": "fas fa-tasks", "label": "Torrent moderation bypass" }
       ]
     },

@@ -4,7 +4,7 @@
   "name": "Test Tracker",
   "abbr": "TST",
   "url": "//test.local",
-  "last_updated": "2026-07-06",
+  "last_updated": "2026-12-22",
   "type": "test",
   "approved_by": {
     "name": "Yata",
@@ -87,11 +87,14 @@
         },
         {
           "icon": "fas fa-star",
-          "label": "Personal Freeleech on all torrents"
+          "label": "Personal Freeleech on all torrents",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-shield",
-          "label": "Immune to Hit & Run warnings"
+          "label": "Immune to Hit & Run warnings",
+          "kind": "hnr_immune"
         }
       ]
     }

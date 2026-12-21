@@ -5,7 +5,7 @@
   "abbr": "SP",
   "url": "https://seedpool.org",
   "type": "unit3d",
-  "last_updated": "2026-12-18",
+  "last_updated": "2026-12-22",
   "approved_by": {
     "name": "Tetrahydroc",
     "role": "sysop",
@@ -183,7 +183,9 @@
         },
         {
           "icon": "fas fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-hourglass-half text-warning",
@@ -225,7 +227,9 @@
         },
         {
           "icon": "fas fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-hourglass-half text-warning",
@@ -261,11 +265,15 @@
         },
         {
           "icon": "fas fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-chevron-double-up torrent-icons__double-upload",
-          "label": "Double Upload"
+          "label": "Double Upload",
+          "kind": "upload_multiplier",
+          "value": 2
         },
         {
           "icon": "fas fa-hourglass-half text-warning",
@@ -308,11 +316,15 @@
         },
         {
           "icon": "fas fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-chevron-double-up torrent-icons__double-upload",
-          "label": "Double Upload"
+          "label": "Double Upload",
+          "kind": "upload_multiplier",
+          "value": 2
         },
         {
           "icon": "fas fa-hourglass-half text-warning",
@@ -355,11 +367,15 @@
         },
         {
           "icon": "fas fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-chevron-double-up torrent-icons__double-upload",
-          "label": "Double Upload"
+          "label": "Double Upload",
+          "kind": "upload_multiplier",
+          "value": 2
         },
         {
           "icon": "fas fa-hourglass-half text-warning",
@@ -400,7 +416,9 @@
         },
         {
           "icon": "fas fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-hourglass-half text-warning",
@@ -442,11 +460,15 @@
         },
         {
           "icon": "fas fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-chevron-double-up torrent-icons__double-upload",
-          "label": "Double Upload"
+          "label": "Double Upload",
+          "kind": "upload_multiplier",
+          "value": 2
         },
         {
           "icon": "fas fa-tasks",
@@ -491,7 +513,9 @@
         },
         {
           "icon": "fas fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-tasks",

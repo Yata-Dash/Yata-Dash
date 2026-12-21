@@ -397,6 +397,8 @@
     // Ratio below which the account is at risk (warnings/demotion/ban).
     // When set, the UI colors the ratio red ONLY below this value.
     "min_ratio": 0.4,
+    // Instead of min_ratio, for a tracker that asks for no ratio at all:
+    // "ratioless": true,
     // Minimum per-torrent seed time in whole days (e.g. seedpool 10,
     // InfinityHD 3), or in hours with min_seed_hours. Shown in the card/detail
     // Rules section, and used to count the torrents in qui that still need
@@ -529,9 +531,17 @@
       },
 
       // Perks: icon + label pairs. Fold values into the label text.
+      // Three also need a "kind", so other apps can read them whatever the
+      // label says:
+      //   freeleech          "value" is the percent of a download not counted
+      //   upload_multiplier  "value" 2 for double upload
+      //   hnr_immune         no automatic hit and run warnings; no value
+      // Give them to every rank that has the perk, not only the first.
       "perks": [
         { "icon": "fas fa-download", "label": "DL Slots: 15" },
-        { "icon": "fas fa-envelope", "label": "Send Invites" }
+        { "icon": "fas fa-envelope", "label": "Send Invites" },
+        { "icon": "fas fa-star", "label": "Freeleech", "kind": "freeleech", "value": 100 },
+        { "icon": "fas fa-shield", "label": "HnR immunity", "kind": "hnr_immune" }
       ]
     }
   ]
