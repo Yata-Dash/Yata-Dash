@@ -58,7 +58,7 @@ func TestFailedSaveChangesNothing(t *testing.T) {
 		}},
 		{"Reset", func(m *Manager) error { return m.Reset() }},
 		{"Import", func(m *Manager) error {
-			err := m.Import([]byte(`{"settings":{},"trackers":[{"id":"x1","name":"x1","url":"https://x1.example.com"}]}`))
+			err := m.Import([]byte(`{"settings":{},"trackers":[{"id":"x1","name":"x1","url":"https://x1.example.com"}]}`), nil)
 			if err != nil && strings.HasPrefix(err.Error(), "backup before import") {
 				t.Fatalf("the backup failed, so the save was never reached: %v", err)
 			}

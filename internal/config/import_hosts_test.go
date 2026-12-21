@@ -26,7 +26,7 @@ func importSettings(t *testing.T, settings map[string]any) (*Manager, error) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return m, m.Import(data)
+	return m, m.Import(data, nil)
 }
 
 func TestImportRefusesTheAllowedHostsWildcard(t *testing.T) {

@@ -21,6 +21,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 ### Fixed
 
 - **Without Font Awesome Pro, a rank or perk icon in a Pro style shows the free version of the same icon** where there is one, instead of a blank or a box.
+- **Importing a config can no longer bring an opted-out tracker's stored stats back under another address**; the tracker form already refused that.
 
 
 ## [Beta-20261219]

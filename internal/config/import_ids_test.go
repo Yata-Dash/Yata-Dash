@@ -28,7 +28,7 @@ func importWith(t *testing.T, trackers []models.Tracker) error {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return m.Import(data)
+	return m.Import(data, nil)
 }
 
 func TestImportRejectsHostileTrackerIDs(t *testing.T) {
