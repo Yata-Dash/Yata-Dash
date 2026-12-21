@@ -133,7 +133,7 @@ Field notes:
 | `*_gib` | The same sizes as numbers, in GiB — use these for math and thresholds. Same conversion the history charts use. |
 | `ratio`, `seeding`, `leeching`, `bonus_points`, `hit_and_runs`, `warnings` | Numbers. A field the tracker doesn't report is omitted. `totals.ratio` is omitted when nothing has been downloaded yet. |
 | `unread_mail` / `unread_notifications` | Booleans, updated by API/scrape — at most one refresh interval stale. |
-| `updated_at` | Unix seconds of the newest stored stat for that tracker; `0` = no data yet. |
+| `updated_at` | When `uploaded`, `downloaded` or `ratio` was last read from the tracker, in unix seconds; `0` = never. What qui counts doesn't change it. |
 
 ### `GET /api/highlights` — what needs attention
 
