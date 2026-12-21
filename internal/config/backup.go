@@ -30,8 +30,13 @@ func (m *Manager) BackupDir() string { return m.backupDir }
 // and returns the new file's path. Callers may follow it with PruneBackups.
 func (m *Manager) Backup() (string, error) {
 	m.mu.RLock()
+	defer m.mu.RUnlock()
+	return m.backupLocked()
+}
+
+// backupLocked is Backup for a caller already holding m.mu.
+func (m *Manager) backupLocked() (string, error) {
 	data, err := json.MarshalIndent(m.cfg, "", "  ")
-	m.mu.RUnlock()
 	if err != nil {
 		return "", err
 	}
@@ -186,17 +191,18 @@ func (m *Manager) Import(data []byte, check func(current, incoming []models.Trac
 	}
 	incoming.Settings.AllowedHosts = cleanedHosts
 
-	// Always back up the current config before overwriting it.
-	if _, err := m.Backup(); err != nil {
-		return fmt.Errorf("backup before import failed: %w", err)
-	}
-
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if check != nil {
 		if err := check(m.cfg.Trackers, incoming.Trackers); err != nil {
 			return err
 		}
+	}
+	// Always back up the current config before overwriting it: under the same
+	// lock, so the copy is exactly what is replaced and a refused import
+	// leaves none.
+	if _, err := m.backupLocked(); err != nil {
+		return fmt.Errorf("backup before import failed: %w", err)
 	}
 	// An import with no digest send history keeps the live one; a LastSentAt
 	// of 0 would make this week's digest due again at once.

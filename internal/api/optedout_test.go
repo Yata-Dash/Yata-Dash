@@ -347,8 +347,8 @@ func TestAlertsKeepTheAddressRemoved(t *testing.T) {
 }
 
 // TestHistoryOfATrackerLeftOutOfAnImport: an import keeps the history of the
-// trackers it leaves out, but nothing can tell any more whether one has opted
-// out, so no endpoint returns it.
+// trackers it leaves out (an opted-out one's is deleted), and no endpoint
+// returns it.
 func TestHistoryOfATrackerLeftOutOfAnImport(t *testing.T) {
 	d := optOutDeps(t, harborAndPier)
 	config := `{"trackers":[{"id":"on1","name":"OnSite","url":"https://onsite.invalid","type":"unit3d","enabled":true}],"settings":{}}`
@@ -401,7 +401,11 @@ func TestImportKeepsAnOptedOutTrackerWhereItIs(t *testing.T) {
 			{"id":"on1","name":"OnSite","url":"https://onsite.invalid","type":"unit3d","enabled":true},
 			{"id":"gone1","url":"`+url+`","type":"unit3d","enabled":true}]}`)
 	}
+	backups, _ := d.Cfg.ListBackups()
 	rec := importing("https://allowed.invalid")
+	if after, _ := d.Cfg.ListBackups(); len(after) != len(backups) {
+		t.Errorf("the refused import left a backup: %d before, %d after", len(backups), len(after))
+	}
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "tracker_opted_out") || !strings.Contains(rec.Body.String(), "Quiet Harbor") {
 		t.Fatalf("import moving gone1 = %d %s, want 403 tracker_opted_out naming Quiet Harbor", rec.Code, rec.Body)
 	}
@@ -413,6 +417,30 @@ func TestImportKeepsAnOptedOutTrackerWhereItIs(t *testing.T) {
 	}
 	if rec := importing("https://quietharbor.invalid/"); rec.Code != http.StatusOK {
 		t.Errorf("import keeping gone1 where it is = %d %s, want 200", rec.Code, rec.Body)
+	}
+}
+
+// TestImportLeavingAnOptedOutTrackerOutForgetsIt: left out, an opted-out
+// tracker's stored data goes, as with Delete, so a later import that brings
+// its id back at another address starts it afresh.
+func TestImportLeavingAnOptedOutTrackerOutForgetsIt(t *testing.T) {
+	d := optOutDeps(t, harborAndPier)
+	without := `{"settings":{},"trackers":[{"id":"on1","name":"OnSite","url":"https://onsite.invalid","type":"unit3d","enabled":true}]}`
+	if rec := postJSON(t, NewRouter(d), "/api/config/import", without); rec.Code != http.StatusOK {
+		t.Fatalf("import leaving gone1 out = %d %s", rec.Code, rec.Body)
+	}
+	back := `{"settings":{},"trackers":[{"id":"on1","name":"OnSite","url":"https://onsite.invalid","type":"unit3d","enabled":true},
+		{"id":"gone1","url":"https://allowed.invalid","type":"unit3d","enabled":true}]}`
+	if rec := postJSON(t, NewRouter(d), "/api/config/import", back); rec.Code != http.StatusOK {
+		t.Fatalf("import bringing gone1 back elsewhere = %d %s", rec.Code, rec.Body)
+	}
+	for _, path := range []string{"/api/stats/gone1", "/api/history/series?range=all&granularity=fine&fields=uploaded&trackers=gone1"} {
+		if body := getJSON(t, d, path); strings.Contains(body, "7.00 GiB") || strings.Contains(body, `"uploaded"`) {
+			t.Errorf("%s shows what gone1 stored while opted out: %s", path, body)
+		}
+	}
+	if body := getJSON(t, d, "/api/stats/on1"); !strings.Contains(body, "7.00 GiB") {
+		t.Errorf("the tracker that stayed lost its stats: %s", body)
 	}
 }
 
