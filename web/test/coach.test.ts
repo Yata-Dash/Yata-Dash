@@ -97,13 +97,13 @@ test('an estimated seed time is shown as one, and reaches nothing', () => {
   const guess = outlook(40, 'qui');
   assert.equal(guess.met, false);
   assert.equal(coachTips([guess])[0],
-    "<b>Long Haul</b> still needs Avg Seed Time (1M, which qui's estimate says you have: check the tracker).");
-  assert.match(renderTargetRow(guess.rows[0]), /title="Estimated from qui[^>]*>≈ 1M 1W 3D/);
+    "<b>Long Haul</b> still needs Avg Seed Time (1M, which your torrent client's estimate says you have: check the tracker).");
+  assert.match(renderTargetRow(guess.rows[0]), /title="Estimated from your torrent client[^>]*>≈ 1M 1W 3D/);
   assert.doesNotMatch(renderTargetRow(outlook(40, 'api').rows[0]), /≈|Estimated/);
   assert.equal(outlook(20, 'qui').days, 10, 'short of it, it is still a time to wait');
   assert.equal(coachTips([outlook(20, 'api')])[0], '<b>Long Haul</b> is about 10D away if you keep seeding.');
   assert.equal(coachTips([outlook(20, 'qui')])[0], '<b>Long Haul</b> is about 10D away if you keep seeding.'
-    + " That's by qui's estimate of your seed time, which reads high: check the tracker.");
+    + " That's by an estimate of your seed time from your torrent client, which reads high: check the tracker.");
 });
 
 test('the top of the ladder', () => {

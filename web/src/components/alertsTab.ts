@@ -117,15 +117,15 @@ const FIELDS: FieldDef[] = [
   { value: 'cookie_expired',   label: 'Session cookie expired', type: 'bool',
     hint: 'Profile scrapes are being refused. Re-copy the cookie in Settings → Trackers.' },
   { value: 'goal_behind_pace', label: 'Behind goal pace',   type: 'bool' },
-  // qui problem counts, per tracker (QUI_ALERTS_PLAN.md). Labelled rather
-  // than hidden when qui is off: a filtered catalogue would silently rewrite a
+  // Problem counts from qui or a qBittorrent read directly, per tracker.
+  // Labelled rather than hidden without one: a filtered catalogue would silently rewrite a
   // saved rule that uses one, see fieldDef. Absent — so never matching —
-  // whenever qui alerts are off or qui could not be read.
-  { value: 'qui_unregistered',  label: 'Unregistered torrents (qui only)',        type: 'numeric' },
-  { value: 'qui_tracker_down',  label: 'Torrents with tracker down (qui only)',   type: 'numeric' },
-  { value: 'qui_tracker_error', label: 'Torrents with tracker error (qui only)',  type: 'numeric' },
-  { value: 'qui_errored',       label: 'Errored torrents (qui only)',             type: 'numeric' },
-  { value: 'qui_seed_stopped',  label: 'Torrents stopped too soon (qui only)',    type: 'numeric',
+  // whenever the counts are off or the client could not be read.
+  { value: 'qui_unregistered',  label: 'Unregistered torrents (torrent client)',        type: 'numeric' },
+  { value: 'qui_tracker_down',  label: 'Torrents with tracker down (torrent client)',   type: 'numeric' },
+  { value: 'qui_tracker_error', label: 'Torrents with tracker error (torrent client)',  type: 'numeric' },
+  { value: 'qui_errored',       label: 'Errored torrents (torrent client)',             type: 'numeric' },
+  { value: 'qui_seed_stopped',  label: 'Torrents stopped too soon (torrent client)',    type: 'numeric',
     hint: 'Torrents you downloaded, but stopped seeding before the tracker’s minimum seed time. Only trackers whose rule Yata knows.' },
   { value: 'group', label: 'Group / class', type: 'string', ops: GROUP_OPS,
     hint: '"changed" is checked on every refresh; promotions and demotions fire once, at the moment they are detected.' },
@@ -745,16 +745,16 @@ function renderCond(c: AlertCondition, ri: number, ci: number): string {
   </div>`;
 }
 
-/** A rule on a qui field with no qui to read can never fire. Said once, in
- *  the rule, only when both halves are true — a label says the field needs
- *  qui; this says this rule is currently dead. */
+/** A rule on a torrent client's count with no client to read can never fire.
+ *  Said once, in the rule, only when both halves are true — a label says the
+ *  field needs a client; this says this rule is currently dead. */
 function quiNeededNote(r: AlertRule): string {
   if (!r.conditions.some(c => isQuiField(c.field))) return '';
-  const url = (appSettings.qui_url ?? '').trim();
+  const url = (appSettings.qui_url ?? '').trim() || (appSettings.qbittorrent_url ?? '').trim();
   const on = !!appSettings.qui_alerts_enabled;
   if (url && on) return '';
-  const why = !url ? 'qui is not set up' : 'qui\'s counts are switched off';
-  return `<div style="font-size:11px;color:var(--amber);margin-top:6px"><i class="fas fa-triangle-exclamation" style="margin-right:5px"></i>This rule uses a qui field but ${why} — it cannot fire until that changes (Settings → Integrations → qui).</div>`;
+  const why = !url ? 'none is set up' : 'those counts are switched off';
+  return `<div style="font-size:11px;color:var(--amber);margin-top:6px"><i class="fas fa-triangle-exclamation" style="margin-right:5px"></i>This rule uses a count from your torrent client, but ${why} — it cannot fire until that changes (Settings → Integrations).</div>`;
 }
 
 // ── Collect DOM → model (selections live in the model, not the DOM) ──────────

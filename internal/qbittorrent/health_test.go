@@ -70,7 +70,11 @@ func TestHealth(t *testing.T) {
 		{"an hour old", Unregistered, time.Hour, []Tracker{{Status: trackerRefused, Message: gone}}},
 		{"down", TrackerDown, 0, []Tracker{{Status: trackerNotWorking, Message: down}}},
 		{"unreachable, in another language", TrackerDown, 0, []Tracker{{Status: trackerUnreachable, Message: "Zeitüberschreitung"}}},
-		{"down, being asked again", "", 0, []Tracker{{Status: updating, Message: down}}},
+		// It retries every few minutes, and one that doesn't answer takes twenty
+		// seconds of that: a count that dropped meanwhile would alert again.
+		{"down, being asked again", TrackerDown, 0, []Tracker{{Status: updating, Message: down}}},
+		{"down, the other being asked", "", 0, []Tracker{{Status: trackerNotWorking, Message: down}, {Status: updating}}},
+		{"asked again, after a word from a working tracker", "", 0, []Tracker{{Status: updating, Message: no}}},
 		{"refused", TrackerError, 0, []Tracker{{Status: trackerRefused, Message: no}}},
 		{"one down, one refused", TrackerDown, 0, []Tracker{{Status: trackerRefused, Message: no}, {Status: trackerUnreachable}}},
 		{"one refused, one not asked", "", 0, []Tracker{{Status: trackerRefused, Message: no}, {Status: notYet}}},

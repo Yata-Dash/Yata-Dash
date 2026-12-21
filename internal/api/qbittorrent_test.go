@@ -175,6 +175,51 @@ func TestQBittorrentThatQUIManagesCountsOnce(t *testing.T) {
 	}
 }
 
+// While qui's torrents can't be read there is no telling whether it manages the
+// same client, so the counts of the two aren't added up.
+func TestQBittorrentBesideAnUnreadQUI(t *testing.T) {
+	q, qb := newTorrentQUI(t), qbittest.New(t)
+	qb.Torrents = manyTorrents()[4:5] // unregistered
+	q.instances["1"] = []seedTorrent{{Hash: "e", Added: 1_700_000_000, Tracker: "https://tracker.alpha.example/announce", State: "uploading", Progress: 1, Size: gib}}
+	for i := range quiPageSize {
+		q.instances["1"] = append(q.instances["1"], seedTorrent{Hash: fmt.Sprint("more", i), Tracker: "https://tracker.beta.example/announce", State: "uploading", Progress: 1})
+	}
+	d := directDeps(t, qb)
+	setStored(t, d, func(s *models.Settings) { s.QUIURL, s.QUIEnabledInstances = q.URL, []int{1} })
+	for _, failPage := range []string{"", "1"} {
+		q.failPage = failPage
+		refreshQUI(d)
+		if n := storedCount(t, d, "qui_unregistered"); n != "0" {
+			t.Errorf("page %q failing: unregistered = %s, want qui's 0", failPage, n)
+		}
+	}
+}
+
+func TestSameClient(t *testing.T) {
+	at := func(added int64, hashes string) (list []quiTorrent) {
+		for _, h := range hashes {
+			list = append(list, quiTorrent{Hash: string(h), AddedOn: added})
+		}
+		return list
+	}
+	for _, tc := range []struct {
+		name string
+		a, b []quiTorrent
+		want bool
+	}{
+		{"the same", at(1, "abc"), at(1, "abc"), true},
+		{"some added or removed in between", at(1, "abcd"), at(1, "bcdefg"), true},
+		{"the same torrents, added at other times", at(1, "abc"), at(2, "abc"), false},
+		{"a few moved over with their times", at(1, "abcde"), at(1, "abxyz"), false},
+		{"nothing in one", at(1, "abc"), nil, false},
+		{"nothing in either", nil, nil, false},
+	} {
+		if got := sameClient(tc.a, tc.b); got != tc.want {
+			t.Errorf("%s: %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
 func storedCount(t *testing.T, d *Deps, field string) string {
 	t.Helper()
 	layer, err := d.DB.Layer("t1", string(models.SourceQUI))
@@ -362,6 +407,7 @@ func TestConnectingSavesOnlyWhatWorked(t *testing.T) {
 // qBittorrent instead.
 func TestConnectingAgainAfterARefusal(t *testing.T) {
 	qb := qbittest.New(t)
+	qb.Torrents = manyTorrents()[:1]
 	d := directDeps(t, qb)
 	right := qb.Pass
 	qb.Set(func(s *qbittest.Server) { s.Pass = "another-made-up-one" })
@@ -377,6 +423,10 @@ func TestConnectingAgainAfterARefusal(t *testing.T) {
 	}
 	if e := directBar(t, d)["error"]; e != nil {
 		t.Errorf("after connecting: %v", e)
+	}
+	// Nothing in the settings changed, but its torrents are read at once.
+	if got := quiLayer(t, d)["seed_size"]; got != "1.00 GiB" {
+		t.Errorf("seed_size = %v, want 1.00 GiB without waiting for a refresh", got)
 	}
 }
 

@@ -417,4 +417,9 @@ func TestSettingsSaveRefusesATypedKeyAfterAMoveElsewhere(t *testing.T) {
 	if code != http.StatusOK || !d.Cfg.Settings().ShowFavicons {
 		t.Errorf("unrelated setting: status %d", code)
 	}
+	code = sendJSON(t, router, http.MethodPatch, "/api/settings",
+		`{"qbittorrent_password":"typed","expected":{"qbittorrent_url":"http://qbittorrent.old:8080"}}`)
+	if code != http.StatusConflict || d.Cfg.Settings().QBittorrentPassword != "stored-qbittorrent-pw-invented" {
+		t.Errorf("stale-address qBittorrent password: status %d, want 409 and the stored one kept", code)
+	}
 }

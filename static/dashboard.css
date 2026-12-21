@@ -2237,6 +2237,7 @@ button.ms-option{font-family:inherit;line-height:inherit;width:100%;text-align:l
 @container (max-width: 560px) { .set-card-head > .rule-row-scope { display: none; } }
 .set-card-actions { margin-left: auto; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .set-card-body { margin-top: 10px; }
+.set-card .set-stack > .form-group + * { margin-top: 12px; }
 .set-card.is-off { opacity: .62; }
 
 /* Two-up inside a card body. Used to put the connection fields beside the

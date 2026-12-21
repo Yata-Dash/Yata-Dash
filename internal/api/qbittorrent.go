@@ -98,7 +98,7 @@ func connectQBittorrent(d *Deps) http.HandlerFunc {
 			jsonError(w, qbittorrent.Code(err), http.StatusBadGateway)
 			return
 		}
-		before, after, err := d.Cfg.PatchSettings(func(s *models.Settings) error {
+		before, _, err := d.Cfg.PatchSettings(func(s *models.Settings) error {
 			s.QBittorrentURL, s.QBittorrentUsername, s.QBittorrentPassword = conf.URL, conf.Username, conf.Password
 			return nil
 		})
@@ -108,7 +108,7 @@ func connectQBittorrent(d *Deps) http.HandlerFunc {
 		}
 		d.qbit.keep(client)
 		d.logInfof("qbittorrent: connected (%s)", version)
-		settleTorrentStats(d, before, after)
+		startSettle(d, quiConfOf(before)) // also when nothing changed: it may not have been read for a while
 		jsonOK(w, map[string]any{"version": version})
 	}
 }

@@ -45,9 +45,15 @@ func (t Torrent) Health(now time.Time) string {
 			default:
 				refused = true
 			}
-		default: // not contacted yet, or being contacted
-			waiting = true
-			gone = gone || saysGone(tr.Message)
+		default: // not contacted yet, or being contacted: then the message is the last answer
+			switch {
+			case saysGone(tr.Message):
+				gone = true
+			case saysDown(tr.Message):
+				down = true
+			default: // a refusal can't be told from a working tracker's notice
+				waiting = true
+			}
 		}
 	}
 	switch {

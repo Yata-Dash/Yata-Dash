@@ -489,7 +489,7 @@ export function fieldFreshness(field: StatField | undefined): string {
   switch (field.source) {
     case 'scrape': return `as of the last profile scrape${when}`;
     case 'manual': return 'entered manually';
-    case 'qui':    return `as of the last qui sync${when}`;
+    case 'qui':    return `as of the last read of your torrent client${when}`;
     default:       return `as of the last API update${when}`;
   }
 }
@@ -529,7 +529,7 @@ export const isEstimate = (key: string, field: StatField | undefined): boolean =
 
 /** Goes before a value that is an estimate; '' for any other. */
 export const estMark = (key: string, field: StatField | undefined): string =>
-  isEstimate(key, field) ? '<span title="Estimated from qui: likely higher than the tracker’s own figure">≈</span> ' : '';
+  isEstimate(key, field) ? '<span title="Estimated from your torrent client: likely higher than the tracker’s own figure">≈</span> ' : '';
 
 /**
  * Per-stat source indicator dot. Returns '' unless settings.show_stat_sources
@@ -545,7 +545,7 @@ export function srcDot(field: StatField | undefined, settings: AppSettings): str
     : '';
   const label = src === 'api' ? 'From API'
     : src === 'scrape' ? 'From profile scrape'
-    : src === 'qui' ? 'From qui'
+    : src === 'qui' ? 'From your torrent client'
     : 'Entered manually';
   return `<span class="stat-src stat-src--${src}" title="${label}${when}"></span>`;
 }

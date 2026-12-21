@@ -377,6 +377,15 @@ export const fetchQUIInstances = (url?: string, key?: string) =>
 export const fetchQUIStats = (instanceId: number) =>
   call<Record<string, unknown>>(`/api/qui/stats?id=${instanceId}`, { timeoutMs: POLL_TIMEOUT_MS });
 
+// ── qBittorrent, read directly ────────────────────────────────────────────
+
+/** Logs in once, and saves the three when that worked. */
+export const connectQBittorrent = (url: string, username: string, password: string) =>
+  call<{ version?: string; error?: string }>('/api/qbittorrent/connect', { method: 'POST', body: JSON.stringify({ url, username, password }) });
+
+export const fetchQBittorrentStats = () =>
+  call<Record<string, unknown>>('/api/qbittorrent/stats', { timeoutMs: POLL_TIMEOUT_MS });
+
 // ── Prowlarr / Jackett imports ────────────────────────────────────────────
 // Both proxy the manager's indexer list; the backend saves the connection
 // (URL + secret) on a successful fetch so the sections come prefilled.

@@ -814,7 +814,7 @@ func statProgress(q Req, u UserTracker) ReqProgress {
 	if have >= q.Value {
 		if q.Kind == "seedtime" && u.Stats.AvgSeedEstimated {
 			p.ETADays = -1
-			p.Note = "estimated from qui, which usually reads high — check the tracker"
+			p.Note = "estimated from your torrent client, which usually reads high — check the tracker"
 			return p
 		}
 		p.Met = true
@@ -829,7 +829,7 @@ func statProgress(q Req, u UserTracker) ReqProgress {
 		if u.Stats.AvgSeedEstimated {
 			// qui's estimate reads high: the real wait is longer.
 			p.HasUnknown = true
-			p.Note = "estimated from qui, which usually reads high — it may take longer"
+			p.Note = "estimated from your torrent client, which usually reads high — it may take longer"
 		}
 	case "ratio", "uploads", "adoptions", "total_seedtime", "count":
 		p.ETADays = -1 // progress is visible on the bar; no rate to project a date

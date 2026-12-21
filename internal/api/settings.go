@@ -212,10 +212,12 @@ func patchSettings(d *Deps) http.HandlerFunc {
 // already running drops its results and this runs after it.
 // Async: a settings save must not wait on a round-trip to a client.
 func settleTorrentStats(d *Deps, before, after models.Settings) {
-	from := quiConfOf(before)
-	if quiConfOf(after) == from {
-		return
+	if from := quiConfOf(before); quiConfOf(after) != from {
+		startSettle(d, from)
 	}
+}
+
+func startSettle(d *Deps, from quiConf) {
 	quiWork.Add(1)
 	go func() {
 		defer quiWork.Done()

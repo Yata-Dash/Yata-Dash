@@ -28,7 +28,7 @@ Everything lives in two files next to the binary (or in `./data` under Docker).
 |---|---|---|
 | Tracker API keys | `config.json` | Acts as you on that tracker's API |
 | Tracker session cookies | `config.json` | Acts as you on the tracker's **site** — broader than an API key |
-| Prowlarr / Jackett / qui credentials | `config.json` | Gets into your other self-hosted services |
+| Prowlarr / Jackett / qui / qBittorrent credentials | `config.json` | Gets into your other self-hosted services |
 | Notification webhooks and bot tokens | `config.json` | Posts as you to your Discord / Telegram |
 | Your Yata password hash and 2FA secret | `yata.db` | Your dashboard account |
 | Live login sessions | `yata.db` | **Is logged in as you** — no password needed |
@@ -65,7 +65,7 @@ loss than a leaked session cookie.
 network out, but not your own browser, which runs scripts from every site you
 open. A page can't read Yata's responses, but it can *cause* requests — and a
 trick called DNS rebinding can even make its requests look same-origin. Yata
-blocks cross-site requests that change anything or make it contact your trackers or qui, scopes the session cookie
+blocks cross-site requests that change anything or make it contact your trackers, qui or qBittorrent, scopes the session cookie
 (`SameSite=Lax`, `HttpOnly`), and refuses requests under hostnames it wasn't
 told to answer to (`--allowed-hosts`). *Not covered:* an instance with no
 account has nothing behind these checks. Set one up if the port is reachable
@@ -90,7 +90,7 @@ and never runs it or renders it as HTML. Worst case is wrong numbers.
 | Owner-only file permissions, re-applied at startup | `internal/fsperm` |
 | Credentials stripped from every log line | `internal/redact` |
 | Outbound requests limited to `http(s)`, checked at connect time, redirects re-checked | `internal/netguard` |
-| Saved credentials only ever sent to the site they were saved for, or to the new address its definition gives when it moves | `internal/api/{qui,prowlarr,jackett}.go` |
+| Saved credentials only ever sent to the site they were saved for, or to the new address its definition gives when it moves | `internal/api/{qui,qbittorrent,prowlarr,jackett}.go` |
 | Cross-site requests blocked | `internal/api/security.go` |
 | Hostname check against DNS rebinding | `internal/api/hostguard.go` |
 | bcrypt passwords (cost 12, 12-character minimum); TOTP with single-use recovery codes; 15-minute lockout after 5 failed attempts, shared by every endpoint that checks the password | `internal/api/{auth,totp}.go` |
@@ -99,7 +99,7 @@ and never runs it or renders it as HTML. Worst case is wrong numbers.
 
 **Where Yata is allowed to send requests.** Trackers are wherever you said they
 are — including a LAN or Tailscale address, since some people reach trackers
-that way. Prowlarr, Jackett and qui are normally on `localhost` or the LAN, so
+that way. Prowlarr, Jackett, qui and qBittorrent are normally on `localhost` or the LAN, so
 those are allowed too. A tracker *definition's* own API address is held to the
 public internet only: definitions are contributed data, and a tracker's API is
 never inside your network. Link-local addresses (where cloud instance metadata

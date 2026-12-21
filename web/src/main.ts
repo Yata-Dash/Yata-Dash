@@ -16,6 +16,7 @@ import { gridFilterStale, renderGrid, renderCard, setGridRerender } from './view
 import { renderFilterBar, setFilterRerender } from './views/filterBar';
 import { renderAggCards } from './views/aggCards';
 import { renderQuiBars, refreshQuiStats, renderQUIInstanceChecklist } from './components/qui';
+import { initQBittorrent } from './components/qbittorrent';
 import { initAlertsPanel, refreshAlertCount } from './components/alertsPanel';
 import { toast } from './components/toast';
 import { openColCustomizer, toggleColVisible } from './components/cols';
@@ -1106,6 +1107,11 @@ registerActions('change', {
   modalOnAutoIntervalChange: () => panel.modalOnAutoIntervalChange(),
   setLoginWarnVisible: el => { void setLoginWarnVisible((el as HTMLInputElement).checked); },
 });
+initQBittorrent({
+  toast, loadSettings,
+  patchSettings: changes => settingsPage.patchSettingsNow(changes),
+  refreshBars: () => { renderQuiBars(state.appSettings, state.quiInstancesMeta); void refreshQui(); },
+});
 registerActions('keydown', {
   createApiTokenOnEnter: (_el, e) => { if (isEnter(e)) { e.preventDefault(); void tokensTab.createApiToken(); } },
   addAllowedHostOnEnter: (_el, e) => { if (isEnter(e)) { e.preventDefault(); void settingsPage.addAllowedHost(); } },
@@ -1264,7 +1270,7 @@ const settingsDeps = () => ({
   applyQuiInstances: (ids: number[]) => { state.appSettings.qui_enabled_instances = ids; renderQuiBars(state.appSettings, state.quiInstancesMeta); void refreshQui(); },
   applyFavicon: (on: boolean) => { state.appSettings.show_favicons = on; renderTable(); renderGridFull(); },
   applyNameMode: (mode: string) => { state.appSettings.tracker_name_mode = mode; renderTable(); renderGridFull(); },
-  applyQuiBarsVisible: (on: boolean) => { state.appSettings.qui_bars_visible = on; renderQuiBars(state.appSettings, state.quiInstancesMeta); },
+  applyBarVisible: (key: 'qui_bars_visible' | 'qbittorrent_bar_visible', on: boolean) => { state.appSettings[key] = on; renderQuiBars(state.appSettings, state.quiInstancesMeta); void refreshQui(); },
   applyStatSources: (on: boolean) => { state.appSettings.show_stat_sources = on; renderTable(); renderGridFull(); },
   rescheduleTimers,
   toast,

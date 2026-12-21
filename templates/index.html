@@ -204,7 +204,7 @@
       </div>
 
 
-      <!-- QUI Live Stats Bars — dynamically rendered by JS per enabled instance -->
+      <!-- Torrent client bars, drawn by components/qui.ts -->
       <div id="qui-bars-grid"></div>
       <!-- Filters, shared with the table — built by views/filterBar.ts -->
       <div class="dash-filters" id="grid-filters" role="group" aria-label="Filter trackers"></div>
@@ -265,7 +265,7 @@
       </div>
 
 
-      <!-- QUI Live Stats Bars — dynamically rendered by JS per enabled instance -->
+      <!-- Torrent client bars, drawn by components/qui.ts -->
       <div id="qui-bars-table"></div>
       <div class="dash-filters" id="table-filters" role="group" aria-label="Filter trackers"></div>
       <div class="section-card" style="margin-bottom:0">
@@ -1252,10 +1252,55 @@
                       </div>
                     </div>
                   </div>
+                </div><!-- /s-qui-options -->
+              </div>
 
+              <div class="set-card">
+                <div class="set-card-head">
+                  <button type="button" class="toggle-track" id="s-qbit-bar-track" data-switch role="switch" title="Show the qBittorrent bar on the dashboard" aria-label="Show the qBittorrent bar on the dashboard" aria-checked="false"><span class="toggle-thumb"></span></button>
+                  <span class="set-card-name">qBittorrent</span>
+                  <span class="set-card-meta">Read directly, if you don&rsquo;t use qui</span>
+                </div>
+                <!-- Saved by Connect, never while typing: a few wrong logins
+                     make qBittorrent block Yata's address. -->
+                <div class="set-card-body" data-no-autosave>
+                  <div class="set-card-cols">
+                    <div class="set-stack">
+                      <div class="form-group">
+                        <label class="form-label" for="s-qbit-url">Web UI address</label>
+                        <input class="form-input" type="url" id="s-qbit-url" placeholder="http://localhost:8080" data-keydown="connectQBittorrentOnEnter"/>
+                        <span class="form-hint">qBittorrent &rarr; Options &rarr; Web UI. Works with VueTorrent and other web UIs too.</span>
+                      </div>
+                      <div class="form-group" style="margin-bottom:0">
+                        <label class="form-label" for="s-qbit-user">Username</label>
+                        <input class="form-input" type="text" id="s-qbit-user" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" data-keydown="connectQBittorrentOnEnter"/>
+                      </div>
+                    </div>
+                    <div class="set-stack">
+                      <div class="form-group">
+                        <label class="form-label" for="s-qbit-pass">Password or API key</label>
+                        <input class="form-input" type="password" id="s-qbit-pass" autocomplete="new-password" data-lpignore="true" data-1p-ignore data-form-type="other" data-keydown="connectQBittorrentOnEnter"/>
+                        <span class="form-hint">An API key (qBittorrent 5.2 and later) needs no username.</span>
+                      </div>
+                      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                        <button type="button" class="btn btn-primary btn-sm" id="s-qbit-connect" data-click="connectQBittorrent">Connect</button>
+                        <button type="button" class="btn btn-ghost btn-sm" id="s-qbit-disconnect" data-click="disconnectQBittorrent" style="display:none">Disconnect</button>
+                      </div>
+                      <div class="form-hint" id="s-qbit-status" role="status" style="margin-top:8px"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="set-card">
+                <div class="set-card-head">
+                  <span class="set-card-name">From your torrents</span>
+                  <span class="set-card-meta">What Yata works out from the torrent clients above</span>
+                </div>
+                <div class="set-card-body">
                   <div class="set-card-row">
                     <div class="form-group" style="margin-bottom:0">
-                      <label class="form-label" for="s-qui-refresh">Refresh</label>
+                      <label class="form-label" for="s-qui-refresh">Dashboard bar refresh</label>
                       <div style="display:flex;align-items:center;gap:8px">
                         <input class="form-input" type="number" id="s-qui-refresh" min="1" style="width:100px"
                           placeholder="10" data-input="clamp"/>
@@ -1265,12 +1310,12 @@
                     </div>
                     <div class="form-group" style="margin-bottom:0">
                       <label class="form-label" for="s-qui-seedsize-mode">Seed size fallback
-                        <i class="set-info" role="img" title="qui totals the size of the torrents you're seeding on each tracker, across the instances above. The tracker's own API is the truth and always wins — multi-client and seedbox setups undercount — so Prefer only ever beats a profile scrape. Missing fills in only where nothing else has a value." aria-label="qui totals the size of the torrents you're seeding on each tracker, across the instances above. The tracker's own API always wins, so Prefer only ever beats a profile scrape. Missing fills in only where nothing else has a value."></i>
+                        <i class="set-info" role="img" title="The total size of the torrents you're seeding on each tracker, in the clients above. The tracker's own API is the truth and always wins — clients Yata can't see undercount it — so Prefer only ever beats a profile scrape. Missing fills in only where nothing else has a value." aria-label="The total size of the torrents you're seeding on each tracker, in the clients above. The tracker's own API always wins, so Prefer only ever beats a profile scrape. Missing fills in only where nothing else has a value."></i>
                       </label>
                       <select class="form-input" id="s-qui-seedsize-mode" style="width:auto;align-self:flex-start;padding:4px 8px">
-                        <option value="off">Don&rsquo;t use qui seed size</option>
+                        <option value="off">Don&rsquo;t use it</option>
                         <option value="missing">Only fill in missing data</option>
-                        <option value="prefer">Prefer qui over scrapes</option>
+                        <option value="prefer">Prefer it over scrapes</option>
                       </select>
                       <span class="form-hint">Never overrides a tracker&rsquo;s own API.</span>
                     </div>
@@ -1278,13 +1323,13 @@
                   <div class="set-card-row">
                     <div class="form-group" style="margin-bottom:0">
                       <label class="set-toggle" style="margin-bottom:0"><button type="button" class="toggle-track" id="s-qui-seed-time-track" data-switch role="switch" aria-checked="false" aria-describedby="s-qui-seed-time-hint"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Estimate average seed time</span></label>
-                      <span class="form-hint" id="s-qui-seed-time-hint" style="color:var(--amber)">Only an estimate, and likely higher than the tracker&rsquo;s own figure: qui can&rsquo;t count torrents you&rsquo;ve removed. Used only where a tracker doesn&rsquo;t report one, and never to say you&rsquo;ve reached a rank.</span>
+                      <span class="form-hint" id="s-qui-seed-time-hint" style="color:var(--amber)">Only an estimate, and likely higher than the tracker&rsquo;s own figure: torrents you&rsquo;ve removed can&rsquo;t be counted. Used only where a tracker doesn&rsquo;t report one, and never to say you&rsquo;ve reached a rank.</span>
                     </div>
                   </div>
                   <div class="set-card-row">
-                    <label class="set-toggle" style="margin-bottom:0"><button type="button" class="toggle-track" id="s-qui-alerts-track" data-switch role="switch" aria-checked="false"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Count problem torrents, and those that still need seeding</span><i class="set-info" role="img" title="Counts each tracker's unregistered, tracker-down, tracker-error and errored torrents on each refresh, and those you haven't seeded for as long as it asks, for alert rules such as &ldquo;unregistered torrents &gt; 0&rdquo;. Those that still need seeding show in the qui bar; nothing is shown on cards." aria-label="Counts each tracker's unregistered, tracker-down, tracker-error and errored torrents on each refresh, and those you haven't seeded for as long as it asks, for alert rules. Those that still need seeding show in the qui bar."></i></label>
+                    <label class="set-toggle" style="margin-bottom:0"><button type="button" class="toggle-track" id="s-qui-alerts-track" data-switch role="switch" aria-checked="false"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Count problem torrents, and those that still need seeding</span><i class="set-info" role="img" title="Counts each tracker's unregistered, tracker-down, tracker-error and errored torrents on each refresh, and those you haven't seeded for as long as it asks, for alert rules such as &ldquo;unregistered torrents &gt; 0&rdquo;. Those that still need seeding show in the bar; nothing is shown on cards. A qBittorrent read directly needs to be 5.1 or later for all but the errored ones." aria-label="Counts each tracker's unregistered, tracker-down, tracker-error and errored torrents on each refresh, and those you haven't seeded for as long as it asks, for alert rules. Those that still need seeding show in the bar. A qBittorrent read directly needs to be 5.1 or later for all but the errored ones."></i></label>
                   </div>
-                </div><!-- /s-qui-options -->
+                </div>
               </div>
             </div>
 
