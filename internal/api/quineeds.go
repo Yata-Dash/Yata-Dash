@@ -53,21 +53,21 @@ func (n *quiInstanceNeed) add(tracker string, o quiNeed) {
 // pass brings it back after a restart.
 type quiNeedCache struct {
 	mu         sync.Mutex
-	byInstance map[int]quiInstanceNeed
+	byInstance map[string]quiInstanceNeed // by torrentSource id
 }
 
-func (c *quiNeedCache) get(id int) (quiInstanceNeed, bool) {
+func (c *quiNeedCache) get(id string) (quiInstanceNeed, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	n, ok := c.byInstance[id]
 	return n, ok
 }
 
-func (c *quiNeedCache) set(id int, n quiInstanceNeed) {
+func (c *quiNeedCache) set(id string, n quiInstanceNeed) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.byInstance == nil {
-		c.byInstance = map[int]quiInstanceNeed{}
+		c.byInstance = map[string]quiInstanceNeed{}
 	}
 	c.byInstance[id] = n
 }
