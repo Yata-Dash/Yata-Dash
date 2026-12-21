@@ -391,6 +391,31 @@ func TestOptedOutTrackerCannotBeChanged(t *testing.T) {
 	}
 }
 
+// TestImportKeepsAnOptedOutTrackerWhereItIs: an import can't do what the form
+// can't, give an opted-out tracker another address and so show its stats.
+// Restoring it where it was, or leaving it out, still works.
+func TestImportKeepsAnOptedOutTrackerWhereItIs(t *testing.T) {
+	d := optOutDeps(t, harborAndPier)
+	importing := func(url string) *httptest.ResponseRecorder {
+		return postJSON(t, NewRouter(d), "/api/config/import", `{"settings":{},"trackers":[
+			{"id":"on1","name":"OnSite","url":"https://onsite.invalid","type":"unit3d","enabled":true},
+			{"id":"gone1","url":"`+url+`","type":"unit3d","enabled":true}]}`)
+	}
+	rec := importing("https://allowed.invalid")
+	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "tracker_opted_out") || !strings.Contains(rec.Body.String(), "Quiet Harbor") {
+		t.Fatalf("import moving gone1 = %d %s, want 403 tracker_opted_out naming Quiet Harbor", rec.Code, rec.Body)
+	}
+	if got, _ := d.Cfg.Tracker("gone1"); got.URL != "https://quietharbor.invalid" {
+		t.Errorf("gone1 moved all the same: %+v", got)
+	}
+	if _, kept := d.Cfg.Tracker("hand1"); !kept {
+		t.Error("the refused import replaced the config all the same")
+	}
+	if rec := importing("https://quietharbor.invalid/"); rec.Code != http.StatusOK {
+		t.Errorf("import keeping gone1 where it is = %d %s, want 200", rec.Code, rec.Body)
+	}
+}
+
 // slowBody is a request body that takes long enough to arrive for something
 // else to happen first.
 type slowBody struct {

@@ -26,7 +26,7 @@ func TestImportAppliesLoadMigrations(t *testing.T) {
 			"seeded_default_rules": true
 		}
 	}`
-	if err := m.Import([]byte(raw)); err != nil {
+	if err := m.Import([]byte(raw), nil); err != nil {
 		t.Fatalf("Import: %v", err)
 	}
 	if got := m.Trackers()[0].Type; got != "gazelle_antneb" {
@@ -61,7 +61,7 @@ func TestImportOfOlderExportGetsOnlyMissingBatches(t *testing.T) {
 		"trackers": [],
 		"notifications": {"destinations": [], "rules": [], "seed_version": 4, "seeded_default_rules": true}
 	}`
-	if err := m.Import([]byte(raw)); err != nil {
+	if err := m.Import([]byte(raw), nil); err != nil {
 		t.Fatalf("Import: %v", err)
 	}
 	n := m.Notifications()

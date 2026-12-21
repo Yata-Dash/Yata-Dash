@@ -158,8 +158,10 @@ func validateTrackerIDs(trackers []models.Tracker) error {
 
 // Import replaces the entire config with the supplied JSON. The current config
 // is backed up first (safety net for this destructive action). The raw JSON
-// must contain a "settings" object to be accepted as a Yata config.
-func (m *Manager) Import(data []byte) error {
+// must contain a "settings" object to be accepted as a Yata config. check, if
+// not nil, sees the trackers being replaced and those arriving, under the same
+// lock as the swap; its error refuses the import and nothing changes.
+func (m *Manager) Import(data []byte, check func(current, incoming []models.Tracker) error) error {
 	// Sanity check: reject arbitrary JSON that isn't a Yata config.
 	var probe map[string]json.RawMessage
 	if err := json.Unmarshal(data, &probe); err != nil {
@@ -191,6 +193,11 @@ func (m *Manager) Import(data []byte) error {
 
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if check != nil {
+		if err := check(m.cfg.Trackers, incoming.Trackers); err != nil {
+			return err
+		}
+	}
 	// An import with no digest send history keeps the live one; a LastSentAt
 	// of 0 would make this week's digest due again at once.
 	if incoming.Notifications.Digest.LastSentAt == 0 {

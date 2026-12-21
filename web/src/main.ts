@@ -22,6 +22,7 @@ import { openColCustomizer, toggleColVisible } from './components/cols';
 import { initTargetsPopover, openTargetsPopover, closeTargetsPopover } from './components/targetsPopover';
 import { loadColPrefs, resetColPrefs, setScrapeStatus, scrapeStatus } from './state';
 import { errLabel } from './utils/format';
+import { importOptOutMessage } from './utils/optout';
 import * as trackersTab from './components/trackersTab';
 import * as logsTab from './components/logs';
 import * as alertsTab from './components/alertsTab';
@@ -898,7 +899,8 @@ async function importConfigFile(input: HTMLInputElement) {
     renderTable();
     if (isSettingsRoute()) await initSettingsPage();
   } else {
-    toast(`Import failed: ${errLabel((data as any)?.error ?? 'invalid config')}`, 'error');
+    const entry = data?.opt_out;
+    toast(entry ? importOptOutMessage(entry) : `Import failed: ${errLabel((data as any)?.error ?? 'invalid config')}`, 'error');
   }
 }
 

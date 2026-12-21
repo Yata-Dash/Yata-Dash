@@ -33,3 +33,9 @@ export function optOutMessage(entry: OptOutEntry): string {
   const note = entry.note ? ` ${entry.note}` : '';
   return `${entry.name} has asked not to be supported by Yata${date}.${note}`;
 }
+
+/** Why an import was refused: it gives an opted-out tracker another address,
+ *  which would show that tracker's stored stats under it. */
+export function importOptOutMessage(entry: OptOutEntry): string {
+  return `Import failed: it gives ${entry.name} another address. ${optOutMessage(entry)}`;
+}

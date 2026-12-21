@@ -4,7 +4,7 @@ import type {
   AlertRule, AlertsResponse, ApiTokenInfo, AppSettings, AuthStatus, BackupsResponse, DefsPayload, DefsReloadResult,
   DetectTypeResponse, DryRunResult,
   HistorySeriesResponse,
-  LogsResponse, NotificationConfig, NotificationsPatch, NotifyDestination, PathwayFromResponse, PathwayPathsResponse, PathwayPinnedResponse,
+  LogsResponse, NotificationConfig, NotificationsPatch, NotifyDestination, OptOutEntry, PathwayFromResponse, PathwayPathsResponse, PathwayPinnedResponse,
   PathwayTargetsResponse, ProwlarrIndexer,
   ScrapeStatusMap, StatsMap, TestStatusMap, ThemeInfo, Tracker, TrackerGroupMap,
   TrackerPayload, TrackerStatsResponse, TrackerTestOverrides, TrackerTestResult, UpdateStatus,
@@ -153,7 +153,7 @@ export async function exportConfigFile(password: string, code = ''): Promise<Con
 
 /** Import a full config (raw JSON text). Backend backs up the current one first. */
 export const importConfig = (json: string) =>
-  call<{ ok: boolean; error?: string }>('/api/config/import', { method: 'POST', body: json });
+  call<{ ok: boolean; error?: string; opt_out?: OptOutEntry }>('/api/config/import', { method: 'POST', body: json });
 
 export const fetchBackups = () => call<BackupsResponse>('/api/backups');
 export const createBackup = () => call<{ ok: boolean }>('/api/backups', { method: 'POST' });
