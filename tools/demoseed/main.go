@@ -64,7 +64,9 @@ func main() {
 	if *cfgPath == "" || *dbPath == "" || *defsOut == "" {
 		log.Fatal("-config, -db and -defs are required")
 	}
-	writeDefs(*defsOut, *typesDir)
+	if err := writeDefs(*defsOut, *typesDir); err != nil {
+		log.Fatal(err)
+	}
 
 	now := time.Now()
 	flEnds := now.Add(50 * time.Hour).Unix()
@@ -272,15 +274,24 @@ func main() {
 const marker = ".demoseed"
 
 // writeDefs replaces dir with the made-up trackers and pathways data plus a
-// copy of the real platform types, and stops if any def fails to load.
-func writeDefs(dir, typesDir string) {
+// copy of the real platform types, and fails if any def fails to load. It
+// checks its inputs before touching dir and marks dir before filling it, so a
+// failed run leaves nothing, or a folder the next run may replace.
+func writeDefs(dir, typesDir string) error {
+	types, _ := filepath.Glob(filepath.Join(typesDir, "*.json"))
+	if len(types) == 0 {
+		return fmt.Errorf("no platform types in %s: run from the repo root or set -types", typesDir)
+	}
 	if entries, err := os.ReadDir(dir); err == nil && len(entries) > 0 {
 		if _, err := os.Stat(filepath.Join(dir, marker)); err != nil {
-			log.Fatalf("%s isn't a folder demoseed wrote: choose a new or empty one", dir)
+			return fmt.Errorf("%s isn't a folder demoseed wrote: choose a new or empty one", dir)
 		}
 		if err := os.RemoveAll(dir); err != nil {
-			log.Fatal(err)
+			return err
 		}
+	}
+	if err := writeFile(filepath.Join(dir, marker), nil); err != nil {
+		return err
 	}
 	err := fs.WalkDir(demoDefs, "defs", func(p string, e fs.DirEntry, err error) error {
 		if err != nil || e.IsDir() {
@@ -294,34 +305,28 @@ func writeDefs(dir, typesDir string) {
 		return writeFile(filepath.Join(dir, rel), b)
 	})
 	if err != nil {
-		log.Fatal(err)
-	}
-	types, _ := filepath.Glob(filepath.Join(typesDir, "*.json"))
-	if len(types) == 0 {
-		log.Fatalf("no platform types in %s: run from the repo root or set -types", typesDir)
+		return err
 	}
 	for _, t := range types {
 		b, err := os.ReadFile(t)
 		if err != nil {
-			log.Fatal(err)
+			return err
 		}
 		if err := writeFile(filepath.Join(dir, "types", filepath.Base(t)), b); err != nil {
-			log.Fatal(err)
+			return err
 		}
-	}
-	if err := writeFile(filepath.Join(dir, marker), nil); err != nil {
-		log.Fatal(err)
 	}
 	reg, err := defs.Load(dir)
 	if err != nil {
-		log.Fatal(err)
+		return err
 	}
 	for _, is := range reg.Issues() {
 		if !is.Warning {
-			log.Fatalf("demo def %s: %s", is.File, is.Error)
+			return fmt.Errorf("demo def %s: %s", is.File, is.Error)
 		}
 		log.Printf("demo def %s: %s", is.File, is.Error)
 	}
+	return nil
 }
 
 func writeFile(path string, b []byte) error {
