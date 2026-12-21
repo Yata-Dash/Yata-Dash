@@ -102,13 +102,7 @@ func getSummary(d *Deps) http.HandlerFunc {
 					}
 					return ""
 				}
-				num := func(field string) *float64 {
-					if v, ok := nums[field]; ok {
-						n := v
-						return &n
-					}
-					return nil
-				}
+				num := func(field string) *float64 { return numberOf(nums, field) }
 				st.Group = str("group")
 				if st.Username == "" {
 					st.Username = str("username")

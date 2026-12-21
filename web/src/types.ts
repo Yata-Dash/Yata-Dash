@@ -281,7 +281,7 @@ export interface ApiTokenInfo {
   prefix: string;       // display hint (yata_xxxxxxxx…) — never the full token
   created_at: number;   // unix seconds
   last_used_at: number; // unix seconds; 0 = never used
-  access: string[];     // what it may do: summary | highlights | history | logins
+  access: string[];     // what it may do: summary | highlights | history | standing | logins
 }
 
 /** One tracker/field line from GET /api/history/series. */

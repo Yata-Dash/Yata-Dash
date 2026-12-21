@@ -33,9 +33,11 @@ which **Change access** edits without replacing the token:
 | Summary | `GET /api/summary` |
 | Highlights | `GET /api/highlights` |
 | History | `GET /api/history/series` |
+| Standing | `GET /api/standing` |
 | Record logins | `POST /api/logins` |
 
-A new token has the first three ticked.
+A new token has all but the last ticked. One made before a permission existed
+doesn't have it: tick it with **Change access**.
 
 Send the token with every request, one of three ways (in order of preference):
 
@@ -222,6 +224,73 @@ The response also has `events` (rank changes, and a tracker going down or coming
 back) and `outages`: each stretch (`from`, `to`, `reason`) in which a tracker
 couldn't be reached, so nothing was recorded.
 
+### `GET /api/standing` — for apps that help you download
+
+Where your account stands on each tracker, and what that is measured against:
+your rank and what it gives, and the tracker's own rules. Facts only; what makes
+a good download is for your app to say. One call is enough, with no copy of
+Yata's definitions to keep.
+
+```json
+{
+  "generated_at": 1783958400,
+  "trackers": [
+    {
+      "id": "71bf71f14e7e02c3",
+      "name": "Example",
+      "abbr": "EX",
+      "hosts": ["tracker.example", "mirror.example"],
+      "status": "ok",
+      "updated_at": 1783958100,
+      "uploaded_gib": 10240,
+      "downloaded_gib": 8192,
+      "ratio": 1.25,
+      "buffer_gib": 17408,
+      "seed_size_gib": 4300,
+      "uploaded_gib_per_day": 12.5,
+      "rank": {
+        "name": "Dolphin",
+        "min_ratio": 1,
+        "perks": { "freeleech": 100, "hnr_immune": true }
+      },
+      "rules": { "min_ratio": 0.4, "min_seed_days": 3 }
+    }
+  ]
+}
+```
+
+**A field that isn't there means Yata doesn't know.** Never read it as "no" or
+"none". Many trackers publish only part of what a rank gives, so a rank without
+`freeleech` may still have it.
+
+| Field | Meaning |
+|---|---|
+| `hosts` | Every domain the tracker is known by, without `www.`. Match an indexer, a result or a torrent's announce address by host, subdomains included. |
+| `status`, `error_kind`, `updated_at`, `*_gib`, `ratio` | As in `/api/summary`. `ratio` is left out when nothing has been downloaded. |
+| `uploaded_gib_per_day` | Your average over the last two weeks. |
+| `rank.min_ratio` | The ratio your rank asks for. Not every tracker takes a rank back when you fall under it. |
+| `rank.perks.freeleech` | The percent of every download that isn't counted, `100` for all of it. When a release is discounted too, use the better of the two; don't add them. |
+| `rank.perks.upload_multiplier` | How many times each upload counts: `2` for double upload. |
+| `rank.perks.hnr_immune` | No *automatic* hit and run warnings. The seeding rule still stands. |
+| `rules.min_ratio` | The ratio you have to keep: the one the tracker reports for your account where it does, else its general rule. |
+| `rules.ratioless` | The tracker asks for no ratio. |
+| `rules.min_seed_*`, `rules.max_seed_days` | How long to seed each torrent. `min_seed_days_episode` and `min_seed_days_season` come first where a tracker has them, then `min_seed_hours`, then `min_seed_days`. Add `min_seed_hours_per_gib` for each GiB of the torrent above `min_seed_hours_over_gib`; `max_seed_days` is the most it comes to. |
+| `rules.seed_exempt_ratio` | A torrent at this ratio no longer has to be seeded. |
+
+How much you can still download before reaching a ratio, only where that ratio is
+above 0:
+
+```
+uploaded_gib / rules.min_ratio - downloaded_gib
+```
+
+Use this rather than `buffer_gib`, which each tracker works out in its own way.
+Many trackers report sizes rounded to two decimals, so a total in TiB can be
+5 GiB out: leave a margin near the limit.
+
+Fields may still be added or changed here until other apps rely on this endpoint.
+After that it will only gain fields.
+
 ### `POST /api/logins` — record a login
 
 Marks you as logged in to a tracker now, like the button on its page, for
@@ -343,7 +412,8 @@ query on `totals.issues` > 0 in tools that support it).
 - Tokens are stored **hashed** (SHA-256) in Yata's database; the plaintext
   exists only in the creation response. `config.json` never contains tokens.
 - The most a token can be given is `/api/summary`, `/api/highlights`,
-  `/api/history/series` and `/api/logins` (plus the public `/api/version`).
+  `/api/history/series`, `/api/standing` and `/api/logins` (plus the public
+  `/api/version`).
   Everything else — trackers, settings, config export, scraping — rejects
   tokens and requires the login session.
 - Revocation is immediate.

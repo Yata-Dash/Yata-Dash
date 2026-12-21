@@ -397,6 +397,12 @@ func trackerWarnings(td TrackerDef) []string {
 	return appendIdentifyWarning(out, td.Scrape.Identify)
 }
 
+// HasFact reports whether the perk says something an app can rely on: a kind
+// this Yata knows, with a value that fits it.
+func (p GroupPerk) HasFact() bool {
+	return p.Kind != "" && p.kindFault() == ""
+}
+
 // kindFault says what is wrong with a perk's kind and value; "" = nothing.
 func (p GroupPerk) kindFault() string {
 	switch p.Kind {

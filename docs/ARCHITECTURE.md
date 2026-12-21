@@ -256,8 +256,8 @@ The detail is in [SECURITY.md](SECURITY.md). In the code:
 
 - **Inbound:** `hostGuard` (allowed hostnames), `blockCrossSite` (rejects
   cross-site state changes), `requireAuth` / `requireAuthOrToken`. A token reaches
-  only those of `/summary`, `/highlights`, `/history/series` (read-only) and
-  `/logins` (records a login) that it was given.
+  only those of `/summary`, `/highlights`, `/history/series`, `/standing`
+  (read-only) and `/logins` (records a login) that it was given.
 - **Outbound:** `netguard` limits where server-side requests may go;
   `ident` sets how Yata identifies itself to trackers.
 - **At rest and in logs:** `fsperm` keeps state files owner-only; `redact`
