@@ -154,7 +154,7 @@ func quiStats(d *Deps) http.HandlerFunc {
 		}
 		// Absent while the counts are off, and until a refresh has read them.
 		var needSeeding any
-		if n, ok := d.quiNeeds.get(id); ok && set.QUIAlertsEnabled {
+		if n, ok := d.quiNeeds.get(quiSourceID(id)); ok && set.QUIAlertsEnabled {
 			needSeeding = n
 		}
 		jsonOK(w, map[string]any{

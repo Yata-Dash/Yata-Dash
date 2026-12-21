@@ -169,7 +169,7 @@ func TestQUISeedNeedIsForgottenWithItsQUI(t *testing.T) {
 		t.Fatal(err)
 	}
 	settleQUI(d, from)
-	if n, ok := d.quiNeeds.get(1); ok {
+	if n, ok := d.quiNeeds.get(quiSourceID(1)); ok {
 		t.Errorf("the old qui's count stayed: %+v", n)
 	}
 	layer, err := d.DB.Layer("t1", string(models.SourceQUI))

@@ -23,13 +23,6 @@ import (
 // qBittorrent instances, so it can undercount for multi-client or seedbox
 // setups; the tracker-reported figure is always the truth for progressions.
 
-// quiSnapshot is one instance's answer for this refresh.
-type quiSnapshot struct {
-	id       int
-	seed     *quiSeeded                  // nil = unread
-	problems map[string]quiProblemCounts // announce host → counts (alerts on only)
-}
-
 // quiMu serializes everything that writes qui layers: a refresh pass, and
 // settling them after a settings change. It is held across the pass's qui
 // requests (10 s timeout each), so a settings change waits for the pass in
@@ -78,7 +71,7 @@ func settleQUI(d *Deps, from quiConf) {
 	moved := !quiConfOf(d.Cfg.Settings()).sameSource(from)
 	written := refreshQUILocked(d, moved)
 	set := d.Cfg.Settings()
-	configured := set.QUIURL != ""
+	configured := len(torrentSources(d, set)) > 0
 	for _, t := range d.Cfg.Trackers() {
 		// After a move, only what the new qui just wrote may stay.
 		current := !moved || written[t.ID]
@@ -88,19 +81,19 @@ func settleQUI(d *Deps, from quiConf) {
 	}
 }
 
-// refreshQUI polls every enabled qui instance once and rewrites the qui stat
+// refreshQUI reads every torrent client once and rewrites the qui stat
 // layer of every enabled tracker with whatever is switched on: seed size
 // (Settings.QUISeedsizeMode), average seed time (Settings.QUISeedTimeEstimate)
 // and the per-tracker problem and still-need-seeding counts the alert rules
 // read (Settings.QUIAlertsEnabled). One writer, because the layer is
 // replaced wholesale — two independent halves would each wipe the other's
-// fields. No-op when neither is on or qui isn't configured. Errors are logged
+// fields. No-op when neither is on or no client is set up. Errors are logged
 // and skipped: qui being down must never disturb a refresh cycle.
 //
 // Absence is the honest answer whenever qui cannot be read: a rule on
 // qui_unregistered must go quiet then, not read 0 and announce "all clear".
-// So counts are written only when EVERY instance answered — a floor from the
-// instances that did would under-report exactly when the user most needs the
+// So counts are written only when EVERY client answered — a floor from those
+// that did would under-report exactly when the user most needs the
 // number — and the previous counts are carried across otherwise.
 func refreshQUI(d *Deps) {
 	quiMu.Lock()
@@ -119,55 +112,32 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 	if fresh || !alertsOn {
 		d.quiNeeds.clear()
 	}
-	if (!seedOn && !timeOn && !alertsOn) || set.QUIURL == "" {
+	sources := torrentSources(d, set)
+	if (!seedOn && !timeOn && !alertsOn) || len(sources) == 0 {
 		return nil
-	}
-	instances := set.QUIEnabledInstances
-	if len(instances) == 0 {
-		instances = []int{1}
 	}
 
 	// Each torrent is counted once, under the host it announces to, so a
-	// tracker's hosts add up, within an instance and across them.
-	var snaps []quiSnapshot
+	// tracker's hosts add up, within a client and across them.
+	var snaps []*clientSnapshot
 	truncated := false
-	problemsComplete := alertsOn // false once any instance's problem fetch fails
-	for _, id := range instances {
-		first, err := quiTorrentsPage(set.QUIURL, set.QUIAPIKey, id, 0, quiPageSize)
-		if err != nil {
-			d.logDebugf("qui: instance %d fetch failed: %v", id, err)
+	problemsComplete := alertsOn // false once any client's problem counts are unread
+	for _, src := range sources {
+		snap := src.read(alertsOn)
+		if snap == nil {
 			continue
 		}
-		snap := quiSnapshot{id: id}
-		// Warn, not debug: this failing silently is how a qui upgrade left
-		// every seed size blank without a word in the log.
-		if torrents, err := quiAllTorrents(set.QUIURL, set.QUIAPIKey, id, first); err != nil {
-			d.logWarnf("qui: instance %d torrents unavailable: %v", id, err)
-		} else {
-			snap.seed = quiSeededBy(torrents)
-		}
-		if alertsOn {
-			// A failed problem fetch does not unsay the counts fetch that
-			// just succeeded: the seed snapshot is kept, and only the problem
-			// counts are treated as unread this pass.
-			problems, trunc, err := fetchQUIProblems(set.QUIURL, set.QUIAPIKey, id, first.Counts.Status)
-			if err != nil {
-				d.logDebugf("qui: instance %d problem counts failed: %v", id, err)
-				problemsComplete = false
-			} else {
-				snap.problems = problems
-				truncated = truncated || trunc
-			}
-		}
+		problemsComplete = problemsComplete && snap.problems != nil
+		truncated = truncated || snap.truncated
 		snaps = append(snaps, snap)
 	}
 	if len(snaps) == 0 {
-		return nil // qui unreachable — keep whatever layers exist rather than wiping
+		return nil // none answered — keep whatever layers exist rather than wiping
 	}
-	// If some (but not all) instances failed, a tracker legitimately seeding
-	// only on a down instance would otherwise read as total==0 and get its
-	// layer wiped. Treat that case as unknown rather than confirmed-empty.
-	partial := len(snaps) < len(instances)
+	// If some (but not all) clients failed, a tracker legitimately seeding
+	// only on a down one would otherwise read as total==0 and get its layer
+	// wiped. Treat that case as unknown rather than confirmed-empty.
+	partial := len(snaps) < len(sources)
 	problemsComplete = problemsComplete && !partial
 	if truncated {
 		d.logWarnf("qui: more than %d torrents in a problem class — counts are a floor", quiProblemLimit)
@@ -184,8 +154,8 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 	}
 	seedHosts := quiSeedHosts(d, groups)
 
-	needs := map[int]*quiInstanceNeed{}
-	loading := map[int]bool{} // instances whose needs aren't all known yet
+	needs := map[string]*quiInstanceNeed{}
+	loading := map[string]bool{} // clients whose needs aren't all known yet
 	for _, snap := range snaps {
 		if snap.seed != nil {
 			needs[snap.id] = &quiInstanceNeed{}
@@ -230,7 +200,7 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 		}
 		if seedOn {
 			if seedPartial {
-				unsure = 1 << 60 // an instance is down or unreadable: it could hold anything
+				unsure = 1 << 60 // a client is down or unreadable: it could hold anything
 			}
 			old, had := existing["seed_size"]
 			switch {
@@ -241,7 +211,7 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 			case total > 0:
 				layer["seed_size"] = parse.BytesToSize(total)
 			}
-			// else: every instance answered and none has it — cleared.
+			// else: every client answered and none has it — cleared.
 		}
 
 		if alertsOn {
@@ -309,7 +279,7 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 			}
 		}
 	}
-	d.logDebugf("qui: refreshed from %d instance(s)", len(snaps))
+	d.logDebugf("qui: refreshed from %d torrent client(s)", len(snaps))
 	return written
 }
 
