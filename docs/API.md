@@ -227,8 +227,8 @@ couldn't be reached, so nothing was recorded.
 ### `GET /api/standing` — for apps that help you download
 
 Where your account stands on each tracker, and what that is measured against:
-your rank and what it gives, and the tracker's own rules. Facts only; what makes
-a good download is for your app to say. One call is enough, with no copy of
+your rank and what it gives, the tracker's own rules, and what your goal still
+needs. Facts only; what makes a good download is for your app to say. One call is enough, with no copy of
 Yata's definitions to keep.
 
 ```json
@@ -253,7 +253,21 @@ Yata's definitions to keep.
         "min_ratio": 1,
         "perks": { "freeleech": 100, "hnr_immune": true }
       },
-      "rules": { "min_ratio": 0.4, "min_seed_days": 3 }
+      "rules": { "min_ratio": 0.4, "min_seed_days": 3 },
+      "goal": {
+        "rank": "Whale",
+        "source": "target_group",
+        "met": 1,
+        "total": 3,
+        "requirements": [
+          { "field": "ratio", "label": "Ratio", "unit": "ratio", "current": 1.25, "target": 1, "met": true },
+          { "field": "avg_seed_time", "label": "Avg Seed Time", "unit": "seconds", "current": null, "target": 2592000, "met": false }
+        ],
+        "any_of": [
+          [{ "field": "uploaded", "label": "Uploaded", "unit": "GiB", "current": 10240, "target": 25600, "met": false }],
+          [{ "field": "seed_size", "label": "Seed Size", "unit": "GiB", "current": 4300, "target": 6144, "met": false }]
+        ]
+      }
     }
   ]
 }
@@ -261,21 +275,37 @@ Yata's definitions to keep.
 
 **A field that isn't there means Yata doesn't know.** Never read it as "no" or
 "none". Many trackers publish only part of what a rank gives, so a rank without
-`freeleech` may still have it.
+`freeleech` may still have it. A tracker whose staff asked Yata to leave it out
+isn't listed at all.
 
 | Field | Meaning |
 |---|---|
 | `hosts` | Every domain the tracker is known by, without `www.`. Match an indexer, a result or a torrent's announce address by host, subdomains included. |
 | `status`, `error_kind`, `updated_at`, `*_gib`, `ratio` | As in `/api/summary`. `ratio` is left out when nothing has been downloaded. |
 | `uploaded_gib_per_day` | Your average over the last two weeks. |
+| `rank.name` | The rank you hold. One Yata has no details of is sent with its name alone. |
 | `rank.min_ratio` | The ratio your rank asks for. Not every tracker takes a rank back when you fall under it. |
 | `rank.perks.freeleech` | The percent of every download that isn't counted, `100` for all of it. When a release is discounted too, use the better of the two; don't add them. |
 | `rank.perks.upload_multiplier` | How many times each upload counts: `2` for double upload. |
 | `rank.perks.hnr_immune` | No *automatic* hit and run warnings. The seeding rule still stands. |
 | `rules.min_ratio` | The ratio you have to keep: the one the tracker reports for your account where it does, else its general rule. |
-| `rules.ratioless` | The tracker asks for no ratio. |
+| `rules.ratioless` | The tracker asks for no ratio. Never sent together with `rules.min_ratio`. |
 | `rules.min_seed_*`, `rules.max_seed_days` | How long to seed each torrent. `min_seed_days_episode` and `min_seed_days_season` come first where a tracker has them, then `min_seed_hours`, then `min_seed_days`. Add `min_seed_hours_per_gib` for each GiB of the torrent above `min_seed_hours_over_gib`; `max_seed_days` is the most it comes to. |
 | `rules.seed_exempt_ratio` | A torrent at this ratio no longer has to be seeded. |
+| `goal` | What you are working toward. Left out when there is nothing to reach, or nothing Yata can measure. |
+| `goal.source` | `target_group`: the rank you chose. `targets`: targets you typed in, so there is no `rank`. `next_rank`: you chose nothing, so it is the next rank you haven't earned yet, the one the Detail page's coach names. |
+| `goal.met`, `goal.total` | Requirements met, counted as in `/api/highlights`. |
+| `goal.requirements` | All of these are needed. |
+| `goal.any_of` | One of these lists is needed too, with everything in it. It counts as one requirement. |
+
+A requirement:
+
+| Field | Meaning |
+|---|---|
+| `field`, `label` | The stat, named as in `/api/history/series`, or `account_age`; and its name to show. |
+| `unit` | `GiB`, `ratio`, `seconds`, `days`, `percent` or `count`, for both numbers. |
+| `current` | `null` when there is no number: the tracker doesn't report the stat, or it is a ratio with nothing downloaded. |
+| `met` | Go by this, not by comparing the numbers: a seed time Yata estimates from qui reads high, so it never counts as met. |
 
 How much you can still download before reaching a ratio, only where that ratio is
 above 0:

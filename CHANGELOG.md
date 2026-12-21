@@ -8,7 +8,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 ### Added
 
-- **`GET /api/standing`, for apps that help you download**: your totals, your rank and what it gives, and the rules on each tracker, in one call. Tick **Standing** under Settings → Integrations → API access to give it to a token you already have.
+- **`GET /api/standing`, for apps that help you download**: your totals, your rank and what it gives, the rules, and what your goal or next rank still needs on each tracker, in one call. Tick **Standing** under Settings → Integrations → API access to give it to a token you already have.
 
 ### Changed
 

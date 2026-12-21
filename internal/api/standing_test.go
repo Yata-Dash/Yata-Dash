@@ -31,7 +31,8 @@ const harborDef = `{"schema_version":1,"key":"quietharbor","name":"Quiet Harbor"
 const driftDef = `{"schema_version":1,"key":"driftwood","name":"Driftwood","type":"unit3d","url":"https://driftwood.invalid",
 	"rules":{"ratioless":true}}`
 
-func standingDeps(t *testing.T) *Deps {
+// standingDeps serves the made-up trackers above, and any more given.
+func standingDeps(t *testing.T, more ...string) *Deps {
 	t.Helper()
 	d := testDeps(t)
 	dir := t.TempDir()
@@ -39,9 +40,17 @@ func standingDeps(t *testing.T) *Deps {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for name, body := range map[string]string{
+	files := map[string]string{
 		"types/unit3d.json": string(unit3d), "trackers/quietharbor.json": harborDef, "trackers/driftwood.json": driftDef,
-	} {
+	}
+	for _, body := range more {
+		var def struct{ Key string }
+		if err := json.Unmarshal([]byte(body), &def); err != nil {
+			t.Fatal(err)
+		}
+		files["trackers/"+def.Key+".json"] = body
+	}
+	for name, body := range files {
 		path := filepath.Join(dir, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatal(err)
@@ -133,10 +142,13 @@ func TestStandingLeavesOutTheUnknown(t *testing.T) {
 	addStanding(t, d, "nodef", "https://unknown.invalid", true, map[string]any{"group": "User", "downloaded": "0 B", "ratio": "Infinity"})
 	addStanding(t, d, "fresh", "https://driftwood.invalid", true, nil)
 	addStanding(t, d, "off", "https://quietharbor.invalid", false, map[string]any{"uploaded": "1.00 GiB"})
-	if body := getJSON(t, d, "/api/standing"); strings.Contains(body, "null") || strings.Contains(body, "false") {
-		t.Errorf("the answer says null or false: %s", body)
-	}
 	got := standingOf(t, d)
+	for id, tr := range got {
+		delete(tr, "goal") // a requirement not met yet says so
+		if body, _ := json.Marshal(tr); strings.Contains(string(body), "null") || strings.Contains(string(body), "false") {
+			t.Errorf("%s says null or false: %s", id, body)
+		}
+	}
 	for id, want := range map[string]any{
 		"label": map[string]any{"name": "Deckhand"},
 		"half":  map[string]any{"name": "Bosun", "min_ratio": 0.8, "perks": map[string]any{"freeleech": 50.0}},

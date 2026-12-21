@@ -1,8 +1,9 @@
 // standing.go — GET /api/standing: where the account stands on each tracker,
 // for apps that decide what to download, keep or seed. The numbers of the
 // summary, plus what they are measured against: the held rank with its perks,
-// and the tracker's own rules. Facts only: what makes a good download is the
-// app's to say. Stored data, like the summary; full reference in docs/API.md.
+// the tracker's own rules, and the goal (goal.go). Facts only: what makes a
+// good download is the app's to say. Stored data, like the summary; full
+// reference in docs/API.md.
 package api
 
 import (
@@ -15,7 +16,8 @@ import (
 )
 
 // standingTracker is one tracker's entry. What Yata doesn't know is left out,
-// never sent as 0 or false: a missing perk or rule means "not recorded".
+// never sent as 0 or false: a missing perk or rule means "not recorded". Only a
+// goal's requirement is there without its number, as it still applies.
 type standingTracker struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
@@ -38,6 +40,7 @@ type standingTracker struct {
 
 	Rank  *standingRank  `json:"rank,omitempty"`
 	Rules *standingRules `json:"rules,omitempty"`
+	Goal  *standingGoal  `json:"goal,omitempty"`
 }
 
 // standingRank is the rank the account holds.
@@ -113,8 +116,10 @@ func standingFor(d *Deps, t models.Tracker) standingTracker {
 	st.BufferGiB = numberOf(nums, "buffer")
 	st.SeedSizeGiB = numberOf(nums, "seed_size")
 	st.UploadedGiBPerDay = numberOf(d.Stats.GrowthRates(t.ID), "uploaded")
-	st.Rank = heldRank(mergedFieldString(merged, "group"), groupsFor(d, td, t.ID))
+	ladder := groupsFor(d, td, t.ID)
+	st.Rank = heldRank(mergedFieldString(merged, "group"), ladder)
 	st.Rules = standingRulesFor(td.Rules, requiredRatio(d, t, merged))
+	st.Goal = standingGoalFor(t, merged, ladder)
 	return st
 }
 
