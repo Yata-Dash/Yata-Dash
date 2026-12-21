@@ -1,0 +1,173 @@
+{
+  "schema_version": 1,
+  "key": "marigold",
+  "name": "Marigold",
+  "abbr": "MRG",
+  "url": "https://marigold.example",
+  "type": "unit3d",
+  "last_updated": "2026-12-21",
+  "approved_by": {
+    "name": "alice",
+    "role": "Staff",
+    "date": "2026-12-21",
+    "note": "A made-up tracker for the demo."
+  },
+  "scrape": {
+    "min_interval_minutes": 120,
+    "max_scrapes_per_day": 8
+  },
+  "rules": {
+    "min_ratio": 0.4,
+    "min_seed_days": 3,
+    "max_login_gap_days": 90
+  },
+  "invite_requirements": {
+    "min_class": "Power User",
+    "min_uploaded": "1 TiB",
+    "min_ratio": 2.0,
+    "min_age": "6M",
+    "note": "The invite forum needs Power User plus all of the above."
+  },
+  "second_rank": {
+    "field": "house",
+    "label": "House",
+    "values": [
+      {
+        "match": "Lynx",
+        "style": {
+          "color": "#ba68c8",
+          "icon": "fas fa-cat"
+        }
+      }
+    ]
+  },
+  "notes": "A made-up tracker for Yata's demo instance and screenshots: no such site exists.",
+  "groups": [
+    {
+      "name": "Wilted",
+      "style": {
+        "color": "#a1887f",
+        "icon": "fas fa-circle-dot"
+      },
+      "requirements": {
+        "description": "Ratio under 0.4: downloading is paused until it recovers."
+      }
+    },
+    {
+      "name": "Newcomer",
+      "style": {
+        "color": "#ffe082",
+        "icon": "fas fa-user"
+      },
+      "requirements": {
+        "description": "Every new account starts here."
+      },
+      "perks": [
+        {
+          "icon": "fas fa-arrow-down-short-wide text-blue",
+          "label": "DL Slots: 5"
+        }
+      ]
+    },
+    {
+      "name": "Member",
+      "style": {
+        "color": "#ffca28",
+        "icon": "fas fa-user-check"
+      },
+      "requirements": {
+        "min_uploaded": "250 GiB",
+        "min_ratio": 1.0,
+        "min_age": "1M"
+      },
+      "perks": [
+        {
+          "icon": "fas fa-arrow-down-short-wide text-blue",
+          "label": "DL Slots: 10"
+        }
+      ]
+    },
+    {
+      "name": "Power User",
+      "style": {
+        "color": "#ffa000",
+        "icon": "fas fa-sun"
+      },
+      "requirements": {
+        "min_uploaded": "2 TiB",
+        "min_ratio": 1.5,
+        "min_age": "6M",
+        "min_seedtime": "1M"
+      },
+      "perks": [
+        {
+          "icon": "fas fa-arrow-down-short-wide text-blue",
+          "label": "DL Slots: 25"
+        },
+        {
+          "icon": "fas fa-paper-plane",
+          "label": "Send invites"
+        }
+      ]
+    },
+    {
+      "name": "Elite",
+      "style": {
+        "color": "#ff6f00",
+        "icon": "fas fa-star"
+      },
+      "requirements": {
+        "min_uploaded": "10 TiB",
+        "min_ratio": 2.0,
+        "min_age": "1Y",
+        "min_seedtime": "2M"
+      },
+      "perks": [
+        {
+          "icon": "fas fa-arrow-down-short-wide text-blue",
+          "label": "DL Slots: 50"
+        },
+        {
+          "icon": "fas fa-paper-plane",
+          "label": "Send invites"
+        },
+        {
+          "icon": "fas fa-ticket",
+          "label": "4 freeleech tokens a month"
+        }
+      ]
+    },
+    {
+      "name": "Legend",
+      "style": {
+        "color": "#e65100",
+        "icon": "fas fa-trophy",
+        "sparkle": true
+      },
+      "requirements": {
+        "min_uploaded": "50 TiB",
+        "min_ratio": 3.0,
+        "min_age": "3Y",
+        "min_seedtime": "6M"
+      },
+      "perks": [
+        {
+          "icon": "fas fa-arrow-down-short-wide text-blue",
+          "label": "DL Slots: ∞"
+        },
+        {
+          "icon": "fas fa-paper-plane",
+          "label": "Send invites"
+        },
+        {
+          "icon": "fas fa-ticket",
+          "label": "10 freeleech tokens a month"
+        },
+        {
+          "icon": "fas fa-shield-halved",
+          "label": "Immune to hit and runs"
+        }
+      ]
+    }
+  ]
+}

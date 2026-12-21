@@ -5,7 +5,13 @@
   "abbr": "PG",
   "url": "https://peergarden.org",
   "type": "traxary",
-  "last_updated": "2026-12-16",
+  "last_updated": "2026-12-19",
+  "approved_by": {
+    "name": "PeerGarden",
+    "role": "Staff",
+    "date": "2026-12-19",
+    "note": "API only."
+  },
   "notes": "TESTING: traxary serves its own ladder from /api/user/groups. The upload groups' colour and icon are from the site's Groups & roles page (December 2026): all seven share them.",
   "rules": {
     "min_ratio": 0.4,

@@ -71,15 +71,11 @@ func TestShippedDefsLoadClean(t *testing.T) {
 	}
 }
 
-// TestShippedDefsResolveTheirFetcher checks that each def dispatches to the
-// fetcher it was written for. This is deliberately the ONLY per-tracker
-// assertion here: it tests the type→kind WIRING (which breaks silently and
-// sends real requests to the wrong endpoint), not the defs' data. Restating
-// group counts, colours or ladder order in Go would just mean every routine
-// def edit also breaks a test, without catching anything a load issue or a
-// fetch test wouldn't.
 // TestShippedDefsScrapeOnlyWhenApproved: a shipped def scrapes only once its
 // tracker's staff have approved Yata (approved_by); every other def is API only.
+// ResolveScrape locks an unapproved def out whatever it says, so the def's own
+// data is checked too (its type, its scrape block, or its retirement): an
+// unapproved def must say so itself, not lean on the lock.
 func TestShippedDefsScrapeOnlyWhenApproved(t *testing.T) {
 	r, err := Load("../../defs")
 	if err != nil {
@@ -90,11 +86,26 @@ func TestShippedDefsScrapeOnlyWhenApproved(t *testing.T) {
 			continue
 		}
 		if rs := r.ResolveScrape(d.URL, d.Type); !rs.DisableScraping && !rs.SkipHTMLScrape {
-			t.Errorf("trackers/%s can scrape without an approval: add \"scrape\": {\"disable_scraping\": true}", d.Key)
+			t.Errorf("trackers/%s can scrape without an approval", d.Key)
+		}
+		own := ResolvedScrape{Labels: map[string]string{}}
+		if tt, ok := r.Type(d.Type); ok {
+			applySpec(&own, tt.Scrape)
+		}
+		applySpec(&own, d.Scrape)
+		if !own.DisableScraping && !own.SkipHTMLScrape && d.Retired == nil {
+			t.Errorf("trackers/%s is unapproved but its def and type allow scraping: add \"scrape\": {\"disable_scraping\": true}", d.Key)
 		}
 	}
 }
 
+// TestShippedDefsResolveTheirFetcher checks that each def dispatches to the
+// fetcher it was written for. This is deliberately the ONLY per-tracker
+// assertion here: it tests the type→kind WIRING (which breaks silently and
+// sends real requests to the wrong endpoint), not the defs' data. Restating
+// group counts, colours or ladder order in Go would just mean every routine
+// def edit also breaks a test, without catching anything a load issue or a
+// fetch test wouldn't.
 func TestShippedDefsResolveTheirFetcher(t *testing.T) {
 	r, err := Load("../../defs")
 	if err != nil {

@@ -329,6 +329,10 @@ func TestETAIgnoresTrendProjection(t *testing.T) {
 	if !p.HasUnknown {
 		t.Error("unmet upload/ratio should set the + floor flag")
 	}
+	// Nor does the pace estimate take it up: 17 years is past its horizon.
+	if p.PaceDays != -1 || !p.PaceUnknown {
+		t.Errorf("a 17-year projection is no estimate: got %v / %v", p.PaceDays, p.PaceUnknown)
+	}
 	// The upload row itself still carries its trend projection for the bar.
 	cls := p.Steps[0].Reqs[0]
 	var upRow *ReqProgress

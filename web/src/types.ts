@@ -845,6 +845,10 @@ export interface PathwayStep {
   reqs: PathwayReqProgress[] | null;
   eta_days: number;     // max of KNOWN req ETAs (a floor when has_unknown)
   has_unknown: boolean; // some requirement not estimable
+  /** At the recent pace: account age and each projectable stat's daily rate.
+   *  -1 = no estimate (past two years, join date unknown, disabled). */
+  pace_days: number;
+  pace_unknown?: boolean; // something can't be projected: pace_days is a floor
   estimated: boolean;   // true beyond hop 1 (no live stats)
   /** Extra context from the FROM tracker's def invite_requirements —
    *  shown distinctly from the community reqs_raw text. */
@@ -857,7 +861,9 @@ export interface PathwayPath {
   start_name: string;       // pathway name of the starting tracker
   steps: PathwayStep[];
   total_eta_days: number;   // sum of step ETAs (a floor when has_unknown)
-  has_unknown: boolean;     // render total with a "+" suffix
+  has_unknown: boolean;     // some requirement is still unmet
+  pace_days: number;        // sum of the steps' pace_days; -1 when any has none
+  pace_unknown?: boolean;
   /** Path starts from a DISABLED tracker — no stats are measurable, so it is
    *  badged and shows no time estimate. Ranked below all enabled paths. */
   start_disabled?: boolean;

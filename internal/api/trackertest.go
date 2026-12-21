@@ -397,13 +397,18 @@ func apiStatic(d *Deps, t models.Tracker) (CheckResult, bool) {
 	if kind == "none" {
 		return CheckResult{Status: "not_applicable", Detail: "scrape_only"}, true
 	}
-	// Real APIs need a key, and some also select the account by name —
-	// surface these as "not configured" rather than letting the fetcher
-	// return a raw error. Whether a username is needed comes from the def
-	// (a "{username}" in the endpoint, or a declared required field), so a
-	// new tracker family is covered without editing this check.
+	// Real APIs need a credential (a key, or the session cookie for one that
+	// signs in with it), and some also select the account by name — surface
+	// these as "not configured" rather than letting the fetcher return a raw
+	// error. Both needs come from the def (its auth_method, a "{username}" in
+	// the endpoint, or a declared required field), so a new tracker family is
+	// covered without editing this check.
 	if kind != "demo" {
-		if strings.TrimSpace(t.APIKey) == "" {
+		if apiSignsInWithCookie(d, t, kind) {
+			if strings.TrimSpace(t.SessionCookie) == "" {
+				return CheckResult{Status: "not_configured", Detail: "no_cookie"}, true
+			}
+		} else if strings.TrimSpace(t.APIKey) == "" {
 			return CheckResult{Status: "not_configured", Detail: "no_key"}, true
 		}
 		if needsUsername(d, t.URL, d.Reg.TypeKeyFor(t.URL, t.Type)) && strings.TrimSpace(t.Username) == "" {
@@ -411,6 +416,18 @@ func apiStatic(d *Deps, t models.Tracker) (CheckResult, bool) {
 		}
 	}
 	return CheckResult{}, false
+}
+
+// apiSignsInWithCookie reports whether the tracker's API takes the session
+// cookie as its credential (auth_method session_cookie) rather than a key.
+// Only the custom fetcher reads it: on a UNIT3D or Gazelle tracker, an api
+// block without a path only adds field mappings, and the key still signs in.
+func apiSignsInWithCookie(d *Deps, t models.Tracker, kind string) bool {
+	if kind != "custom" {
+		return false
+	}
+	api := d.Reg.ResolveCustomAPI(t.URL, d.Reg.TypeKeyFor(t.URL, t.Type))
+	return api != nil && api.AuthMethod == "session_cookie"
 }
 
 // scrapeStatic is the same for the scrape channel, from the scrape policy.

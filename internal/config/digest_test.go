@@ -48,7 +48,7 @@ func TestDigestOutOfRangeResetOnImport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := m.Import(data); err != nil {
+	if err := m.Import(data, nil); err != nil {
 		t.Fatalf("Import: %v", err)
 	}
 	dig := m.Notifications().Digest
@@ -110,7 +110,7 @@ func TestImportKeepsLiveDigestHistoryWhenMissing(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := m.Import(data); err != nil {
+		if err := m.Import(data, nil); err != nil {
 			t.Fatalf("Import: %v", err)
 		}
 	}

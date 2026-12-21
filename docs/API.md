@@ -154,7 +154,7 @@ the full lengths before capping, so a card can say "5 of 12".
   ],
   "target_count": 12,
   "pathways": [
-    { "name": "Aither", "abbr": "ATH", "routes": 2, "ready_from": 1, "ready": true, "eta_days": 0, "has_unknown": false, "from": "Blutopia" }
+    { "name": "Aither", "abbr": "ATH", "routes": 2, "ready_from": 1, "ready": true, "eta_days": 0, "has_unknown": false, "pace_days": 0, "from": "Blutopia" }
   ],
   "pathway_count": 7,
   "pathways_available": true
@@ -164,8 +164,10 @@ the full lengths before capping, so a card can say "5 of 12".
 `targets` is ordered fewest-remaining first (a fully met set ranks first —
 it's the most actionable row); trackers that are disabled or have shut down are
 left out. `pathways`
-lists targets you don't have yet, ready ones first, then by best estimate;
-`eta_days` is a floor when `has_unknown` is true, and targets you've marked
+lists targets you don't have yet, ready ones first, then by `pace_days`, the
+best route's time at your recent pace (-1: none, past two years or no join date;
+a floor when `pace_unknown` is true). `eta_days` is the account age still
+needed, a floor when `has_unknown` is true, and targets you've marked
 *not interested* in the Pathways view are excluded. `pathways_available` is
 false when the routes dataset isn't loaded.
 

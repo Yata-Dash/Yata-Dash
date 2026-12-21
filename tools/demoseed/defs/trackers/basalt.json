@@ -1,0 +1,135 @@
+{
+  "schema_version": 1,
+  "key": "basalt",
+  "name": "Basalt",
+  "abbr": "BSL",
+  "url": "https://basalt.example",
+  "type": "unit3d",
+  "last_updated": "2026-12-21",
+  "approved_by": {
+    "name": "alice",
+    "role": "Staff",
+    "date": "2026-12-21",
+    "note": "A made-up tracker for the demo."
+  },
+  "scrape": {
+    "min_interval_minutes": 120,
+    "max_scrapes_per_day": 8
+  },
+  "rules": {
+    "min_ratio": 0.4,
+    "min_seed_days": 3,
+    "max_login_gap_days": 90
+  },
+  "notes": "A made-up tracker for Yata's demo instance and screenshots: no such site exists.",
+  "groups": [
+    {
+      "name": "Gravel",
+      "style": {
+        "color": "#9e9e9e",
+        "icon": "fas fa-circle-dot"
+      },
+      "requirements": {
+        "description": "Ratio under 0.4: downloading is paused until it recovers."
+      }
+    },
+    {
+      "name": "Cobble",
+      "style": {
+        "color": "#a1887f",
+        "icon": "fas fa-cube"
+      },
+      "requirements": {
+        "description": "Every new account starts here."
+      },
+      "perks": [
+        {
+          "icon": "fas fa-arrow-down-short-wide text-blue",
+          "label": "DL Slots: 5"
+        }
+      ]
+    },
+    {
+      "name": "Granite",
+      "style": {
+        "color": "#bcaaa4",
+        "icon": "fas fa-cubes"
+      },
+      "requirements": {
+        "min_seed_size": "1 TiB",
+        "min_ratio": 0.7,
+        "min_age": "1M",
+        "min_seedtime": "1W"
+      },
+      "perks": [
+        {
+          "icon": "fas fa-arrow-down-short-wide text-blue",
+          "label": "DL Slots: 15"
+        },
+        {
+          "icon": "fas fa-hand-holding-heart",
+          "label": "Fill requests"
+        }
+      ]
+    },
+    {
+      "name": "Obsidian",
+      "style": {
+        "color": "#7e57c2",
+        "icon": "fas fa-gem"
+      },
+      "requirements": {
+        "min_seed_size": "5 TiB",
+        "min_ratio": 1.0,
+        "min_age": "6M",
+        "min_seedtime": "1M"
+      },
+      "perks": [
+        {
+          "icon": "fas fa-arrow-down-short-wide text-blue",
+          "label": "DL Slots: 30"
+        },
+        {
+          "icon": "fas fa-ticket",
+          "label": "3 freeleech tokens a month"
+        },
+        {
+          "icon": "fas fa-paper-plane",
+          "label": "Send invites"
+        }
+      ]
+    },
+    {
+      "name": "Bedrock",
+      "style": {
+        "color": "#5d4037",
+        "icon": "fas fa-mountain",
+        "sparkle": true
+      },
+      "requirements": {
+        "min_seed_size": "20 TiB",
+        "min_ratio": 1.0,
+        "min_age": "1Y",
+        "min_seedtime": "2M"
+      },
+      "perks": [
+        {
+          "icon": "fas fa-arrow-down-short-wide text-blue",
+          "label": "DL Slots: ∞"
+        },
+        {
+          "icon": "fas fa-ticket",
+          "label": "8 freeleech tokens a month"
+        },
+        {
+          "icon": "fas fa-paper-plane",
+          "label": "Send invites"
+        },
+        {
+          "icon": "fas fa-shield-halved",
+          "label": "Immune to hit and runs"
+        }
+      ]
+    }
+  ]
+}

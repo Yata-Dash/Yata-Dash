@@ -22,6 +22,7 @@ import { openColCustomizer, toggleColVisible } from './components/cols';
 import { initTargetsPopover, openTargetsPopover, closeTargetsPopover } from './components/targetsPopover';
 import { loadColPrefs, resetColPrefs, setScrapeStatus, scrapeStatus } from './state';
 import { errLabel } from './utils/format';
+import { importOptOutMessage } from './utils/optout';
 import * as trackersTab from './components/trackersTab';
 import * as logsTab from './components/logs';
 import * as alertsTab from './components/alertsTab';
@@ -320,7 +321,7 @@ function renderIconSetStatus(selfHosted: boolean, dead: { label: string }[]) {
   if (!el) return;
   el.style.display = '';
   if (!selfHosted) {
-    el.innerHTML = `<i class="fas fa-circle-info" style="margin-right:5px"></i>Using the bundled free icon set — Pro-only tracker icons show a generic fallback.`;
+    el.innerHTML = `<i class="fas fa-circle-info" style="margin-right:5px"></i>Using the bundled free icon set — Pro-only tracker icons show their free version where there is one, else a star.`;
     el.style.color = 'var(--text3)';
   } else if (!dead.length) {
     el.innerHTML = `<i class="fas fa-circle-check" style="margin-right:5px"></i>Self-hosted Font Awesome loaded — all icon styles available.`;
@@ -330,7 +331,7 @@ function renderIconSetStatus(selfHosted: boolean, dead: { label: string }[]) {
       `Self-hosted Font Awesome found, but these styles failed to load: <strong>${
         dead.map(d => d.label).join(', ')}</strong>. ` +
       `Copy the missing <code>.woff2</code> files from your Font Awesome download into ` +
-      `<code>static/fontawesome/webfonts/</code> (next to <code>css/</code>) — affected icons show a fallback star until then.`;
+      `<code>static/fontawesome/webfonts/</code> (next to <code>css/</code>) — affected icons show another style or a star until then.`;
     el.style.color = 'var(--amber)';
   }
 }
@@ -898,7 +899,8 @@ async function importConfigFile(input: HTMLInputElement) {
     renderTable();
     if (isSettingsRoute()) await initSettingsPage();
   } else {
-    toast(`Import failed: ${errLabel((data as any)?.error ?? 'invalid config')}`, 'error');
+    const entry = data?.opt_out;
+    toast(entry ? importOptOutMessage(entry) : `Import failed: ${errLabel((data as any)?.error ?? 'invalid config')}`, 'error');
   }
 }
 

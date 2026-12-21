@@ -8,6 +8,7 @@ import * as api from '../api';
 import { toast } from '../components/toast';
 import { appSettings, trackers } from '../state';
 import { esc, fmtEtaDays, safeUrl } from '../utils/format';
+import { PACE_TITLE, paceTime, waitWords } from '../utils/pace';
 import { unavailEyeSvg } from '../utils/icons';
 import { isPinned, pinList, pinTitle, togglePin as togglePinShared } from '../utils/pins';
 import { getFaviconUrl } from '../utils/parse';
@@ -183,7 +184,7 @@ function renderPinCard(r: PinResult, idx: number): string {
     : `${r.met} of ${r.total} requirement${r.total === 1 ? '' : 's'} met on the next hop`;
 
   const etaChip = measurable && (showEtas() || ready)
-    ? `<span class="pw-eta${ready ? ' pw-eta-ready' : ''}">${pathEtaLabel(r)}</span>`
+    ? `<span class="pw-eta${ready ? ' pw-eta-ready' : ''}"${titleAttr(pathEtaTitle(r))}>${pathEtaLabel(r)}</span>`
     : '';
   const note = pinStateNote(r);
   const hopsLeft = r.state === 'ok' ? `<span class="pw-hops">${openHops} hop${openHops === 1 ? '' : 's'} to go</span>` : '<span class="pw-hops"></span>';
@@ -234,14 +235,21 @@ function etaChipVisible(q: PathwayReqProgress): boolean {
 }
 
 /** One requirement's time chip: account age is EXACT (plain "in X"), data
- *  stats are projections ("≈ X"), floors carry a "+" suffix.
- *  Estimated hops (after the first) never show per-requirement chips — the
- *  user only acts on the first hop; later hops only feed the total. */
+ *  stats are projections ("≈ X"), floors carry a "+" suffix, and under
+ *  half a day reads "under a day" (see waitWords). Estimated hops (after
+ *  the first) never show per-requirement chips — the user only acts on the
+ *  first hop; later hops only feed the total. */
 function reqEtaChip(q: PathwayReqProgress, estimated: boolean): string {
   if (estimated || !etaChipVisible(q) || q.met || q.eta_days < 0) return '';
   if (q.eta_days === 0 && !q.has_unknown) return '';
-  const v = fmtEtaDays(q.eta_days) + (q.has_unknown ? '+' : '');
-  return `<span class="pw-req-eta">${q.kind === 'age' ? `in ${v}` : `≈ ${v}`}</span>`;
+  const v = q.kind === 'age' ? waitWords(q.eta_days, q.has_unknown) : projectedWait(q.eta_days, q.has_unknown);
+  return v ? `<span class="pw-req-eta">${q.kind === 'age' ? `in ${v}` : v}</span>` : '';
+}
+
+/** A projected wait: "≈ 3D", or "under a day", which needs no "≈". */
+function projectedWait(days: number, unknown?: boolean): string | null {
+  const v = waitWords(days, unknown);
+  return v && days >= 0.5 ? `≈ ${v}` : v;
 }
 
 /** Bar requirements (and class containers) sort before plain no-bar rows,
@@ -502,31 +510,37 @@ function onlyARankToBuy(p: PathwayPath): boolean {
   return left.length > 0 && left.every(q => q.classes?.some(ce => ce.buy));
 }
 
+
 export function pathEtaLabel(p: PathwayPath): string {
-  // A disabled tracker has no stats at all — not even a "0D+ only stats left"
-  // reading is honest, and a no-requirement route would otherwise say
-  // "Ready now" off the back of nothing.
+  // A disabled tracker has no stats at all, and a no-requirement route would
+  // otherwise say "Ready now" off the back of nothing.
   if (p.start_disabled) return 'Timeline unknown';
   if (p.total_eta_days === 0 && !p.has_unknown) return 'Ready now';
-  if (p.total_eta_days === 0 && p.has_unknown) {
-    if (onlyARankToBuy(p)) return '0D+ - Only a rank to buy';
-    // Can't compute the age floor (join date unknown) vs. age met, only
-    // controllable stat targets left.
-    return pathHasUnknownAge(p) ? 'Timeline unknown' : '0D+ - Only stats left';
+  const t = paceTime(p.total_eta_days, p.pace_days, p.pace_unknown);
+  if (!t) {
+    if (onlyARankToBuy(p)) return 'Only a rank to buy';
+    return pathHasUnknownAge(p) ? 'Timeline unknown' : 'Only stats left';
   }
-  // The number is the account-age minimum (the one thing you can't speed up);
-  // "+" means other, controllable requirements may make the real time longer.
-  return `${fmtEtaDays(p.total_eta_days)}${p.has_unknown ? '+' : ''}`;
+  if (!t.byPace) return t.text;
+  return `${p.total_eta_days === 0 ? 'Only stats left · ' : ''}${t.text} at your pace`;
+}
+
+const titleAttr = (title: string) => title ? ` title="${esc(title)}"` : '';
+
+/** The chip's tooltip: what a time set by pace means. */
+export function pathEtaTitle(p: PathwayPath): string {
+  return !p.start_disabled && paceTime(p.total_eta_days, p.pace_days, p.pace_unknown)?.byPace ? PACE_TITLE : '';
 }
 
 /** Shortened "how estimates work" text — shown once in the footer when EITHER
  *  estimate toggle is on and there are paths. */
 function etaExplainHtml(): string {
   if (!showEtas() && !showTrends()) return '';
-  return `<b>How estimates work:</b> the headline is your <b>account-age minimum</b> (from your join date) — the one
-    thing you can't speed up. A trailing <b>"+"</b> means other requirements (upload, ratio, seed size …) are still
-    unmet, so it may take longer. Per-stat "≈" times project your last 7 days of growth; later hops use community
-    averages. Not guarantees — turn off in Settings → Display.`;
+  return `<b>How estimates work:</b> account age (from your join date) is exact. Upload, seed size and bonus points
+    are projected from your last 7 days of growth, and average seed time as if everything keeps seeding: a time
+    marked <b>"at your pace"</b> is set by them, so more effort makes it sooner. Nothing past two years is projected. A trailing <b>"+"</b> means something
+    left can't be projected (a ratio, an upload count, a stat that hasn't grown lately), so it may take longer.
+    Later hops use community averages. Not guarantees — turn off in Settings → Display.`;
 }
 
 function renderPathCard(p: PathwayPath, idx: number): string {
@@ -562,7 +576,7 @@ function renderPathCard(p: PathwayPath, idx: number): string {
     .join('');
 
   const etaChip = showEtas() || ready
-    ? `<span class="pw-eta${ready ? ' pw-eta-ready' : ''}">${pathEtaLabel(p)}</span>`
+    ? `<span class="pw-eta${ready ? ' pw-eta-ready' : ''}"${titleAttr(pathEtaTitle(p))}>${pathEtaLabel(p)}</span>`
     : '';
   // The "+" suffix and the bottom explanation line already convey that the
   // headline is an account-age minimum — no inline note needed.
@@ -703,13 +717,14 @@ function barOrTextRow(q: PathwayReqProgress, tag: 'li' | 'div', estimated: boole
 
 /** One class alternative: header + base requirement bars + any_of groups. */
 export function classSection(ce: PathwayClassEval, estimated: boolean): string {
+  const wait = !estimated && showEtas() && ce.eta_days > 0 ? projectedWait(ce.eta_days, ce.has_unknown) : null;
   const head = `<div class="pw-class-head">
     <span class="pw-class-name">${esc(ce.name)}</span>
     ${ce.fastest ? '<span class="pw-fastest-badge" title="Fastest estimable alternative">fastest</span>' : ''}
     ${ce.held ? '<span class="pw-req-icon pw-req-icon--met" title="You hold this rank or a higher one">✓ held</span>'
       : ce.met ? '<span class="pw-req-icon pw-req-icon--met">✓ met</span>'
       : ce.buy ? '<span class="pw-req-eta" title="You reach every target, and this rank has to be bought on the tracker">ready to buy</span>'
-      : (!estimated && showEtas() && ce.eta_days > 0) ? `<span class="pw-req-eta">≈ ${fmtEtaDays(ce.eta_days)}${ce.has_unknown ? '+' : ''}</span>` : ''}
+      : wait ? `<span class="pw-req-eta">${wait}</span>` : ''}
   </div>`;
   const base = sortedReqs(ce.reqs).map(r => barOrTextRow(r, 'div', estimated)).join('');
   const anyOf = (ce.any_of ?? []).length

@@ -22,7 +22,7 @@ func TestRequiredFieldsIncludesCustomAPIPathInputs(t *testing.T) {
 		Path:     "/api.php?action=user&user={username}",
 		FieldMap: map[string]string{"response.JoinDate": "join_date"},
 	}
-	got := requiredFieldsFor([]string{"join_date"}, api)
+	got := requiredFieldsFor([]string{"join_date"}, api, true)
 	if len(got) != 1 || got[0] != "username" {
 		t.Fatalf("required fields = %v, want [username]", got)
 	}
@@ -38,13 +38,20 @@ func TestRequiredFieldsIncludesSessionCookieForCustomAuthMethod(t *testing.T) {
 		Path:       "/api.php?action=user",
 		AuthMethod: "session_cookie",
 	}
-	got := requiredFieldsFor(nil, api)
+	got := requiredFieldsFor(nil, api, true)
 	found := false
 	for _, f := range got {
 		found = found || f == "session_cookie"
 	}
 	if !found {
 		t.Fatalf("required fields = %v, want to include session_cookie", got)
+	}
+	// Only the custom fetcher signs in with the cookie: on a UNIT3D or Gazelle
+	// tracker the same block adds mappings, and the key is still the credential.
+	for _, f := range requiredFieldsFor(nil, api, false) {
+		if f == "session_cookie" {
+			t.Fatal("not fetched as custom, yet the session cookie is required")
+		}
 	}
 }
 

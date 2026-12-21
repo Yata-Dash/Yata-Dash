@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/csv"
+	"errors"
 	"io"
 	"net/http"
 	"os"
@@ -12,6 +13,8 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/Yata-Dash/Yata-Dash/internal/defs"
+	"github.com/Yata-Dash/Yata-Dash/internal/models"
 	"github.com/Yata-Dash/Yata-Dash/internal/store"
 )
 
@@ -66,19 +69,55 @@ func exportConfig(d *Deps) http.HandlerFunc {
 
 // replaceConfig imports a config and settles the alerts of the trackers it
 // leaves out. As when one tracker is removed, no alert is recorded meanwhile.
+// An opted-out tracker it leaves out loses its stored data too, as Delete
+// would: kept, it would show again under another address if a later import
+// brought the id back there.
 func replaceConfig(d *Deps, data []byte) error {
 	removals.Lock()
 	defer removals.Unlock()
 	before := d.Cfg.Trackers()
-	if err := d.Cfg.Import(data); err != nil {
+	if err := d.Cfg.Import(data, keepOptedOutAway(d)); err != nil {
 		return err
 	}
 	for _, t := range before {
-		if _, kept := d.Cfg.Tracker(t.ID); !kept {
-			keepAlerts(d, t)
+		if _, kept := d.Cfg.Tracker(t.ID); kept {
+			continue
+		}
+		keepAlerts(d, t)
+		if optedOut(d, t) {
+			if err := d.DB.RemoveTracker(t.ID, func() error { return nil }, nil); err != nil {
+				d.logErrorf("config: the import left out the opted-out tracker %s, but its stored data could not be deleted: %v", t.ID, err)
+			}
 		}
 	}
 	return nil
+}
+
+// keepOptedOutAway refuses an import that keeps an opted-out tracker's id at
+// another tracker's address: its stored stats would be shown there, now or once
+// that address leaves the opt-out list. The tracker form refuses any change to
+// it. Its own opt-out host written another way (www., the other scheme) is no
+// move, so a backup still restores. The refusal names the entry read here:
+// looked up again, a definitions reload in between could lose it.
+func keepOptedOutAway(d *Deps) func(current, incoming []models.Tracker) error {
+	return func(current, incoming []models.Tracker) error {
+		gone := map[string]defs.OptOutEntry{}
+		for _, t := range current {
+			if entry, opted := d.Reg.OptOut(t.URL); opted {
+				gone[t.ID] = entry
+			}
+		}
+		for _, t := range incoming {
+			was, ok := gone[t.ID]
+			if !ok {
+				continue
+			}
+			if entry, opted := d.Reg.OptOut(t.URL); !opted || entry.Host != was.Host {
+				return optedOutError{was}
+			}
+		}
+		return nil
+	}
 }
 
 // importConfig replaces the entire config with the uploaded JSON (the current
@@ -93,6 +132,11 @@ func importConfig(d *Deps) http.HandlerFunc {
 		}
 		if err := replaceConfig(d, data); err != nil {
 			d.logWarnf("config: import rejected — %v", err)
+			var opted optedOutError
+			if errors.As(err, &opted) {
+				jsonStatus(w, http.StatusForbidden, map[string]any{"error": opted.Error(), "opt_out": opted.entry})
+				return
+			}
 			jsonError(w, err.Error(), http.StatusBadRequest)
 			return
 		}
