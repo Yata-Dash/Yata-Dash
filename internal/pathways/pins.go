@@ -139,7 +139,14 @@ func SortPins(pins []PinResult) {
 		if a != b {
 			return a < b
 		}
-		return pins[i].TotalETADays < pins[j].TotalETADays
+		x, y := pins[i], pins[j]
+		if kx, ky := paceKey(x.PaceDays), paceKey(y.PaceDays); kx != ky {
+			return kx < ky
+		}
+		if x.PaceUnknown != y.PaceUnknown {
+			return !x.PaceUnknown
+		}
+		return x.TotalETADays < y.TotalETADays
 	})
 }
 
@@ -152,10 +159,8 @@ func pinRank(p PinResult) int {
 			return 3 // listed, nothing measurable
 		case open[0].ETADays == 0 && !open[0].HasUnknown:
 			return 0 // ready — ask for the invite
-		case p.TotalETADays == 0:
-			return 1 // "0D+": age met, something else still to do
 		default:
-			return 2 // waiting on account age, sorted by how long
+			return 1 // in progress, sorted by the pace estimate
 		}
 	case PinReached:
 		return 4

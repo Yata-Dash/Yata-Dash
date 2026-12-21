@@ -12,6 +12,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 - **PeerGarden is approved** by its staff, API only, so Yata no longer warns about it.
 - **Samaritano is approved** by its staff, scraping included, so Yata again reads the stats its API lacks, such as join date and seed time.
 - **The README shows the progression coach and the Detail page**, and its screenshots use made-up trackers.
+- **Pathways times a route by your recent pace**, as the progression coach does, and ranks routes by it: a route with only stats left reads "≈ 2M 2W at your pace" instead of "0D+".
 
 ### Removed
 

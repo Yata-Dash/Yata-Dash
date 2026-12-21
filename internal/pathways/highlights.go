@@ -33,15 +33,19 @@ type TargetSummary struct {
 	// some requirement could not be estimated at all.
 	ETADays    float64 `json:"eta_days"`
 	HasUnknown bool    `json:"has_unknown"`
-	From       string  `json:"from,omitempty"`
+	// PaceDays and PaceUnknown are that route's pace estimate (Step.PaceDays),
+	// which picks the best route and orders the targets.
+	PaceDays    float64 `json:"pace_days"`
+	PaceUnknown bool    `json:"pace_unknown,omitempty"`
+	From        string  `json:"from,omitempty"`
 }
 
 // TargetSummaries evaluates every active direct route out of the user's
 // trackers and groups the results by destination. Targets the user already
 // owns are skipped, matching DirectRoutesFrom.
 //
-// Ordering is "what should I look at first": ready targets, then targets whose
-// ETA is a real number, then the shortest ETA, then name for stability. The
+// Ordering is "what should I look at first": ready targets, then the shortest
+// pace estimate (none last), then name for stability. The
 // caller truncates — it must NOT re-sort, or the truncation stops meaning
 // anything.
 //
@@ -91,6 +95,7 @@ func TargetSummaries(d *Data, users []UserTracker, owned map[string]bool,
 			if betterStep(step, a.sum, a.haveBest) {
 				a.sum.ETADays = step.ETADays
 				a.sum.HasUnknown = step.HasUnknown
+				a.sum.PaceDays, a.sum.PaceUnknown = step.PaceDays, step.PaceUnknown
 				a.sum.From = r.From
 				a.haveBest = true
 			}
@@ -109,6 +114,12 @@ func TargetSummaries(d *Data, users []UserTracker, owned map[string]bool,
 		if x.Ready != y.Ready {
 			return x.Ready
 		}
+		if kx, ky := paceKey(x.PaceDays), paceKey(y.PaceDays); kx != ky {
+			return kx < ky
+		}
+		if x.PaceUnknown != y.PaceUnknown {
+			return !x.PaceUnknown
+		}
 		if x.HasUnknown != y.HasUnknown {
 			return !x.HasUnknown
 		}
@@ -120,13 +131,18 @@ func TargetSummaries(d *Data, users []UserTracker, owned map[string]bool,
 	return out
 }
 
-// betterStep reports whether a candidate route beats the best recorded so far.
-// A route with everything estimable always wins over one with unknowns — its
-// ETA is a real number rather than a lower bound — and among equals the
-// shorter estimate wins.
+// betterStep reports whether a candidate route beats the best recorded so far:
+// the shorter pace estimate, then the one with nothing it can't project, then
+// the shorter account-age floor.
 func betterStep(cand Step, best TargetSummary, have bool) bool {
 	if !have {
 		return true
+	}
+	if kc, kb := paceKey(cand.PaceDays), paceKey(best.PaceDays); kc != kb {
+		return kc < kb
+	}
+	if cand.PaceUnknown != best.PaceUnknown {
+		return !cand.PaceUnknown
 	}
 	if cand.HasUnknown != best.HasUnknown {
 		return !cand.HasUnknown

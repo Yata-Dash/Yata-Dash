@@ -21,6 +21,7 @@ import { buildTargets, fmtDateTime } from './grid';
 import { findGroupDef, groupChangeDirection, hideSecondRankRow, renderGroupBadge, renderSecondRank, renderUsername, withSecondRank } from '../utils/group';
 import { eventGlobeSvg } from '../utils/icons';
 import { getFaviconUrl, memberDur } from '../utils/parse';
+import { PACE_TITLE, paceTime } from '../utils/pace';
 import {
   fmtSignedDelta, HISTORY_METRICS, metricLabel, metricUnit, recentRatePerDay, rollingRate, targetRefLinesFor,
 } from '../utils/series';
@@ -612,6 +613,14 @@ function renderTargetsCol(t: Tracker): void {
     + (t.capabilities ? `<div style="margin-top:14px">${capabilityCard(t.capabilities)}</div>` : '');
 }
 
+/** A route's time, short: the pace estimate, or nothing when only stats it
+ *  can't project are left. */
+export function routeEtaChip(s: PathwayStep): string {
+  const t = paceTime(s.eta_days, s.pace_days, s.pace_unknown);
+  if (!t) return '';
+  return `<span class="pw-req-eta"${t.byPace ? ` title="${esc(PACE_TITLE)}"` : ''}>${esc(t.text)}</span>`;
+}
+
 /** Direct invite routes leaving this tracker (community data, first-hop
  *  evaluation — same engine as the Pathways view), in their own card. The
  *  Pathways lists apply here too: favourites get their star and sort first,
@@ -638,7 +647,7 @@ function renderPathwaysCol(): void {
     const met = s.eta_days === 0 && !s.has_unknown;
     const chip = met
       ? '<span class="pw-met-dot" title="Meets the listed requirements — community data, not a guarantee of an invite">✓ reqs met</span>'
-      : (showEtas && s.eta_days > 0 ? `<span class="pw-req-eta">${fmtEtaDays(s.eta_days)}${s.has_unknown ? '+' : ''}</span>` : '');
+      : (showEtas ? routeEtaChip(s) : '');
     const star = favs.has(s.to) ? '<span class="detail-route-fav" title="Pathways favourite">★</span>' : '';
     // A direct route is a one-hop chain, so it can be pinned from here —
     // for most people the next hop is the one that matters. Longer chains

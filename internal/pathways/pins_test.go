@@ -94,18 +94,21 @@ func TestEvalPinReportsWhatTheDatasetLost(t *testing.T) {
 	}
 }
 
-// Closest first: ready, then only-stats-left, then by the age floor — and
-// anything not in play after all of those.
+// Closest first: ready, then by the pace estimate — and anything not in play
+// after all of those.
 func TestSortPinsClosestFirst(t *testing.T) {
 	mk := func(name, state string, eta float64, unknown, disabled bool) PinResult {
 		p := PinResult{Destination: name, State: state}
 		if state == PinOK {
 			p.Steps = []Step{{ETADays: eta, HasUnknown: unknown}}
 			p.TotalETADays = eta
+			p.PaceDays, p.PaceUnknown = eta, unknown
 			p.StartDisabled = disabled
 		}
 		return p
 	}
+	byPace := mk("pace-60", PinOK, 0, true, false)
+	byPace.PaceDays, byPace.PaceUnknown = 60, false
 	pins := []PinResult{
 		mk("broken", PinMissing, 0, false, false),
 		mk("wait-90", PinOK, 90, false, false),
@@ -114,13 +117,14 @@ func TestSortPinsClosestFirst(t *testing.T) {
 		mk("stats-left", PinOK, 0, true, false),
 		mk("disabled", PinOK, 0, true, true),
 		mk("ready", PinOK, 0, false, false),
+		byPace,
 	}
 	SortPins(pins)
 	var got []string
 	for _, p := range pins {
 		got = append(got, p.Destination)
 	}
-	want := []string{"ready", "stats-left", "wait-30", "wait-90", "disabled", "reached", "broken"}
+	want := []string{"ready", "stats-left", "wait-30", "pace-60", "wait-90", "disabled", "reached", "broken"}
 	for i := range want {
 		if i >= len(got) || got[i] != want[i] {
 			t.Fatalf("order = %v, want %v", got, want)
