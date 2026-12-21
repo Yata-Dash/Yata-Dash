@@ -13,6 +13,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/Yata-Dash/Yata-Dash/internal/defs"
 	"github.com/Yata-Dash/Yata-Dash/internal/models"
 	"github.com/Yata-Dash/Yata-Dash/internal/store"
 )
@@ -96,23 +97,23 @@ func replaceConfig(d *Deps, data []byte) error {
 // another tracker's address: its stored stats would be shown there, now or once
 // that address leaves the opt-out list. The tracker form refuses any change to
 // it. Its own opt-out host written another way (www., the other scheme) is no
-// move, so a backup still restores.
+// move, so a backup still restores. The refusal names the entry read here:
+// looked up again, a definitions reload in between could lose it.
 func keepOptedOutAway(d *Deps) func(current, incoming []models.Tracker) error {
-	type goneAt struct{ url, host string }
 	return func(current, incoming []models.Tracker) error {
-		gone := map[string]goneAt{}
+		gone := map[string]defs.OptOutEntry{}
 		for _, t := range current {
 			if entry, opted := d.Reg.OptOut(t.URL); opted {
-				gone[t.ID] = goneAt{t.URL, entry.Host}
+				gone[t.ID] = entry
 			}
 		}
 		for _, t := range incoming {
-			g, ok := gone[t.ID]
+			was, ok := gone[t.ID]
 			if !ok {
 				continue
 			}
-			if entry, opted := d.Reg.OptOut(t.URL); !opted || entry.Host != g.host {
-				return refuseOptedOut(d, g.url)
+			if entry, opted := d.Reg.OptOut(t.URL); !opted || entry.Host != was.Host {
+				return optedOutError{was}
 			}
 		}
 		return nil
