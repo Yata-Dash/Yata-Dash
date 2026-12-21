@@ -4,15 +4,15 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 `Beta-YYYYMMDD[letter]`.
 
 
-## [Unreleased]
+## [Beta-20261222]
 
 ### Changed
 
-- **Icons use Font Awesome Free 7.3.1**, up from 6.7.2: each icon takes a fixed width, as with a self-hosted Font Awesome 7.
-- **PeerGarden is approved** by its staff, API only, so Yata no longer warns about it.
-- **Samaritano is approved** by its staff, scraping included, so Yata again reads the stats its API lacks, such as join date and seed time.
-- **The README shows the progression coach and the Detail page**, and its screenshots use made-up trackers.
 - **Pathways times a route by your recent pace**, as the progression coach does, and ranks routes by it: a route with only stats left reads "≈ 2M 2W at your pace" instead of "0D+".
+- **Icons use Font Awesome Free 7.3.1**, up from 6.7.2: each icon takes a fixed width, as with a self-hosted Font Awesome 7.
+- **Samaritano is approved** by its staff, scraping included, so Yata again reads the stats its API lacks, such as join date and seed time.
+- **PeerGarden is approved** by its staff, API only, so Yata no longer warns about it.
+- **The README shows the progression coach and the Detail page**, and its screenshots use made-up trackers.
 
 ### Removed
 
@@ -21,9 +21,9 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 ### Fixed
 
 - **Without Font Awesome Pro, a rank or perk icon in a Pro style shows the free version of the same icon** where there is one, instead of a blank or a box.
-- **Importing a config can no longer bring an opted-out tracker's stored stats back under another address**; the tracker form already refused that.
 - **Pathways reads "under a day" for a wait of less than half a day**, in a route's time and in its requirement and rank chips, instead of "0D".
 - **For a tracker whose API signs in with the session cookie, Test asks for the cookie rather than an API key**, and the tracker form marks the cookie as required.
+- **Importing a config can no longer bring an opted-out tracker's stored stats back under another address**; the tracker form already refused that.
 
 
 ## [Beta-20261219]
