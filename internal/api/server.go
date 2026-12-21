@@ -102,6 +102,7 @@ func NewRouter(d *Deps) http.Handler {
 		api.With(requireAuthOrToken(d, accessSummary)).Get("/summary", getSummary(d))
 		api.With(requireAuthOrToken(d, accessHighlights)).Get("/highlights", getHighlights(d))
 		api.With(requireAuthOrToken(d, accessHistory)).Get("/history/series", getHistorySeries(d))
+		api.With(requireAuthOrToken(d, accessStanding)).Get("/standing", getStanding(d))
 		api.With(requireAuthOrToken(d, accessLogins)).Post("/logins", recordLoginBySite(d))
 
 		// Everything else requires a valid session once an account is

@@ -50,14 +50,14 @@ beforeEach(async () => {
 });
 
 test('a new token reads by default, and records logins only if asked to', async () => {
-  assert.deepEqual(boxes('#s-token-access'), { summary: true, highlights: true, history: true, logins: false });
+  assert.deepEqual(boxes('#s-token-access'), { summary: true, highlights: true, history: true, standing: true, logins: false });
   $<HTMLInputElement>('#s-token-name').value = 'Logins';
   tick('#s-token-access', 'logins');
   await tokens.createApiToken();
   assert.deepEqual(writes(), [['POST', '/api/tokens', { name: 'Logins', access: ['logins'] }]]);
   assert.match($('#s-token-list').textContent!, /Logins/);
   // The list redrawing leaves the next token's ticks alone.
-  assert.deepEqual(boxes('#s-token-access'), { summary: false, highlights: false, history: false, logins: true });
+  assert.deepEqual(boxes('#s-token-access'), { summary: false, highlights: false, history: false, standing: false, logins: true });
   tick('#s-token-access');
   $<HTMLInputElement>('#s-token-name').value = 'Nothing';
   await tokens.createApiToken();
@@ -81,7 +81,7 @@ test('each token says what it can use', () => {
 
 test("a token's access can be changed, or left", async () => {
   tokens.editApiTokenAccess('a');
-  assert.deepEqual(boxes(row('a')), { summary: true, highlights: false, history: true, logins: false });
+  assert.deepEqual(boxes(row('a')), { summary: true, highlights: false, history: true, standing: false, logins: false });
   assert.equal(page.document.activeElement, $(`${row('a')} input`));
   tick(row('a'), 'logins');
   tokens.editApiTokenAccess('a');
@@ -90,7 +90,7 @@ test("a token's access can be changed, or left", async () => {
   assert.equal(page.document.activeElement, $(`${row('a')} [data-token-edit]`));
 
   tokens.editApiTokenAccess('a');
-  assert.deepEqual(boxes(row('a')), { summary: true, highlights: false, history: true, logins: false });
+  assert.deepEqual(boxes(row('a')), { summary: true, highlights: false, history: true, standing: false, logins: false });
   tick(row('a'), 'history', 'logins');
   await save('a');
   assert.deepEqual(writes(), [['PATCH', '/api/tokens/a', { access: ['history', 'logins'] }]]);
@@ -107,7 +107,7 @@ test('a refused change keeps the ticks to try again', async () => {
   server.refuse = 'store_error';
   const btn = await save('a');
   assert.equal(btn.disabled, false);
-  assert.deepEqual(boxes(row('a')), { summary: false, highlights: false, history: false, logins: true });
+  assert.deepEqual(boxes(row('a')), { summary: false, highlights: false, history: false, standing: false, logins: true });
   server.refuse = '';
   await save('a');
   await until(() => /Can use: Record logins/.test($(row('a')).textContent!), 'the saved access');
@@ -118,7 +118,7 @@ test("a token's own buttons reach it whatever its ID", async () => {
   const second = () => page.document.querySelectorAll<HTMLElement>('.token-row')[1];
   assert.equal(second().dataset.tokenId, odd);
   click(second().querySelector('[data-token-edit]'));
-  assert.equal(second().querySelectorAll('input').length, 4);
+  assert.equal(second().querySelectorAll('input').length, 5);
   tick(`.token-row:nth-child(2)`, 'summary');
   click(second().querySelector('.token-row-access button'));
   await until(() => writes().length > 0, 'the saved access');

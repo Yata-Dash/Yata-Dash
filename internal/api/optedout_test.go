@@ -109,6 +109,7 @@ func TestOptedOutTrackerIsShownNowhere(t *testing.T) {
 		{"/api/stats", "on1"},
 		{"/api/summary", "on1"},
 		{"/api/highlights", "on1"},
+		{"/api/standing", "on1"},
 		{"/api/history/series?range=all&granularity=fine&fields=uploaded,uptime,rank", "on1"},
 		{"/api/history/series?range=all&granularity=fine&fields=uploaded,uptime,rank&trackers=gone1,hand1", ""},
 		{"/api/history/export.csv", "OnSite"},

@@ -36,15 +36,17 @@ const (
 	accessSummary    = "summary"
 	accessHighlights = "highlights"
 	accessHistory    = "history"
+	accessStanding   = "standing"
 	accessLogins     = "logins" // record a login (logins.go)
 )
 
 // allAccess is every permission, in the order they're stored and shown.
-var allAccess = []string{accessSummary, accessHighlights, accessHistory, accessLogins}
+var allAccess = []string{accessSummary, accessHighlights, accessHistory, accessStanding, accessLogins}
 
-// readAccess is what every token could do before permissions, and what one
-// created without any listed gets.
-var readAccess = []string{accessSummary, accessHighlights, accessHistory}
+// readAccess is everything that only reads: what a token created without any
+// listed gets. A token made before a permission existed never gains it by
+// itself.
+var readAccess = []string{accessSummary, accessHighlights, accessHistory, accessStanding}
 
 // cleanAccess puts a requested list in order without repeats, or returns the
 // error to answer with.

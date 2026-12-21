@@ -194,6 +194,7 @@ func TestTokenAccess(t *testing.T) {
 		"summary":    {"GET", "/api/summary"},
 		"highlights": {"GET", "/api/highlights"},
 		"history":    {"GET", "/api/history/series"},
+		"standing":   {"GET", "/api/standing"},
 		"logins":     {"POST", "/api/logins"},
 	}
 	check := func(when, token string, allowed ...string) {
@@ -218,7 +219,7 @@ func TestTokenAccess(t *testing.T) {
 		check(access+" only", token, access)
 	}
 	check("no account", history, "history")
-	check("none listed", unsaid, "summary", "highlights", "history")
+	check("none listed", unsaid, "summary", "highlights", "history", "standing")
 
 	hash, _ := bcrypt.GenerateFromPassword([]byte("password123"), bcrypt.MinCost)
 	if code, body := tokenCall(d, "PATCH", "/api/tokens/"+id, "", `{"access":["logins","summary","logins"]}`); code != 200 {
@@ -374,7 +375,7 @@ func TestRecordLoginNeedsItsToken(t *testing.T) {
 // account set up, where nothing behind the check asks who is calling.
 func TestTokenWritesNothingElse(t *testing.T) {
 	d := testDeps(t)
-	token, _ := mintWith(t, d, `["summary","highlights","history","logins"]`)
+	token, _ := mintWith(t, d, `["summary","highlights","history","standing","logins"]`)
 	passed := false
 	check := blockCrossSite(d)(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { passed = true }))
 	seen := 0

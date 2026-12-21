@@ -63,7 +63,7 @@ func (p *apiPerk) UnmarshalJSON(b []byte) error {
 	// same names for something else.
 	kind, _ := obj.Kind.(string)
 	value, _ := obj.Value.(float64)
-	if kind != "" && (GroupPerk{Kind: kind, Value: value}).kindFault() == "" {
+	if (GroupPerk{Kind: kind, Value: value}).HasFact() {
 		p.Kind, p.Value = kind, value
 	}
 	return nil

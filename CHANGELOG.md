@@ -6,6 +6,10 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 ## [Unreleased]
 
+### Added
+
+- **`GET /api/standing`, for apps that help you download**: your totals, your rank and what it gives, and the rules on each tracker, in one call. Tick **Standing** under Settings → Integrations → API access to give it to a token you already have.
+
 ### Changed
 
 - **Other apps can read a rank's freeleech, double upload and hit and run immunity from the definitions**, whatever a perk's wording or language: each has a `kind`, and a tracker that asks for no ratio is marked `ratioless`.
