@@ -74,6 +74,18 @@ const orchardDef = `{"schema_version":1,"key":"orchard","name":"Orchard","type":
 		"any_of":[{"min_uploaded":"25 TiB"},{"min_seed_size":"4 TiB","min_uploads":5}]}},
 	{"name":"Gardener","style":{},"requirements":{"description":"Given by staff"},"track":"Staff"}]}`
 
+// A part of an alternative that can't be read isn't met, and neither is the
+// alternative, whatever its other parts say.
+func TestGoalUnreadablePartIsNotMet(t *testing.T) {
+	ladder := []defs.GroupDef{{Name: "Oak", Requirements: defs.GroupRequirements{
+		AnyOf: []defs.GroupRequirements{{MinRatio: 1, MinUploaded: "plenty"}},
+	}}}
+	goal := standingGoalFor(models.Tracker{}, models.MergedStats{"ratio": {Value: "2.00"}, "uploaded": {Value: "9.00 TiB"}}, ladder)
+	if goal == nil || goal.Met != 0 || goal.Total != 1 {
+		t.Errorf("goal = %+v, want Oak with 0 of 1 met", goal)
+	}
+}
+
 // goalsOf returns each tracker's goal as an app gets it.
 func goalsOf(t *testing.T, d *Deps) map[string]map[string]any {
 	t.Helper()

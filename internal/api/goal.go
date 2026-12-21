@@ -105,14 +105,13 @@ func (goal *standingGoal) measure(targets map[string]string, req defs.GroupRequi
 	}
 	anyMet := false
 	for _, alt := range req.AnyOf {
-		reqs := goalRequirements(groupRequirementsToTargets(alt), merged)
-		if len(reqs) == 0 {
-			continue
+		targets := groupRequirementsToTargets(alt)
+		if reqs := goalRequirements(targets, merged); len(reqs) > 0 {
+			goal.AnyOf = append(goal.AnyOf, reqs)
 		}
-		goal.AnyOf = append(goal.AnyOf, reqs)
-		met := true
-		for _, r := range reqs {
-			met = met && r.Met
+		met := len(targets) > 0
+		for key, tgt := range targets {
+			met = met && baseTargetMet(key, tgt, merged)
 		}
 		anyMet = anyMet || met
 	}
