@@ -104,8 +104,10 @@ func buildCapabilityView(d *Deps, td defs.TrackerDef, ladder []defs.GroupDef) *c
 // the join date and which isn't scraped). Then any field the def's API already
 // provides is dropped — a field_map entry mapping member_since → join_date
 // means the user never has to enter one (HUNO), while MAM's API reports none so
-// the requirement stands. Always returns a non-nil slice.
-func requiredFieldsFor(base []string, api *defs.CustomAPI) []string {
+// the requirement stands. The session cookie is added for an API that signs
+// in with it only when custom is set (the tracker fetches through the custom
+// fetcher, the only one that reads auth_method). Always returns a non-nil slice.
+func requiredFieldsFor(base []string, api *defs.CustomAPI, custom bool) []string {
 	out := make([]string, 0, len(base)+1)
 	provided := make(map[string]bool)
 	if api != nil {
@@ -136,7 +138,7 @@ func requiredFieldsFor(base []string, api *defs.CustomAPI) []string {
 			out = append(out, "username")
 		}
 	}
-	if api != nil && api.AuthMethod == "session_cookie" && !slices.Contains(out, "session_cookie") {
+	if custom && api != nil && api.AuthMethod == "session_cookie" && !slices.Contains(out, "session_cookie") {
 		out = append(out, "session_cookie")
 	}
 	return out
@@ -147,9 +149,10 @@ type typeInfo struct {
 	Label          string   `json:"label"`
 	APIKind        string   `json:"api_kind"`
 	RequiredFields []string `json:"required_fields,omitempty"`
-	// NeedsSessionCookie: the type's own custom API signs in with the
-	// session cookie, so a tracker of this type added without a def needs the
-	// field even though it is never scraped.
+	// NeedsSessionCookie: the type's own custom API (one with a path, which a
+	// tracker of this type added without a def fetches through) signs in with
+	// the session cookie, so such a tracker needs the field even though it is
+	// never scraped.
 	NeedsSessionCookie bool `json:"needs_session_cookie,omitempty"`
 }
 
@@ -182,7 +185,7 @@ func listDefs(d *Deps) http.HandlerFunc {
 			// actually be fetched with.
 			customAPI := d.Reg.ResolveCustomAPI(td.URL, td.Type)
 			if tt, ok := d.Reg.Type(td.Type); ok {
-				info.RequiredFields = requiredFieldsFor(tt.API.RequiredFields, customAPI)
+				info.RequiredFields = requiredFieldsFor(tt.API.RequiredFields, customAPI, d.Reg.APIKind(td.URL, td.Type) == "custom")
 				info.APIKeyHint = tt.API.APIKeyHint // type default…
 			} else {
 				info.RequiredFields = []string{}
@@ -203,7 +206,7 @@ func listDefs(d *Deps) http.HandlerFunc {
 			tyout = append(tyout, typeInfo{
 				Key: tt.Key, Label: tt.Label, APIKind: tt.API.Kind,
 				RequiredFields:     tt.API.RequiredFields,
-				NeedsSessionCookie: tt.CustomAPI != nil && tt.CustomAPI.AuthMethod == "session_cookie",
+				NeedsSessionCookie: tt.CustomAPI != nil && tt.CustomAPI.Path != "" && tt.CustomAPI.AuthMethod == "session_cookie",
 			})
 		}
 		jsonOK(w, map[string]any{

@@ -20,7 +20,7 @@ func applyCustomAuth(req *http.Request, api *defs.CustomAPI, t models.Tracker) *
 	switch api.AuthMethod {
 	case "session_cookie":
 		if strings.TrimSpace(t.SessionCookie) == "" {
-			return errf("no_key", nil)
+			return errf("no_cookie", nil)
 		}
 		req.Header.Set("Cookie", api.CookieName+"="+strings.TrimSpace(t.SessionCookie))
 	case "api_key_query":

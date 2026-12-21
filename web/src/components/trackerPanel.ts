@@ -189,7 +189,6 @@ function setupEditTypeSection(t: Tracker): void {
     show('modal-test-btn');
     resetStandardCredentialLabels(chosen);
     applyRequiredFieldsUI(typeRequiredFields(chosen));
-    applySessionCookieLabel();
   };
 }
 
@@ -277,7 +276,10 @@ const DEFAULT_USERNAME_HINT =
 
 /** required_fields of a type from the defs registry. */
 function typeRequiredFields(typeKey: string): string[] {
-  return _defsCache?.types.find(t => t.key === typeKey)?.required_fields ?? [];
+  const tt = _defsCache?.types.find(t => t.key === typeKey);
+  const fields = tt?.required_fields ?? [];
+  // A type whose own API signs in with the cookie needs it as its credential.
+  return tt?.needs_session_cookie && !fields.includes('session_cookie') ? [...fields, 'session_cookie'] : fields;
 }
 
 const DEFAULT_JOINDATE_LABEL = 'Join Date <span class="opt">(optional)</span>';
@@ -324,6 +326,9 @@ function applyRequiredFieldsUI(required: string[]) {
       ? 'This tracker doesn\'t report a join date, so enter it here for account-age tracking. Set once — it never changes.'
       : DEFAULT_JOINDATE_HINT;
   }
+
+  // Session cookie — the credential itself when the API signs in with it.
+  applySessionCookieLabel(required.includes('session_cookie'));
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -543,7 +548,6 @@ function showFormForType(typeKey: string) {
 
   // Mark inputs required by this type (e.g. gazelle → username)
   applyRequiredFieldsUI(typeRequiredFields(typeKey));
-  applySessionCookieLabel();
   // Cleared here rather than per branch: every path through this function
   // decides the cookie's visibility from scratch, and a notice left over from
   // a previous selection would contradict whatever it just decided.
@@ -562,16 +566,19 @@ function applyUnapprovedScrapeNotice(typeKey: string, approval: string | undefin
   show('modal-noapproval-group');
 }
 
-/** Session cookie field text. The cookie is always the optional scraping
- *  extra — API access is key-based for every supported type. */
-function applySessionCookieLabel() {
+/** Session cookie field text: the optional scraping extra, or the credential
+ *  itself for an API that signs in with it (auth_method session_cookie). */
+function applySessionCookieLabel(required: boolean) {
   const label = document.getElementById('modal-session-cookie-label');
   const hint  = document.getElementById('modal-session-cookie-hint');
-  if (label) label.innerHTML = 'Session Cookie <span class="opt">(optional — for extended profile stats)</span>';
+  if (label) label.innerHTML = required
+    ? 'Session Cookie <span style="color:var(--red)">*</span>'
+    : 'Session Cookie <span class="opt">(optional — for extended profile stats)</span>';
   if (hint) hint.innerHTML =
+    (required ? 'Required: this tracker\'s API signs in with it. ' : '') +
     'Log in to the tracker → DevTools (F12) → Console → Type <em>document.cookie</em> → copy all cookies <br>-or-\n' +
     '  use the <em>Cookie-Editor</em> extension Export button → Header String\n' +
-    '  Re-paste if profile stats stop working.';
+    (required ? '  Re-paste if the stats stop updating.' : '  Re-paste if profile stats stop working.');
 }
 
 function hideFormSections() {
@@ -1163,7 +1170,6 @@ export function openEditModal(
 
   // Required fields (e.g. gazelle username) + opt-out check for this URL.
   applyRequiredFieldsUI(t.required_fields ?? typeRequiredFields(t.type));
-  applySessionCookieLabel();
   setupEditTypeSection(t);
   setupManualSection(t.type, t.manual_stats);
 

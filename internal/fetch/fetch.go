@@ -33,7 +33,7 @@ import (
 
 // Error classifies a fetch failure for the UI.
 type Error struct {
-	Kind string // no_key | no_username | no_def | timeout | connection_error | http_NNN | parse_error | api_error
+	Kind string // no_key | no_cookie | no_username | no_def | timeout | connection_error | http_NNN | parse_error | api_error
 	Err  error
 }
 

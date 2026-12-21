@@ -353,6 +353,7 @@ export function safeIconClass(raw: unknown): string {
 export function errLabel(err: string): string {
   const map: Record<string, string> = {
     no_key:           'API key not configured',
+    no_cookie:        'Session cookie not configured',
     disabled:         'Tracker is disabled',
     timeout:          'Connection timed out',
     connection_error: 'Could not connect',
