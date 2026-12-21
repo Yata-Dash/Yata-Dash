@@ -166,7 +166,7 @@ func toView(d *Deps, t models.Tracker) models.TrackerView {
 		}
 		// Fields the def's API already provides aren't required from the user
 		// (e.g. HUNO's member_since → join_date).
-		v.RequiredFields = requiredFieldsFor(tt.API.RequiredFields, customAPI)
+		v.RequiredFields = requiredFieldsFor(tt.API.RequiredFields, customAPI, d.Reg.APIKind(t.URL, t.Type) == "custom")
 		v.APIKeyHint = tt.API.APIKeyHint // type default…
 	}
 	if customAPI != nil && customAPI.APIKeyHint != "" {

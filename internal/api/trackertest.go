@@ -404,7 +404,7 @@ func apiStatic(d *Deps, t models.Tracker) (CheckResult, bool) {
 	// the endpoint, or a declared required field), so a new tracker family is
 	// covered without editing this check.
 	if kind != "demo" {
-		if apiSignsInWithCookie(d, t) {
+		if apiSignsInWithCookie(d, t, kind) {
 			if strings.TrimSpace(t.SessionCookie) == "" {
 				return CheckResult{Status: "not_configured", Detail: "no_cookie"}, true
 			}
@@ -420,7 +420,12 @@ func apiStatic(d *Deps, t models.Tracker) (CheckResult, bool) {
 
 // apiSignsInWithCookie reports whether the tracker's API takes the session
 // cookie as its credential (auth_method session_cookie) rather than a key.
-func apiSignsInWithCookie(d *Deps, t models.Tracker) bool {
+// Only the custom fetcher reads it: on a UNIT3D or Gazelle tracker, an api
+// block without a path only adds field mappings, and the key still signs in.
+func apiSignsInWithCookie(d *Deps, t models.Tracker, kind string) bool {
+	if kind != "custom" {
+		return false
+	}
 	api := d.Reg.ResolveCustomAPI(t.URL, d.Reg.TypeKeyFor(t.URL, t.Type))
 	return api != nil && api.AuthMethod == "session_cookie"
 }

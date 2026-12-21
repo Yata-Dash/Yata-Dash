@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -335,6 +336,10 @@ func TestCookieSignInAPIAsksForTheCookie(t *testing.T) {
 		"types/custom.json": `{"schema_version":1,"key":"custom","label":"Custom API","api":{"kind":"custom"},"scrape":{"skip_html_scrape":true}}`,
 		"trackers/lantern.json": `{"schema_version":1,"key":"lantern","name":"Lantern","abbr":"LN","url":"https://lantern.invalid","type":"custom",
 			"api":{"path":"/api/me","auth_method":"session_cookie","cookie_name":"sid","field_map":{"user.class":"group"}}}`,
+		// A UNIT3D-kind type whose shared block, without a path, names the
+		// cookie: the UNIT3D fetcher never reads it and sends the key.
+		"types/kiln.json":     `{"schema_version":1,"key":"kiln","label":"Kiln","api":{"kind":"unit3d"},"custom_api":{"auth_method":"session_cookie"},"scrape":{"skip_html_scrape":true}}`,
+		"trackers/ember.json": `{"schema_version":1,"key":"ember","name":"Ember","abbr":"EM","url":"https://ember.invalid","type":"kiln"}`,
 	} {
 		path := filepath.Join(dir, filepath.FromSlash(name))
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -360,5 +365,38 @@ func TestCookieSignInAPIAsksForTheCookie(t *testing.T) {
 	tr.SessionCookie = "c"
 	if c, static := apiStatic(d, tr); static {
 		t.Errorf("with its cookie and no key, the Test stops before sending: %+v", c)
+	}
+
+	em := models.Tracker{ID: "em1", Name: "Ember", URL: "https://ember.invalid", Type: "kiln", Enabled: true, APIKey: "k"}
+	if c, static := apiStatic(d, em); static {
+		t.Errorf("UNIT3D kind with a key and no cookie, the Test stops before sending: %+v", c)
+	}
+	em.APIKey, em.SessionCookie = "", "c"
+	if c, static := apiStatic(d, em); !static || c.Detail != "no_key" {
+		t.Errorf("UNIT3D kind with a cookie and no key: %+v (static %v), want no_key", c, static)
+	}
+
+	// The form asks for the same credential as the Test.
+	if slices.Contains(toView(d, em).RequiredFields, "session_cookie") {
+		t.Error("the form requires the cookie for a UNIT3D-kind tracker")
+	}
+	rec := httptest.NewRecorder()
+	listDefs(d)(rec, httptest.NewRequest(http.MethodGet, "/api/defs", nil))
+	var out struct {
+		Trackers []defInfo  `json:"trackers"`
+		Types    []typeInfo `json:"types"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+		t.Fatal(err)
+	}
+	needs := map[string]bool{}
+	for _, ti := range out.Trackers {
+		needs[ti.Key] = ti.NeedsSessionCookie
+	}
+	for _, ty := range out.Types {
+		needs["type "+ty.Key] = ty.NeedsSessionCookie
+	}
+	if !needs["lantern"] || needs["ember"] || needs["type kiln"] {
+		t.Errorf("needs_session_cookie = %v, want Lantern's only", needs)
 	}
 }

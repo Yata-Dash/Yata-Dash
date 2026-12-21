@@ -15,14 +15,14 @@ import (
 // the prompt, account-age tracking quietly never works.
 func TestRequiredFieldsForDefLevel(t *testing.T) {
 	// unit3d's type requires nothing; the def asks for a join date.
-	got := requiredFieldsFor(nil, &defs.CustomAPI{RequiredFields: []string{"join_date"}})
+	got := requiredFieldsFor(nil, &defs.CustomAPI{RequiredFields: []string{"join_date"}}, false)
 	if len(got) != 1 || got[0] != "join_date" {
 		t.Errorf("def-level only = %v, want [join_date]", got)
 	}
 
 	// Type and def are unioned, not replaced, and neither duplicates.
 	got = requiredFieldsFor([]string{"username", "join_date"},
-		&defs.CustomAPI{RequiredFields: []string{"join_date", "session_cookie"}})
+		&defs.CustomAPI{RequiredFields: []string{"join_date", "session_cookie"}}, false)
 	want := []string{"username", "join_date", "session_cookie"}
 	if len(got) != len(want) {
 		t.Fatalf("union = %v, want %v", got, want)
@@ -38,13 +38,13 @@ func TestRequiredFieldsForDefLevel(t *testing.T) {
 	got = requiredFieldsFor(nil, &defs.CustomAPI{
 		RequiredFields: []string{"join_date"},
 		FieldMap:       map[string]string{"member_since": "join_date"},
-	})
+	}, false)
 	if len(got) != 0 {
 		t.Errorf("mapped field still required: %v", got)
 	}
 
 	// Nil API is unchanged behaviour.
-	if got = requiredFieldsFor([]string{"username"}, nil); len(got) != 1 || got[0] != "username" {
+	if got = requiredFieldsFor([]string{"username"}, nil, false); len(got) != 1 || got[0] != "username" {
 		t.Errorf("nil api = %v, want [username]", got)
 	}
 }
@@ -65,7 +65,7 @@ func TestZenithRequiresJoinDate(t *testing.T) {
 	if !ok {
 		t.Fatalf("type %q not found", td.Type)
 	}
-	if got := requiredFieldsFor(tt.API.RequiredFields, td.API); !slices.Contains(got, "join_date") {
+	if got := requiredFieldsFor(tt.API.RequiredFields, td.API, d.Reg.APIKind(td.URL, td.Type) == "custom"); !slices.Contains(got, "join_date") {
 		t.Errorf("resolved required fields = %v, want join_date", got)
 	}
 }
