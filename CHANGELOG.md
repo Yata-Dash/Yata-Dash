@@ -22,7 +22,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 - **Without Font Awesome Pro, a rank or perk icon in a Pro style shows the free version of the same icon** where there is one, instead of a blank or a box.
 - **Importing a config can no longer bring an opted-out tracker's stored stats back under another address**; the tracker form already refused that.
-- **Pathways reads "under a day" for an account-age wait of less than half a day**, instead of "0D".
+- **Pathways reads "under a day" for a wait of less than half a day**, in a route's time and in its requirement and rank chips, instead of "0D".
 - **For a tracker whose API signs in with the session cookie, Test asks for the cookie rather than an API key**, and the tracker form marks the cookie as required.
 
 

@@ -8,7 +8,7 @@ import * as api from '../api';
 import { toast } from '../components/toast';
 import { appSettings, trackers } from '../state';
 import { esc, fmtEtaDays, safeUrl } from '../utils/format';
-import { PACE_TITLE, paceTime } from '../utils/pace';
+import { PACE_TITLE, paceTime, waitWords } from '../utils/pace';
 import { unavailEyeSvg } from '../utils/icons';
 import { isPinned, pinList, pinTitle, togglePin as togglePinShared } from '../utils/pins';
 import { getFaviconUrl } from '../utils/parse';
@@ -235,14 +235,21 @@ function etaChipVisible(q: PathwayReqProgress): boolean {
 }
 
 /** One requirement's time chip: account age is EXACT (plain "in X"), data
- *  stats are projections ("≈ X"), floors carry a "+" suffix.
- *  Estimated hops (after the first) never show per-requirement chips — the
- *  user only acts on the first hop; later hops only feed the total. */
+ *  stats are projections ("≈ X"), floors carry a "+" suffix, and under
+ *  half a day reads "under a day" (see waitWords). Estimated hops (after
+ *  the first) never show per-requirement chips — the user only acts on the
+ *  first hop; later hops only feed the total. */
 function reqEtaChip(q: PathwayReqProgress, estimated: boolean): string {
   if (estimated || !etaChipVisible(q) || q.met || q.eta_days < 0) return '';
   if (q.eta_days === 0 && !q.has_unknown) return '';
-  const v = fmtEtaDays(q.eta_days) + (q.has_unknown ? '+' : '');
-  return `<span class="pw-req-eta">${q.kind === 'age' ? `in ${v}` : `≈ ${v}`}</span>`;
+  const v = q.kind === 'age' ? waitWords(q.eta_days, q.has_unknown) : projectedWait(q.eta_days, q.has_unknown);
+  return v ? `<span class="pw-req-eta">${q.kind === 'age' ? `in ${v}` : v}</span>` : '';
+}
+
+/** A projected wait: "≈ 3D", or "under a day", which needs no "≈". */
+function projectedWait(days: number, unknown?: boolean): string | null {
+  const v = waitWords(days, unknown);
+  return v && days >= 0.5 ? `≈ ${v}` : v;
 }
 
 /** Bar requirements (and class containers) sort before plain no-bar rows,
@@ -710,13 +717,14 @@ function barOrTextRow(q: PathwayReqProgress, tag: 'li' | 'div', estimated: boole
 
 /** One class alternative: header + base requirement bars + any_of groups. */
 export function classSection(ce: PathwayClassEval, estimated: boolean): string {
+  const wait = !estimated && showEtas() && ce.eta_days > 0 ? projectedWait(ce.eta_days, ce.has_unknown) : null;
   const head = `<div class="pw-class-head">
     <span class="pw-class-name">${esc(ce.name)}</span>
     ${ce.fastest ? '<span class="pw-fastest-badge" title="Fastest estimable alternative">fastest</span>' : ''}
     ${ce.held ? '<span class="pw-req-icon pw-req-icon--met" title="You hold this rank or a higher one">✓ held</span>'
       : ce.met ? '<span class="pw-req-icon pw-req-icon--met">✓ met</span>'
       : ce.buy ? '<span class="pw-req-eta" title="You reach every target, and this rank has to be bought on the tracker">ready to buy</span>'
-      : (!estimated && showEtas() && ce.eta_days > 0) ? `<span class="pw-req-eta">≈ ${fmtEtaDays(ce.eta_days)}${ce.has_unknown ? '+' : ''}</span>` : ''}
+      : wait ? `<span class="pw-req-eta">${wait}</span>` : ''}
   </div>`;
   const base = sortedReqs(ce.reqs).map(r => barOrTextRow(r, 'div', estimated)).join('');
   const anyOf = (ce.any_of ?? []).length
