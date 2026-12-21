@@ -93,19 +93,26 @@ func replaceConfig(d *Deps, data []byte) error {
 }
 
 // keepOptedOutAway refuses an import that keeps an opted-out tracker's id at
-// an address that isn't opted out: its stored stats would be shown under it,
-// which the tracker form refuses too.
+// another tracker's address: its stored stats would be shown there, now or once
+// that address leaves the opt-out list. The tracker form refuses any change to
+// it. Its own opt-out host written another way (www., the other scheme) is no
+// move, so a backup still restores.
 func keepOptedOutAway(d *Deps) func(current, incoming []models.Tracker) error {
+	type goneAt struct{ url, host string }
 	return func(current, incoming []models.Tracker) error {
-		gone := map[string]string{}
+		gone := map[string]goneAt{}
 		for _, t := range current {
-			if optedOut(d, t) {
-				gone[t.ID] = t.URL
+			if entry, opted := d.Reg.OptOut(t.URL); opted {
+				gone[t.ID] = goneAt{t.URL, entry.Host}
 			}
 		}
 		for _, t := range incoming {
-			if url, ok := gone[t.ID]; ok && !optedOut(d, t) {
-				return refuseOptedOut(d, url)
+			g, ok := gone[t.ID]
+			if !ok {
+				continue
+			}
+			if entry, opted := d.Reg.OptOut(t.URL); !opted || entry.Host != g.host {
+				return refuseOptedOut(d, g.url)
 			}
 		}
 		return nil
