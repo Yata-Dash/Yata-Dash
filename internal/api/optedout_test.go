@@ -392,8 +392,9 @@ func TestOptedOutTrackerCannotBeChanged(t *testing.T) {
 }
 
 // TestImportKeepsAnOptedOutTrackerWhereItIs: an import can't do what the form
-// can't, give an opted-out tracker another address and so show its stats.
-// Restoring it where it was, or leaving it out, still works.
+// can't, give an opted-out tracker another address and so show its stats, now
+// or once that address leaves the opt-out list. Restoring it where it was, its
+// own host written another way, or leaving it out, still works.
 func TestImportKeepsAnOptedOutTrackerWhereItIs(t *testing.T) {
 	d := optOutDeps(t, harborAndPier)
 	importing := func(url string) *httptest.ResponseRecorder {
@@ -414,6 +415,15 @@ func TestImportKeepsAnOptedOutTrackerWhereItIs(t *testing.T) {
 	}
 	if _, kept := d.Cfg.Tracker("hand1"); !kept {
 		t.Error("the refused import replaced the config all the same")
+	}
+	if rec := importing("https://silentpier.invalid"); rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "Quiet Harbor") {
+		t.Errorf("import moving gone1 to another opted-out tracker = %d %s, want 403 naming Quiet Harbor", rec.Code, rec.Body)
+	}
+	if got, _ := d.Cfg.Tracker("gone1"); got.URL != "https://quietharbor.invalid" {
+		t.Errorf("gone1 moved to another opted-out tracker: %+v", got)
+	}
+	if rec := importing("http://www.quietharbor.invalid"); rec.Code != http.StatusOK {
+		t.Errorf("import keeping gone1 at its own host, written another way = %d %s, want 200", rec.Code, rec.Body)
 	}
 	if rec := importing("https://quietharbor.invalid/"); rec.Code != http.StatusOK {
 		t.Errorf("import keeping gone1 where it is = %d %s, want 200", rec.Code, rec.Body)
