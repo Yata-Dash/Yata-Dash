@@ -1,6 +1,7 @@
 // Run with `npm test` in web/.
-// The Detail page's progression coach: which ranks are ahead, what it says to
-// do about them, and that it keeps out of the way until it's opened.
+// The Detail page's progression coach: what it says to do about the ranks
+// ahead (which those are: nextRank.test.ts), and that it keeps out of the way
+// until it's opened.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import type { GroupDef, Tracker, TrackerStatsResponse } from '../src/types';
@@ -39,17 +40,6 @@ const account = (days: number, fields: Record<string, unknown>, rates: Record<st
 }) as unknown as TrackerStatsResponse;
 const tips = (stats: TrackerStatsResponse, held = 'Keeper') =>
   coachTips(ranksAhead(ladder, held).map(g => rankOutlook(g, tracker, stats))).map(t => t.replace(/<\/?b>/g, '*'));
-
-test('the ranks ahead are those after the one held, on its own ladder', () => {
-  const names = (held: string) => ranksAhead(ladder, held).map(g => g.name);
-  assert.deepEqual(names('Keeper'), ['Elder', 'Sage', 'Titan']);
-  assert.deepEqual(names('keeper '), ['Elder', 'Sage', 'Titan']);
-  assert.deepEqual(names('Porter'), ['Courier']);
-  assert.deepEqual(names('Titan'), []);
-  assert.deepEqual(names('Courier'), ['Member', 'Keeper', 'Elder', 'Sage', 'Titan'], 'the top of a side ladder: measure on the main one');
-  assert.deepEqual(names('Staff'), ['Member', 'Keeper', 'Elder', 'Sage', 'Titan'], 'a rank staff give says nothing about the main ladder');
-  assert.deepEqual(names('Nobody'), ['Member', 'Keeper', 'Elder', 'Sage', 'Titan'], 'a rank the def lacks');
-});
 
 test('the next rank, and the one to prepare for', () => {
   assert.deepEqual(tips(account(205, {})), [

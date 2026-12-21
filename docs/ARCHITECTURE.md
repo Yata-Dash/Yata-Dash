@@ -230,6 +230,7 @@ views render HTML strings and re-render on state changes.
 |---|---|---|
 | Targets and goal pacing | `api/targeteval.go`, `pacing.go`, `trends.go` | `components/targetsPopover.ts`, `utils/pacing.ts` |
 | Rank ladder and capabilities | `defs/capabilities.go`, `api/groupladder.go` | `views/detail.ts`, `components/capabilities.ts` |
+| Next rank (both sides tested with `api/testdata/next_rank.json`) | `api/goal.go` | `views/coach.ts` |
 | Alerts and weekly digest | `internal/notify`, `api/alerts.go`, `digest.go` | `components/alertsPanel.ts`, `alertsTab.ts` |
 | Pathways (invite routes) | `internal/pathways`, `api/pathways.go` | `views/pathways.ts`, `utils/pins.ts` |
 | Dashboard filters | `api/stats.go` (a disabled tracker's stored stats) | `utils/filters.ts`, `views/filterBar.ts` |
