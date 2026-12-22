@@ -239,6 +239,7 @@ views render HTML strings and re-render on state changes.
 | Dashboard filters | `api/stats.go` (a disabled tracker's stored stats) | `utils/filters.ts`, `views/filterBar.ts` |
 | Torrent clients: qui, or qBittorrent and Deluge directly | `api/torrentsources.go`, `qui.go`, `quiseed.go`, `quiproblems.go`, `quineeds.go`, `directclients.go`, `clientdown.go`, `internal/torrentclient`, `internal/qbittorrent`, `internal/deluge` | `components/qui.ts`, `directClients.ts` |
 | Import from Prowlarr or Jackett | `api/prowlarr.go`, `jackett.go` | Add-tracker modal |
+| Alert: Prowlarr stopped using a tracker | `api/prowlarrstatus.go` | `components/alertsTab.ts` |
 | Tracker test and type detection | `api/trackertest.go`, `trackerdetect.go` | `components/trackerTest.ts` |
 | Login, 2FA, API tokens | `api/auth.go`, `auth_2fa.go`, `totp.go`, `tokens.go`, `logins.go` | `components/tokensTab.ts` |
 | Config export, import and backups | `api/config.go`, `internal/config/backup.go` | Settings |

@@ -132,7 +132,8 @@ func migrateTrackerTypes(trackers []models.Tracker) bool {
 //	    banners dismissed to sessionStorage, so they never stayed dismissed)
 //	5 — pinned path requirements met
 //	6 — new hit and run
-const seedVersion = 6
+//	7 — Prowlarr stopped using a tracker
+const seedVersion = 7
 
 // countWebhooks counts the destinations that actually send somewhere, i.e.
 // everything except the built-in notification centre.
@@ -315,6 +316,21 @@ func seedDefaultAlertRules(n *models.NotificationConfig) {
 			Conditions: []models.Condition{{Field: "hit_and_runs_rose", Op: "is_true"}},
 		})
 		n.SeedVersion = 6
+	}
+	if n.SeedVersion < 7 {
+		// Six hours, as Prowlarr's own warning has: a shorter break ends by
+		// itself. Without Prowlarr it never fires. In the notification centre
+		// alone, so that nobody's webhook starts sending something new.
+		n.Rules = append(n.Rules, models.AlertRule{
+			ID:           newRuleID(),
+			Name:         "Prowlarr stopped using a tracker",
+			Enabled:      true,
+			Match:        "all",
+			Conditions:   []models.Condition{{Field: "prowlarr_failing_hours", Op: "gte", Value: "6"}},
+			Destinations: []string{models.InAppDestinationID},
+			CooldownMins: 1440,
+		})
+		n.SeedVersion = 7
 	}
 }
 

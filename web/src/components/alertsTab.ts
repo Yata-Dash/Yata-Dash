@@ -76,6 +76,8 @@ const GROUP_OPS: OpDef[] = [
   { value: 'demoted',  label: 'demotions' },
 ];
 
+const PROWLARR_FIELD = 'prowlarr_failing_hours';
+
 const FIELDS: FieldDef[] = [
   { value: 'ratio',            label: 'Ratio',              type: 'numeric' },
   { value: 'buffer',           label: 'Buffer (size)',      type: 'size' },
@@ -130,6 +132,8 @@ const FIELDS: FieldDef[] = [
   { value: 'qui_errored',       label: 'Errored torrents (torrent client)',             type: 'numeric' },
   { value: 'qui_seed_stopped',  label: 'Torrents stopped too soon (torrent client)',    type: 'numeric',
     hint: 'Torrents you downloaded, but stopped seeding before the tracker’s minimum seed time. Only trackers whose rule Yata knows.' },
+  { value: PROWLARR_FIELD, label: 'Stopped by Prowlarr, errors for (hours)', type: 'numeric',
+    hint: 'After errors, Prowlarr leaves a tracker alone for up to a day at a time. True only while it does.' },
   { value: 'group', label: 'Group / class', type: 'string', ops: GROUP_OPS,
     hint: '"changed" is checked on every refresh; promotions and demotions fire once, at the moment they are detected.' },
   // One-shot events (fire at the moment they happen, not polled) — see
@@ -747,6 +751,7 @@ function renderRule(r: AlertRule, ri: number): string {
       ${r.conditions.map((c, ci) => renderCond(c, ri, ci)).join('')}
       <button type="button" class="btn btn-ghost btn-sm" data-action="add-cond" data-rule="${ri}">+ Add condition</button>
       ${quiNeededNote(r)}
+      ${prowlarrNeededNote(r)}
     </div>
     <div class="alerts-row" style="margin-top:8px;align-items:center;gap:8px">
       <span style="font-size:11px;color:var(--text3);width:60px">Send to</span>
@@ -783,13 +788,21 @@ function renderCond(c: AlertCondition, ri: number, ci: number): string {
 /** A rule on a torrent client's count with no client to read can never fire.
  *  Said once, in the rule, only when both halves are true — a label says the
  *  field needs a client; this says this rule is currently dead. */
+/** Rules on Prowlarr need its connection, which an import saves. */
+function prowlarrNeededNote(r: AlertRule): string {
+  if (!r.conditions.some(c => c.field === PROWLARR_FIELD) || appSettings.prowlarr_url?.trim()) return '';
+  return neededNote('This rule asks Prowlarr, which isn’t connected. It cannot fire until you fetch its indexers once (Settings → Trackers → Import trackers).');
+}
+const neededNote = (text: string): string =>
+  `<div style="font-size:11px;color:var(--amber);margin-top:6px"><i class="fas fa-triangle-exclamation" style="margin-right:5px"></i>${text}</div>`;
+
 function quiNeededNote(r: AlertRule): string {
   if (!r.conditions.some(c => isQuiField(c.field))) return '';
   const url = [appSettings.qui_url, ...DIRECT_CLIENTS.map(({ id }) => appSettings[`${id}_url`])].some(u => u?.trim());
   const on = !!appSettings.qui_alerts_enabled;
   if (url && on) return '';
   const why = !url ? 'none is set up' : 'those counts are switched off';
-  return `<div style="font-size:11px;color:var(--amber);margin-top:6px"><i class="fas fa-triangle-exclamation" style="margin-right:5px"></i>This rule uses a count from your torrent client, but ${why} — it cannot fire until that changes (Settings → Integrations).</div>`;
+  return neededNote(`This rule uses a count from your torrent client, but ${why} — it cannot fire until that changes (Settings → Integrations).`);
 }
 
 // ── Collect DOM → model (selections live in the model, not the DOM) ──────────

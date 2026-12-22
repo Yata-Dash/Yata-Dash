@@ -132,7 +132,17 @@ type TrendContext struct {
 	// CookieExpiredKind is the failure kind behind CookieExpired, for the
 	// message ("http_403" reads very differently from "login_page").
 	CookieExpiredKind string
+
+	// ProwlarrFailingHours is for how long Prowlarr has had errors from the
+	// tracker, while it is leaving it alone, and ProwlarrRetry when it may try
+	// it again.
+	ProwlarrFailingHours *float64
+	ProwlarrRetry        time.Time
 }
+
+// FieldProwlarrFailing is the condition on ProwlarrFailingHours. Prowlarr is
+// asked only for a rule that has it.
+const FieldProwlarrFailing = "prowlarr_failing_hours"
 
 // CookieExpired reports whether the session cookie has stopped working.
 func (t TrendContext) CookieExpired() bool { return t.CookieExpiredKind != "" }
@@ -643,6 +653,8 @@ func evalCondition(c models.Condition, merged models.MergedStats, cur, prev map[
 		return boolMatch(c.Op, trends.ScrapeLimited)
 	case "cookie_expired":
 		return boolMatch(c.Op, trends.CookieExpired())
+	case FieldProwlarrFailing:
+		return trendMatch(c, trends.ProwlarrFailingHours)
 	}
 	if c.Op == "changed" {
 		p, hadPrev := prev[c.Field]
@@ -886,6 +898,15 @@ func describeCondition(c models.Condition, merged models.MergedStats, cur, prev 
 			return "session cookie working"
 		}
 		return "session cookie expired (" + trends.CookieExpiredKind + ") — re-copy it in Settings → Trackers"
+	case FieldProwlarrFailing:
+		if trends.ProwlarrFailingHours == nil {
+			return "not known to be blocked in Prowlarr"
+		}
+		text := "Prowlarr has stopped using it, after errors for " + fmtHours(*trends.ProwlarrFailingHours)
+		if left := time.Until(trends.ProwlarrRetry).Hours(); left > 0 {
+			text += "; it tries again in " + fmtHours(left)
+		}
+		return text
 	case "goal_behind_pace":
 		if c.Op == "is_false" {
 			return "on pace for all goals"
@@ -922,6 +943,21 @@ func describeCondition(c models.Condition, merged models.MergedStats, cur, prev 
 		}
 	}
 	return fmt.Sprintf("%s %s %s %s", c.Field, have, opSymbol(c.Op), c.Value)
+}
+
+// fmtHours renders a length of time to the hour, and to the day from two days.
+func fmtHours(h float64) string {
+	n, unit := math.Round(h), "hour"
+	if n < 1 {
+		return "less than an hour"
+	}
+	if n >= 48 {
+		n, unit = math.Round(h/24), "day"
+	}
+	if n != 1 {
+		unit += "s"
+	}
+	return fmt.Sprintf("%.0f %s", n, unit)
 }
 
 // fmtDayCount renders a day count for an alert line: whole days as they are,

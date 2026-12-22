@@ -35,6 +35,7 @@ func buildTrendContext(d *Deps, t models.Tracker, merged models.MergedStats, rat
 		GoalsBehind:       goalsBehindLabels(withResolvedTargets(d, t), merged, rates, time.Now()),
 	}
 	addScrapeSignals(d, t, &tc)
+	addProwlarrSignal(d, t, &tc)
 	return tc
 }
 
