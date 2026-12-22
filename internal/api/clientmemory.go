@@ -60,8 +60,8 @@ func recallClients(d *Deps, set models.Settings) clientMemories {
 	return out
 }
 
-// remember replaces what was kept.
-func (m clientMemories) remember(d *Deps) {
+// remember replaces what was kept; false when it couldn't.
+func (m clientMemories) remember(d *Deps) bool {
 	next := map[string]string{}
 	for id, one := range m {
 		b, _ := json.Marshal(one)
@@ -74,6 +74,7 @@ func (m clientMemories) remember(d *Deps) {
 	if err != nil {
 		d.logErrorf("clients: what they hold could not be kept: %v", err)
 	}
+	return err == nil
 }
 
 // announceHosts are the hosts a client's torrents announce to; "" is among them
@@ -134,6 +135,7 @@ func readClients(d *Deps, sources []torrentSource, past clientMemories, alerts b
 	if len(snaps) == 0 {
 		return out, false
 	}
+	itself := func(id string) bool { return read[id] != nil && read[id].id == id } // and not its backup
 	// One that isn't read holds nothing up while the same client was read in
 	// another way.
 	covered := func(id string) bool {
@@ -141,7 +143,7 @@ func readClients(d *Deps, sources []torrentSource, past clientMemories, alerts b
 			return false
 		}
 		for other := range read {
-			if past[id].Same == other || past[other].Same == id {
+			if itself(other) && (past[id].Same == other || past[other].Same == id) {
 				return true
 			}
 		}
@@ -151,7 +153,6 @@ func readClients(d *Deps, sources []torrentSource, past clientMemories, alerts b
 	kept, repeats, unsure := withoutRepeats(d, snaps)
 	out.snaps, out.memory = kept, clientMemories{}
 
-	itself := func(id string) bool { return read[id] != nil && read[id].id == id } // and not its backup
 	out.silent = map[string]bool{}
 	for _, src := range sources {
 		out.silent[src.client.ID] = true
@@ -187,7 +188,10 @@ func readClients(d *Deps, sources []torrentSource, past clientMemories, alerts b
 		if snap != nil {
 			gap.hosts = snap.hosts
 		} else {
-			gap.hosts, gap.anywhere = was.Hosts, !known
+			gap.hosts, gap.anywhere = slices.Clone(was.Hosts), !known
+			if i >= 0 { // it did say where it has problems
+				gap.hosts = slices.AppendSeq(gap.hosts, maps.Keys(kept[i].problems))
+			}
 		}
 		if gap.torrents || gap.problems {
 			out.gaps = append(out.gaps, gap)
