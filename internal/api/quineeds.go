@@ -76,6 +76,12 @@ func (c *quiNeedCache) set(id string, n quiInstanceNeed) {
 	c.byInstance[id] = n
 }
 
+func (c *quiNeedCache) drop(id string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.byInstance, id)
+}
+
 func (c *quiNeedCache) clear() {
 	c.mu.Lock()
 	defer c.mu.Unlock()

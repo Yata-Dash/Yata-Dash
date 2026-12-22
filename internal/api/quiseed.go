@@ -49,7 +49,7 @@ func quiConfOf(s models.Settings) quiConf {
 	var clients strings.Builder
 	for _, c := range s.TorrentClients {
 		if c.Enabled {
-			fmt.Fprintf(&clients, "%q %q %q %q %q %v\n", c.ID, c.Kind, c.URL, c.Username, c.Password, c.Instances)
+			fmt.Fprintf(&clients, "%q %q %q %q %q %v %q\n", c.ID, c.Kind, c.URL, c.Username, c.Password, c.Instances, c.BackupFor)
 		}
 	}
 	return quiConf{clients: clients.String(), seedMode: s.QUISeedsizeMode, seedTime: s.QUISeedTimeEstimate, alerts: s.QUIAlertsEnabled}
@@ -133,7 +133,7 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 	truncated := false
 	problemsComplete := alertsOn // false once any client's problem counts are unread
 	for _, src := range sources {
-		snap := src.read(alertsOn)
+		snap := src.snapshot(d, alertsOn)
 		if snap == nil {
 			continue
 		}
@@ -161,7 +161,16 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 			continue
 		}
 		g, err := quiCustomizations(c.URL, c.Password)
-		if err != nil {
+		if err == nil {
+			if d.quiGroups == nil {
+				d.quiGroups = map[string][][]string{}
+			}
+			d.quiGroups[c.URL] = g
+		} else if last, ok := d.quiGroups[c.URL]; ok {
+			// They hardly ever change, and a backup that stands in for a qui
+			// that is down needs them.
+			g = last
+		} else {
 			// Without them a tracker's mirror domains go uncounted, so anything
 			// added up from the torrents this pass would be a guess.
 			d.logWarnf("qui: torrents unavailable: %s tracker customizations: %v", c.Name, err)

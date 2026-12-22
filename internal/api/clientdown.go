@@ -3,6 +3,7 @@ package api
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/Yata-Dash/Yata-Dash/internal/models"
@@ -26,6 +27,29 @@ type clientState struct {
 	problem string
 	refused bool // it does answer, but not with what Yata needs
 	unknown bool // it can't be told: qui, which would know, doesn't answer
+	// backups are those of one that can't be read, which are read in its place.
+	backups []clientState
+}
+
+// inItsPlace says what Yata reads while a client can't be read, "" without a
+// backup.
+func (s clientState) inItsPlace() string {
+	var read, unread []string
+	for _, b := range s.backups {
+		if b.problem == "" {
+			read = append(read, b.name)
+		} else {
+			unread = append(unread, b.name)
+		}
+	}
+	out := ""
+	if len(read) > 0 {
+		out = " Yata reads " + strings.Join(read, " and ") + " in its place."
+	}
+	if len(unread) > 0 {
+		out += " " + strings.Join(unread, " and ") + " can\u2019t be read in its place either."
+	}
+	return out
 }
 
 // watchClients asks every torrent client that is set up, and sends a notice
@@ -40,8 +64,9 @@ func watchClients(d *Deps) {
 	missed := map[string]int{}
 	var down []string // the clients a notice is out for, from now on
 	var notices []func()
-	for _, s := range states {
-		told := slices.Contains(conf.Down, s.id)
+	said := map[string]bool{} // backups that a client's notice says can't be read
+	watch := func(s clientState) {
+		told := slices.Contains(conf.Down, s.id) || said[s.id]
 		switch {
 		case s.unknown:
 			missed[s.id] = d.clientsMissed[s.id]
@@ -61,13 +86,22 @@ func watchClients(d *Deps) {
 					title = "Yata can\u2019t read " + s.name
 				}
 				notices = append(notices, func() {
-					sendClientNotice(d, conf, s.id, title, s.problem)
+					sendClientNotice(d, conf, s.id, title, s.problem+s.inItsPlace())
 				})
 				told = true
+				for _, b := range s.backups {
+					said[b.id] = b.problem != ""
+				}
 			}
 		}
 		if told {
 			down = append(down, s.id)
+		}
+	}
+	for _, s := range states {
+		watch(s)
+		for _, b := range s.backups {
+			watch(b)
 		}
 	}
 	d.clientsMissed = missed
@@ -85,22 +119,36 @@ func watchClients(d *Deps) {
 }
 
 // clientStates asks each torrent client that is switched on whether it can be
-// read.
+// read, and a backup only when the one it is for can't.
 func clientStates(d *Deps, set models.Settings) []clientState {
-	var out []clientState
-	for _, c := range set.TorrentClients {
-		if !c.Enabled {
-			continue
-		}
-		if c.Kind == models.ClientQUI {
-			out = append(out, quiStates(c)...)
-			continue
-		}
+	ask := func(c models.TorrentClient) clientState {
 		s := clientState{id: c.ID, name: c.Name}
 		if _, err := d.direct.client(c).Bar(); err != nil {
 			s.problem, s.refused = clientProblem(torrentclient.Code(err))
 		}
-		out = append(out, s)
+		return s
+	}
+	var out []clientState
+	clients, backups := clientRoles(set)
+	for _, c := range clients {
+		states := []clientState{}
+		if c.Kind == models.ClientQUI {
+			states = quiStates(c)
+		} else {
+			states = append(states, ask(c))
+		}
+		for i, s := range states {
+			sources := []string{s.id}
+			if c.Kind == models.ClientQUI && i == 0 {
+				sources = sourcesOf(c) // qui itself: none of them can be read
+			}
+			for _, id := range sources {
+				if b, ok := backups[id]; ok && s.problem != "" {
+					states[i].backups = append(states[i].backups, ask(b))
+				}
+			}
+		}
+		out = append(out, states...)
 	}
 	return out
 }

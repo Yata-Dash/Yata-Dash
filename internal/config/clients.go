@@ -3,6 +3,7 @@ package config
 import (
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/Yata-Dash/Yata-Dash/internal/models"
@@ -81,7 +82,35 @@ func normalizeClients(s *models.Settings) {
 		}
 		kept = append(kept, c)
 	}
+	// A backup whose client was removed counts with the others from then on.
+	for i, c := range kept {
+		if !CanBackUp(kept, c, c.BackupFor) {
+			kept[i].BackupFor = ""
+		}
+	}
 	s.TorrentClients = kept
+}
+
+// CanBackUp reports whether c can stand in for source, a client or an instance
+// of a qui (see models.TorrentClient.BackupFor). It has to be one Yata reads
+// directly, of the same software, and neither can be part of another such pair.
+func CanBackUp(clients []models.TorrentClient, c models.TorrentClient, source string) bool {
+	id, instance, ofQUI := strings.Cut(source, "/")
+	i := slices.IndexFunc(clients, func(o models.TorrentClient) bool { return o.ID == id })
+	if i < 0 || id == c.ID || c.Kind == models.ClientQUI {
+		return false
+	}
+	for _, o := range clients {
+		if o.ID != c.ID && (o.BackupFor == source || o.BackupFor == c.ID) {
+			return false
+		}
+	}
+	target := clients[i]
+	if n, err := strconv.Atoi(instance); ofQUI && (err != nil || n < 1 || strconv.Itoa(n) != instance) {
+		return false
+	}
+	return target.BackupFor == "" && ofQUI == (target.Kind == models.ClientQUI) &&
+		(target.Kind == models.ClientDeluge) == (c.Kind == models.ClientDeluge)
 }
 
 func copyClients(in []models.TorrentClient) []models.TorrentClient {

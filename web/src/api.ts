@@ -377,6 +377,10 @@ export const fetchClientStats = (id: string, instance?: number) =>
 export const fetchQUIInstances = (id: string) =>
   call<QUIInstance[]>(`/api/clients/${id}/instances`, { timeoutMs: POLL_TIMEOUT_MS });
 
+/** Which of the others this client turns out to be, as in backup_for; '' = none. */
+export const fetchClientSame = (id: string) =>
+  call<{ same_as?: string }>(`/api/clients/${id}/same`);
+
 // ── Prowlarr / Jackett imports ────────────────────────────────────────────
 // Both proxy the manager's indexer list; the backend saves the connection
 // (URL + secret) on a successful fetch so the sections come prefilled.

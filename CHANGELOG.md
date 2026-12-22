@@ -9,6 +9,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 ### Added
 
 - **As many torrent clients as you have**: Settings → Integrations lists them like alerts, each with a name, a switch, Edit and Delete. What they hold is added up, and one reached both through qui and directly counts once. Your qui is carried over; going back to an older Yata means entering it again.
+- **A torrent client can be the backup for another**, such as qBittorrent for the qui that manages it: it is read only while the other can't be, in its place. Yata offers it when it finds that both are the same client.
 - **qBittorrent without qui**: connect it there for the same dashboard bar, seed sizes and torrent alerts qui gives. Which torrents are unregistered or have a tracker down needs qBittorrent 5.1 or later.
 - **Deluge**: connect its Web UI for the same. Works with Deluge 1.3 and later.
 - **A notice when a torrent client goes down**, and another when it is back, for qui, qBittorrent and Deluge. It comes after two missed refreshes and is on from the start, in the notification centre only: Settings → Alerts turns it off or sends it elsewhere too.

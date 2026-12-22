@@ -21,6 +21,7 @@ const { document, sent } = openPage(async r => {
   const list = server.clients;
   if (what === 'stats') return { body: { connection_status: 'connected' } };
   if (what === 'instances') return { body: INSTANCES };
+  if (what === 'same') return { body: { same_as: '' } };
   if (r.method === 'POST') {
     const { kind, ...login } = r.body;
     list.push(client('made', { kind, name: kind, instances: kind === 'qui' ? [1, 2] : [], ...login, password: MASK }));
@@ -28,8 +29,10 @@ const { document, sent } = openPage(async r => {
   }
   const at = list.findIndex(c => c.id === id);
   if (at < 0) return { status: 404, body: { error: 'removed elsewhere' } };
-  if (r.method === 'DELETE') list.splice(at, 1);
-  else Object.assign(list[at], r.body, r.body.url ? { password: MASK } : {});
+  if (r.method === 'DELETE') {
+    list.splice(at, 1);
+    for (const c of list) if (c.backup_for?.split('/')[0] === id) delete c.backup_for;
+  } else Object.assign(list[at], r.body, r.body.url ? { password: MASK } : {});
   return { body: { id, torrent_clients: list, version: 'v5.1.4' } };
 });
 const state = await import('../src/state.ts');
@@ -355,6 +358,90 @@ test('nor does its list of instances', async () => {
   assert.equal(state.quiInstances.get('q')![0].name, 'Home');
 });
 
+// ── A backup ────────────────────────────────────────────────────────────────
+
+const role = (id: string) => document.getElementById(`client-${id}-role`) as HTMLSelectElement | null;
+const roles = (id: string) => [...role(id)?.options ?? []].map(o => `${o.value}=${o.textContent}`).join(', ');
+const pair = (id: string) => card(id)!.querySelector('.client-pair')!.textContent!.trim();
+const choose = (id: string, source: string) => { role(id)!.value = source; role(id)!.dispatchEvent(new Event('change', { bubbles: true })); };
+
+test('what a client can be the backup for', async () => {
+  await open(client('a'), client('b'), client('d', { kind: 'deluge' }), qui('q', [1, 9]));
+  for (const [id, offered] of [
+    ['a', '=Count with the others, b=Backup for b, q/1=Backup for Home (in q), q/9=Backup for Instance 9 (in q)'],
+    ['d', ''], ['q', ''],
+  ]) {
+    press(id, 'editClient');
+    assert.equal(roles(id), offered, id);
+  }
+  // One that is taken, or itself a backup, isn't offered; nor has one with a backup a choice.
+  await open(client('a'), client('b', { backup_for: 'q/1' }), client('c'), qui('q', [1, 2]));
+  press('a', 'editClient');
+  assert.equal(roles('a'), '=Count with the others, c=Backup for c, q/2=Backup for VPS (in q)');
+  await open(client('a'), client('b', { backup_for: 'a' }), qui('q', [1]));
+  press('a', 'editClient');
+  assert.equal(roles('a'), '');
+  press('b', 'editClient');
+  assert.equal(role('b')!.value, 'a');
+  // The one it has stays among them when its instance is no longer chosen.
+  await open(client('b', { backup_for: 'q/2' }), qui('q', [1]));
+  press('b', 'editClient');
+  assert.equal(role('b')!.value, 'q/2');
+  assert.match(pair('b'), /Backup for VPS \(in q\), which isn.t read, so this one counts/);
+});
+
+test('choosing what it is the backup for', async () => {
+  await open(client('a'), qui('q', [1]));
+  press('a', 'editClient');
+  choose('a', 'q/1');
+  await until(() => pair('a') === 'Backup for Home (in q)', 'the card to say so');
+  assert.deepEqual(changed(), [['PATCH', '/a', { backup_for: 'q/1' }]]);
+  server.answer = r => r.method === 'PATCH' ? { status: 400, body: { error: 'no' } } : undefined;
+  choose('a', '');
+  await until(() => toasts.length === 1, 'the refusal');
+  assert.equal(role('a')!.value, 'q/1');
+});
+
+test('one that turns out to be the same as another can be made its backup', async () => {
+  await open(client('a'), client('b', { backup_for: 'a' }), client('d', { kind: 'deluge' }), client('off', { enabled: false }), client('c'));
+  server.answer = r => r.path === '/api/clients/c/same' ? { body: { same_as: 'made/1' } } : undefined;
+  document.getElementById('s-clients-add')!.click();
+  field('+', 'url').value = 'http://192.0.2.1:7476';
+  press('+', 'connectClient');
+  await until(() => pair('c') !== '', 'the offer');
+  assert.deepEqual(sent.filter(r => r.path.endsWith('/same')).map(r => r.path), ['/api/clients/c/same'], 'a has a backup, b is one, d is no qBittorrent');
+  assert.match(pair('c'), /the same qBittorrent as Home \(in qui\), so it counts once/);
+  press('c', 'makeBackup');
+  await until(() => pair('c') === 'Backup for Home (in qui)', 'the change');
+  assert.deepEqual(changed().at(-1), ['PATCH', '/c', { backup_for: 'made/1' }]);
+});
+
+test('Edit looks for the same client too, and only where there could be one', async () => {
+  await open(client('a'));
+  press('a', 'editClient');
+  await pause(10);
+  assert.deepEqual(sent.map(r => r.path), ['/api/clients/a/stats']);
+  await open(client('a'), client('b'));
+  server.answer = r => r.path.endsWith('/same') ? { body: { same_as: 'b' } } : undefined;
+  press('a', 'editClient');
+  await until(() => /the same qBittorrent as b/.test(pair('a')), 'the offer');
+  choose('a', 'b');
+  await until(() => pair('a') === 'Backup for b', 'the change');
+});
+
+test('deleting a client says what becomes of its backup', async () => {
+  await open(client('a', { backup_for: 'q/1' }), client('b'), qui('q', [1]));
+  press('b', 'askDeleteClient');
+  press('b', 'deleteClient');
+  await until(() => !card('b'), 'b to go');
+  assert.deepEqual(toasts, []);
+  press('q', 'askDeleteClient');
+  press('q', 'deleteClient');
+  await until(() => toasts.length === 1, 'the word');
+  assert.match(toasts[0], /^a was its backup/);
+  assert.equal(pair('a'), '');
+});
+
 test('settings asked for before a change don’t undo it on the page', async () => {
   await open(client('a'));
   const before = state.clientChanges, late = structuredClone(state.appSettings);
@@ -380,6 +467,8 @@ test('which bars show, and their names', async () => {
   assert.equal(names(qui('q', [1]), qui('r', [1])), 'q/1=q · Home, r/1=r · Instance 1');
   assert.equal(names(qui('q', [1]), qui('r', [1], { bar: false })), 'q/1=Home', 'nothing to tell it from');
   assert.equal(names(qui('constructor', [1])), 'constructor/1=Instance 1');
+  assert.equal(names(qui('q', [1], { bar: false }), client('a', { backup_for: 'q/1' })), 'a=a · in place of Home');
+  assert.equal(names(qui('r', [1], { bar: false }), client('a', { backup_for: 'r/1' })), 'a=a · in place of r', 'its names aren’t known');
 });
 
 test('each bar gets its own numbers, and a hidden one asks for none', async () => {
@@ -398,6 +487,45 @@ test('each bar gets its own numbers, and a hidden one asks for none', async () =
   assert.deepEqual(sent.map(r => r.path), ['/api/clients/q/stats?instance=3', '/api/clients/q/stats?instance=4', '/api/clients/a/stats']);
   renderQuiBars({ torrent_clients: [] as TorrentClient[] } as AppSettings, new Map());
   assert.equal(document.getElementById('qui-bars-grid')!.style.display, 'none');
+});
+
+test('the bar of a backup shows only while it stands in', async () => {
+  const { renderQuiBars, refreshQuiStats } = await import('../src/components/qui.ts');
+  let down = false;
+  server.answer = r => r.path.startsWith('/api/clients/q/') && down ? { body: { error: 'connection_error' } } : undefined;
+  const shows = async (...torrent_clients: TorrentClient[]) => {
+    const settings = { torrent_clients } as AppSettings;
+    sent.length = 0;
+    await refreshQuiStats(settings);
+    return [...document.querySelectorAll<HTMLElement>('#qui-bars-grid .qui-inst-bar')]
+      .filter(b => b.style.display !== 'none').map(b => b.querySelector('.qui-bar-label')!.textContent!.trim());
+  };
+  const both = [qui('q', [1]), client('a', { backup_for: 'q/1' })];
+  const draw = (...torrent_clients: TorrentClient[]) => renderQuiBars({ torrent_clients } as AppSettings, new Map([['q', INSTANCES]]));
+  draw(...both);
+  assert.deepEqual(await shows(...both), ['Home']);
+  assert.deepEqual(sent.map(r => r.path), ['/api/clients/q/stats?instance=1'], 'the backup isn’t asked');
+  down = true;
+  assert.deepEqual(await shows(...both), ['Home', 'a · in place of Home']);
+  assert.equal(sent.length, 2, 'each once');
+  draw(...both); // again, before the next answers
+  assert.equal(document.querySelector<HTMLElement>('#qui-bars-grid [data-inst-id="a"]')!.style.display, '');
+  // Its own bar follows from the other's client, also when that has no bar.
+  const alone = [qui('q', [1], { bar: false }), both[1]];
+  draw(...alone);
+  assert.deepEqual(await shows(...alone), ['a · in place of Home']);
+  down = false;
+  assert.deepEqual(await shows(...alone), []);
+  assert.ok(!shown('qui-bars-grid'));
+  // No answer from Yata says nothing about either.
+  server.answer = () => ({ status: 500, body: { error: 'failed' } });
+  assert.deepEqual(await shows(...alone), []);
+  // With nothing to stand in for it is a client like any other.
+  server.answer = () => undefined;
+  for (const q of [qui('q', [1], { enabled: false }), qui('q', [2], { bar: false })]) {
+    draw(q, both[1]);
+    assert.deepEqual(await shows(q, both[1]), ['a']);
+  }
 });
 
 /** A bar on its own, and what it shows for an answer. */
