@@ -403,6 +403,12 @@ func TestSettingsSaveRefusesTorrentClients(t *testing.T) {
 			t.Errorf("%s: status %d, want 409", body, code)
 		}
 	}
+	// JSON names match whatever their case, and so would these.
+	for _, body := range []string{`{"TORRENT_CLIENTS":[]}`, `{"Qui_url":"http://attacker.invalid"}`, `{"qbittorrent_paſſword":"typed"}`} {
+		if code := sendJSON(t, router, http.MethodPatch, "/api/settings", body); code != http.StatusBadRequest {
+			t.Errorf("%s: status %d, want 400", body, code)
+		}
+	}
 	if got := d.Cfg.Settings(); !reflect.DeepEqual(got.TorrentClients, before) || got.ShowFavicons || !reflect.DeepEqual(got.OldClientSettings, models.OldClientSettings{}) {
 		t.Errorf("something of it was saved: %+v", got.TorrentClients)
 	}

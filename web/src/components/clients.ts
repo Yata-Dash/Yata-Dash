@@ -5,7 +5,7 @@
 // qBittorrent block Yata's address.
 import type { ClientKind, QUIInstance, TorrentClient } from '../types';
 import * as api from '../api';
-import { appSettings, quiInstances, setQUIInstances } from '../state';
+import { appSettings, quiInstances, setTorrentClients } from '../state';
 import { registerActions } from '../utils/actions';
 import { keepFocus, setSwitch } from '../utils/controls';
 import { esc } from '../utils/format';
@@ -134,11 +134,20 @@ function showStatus(id: string): void {
 
 const say = (id: string, text: string, colour: Status['colour']) => setStatus(id, { short: '', text, colour });
 
-/** Read the instances of a qui, returning what was wrong ('' = nothing). */
+/** The last answer about each qui's instances, by when it was asked for. */
+const answered = new Map<string, number>();
+let asked = 0;
+
+/** Read the instances of a qui, returning what was wrong ('' = nothing). An
+ *  answer that a later one has overtaken may be about the qui before this one. */
 async function readInstances(id: string): Promise<string> {
+  const turn = ++asked;
   const { ok, data } = await api.fetchQUIInstances(id);
   if (!ok || !Array.isArray(data)) return (data as { error?: string } | null)?.error ?? 'connection_error';
-  setQUIInstances(id, data);
+  if (turn > (answered.get(id) ?? 0)) {
+    answered.set(id, turn);
+    quiInstances.set(id, data);
+  }
   return '';
 }
 
@@ -152,19 +161,17 @@ export async function loadQUIInstances(): Promise<void> {
 export async function checkClient(id: string): Promise<void> {
   const c = clientOf(id);
   if (!c) return;
+  if (!c.enabled) { showInstances(id, 'Switch it on to see them.'); return; }
   const before = tries.get(id);
   let code = '';
-  if (c.kind === 'qui') {
-    if (!c.enabled && open !== id) return;
-    code = await readInstances(id);
-  } else {
-    if (!c.enabled) return;
+  if (c.kind === 'qui') code = await readInstances(id);
+  else {
     const { ok, data } = await api.fetchClientStats(id);
     if (!ok) return;
     code = String(data?.['error'] ?? '');
   }
   if (tries.get(id) !== before || connecting.has(id)) return; // Connect has the later word
-  showInstances(id, code);
+  showInstances(id, code && UNREAD);
   if (!clientOf(id)?.enabled) return;
   setStatus(id, code ? { short: barProblem(code), text: connectProblem(c.kind, code), colour: 'red' }
     : { short: 'Connected', text: 'Connected', colour: 'green' });
@@ -232,13 +239,15 @@ function instanceHTML(id: string, i: QUIInstance, read: boolean): string {
   </label>`;
 }
 
-/** Draw a qui's instances where its options are open. */
-function showInstances(id: string, problem: string): void {
+const UNREAD = 'They can’t be read just now.';
+
+/** Draw a qui's instances where its options are open, or why there are none. */
+function showInstances(id: string, note: string): void {
   const box = cardOf(id)?.querySelector('.qui-inst-list');
   const c = clientOf(id);
   if (!box || !c) return;
-  box.innerHTML = problem ? '<span class="qui-inst-note">They can’t be read just now.</span>'
-    : (quiInstances[id] ?? []).map(i => instanceHTML(id, i, c.instances.includes(i.id))).join('')
+  box.innerHTML = note ? `<span class="qui-inst-note">${note}</span>`
+    : (quiInstances.get(id) ?? []).map(i => instanceHTML(id, i, c.instances.includes(i.id))).join('')
       || '<span class="qui-inst-note">qui has no instances yet.</span>';
 }
 
@@ -327,7 +336,7 @@ let waiting = 0;
 async function save(change: () => ReturnType<typeof api.changeClient>): Promise<boolean> {
   waiting++;
   const { ok, status, data } = await inTurn(change).finally(() => { waiting--; });
-  if (ok) appSettings.torrent_clients = data.torrent_clients ?? [];
+  if (ok) setTorrentClients(data.torrent_clients ?? []);
   else {
     _deps.toast(data?.error ?? 'Yata didn’t answer, so this may not be saved', 'error');
     if (status === 404) await _deps.loadSettings(); // removed in another tab
@@ -362,14 +371,14 @@ export async function connect(id: string): Promise<void> {
       say(id, status ? connectProblem(kind, data?.error ?? 'bad_reply') : 'Yata didn’t answer. Reload the page to see whether it was saved.', 'red');
       return;
     }
-    appSettings.torrent_clients = data.torrent_clients ?? [];
+    setTorrentClients(data.torrent_clients ?? []);
     const c = clientOf(data.id ?? '');
     if (!c) return;
     if (id === NEW) { setAdding(null); show(c.id); }
     for (const name of ['url', 'username', 'password'] as const) { const el = fieldOf(c.id, name); if (el) el.value = c[name]; }
     syncAll();
     setStatus(c.id, { short: 'Connected', text: `Connected to ${kindOf(kind).name} ${data.version ?? ''}`.trim(), colour: 'green' });
-    if (kind === 'qui') showInstances(c.id, await readInstances(c.id));
+    if (kind === 'qui') showInstances(c.id, await readInstances(c.id) && UNREAD);
     _deps.refreshBars();
   } finally {
     connecting.delete(id);

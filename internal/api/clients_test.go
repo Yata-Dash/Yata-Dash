@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"reflect"
 	"strings"
 	"testing"
@@ -161,6 +162,11 @@ func TestReconnectingAQUI(t *testing.T) {
 	d := testDeps(t)
 	router := NewRouter(d)
 	first, second := listedQUI(t, `[{"id":1},{"id":2},{"id":3}]`), listedQUI(t, `[{"id":8}]`)
+	setStored(t, d, clientsAre(quiAt(first.URL+"/other", "made-up-key", 9)))
+	if code, _ := sendClient(t, router, http.MethodPatch, "/qui", map[string]any{"url": first.URL, "password": maskedKey}); code != http.StatusOK ||
+		!reflect.DeepEqual(storedClient(t, d, "qui").Instances, []int{1, 2, 3}) {
+		t.Errorf("another qui behind the same proxy: status %d, instances %v", code, storedClient(t, d, "qui").Instances)
+	}
 	setStored(t, d, clientsAre(quiAt(first.URL, "made-up-key", 2)))
 	for _, tc := range []struct {
 		url, key string
@@ -173,18 +179,73 @@ func TestReconnectingAQUI(t *testing.T) {
 	}
 }
 
-// One deleted in another tab while it is being connected stays deleted.
+// One deleted in another tab while it is being connected stays deleted, and an
+// import that puts something else under its id isn't given its login.
 func TestReconnectingAClientThatIsDeleted(t *testing.T) {
-	d := testDeps(t)
-	qui := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		setStored(t, d, clientsAre())
-		fmt.Fprint(w, `[{"id":1}]`)
-	}))
-	t.Cleanup(qui.Close)
-	setStored(t, d, clientsAre(quiAt(qui.URL, "made-up-key", 1)))
-	code, _ := sendClient(t, NewRouter(d), http.MethodPatch, "/qui", map[string]any{"url": qui.URL, "password": maskedKey})
-	if got := d.Cfg.Settings().TorrentClients; code != http.StatusNotFound || len(got) != 0 {
-		t.Errorf("status %d, stored %+v", code, got)
+	other := delugeAt("http://dl.invalid", "made-up-too")
+	other.ID = "qui"
+	for _, left := range [][]models.TorrentClient{{}, {other}} {
+		d := testDeps(t)
+		qui := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			setStored(t, d, clientsAre(left...))
+			fmt.Fprint(w, `[{"id":1}]`)
+		}))
+		t.Cleanup(qui.Close)
+		setStored(t, d, clientsAre(quiAt(qui.URL, "made-up-key", 1)))
+		code, _ := sendClient(t, NewRouter(d), http.MethodPatch, "/qui", map[string]any{"url": qui.URL, "password": maskedKey})
+		got := d.Cfg.Settings().TorrentClients
+		if code != http.StatusNotFound || len(got) != len(left) || len(got) == 1 && got[0].URL != other.URL {
+			t.Errorf("status %d, stored %+v", code, maskClients(got))
+		}
+	}
+}
+
+// An import can bring other clients, under ids that were another's.
+func TestImportingOtherClients(t *testing.T) {
+	qb := qbittest.New(t)
+	qb.Torrents = manyTorrents()
+	d := directDeps(t, qb)
+	refreshQUI(d)
+	if len(quiLayer(t, d)) == 0 {
+		t.Fatal("nothing was read")
+	}
+	was := onlyClient(t, d)
+	old, now := d.direct.client(was), was
+	now.Kind = models.ClientDeluge
+	exported, err := os.ReadFile(d.Cfg.Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+	config := strings.Replace(string(exported), `"kind": "qbittorrent"`, `"kind": "deluge"`, 1)
+	if rec := postJSON(t, NewRouter(d), "/api/config/import", config); rec.Code != http.StatusOK || onlyClient(t, d).Kind != now.Kind {
+		t.Fatalf("import: %d %s", rec.Code, rec.Body)
+	}
+	quiWork.Wait()
+	if got := quiLayer(t, d); len(got) != 0 {
+		t.Errorf("the old one's numbers stay: %v", got)
+	}
+	if n, ok := d.quiNeeds.get(was.ID); ok {
+		t.Errorf("and on its bar: %+v", n)
+	}
+	if d.direct.client(now) == old {
+		t.Error("a Deluge is read as a qBittorrent")
+	}
+}
+
+// An empty qui has answered: it doesn't hold up what another one says.
+func TestAnEmptyQUIBesideAnother(t *testing.T) {
+	q1, q2 := newTorrentQUI(t), newTorrentQUI(t)
+	q1.instances["1"] = []seedTorrent{{Hash: "q", Tracker: "https://tracker.alpha.example/announce", State: "uploading", Progress: 1, Size: gib}}
+	q2.instances["1"] = []seedTorrent{}
+	d := seedDeps(t, q1, 1)
+	second := quiAt(q2.URL, "")
+	second.ID = "second"
+	setStored(t, d, func(s *models.Settings) {
+		s.TorrentClients, s.QUIAlertsEnabled = append(s.TorrentClients, second), true
+	})
+	refreshQUI(d)
+	if n := storedCount(t, d, "qui_unregistered"); n != "0" {
+		t.Errorf("unregistered = %q, want 0", n)
 	}
 }
 

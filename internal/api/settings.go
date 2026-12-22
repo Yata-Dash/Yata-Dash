@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -126,8 +127,13 @@ func patchSettings(d *Deps) http.HandlerFunc {
 			jsonError(w, err.Error(), http.StatusBadRequest)
 			return
 		}
-		for _, key := range clientSettings {
-			if _, sent := present[key]; sent {
+		for key := range present {
+			// The decoder would take TORRENT_CLIENTS too, past every check here.
+			if strings.ContainsFunc(key, func(r rune) bool { return r != '_' && (r < 'a' || r > 'z') && (r < '0' || r > '9') }) {
+				jsonError(w, "unknown setting", http.StatusBadRequest)
+				return
+			}
+			if slices.Contains(clientSettings, key) {
 				jsonError(w, "torrent clients aren't saved with the settings any more: reload this page", http.StatusConflict)
 				return
 			}

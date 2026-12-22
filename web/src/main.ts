@@ -256,11 +256,11 @@ let settingsAsked = 0, settingsShown = 0;
 /** False when they couldn't be read. An answer that a later one has overtaken
  *  is dropped: it may lack what was saved in between. */
 async function loadSettings(): Promise<boolean> {
-  const turn = ++settingsAsked;
+  const turn = ++settingsAsked, changes = state.clientChanges;
   const { ok, data } = await api.fetchSettings();
   if (ok && turn > settingsShown) {
     settingsShown = turn;
-    state.setAppSettings(data);
+    state.setAppSettingsAsOf(changes, data);
     applyPrivateMode(data.private_mode ?? false);
     api.applyTheme(data.theme ?? '');
     updateScrapeAlert();

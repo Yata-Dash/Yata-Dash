@@ -194,5 +194,5 @@ func sameClient(a, b []quiTorrent) bool {
 			shared++
 		}
 	}
-	return shared > 0 && shared*2 >= len(a)
+	return shared > 0 && shared*2 >= max(len(a), len(b))
 }

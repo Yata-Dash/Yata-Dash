@@ -79,6 +79,7 @@ type directHolder struct {
 }
 
 type heldClient struct {
+	kind   string
 	conf   torrentclient.Config
 	client torrentclient.Client
 }
@@ -92,25 +93,25 @@ func (h *directHolder) client(c models.TorrentClient) torrentclient.Client {
 	conf := connection(c)
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if have := h.held[c.ID]; have.client != nil && have.conf == conf {
+	if have := h.held[c.ID]; have.client != nil && have.kind == c.Kind && have.conf == conf {
 		return have.client
 	}
-	return h.set(c.ID, conf, kind.dial(conf))
+	return h.set(c, kind.dial(conf))
 }
 
 // keep makes c, which has just worked, the one in use.
-func (h *directHolder) keep(id string, conf torrentclient.Config, c torrentclient.Client) {
+func (h *directHolder) keep(c models.TorrentClient, conn torrentclient.Client) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.set(id, conf, c)
+	h.set(c, conn)
 }
 
-func (h *directHolder) set(id string, conf torrentclient.Config, c torrentclient.Client) torrentclient.Client {
+func (h *directHolder) set(c models.TorrentClient, conn torrentclient.Client) torrentclient.Client {
 	if h.held == nil {
 		h.held = map[string]heldClient{}
 	}
-	h.held[id] = heldClient{conf, c}
-	return c
+	h.held[c.ID] = heldClient{c.Kind, connection(c), conn}
+	return conn
 }
 
 // drop forgets a client that was removed or switched off. Switched on again, it
@@ -207,7 +208,8 @@ func connect(d *Deps, w http.ResponseWriter, kind clientKind, req clientRequest,
 // connect.
 func (req clientRequest) apply(c *models.TorrentClient, got *connected) error {
 	if got != nil {
-		moved := !storedSecretFollows(c.URL, got.conf.URL)
+		before, _ := clientAddress(c.URL)
+		moved := before != got.conf.URL
 		c.URL, c.Username, c.Password = got.conf.URL, got.conf.Username, got.conf.Password
 		if moved || len(c.Instances) == 0 {
 			c.Instances = got.instances // another qui has its own
@@ -295,7 +297,7 @@ func changeClient(d *Deps) http.HandlerFunc {
 		}
 		saveClients(d, w, got, id, func(s *models.Settings) error {
 			i := slices.IndexFunc(s.TorrentClients, func(c models.TorrentClient) bool { return c.ID == id })
-			if i < 0 {
+			if i < 0 || s.TorrentClients[i].Kind != stored.Kind {
 				return errNoClient
 			}
 			return req.apply(&s.TorrentClients[i], got)
@@ -336,7 +338,7 @@ func saveClients(d *Deps, w http.ResponseWriter, got *connected, id string, chan
 	}
 	if got != nil {
 		if got.client != nil && c.Enabled {
-			d.direct.keep(id, connection(c), got.client)
+			d.direct.keep(c, got.client)
 		}
 		out["version"] = got.version
 		d.logInfof("clients: connected to %s (%s %s)", c.Name, c.Kind, got.version)

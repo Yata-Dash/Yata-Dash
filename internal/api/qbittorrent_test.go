@@ -179,7 +179,9 @@ func TestQBittorrentBesideAnUnreadQUI(t *testing.T) {
 	qb.Torrents = manyTorrents()[4:5] // unregistered
 	q.instances["1"] = []seedTorrent{{Hash: "e", Added: 1_700_000_000, Tracker: "https://tracker.alpha.example/announce", State: "uploading", Progress: 1, Size: gib}}
 	for i := range quiPageSize {
-		q.instances["1"] = append(q.instances["1"], seedTorrent{Hash: fmt.Sprint("more", i), Tracker: "https://tracker.beta.example/announce", State: "uploading", Progress: 1})
+		more := seeded(fmt.Sprint("more", i), "beta", "uploading", "")
+		qb.Torrents = append(qb.Torrents, more)
+		q.instances["1"] = append(q.instances["1"], seedTorrent{Hash: fmt.Sprint("more", i), Added: 1_700_000_000, Tracker: "https://tracker.beta.example/announce", State: "uploading", Progress: 1})
 	}
 	d := directDeps(t, qb)
 	setStored(t, d, withClient(quiAt(q.URL, "", 1)))
@@ -208,6 +210,8 @@ func TestSameClient(t *testing.T) {
 		{"some added or removed in between", at(1, "abcd"), at(1, "bcdefg"), true},
 		{"the same torrents, added at other times", at(1, "abc"), at(2, "abc"), false},
 		{"a few moved over with their times", at(1, "abcde"), at(1, "abxyz"), false},
+		{"a copy that went its own way", at(1, "abx"), at(1, "abcde"), false},
+		{"and the other way round", at(1, "abcde"), at(1, "abx"), false},
 		{"nothing in one", at(1, "abc"), nil, false},
 		{"nothing in either", nil, nil, false},
 	} {

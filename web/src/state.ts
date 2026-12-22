@@ -1,7 +1,7 @@
 // state.ts — single source of truth for all mutable app state
 import type {
   AppSettings, ColDef, ColPref, HistoryPoint, QUIInstance, ScrapeStatusMap,
-  SortDir, StatField, StatsMap, Tracker, TrackerGroupMap, TrackerStatsResponse,
+  SortDir, StatField, StatsMap, TorrentClient, Tracker, TrackerGroupMap, TrackerStatsResponse,
   ViewMode,
 } from './types';
 import { localStore } from './utils/storage';
@@ -74,7 +74,10 @@ export let appSettings: AppSettings = {
 };
 export let groupDefs: TrackerGroupMap = {};
 /** The instances of each qui, by its client id. */
-export const quiInstances: Record<string, QUIInstance[]> = {};
+export const quiInstances = new Map<string, QUIInstance[]>();
+/** Counts the changes to the torrent clients, so settings asked for before one
+ *  can be told. */
+export let clientChanges = 0;
 export let scrapeStatus: ScrapeStatusMap = {};
 
 export let currentView: ViewMode = (localStore.get('u3d-view') as ViewMode) || 'grid';
@@ -89,7 +92,12 @@ export function setStatsCacheEntry(id: string, v: TrackerStatsResponse) { statsC
 export function setHistoryData(v: HistoryPoint[]) { historyData = v; }
 export function setAppSettings(v: AppSettings) { appSettings = v; }
 export function setGroupDefs(v: TrackerGroupMap) { groupDefs = v; }
-export function setQUIInstances(id: string, v: QUIInstance[]) { quiInstances[id] = v; }
+/** Settings that arrive after a change to the torrent clients, but were asked
+ *  for before it, don't bring the old ones back. */
+export function setAppSettingsAsOf(changes: number, v: AppSettings) {
+  appSettings = changes === clientChanges ? v : { ...v, torrent_clients: appSettings.torrent_clients };
+}
+export function setTorrentClients(v: TorrentClient[]) { clientChanges++; appSettings.torrent_clients = v; }
 export function setScrapeStatus(v: ScrapeStatusMap) { scrapeStatus = v; }
 export function setCurrentView(v: ViewMode) { currentView = v; }
 export function toggleExpanded(id: string) {

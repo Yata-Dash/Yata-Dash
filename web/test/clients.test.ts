@@ -91,6 +91,8 @@ test('one that is switched off isn’t asked how it is doing', async () => {
   state.setAppSettings({ torrent_clients: server.clients } as AppSettings);
   clients.renderClients();
   await pause(10);
+  press('q', 'editClient');
+  assert.match(card('q')!.querySelector('.qui-inst-list')!.textContent!, /Switch it on/);
   assert.deepEqual(sent, []);
 });
 
@@ -335,18 +337,49 @@ test('an answer about the old connection doesn’t overwrite the new one', async
   assert.match(status('a'), /Connected to qBittorrent/);
 });
 
+test('nor does its list of instances', async () => {
+  let let_go = () => {};
+  const held = new Promise<void>(r => { let_go = r; });
+  await open(qui('q', [1]));
+  let first = true;
+  server.answer = async r => {
+    if (!r.path.endsWith('/instances') || !first) return undefined;
+    first = false;
+    await held;
+    return { body: [{ id: 1, name: 'The old one’s', connected: true, host: '' }] };
+  };
+  press('q', 'editClient');
+  await clients.connect('q');
+  let_go();
+  await pause(10);
+  assert.equal(state.quiInstances.get('q')![0].name, 'Home');
+});
+
+test('settings asked for before a change don’t undo it on the page', async () => {
+  await open(client('a'));
+  const before = state.clientChanges, late = structuredClone(state.appSettings);
+  press('a', 'toggleClient');
+  await until(() => !state.appSettings.torrent_clients[0].enabled, 'the change');
+  state.setAppSettingsAsOf(before, { ...late, refresh_interval_minutes: 7 } as AppSettings);
+  assert.equal(state.appSettings.torrent_clients[0].enabled, false);
+  assert.equal(state.appSettings.refresh_interval_minutes, 7);
+  state.setAppSettingsAsOf(state.clientChanges, late);
+  assert.equal(state.appSettings.torrent_clients[0].enabled, true, 'asked for since: another tab’s');
+});
+
 // ── The bars ────────────────────────────────────────────────────────────────
 
 test('which bars show, and their names', async () => {
   const { barsOf } = await import('../src/components/qui.ts');
   const names = (...torrent_clients: TorrentClient[]) =>
-    barsOf({ torrent_clients } as AppSettings, { q: INSTANCES }).map(b => `${b.source}=${b.name}`).join(', ');
+    barsOf({ torrent_clients } as AppSettings, new Map([['q', INSTANCES]])).map(b => `${b.source}=${b.name}`).join(', ');
   assert.equal(names(), '');
   assert.equal(names(client('a'), client('b', { kind: 'deluge', name: 'Music' })), 'a=a, b=Music');
   assert.equal(names(client('a', { bar: false }), client('b', { enabled: false })), '');
   assert.equal(names(qui('q', [2, 9]), client('a')), 'q/2=VPS, q/9=Instance 9, a=a');
   assert.equal(names(qui('q', [1]), qui('r', [1])), 'q/1=q · Home, r/1=r · Instance 1');
   assert.equal(names(qui('q', [1]), qui('r', [1], { bar: false })), 'q/1=Home', 'nothing to tell it from');
+  assert.equal(names(qui('constructor', [1])), 'constructor/1=Instance 1');
 });
 
 test('each bar gets its own numbers, and a hidden one asks for none', async () => {
@@ -356,14 +389,14 @@ test('each bar gets its own numbers, and a hidden one asks for none', async () =
     : { body: { connection_status: 'connected', seeding: Number(r.path.at(-1)), free_space_on_disk: 1024 } };
   const settings = { torrent_clients: [qui('q', [3, 4]), client('a'), client('hidden', { bar: false })] } as AppSettings;
   sent.length = 0;
-  renderQuiBars(settings, {});
+  renderQuiBars(settings, new Map());
   await refreshQuiStats(settings);
   const cell = (id: string, cls: string) => document.querySelector(`#qui-bars-grid [data-inst-id="${id}"] ${cls}`)!.textContent;
   assert.deepEqual(['q/3', 'q/4', 'a'].map(id => cell(id, '.qi-seeding')), ['3', '4', '12']);
   assert.equal(cell('a', '.qi-free-space'), '—');
   assert.equal(cell('a', '.qi-global-ratio'), '—');
   assert.deepEqual(sent.map(r => r.path), ['/api/clients/q/stats?instance=3', '/api/clients/q/stats?instance=4', '/api/clients/a/stats']);
-  renderQuiBars({ torrent_clients: [] as TorrentClient[] } as AppSettings, {});
+  renderQuiBars({ torrent_clients: [] as TorrentClient[] } as AppSettings, new Map());
   assert.equal(document.getElementById('qui-bars-grid')!.style.display, 'none');
 });
 

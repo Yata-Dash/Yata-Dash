@@ -109,18 +109,18 @@ export function buildQuiBarHTML(source: string, name: string): string {
 interface Bar { source: string; client: string; instance?: number; name: string }
 
 /** The bars the dashboard shows, in the order of the clients. */
-export function barsOf(settings: AppSettings, instances: Record<string, QUIInstance[]>): Bar[] {
+export function barsOf(settings: AppSettings, instances: Map<string, QUIInstance[]>): Bar[] {
   const shown = settings.torrent_clients.filter(c => c.enabled && c.bar);
   const severalQUIs = shown.filter(c => c.kind === 'qui').length > 1;
   return shown.flatMap((c): Bar[] => c.kind !== 'qui' ? [{ source: c.id, client: c.id, name: c.name }]
     : c.instances.map(n => {
-      const name = instances[c.id]?.find(i => i.id === n)?.name || `Instance ${n}`;
+      const name = instances.get(c.id)?.find(i => i.id === n)?.name || `Instance ${n}`;
       return { source: `${c.id}/${n}`, client: c.id, instance: n, name: severalQUIs ? `${c.name} · ${name}` : name };
     }));
 }
 
 /** Render the bars into both view containers */
-export function renderQuiBars(settings: AppSettings, instances: Record<string, QUIInstance[]>): void {
+export function renderQuiBars(settings: AppSettings, instances: Map<string, QUIInstance[]>): void {
   const html = barsOf(settings, instances).map(b => buildQuiBarHTML(b.source, b.name)).join('');
   for (const cid of ['qui-bars-grid', 'qui-bars-table']) {
     const el = document.getElementById(cid);
@@ -209,7 +209,7 @@ export function updateQuiBar(bar: Element, data: Record<string, unknown>): void 
 
 /** Fetch and update stats for every client with a bar */
 export async function refreshQuiStats(settings: AppSettings): Promise<void> {
-  await Promise.all(barsOf(settings, {}).map(async ({ source, client, instance }) => {
+  await Promise.all(barsOf(settings, new Map()).map(async ({ source, client, instance }) => {
     const { ok, data } = await api.fetchClientStats(client, instance);
     document.querySelectorAll(`.qui-inst-bar[data-inst-id="${source}"]`)
       .forEach(bar => updateQuiBar(bar, ok ? data : { error: (data as { error?: string })?.error ?? 'failed' }));
