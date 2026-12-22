@@ -34,7 +34,7 @@ type Manager struct {
 
 // Open loads (or creates) the config file at path.
 func Open(path string) (*Manager, error) {
-	m := &Manager{path: path, backupDir: filepath.Join(filepath.Dir(path), "backups")}
+	m := &Manager{path: path, backupDir: BackupDirFor(path)}
 	data, err := os.ReadFile(path)
 	switch {
 	case errors.Is(err, os.ErrNotExist):

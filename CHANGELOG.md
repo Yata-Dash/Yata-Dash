@@ -4,6 +4,12 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 `Beta-YYYYMMDD[letter]`.
 
 
+## [Unreleased]
+
+### Added
+
+- **A copy of your data before each update**: the first start of a newer version copies `config.json` and the database to `backups/before-<version>` before changing either, so you can [go back](docs/SETUP.md#going-back). Only the latest copy is kept.
+
 ## [Beta-20261223]
 
 ### Added

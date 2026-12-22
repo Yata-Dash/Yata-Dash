@@ -22,6 +22,7 @@ has learned and recorded).
 | `internal/stats` | The stats engine: stat layers, the merge, history, growth rates, derived account fields. |
 | `internal/store` | SQLite: schema, layers, history, logs, auth, alerts. |
 | `internal/config` | Owns `config.json`: in-memory copy behind a mutex, atomic saves, backups. |
+| `internal/safetycopy` | Copies `config.json` and the database before a newer version first opens them. |
 | `internal/notify` | Alert rule engine and notification destinations (generic webhook, Discord, Telegram, Gotify). |
 | `internal/torrentclient` | What the torrent clients Yata reads directly have in common, and what trackers' messages about a torrent mean. |
 | `internal/qbittorrent` | Reads a qBittorrent through its Web API. |
