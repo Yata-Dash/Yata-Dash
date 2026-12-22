@@ -4,12 +4,9 @@ package qbittorrent
 
 import (
 	"context"
-	"crypto/tls"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
-	"net/http/cookiejar"
 	"net/url"
 	"regexp"
 	"strings"
@@ -17,53 +14,21 @@ import (
 	"time"
 
 	"github.com/Yata-Dash/Yata-Dash/internal/netguard"
+	tc "github.com/Yata-Dash/Yata-Dash/internal/torrentclient"
 )
-
-// Policy: qBittorrent runs on the user's own machine or network.
-var Policy = netguard.Policy{AllowPrivate: true, PinOrigin: true}
-
-// Errors are short codes: the page has the words for each.
-var (
-	ErrUnreachable = errors.New("connection_error")
-	// ErrRedirected: the address sends Yata to another one.
-	ErrRedirected = errors.New("redirected")
-	// ErrCertificate: its HTTPS certificate isn't one this machine trusts.
-	ErrCertificate = errors.New("bad_certificate")
-	// ErrLogin: the username and password were turned down.
-	ErrLogin = errors.New("login_refused")
-	// ErrBlocked: too many wrong logins came from Yata's address.
-	ErrBlocked = errors.New("login_blocked")
-	// ErrKey: the API key was turned down, or this version takes none.
-	ErrKey = errors.New("key_refused")
-	// ErrLoginNeeded: it wants a username and password, and one is missing.
-	ErrLoginNeeded = errors.New("login_needed")
-	// ErrNotQBittorrent: something else answers at that address.
-	ErrNotQBittorrent = errors.New("not_qbittorrent")
-	// ErrReply: an answer cut short, or not in the shape it should be.
-	ErrReply = errors.New("bad_reply")
-)
-
-// Code is the short code of an error this package returned, without details.
-func Code(err error) string {
-	for _, known := range []error{ErrRedirected, ErrCertificate, ErrLogin, ErrBlocked, ErrKey, ErrLoginNeeded, ErrNotQBittorrent, ErrReply} {
-		if errors.Is(err, known) {
-			return known.Error()
-		}
-	}
-	if status := StatusError(0); errors.As(err, &status) {
-		return status.Error()
-	}
-	return ErrUnreachable.Error()
-}
-
-// StatusError is any other refusal.
-type StatusError int
-
-func (e StatusError) Error() string { return fmt.Sprintf("http_%d", int(e)) }
 
 const (
-	quickTimeout = 10 * time.Second
-	listTimeout  = time.Minute // thousands of torrents over a slow line
+	// ErrBlocked: too many wrong logins came from Yata's address.
+	ErrBlocked tc.Error = "login_blocked"
+	// ErrKey: the API key was turned down, or this version takes none.
+	ErrKey tc.Error = "key_refused"
+	// ErrLoginNeeded: it wants a username and password, and one is missing.
+	ErrLoginNeeded tc.Error = "login_needed"
+	// ErrNotQBittorrent: something else answers at that address.
+	ErrNotQBittorrent tc.Error = "not_qbittorrent"
+)
+
+const (
 	// blockedWait is how long a blocked login is left alone. Trying again
 	// while blocked doesn't extend it; qBittorrent's default is an hour.
 	blockedWait = 10 * time.Minute
@@ -71,15 +36,9 @@ const (
 	keyPrefix = "qbt_"
 )
 
-// Config is where a qBittorrent is and how to get in. Password may be an API
-// key, which needs no username; both are blank for one that lets Yata's
-// address in without a login.
-type Config struct{ URL, Username, Password string }
-
-// Client reads one qBittorrent. Safe for concurrent use. Its session is kept,
-// so one Client should be used for as long as the Config stays the same.
+// Client is a torrentclient.Client.
 type Client struct {
-	conf Config
+	conf tc.Config
 	http *http.Client
 	now  func() time.Time
 
@@ -88,23 +47,18 @@ type Client struct {
 	// Client is what tries again.
 	auth      sync.Mutex
 	session   int   // logins that worked so far
-	refused   error // ErrLogin or ErrBlocked
+	refused   error // tc.ErrLogin or ErrBlocked
 	refusedAt time.Time
 
 	bar barState
 }
 
-// New returns a client for conf. Nothing is contacted yet.
-func New(conf Config) *Client {
-	jar, _ := cookiejar.New(nil) // never fails without options
-	web := netguard.Wrap(&http.Client{Jar: jar}, Policy)
-	// Its API never redirects: an address that does isn't quite the right one.
-	web.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	return &Client{conf: conf, http: web, now: time.Now}
+// New returns a client for conf. Nothing is contacted yet. The password may be
+// an API key, which needs no username; both are blank for a qBittorrent that
+// lets Yata's address in without a login.
+func New(conf tc.Config) *Client {
+	return &Client{conf: conf, http: tc.NewHTTP(), now: time.Now}
 }
-
-// Config is what the client was made with.
-func (c *Client) Config() Config { return c.conf }
 
 func (c *Client) usesKey() bool { return strings.HasPrefix(c.conf.Password, keyPrefix) }
 
@@ -113,7 +67,7 @@ var versionRe = regexp.MustCompile(`^v?\d+\.\d+[\w.+-]*$`)
 // Version signs in and returns qBittorrent's version, "v5.1.4".
 func (c *Client) Version() (string, error) {
 	var v string
-	err := c.get("app/version", quickTimeout, func(r io.Reader) error {
+	err := c.get("app/version", tc.QuickTimeout, func(r io.Reader) error {
 		b, err := netguard.ReadLimited(r, 1<<10)
 		v = strings.TrimSpace(string(b))
 		if err != nil || !versionRe.MatchString(v) {
@@ -132,7 +86,7 @@ func (c *Client) get(path string, timeout time.Duration, read func(io.Reader) er
 			return ErrLoginNeeded
 		}
 		err := c.request(http.MethodGet, path, nil, timeout, read)
-		if errors.Is(err, StatusError(http.StatusForbidden)) {
+		if errors.Is(err, tc.StatusError(http.StatusForbidden)) {
 			if c.usesKey() {
 				return ErrKey
 			}
@@ -145,7 +99,7 @@ func (c *Client) get(path string, timeout time.Duration, read func(io.Reader) er
 		return err
 	}
 	err = c.request(http.MethodGet, path, nil, timeout, read)
-	if !errors.Is(err, StatusError(http.StatusForbidden)) {
+	if !errors.Is(err, tc.StatusError(http.StatusForbidden)) {
 		return err
 	}
 	if _, err := c.signIn(session); err != nil {
@@ -165,25 +119,25 @@ func (c *Client) signIn(stale int) (int, error) {
 		return c.session, nil
 	}
 	form := url.Values{"username": {c.conf.Username}, "password": {c.conf.Password}}
-	err := c.request(http.MethodPost, "auth/login", form, quickTimeout, func(r io.Reader) error {
+	err := c.request(http.MethodPost, "auth/login", form, tc.QuickTimeout, func(r io.Reader) error {
 		// Before 5.2 a wrong login is answered with 200 and "Fails."
 		b, err := netguard.ReadLimited(r, 1<<10)
 		if err != nil {
 			return ErrNotQBittorrent
 		}
 		if strings.HasPrefix(string(b), "Fails") {
-			return ErrLogin
+			return tc.ErrLogin
 		}
 		return nil
 	})
 	switch {
-	case errors.Is(err, StatusError(http.StatusUnauthorized)):
-		err = ErrLogin
-	case errors.Is(err, StatusError(http.StatusForbidden)):
+	case errors.Is(err, tc.StatusError(http.StatusUnauthorized)):
+		err = tc.ErrLogin
+	case errors.Is(err, tc.StatusError(http.StatusForbidden)):
 		err = ErrBlocked
 	}
 	c.refused = nil
-	if err == ErrLogin || err == ErrBlocked {
+	if err == tc.ErrLogin || err == ErrBlocked {
 		c.refused, c.refusedAt = err, c.now()
 	}
 	if err != nil {
@@ -205,7 +159,7 @@ func (c *Client) request(method, path string, form url.Values, timeout time.Dura
 	}
 	req, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(c.conf.URL, "/")+"/api/v2/"+path, body)
 	if err != nil {
-		return ErrUnreachable
+		return tc.ErrUnreachable
 	}
 	if form != nil {
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -213,22 +167,9 @@ func (c *Client) request(method, path string, form url.Values, timeout time.Dura
 	if c.usesKey() {
 		req.Header.Set("Authorization", "Bearer "+c.conf.Password)
 	}
-	resp, err := c.http.Do(req)
-	if err != nil {
-		var cert *tls.CertificateVerificationError
-		if errors.As(err, &cert) {
-			return ErrCertificate
-		}
-		return ErrUnreachable // the error itself names the address
-	}
-	defer resp.Body.Close()
-	switch {
-	case resp.StatusCode >= 300 && resp.StatusCode < 400:
-		return ErrRedirected
-	case resp.StatusCode == http.StatusNotFound:
+	err = tc.Do(c.http, req, read)
+	if errors.Is(err, tc.StatusError(http.StatusNotFound)) {
 		return ErrNotQBittorrent
-	case resp.StatusCode < 200 || resp.StatusCode > 299:
-		return StatusError(resp.StatusCode)
 	}
-	return read(resp.Body)
+	return err
 }
