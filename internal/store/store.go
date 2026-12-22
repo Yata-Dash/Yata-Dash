@@ -254,6 +254,12 @@ func (d *DB) migrate() error {
 		// makes it true.
 		`CREATE UNIQUE INDEX IF NOT EXISTS idx_alerts_unread_one
 		   ON alerts (rule_id, tracker_id) WHERE read_at = 0`,
+		// What each torrent client held when it was last read, as JSON: see
+		// clientMemory in the api package.
+		`CREATE TABLE IF NOT EXISTS client_memory (
+			id   TEXT PRIMARY KEY,
+			seen TEXT NOT NULL
+		)`,
 		// Integration tokens (Settings → Integrations → API access).
 		// Only the SHA-256 hash is stored; the plaintext token is shown once.
 		`CREATE TABLE IF NOT EXISTS api_tokens (

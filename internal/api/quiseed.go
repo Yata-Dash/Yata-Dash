@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"slices"
@@ -102,9 +103,11 @@ func settleQUI(d *Deps, from quiConf) {
 //
 // Absence is the honest answer whenever qui cannot be read: a rule on
 // qui_unregistered must go quiet then, not read 0 and announce "all clear".
-// So counts are written only when EVERY client answered — a floor from those
-// that did would under-report exactly when the user most needs the
-// number — and the previous counts are carried across otherwise.
+// So a tracker's counts are written only when every client that could have
+// torrents there answered — a floor from those that did would under-report
+// exactly when the user most needs the number — and the previous counts are
+// carried across otherwise. clientmemory.go knows where one that is down had
+// torrents.
 func refreshQUI(d *Deps) {
 	quiMu.Lock()
 	defer quiMu.Unlock()
@@ -123,54 +126,44 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 		d.quiNeeds.clear()
 	}
 	sources := torrentSources(d, set)
-	if (!seedOn && !timeOn && !alertsOn) || len(sources) == 0 {
+	if len(sources) == 0 {
+		clientMemories{}.remember(d)
+		return nil
+	}
+	if !seedOn && !timeOn && !alertsOn {
 		return nil
 	}
 
 	// Each torrent is counted once, under the host it announces to, so a
 	// tracker's hosts add up, within a client and across them.
-	var snaps []*clientSnapshot
-	truncated := false
-	problemsComplete := alertsOn // false once any client's problem counts are unread
-	for _, src := range sources {
-		snap := src.snapshot(d, alertsOn)
-		if snap == nil {
-			continue
-		}
-		problemsComplete = problemsComplete && snap.problems != nil
-		truncated = truncated || snap.truncated
-		snaps = append(snaps, snap)
-	}
-	if len(snaps) == 0 {
+	past := recallClients(d, set)
+	got, ok := readClients(d, sources, past, alertsOn)
+	if !ok {
 		return nil // none answered — keep whatever layers exist rather than wiping
 	}
-	// If some (but not all) clients failed, a tracker legitimately seeding
-	// only on a down one would otherwise read as total==0 and get its layer
-	// wiped. Treat that case as unknown rather than confirmed-empty.
-	partial := len(snaps) < len(sources)
-	snaps, unsure := withoutRepeats(d, snaps)
-	problemsComplete = problemsComplete && !partial && !unsure
-	noHealth := slices.ContainsFunc(snaps, func(s *clientSnapshot) bool { return s.noHealth })
-	if truncated {
+	snaps := got.snaps
+	if slices.ContainsFunc(snaps, func(s *clientSnapshot) bool { return s.truncated }) {
 		d.logWarnf("qui: more than %d torrents in a problem class — counts are a floor", quiProblemLimit)
 	}
 
 	var groups [][]string
+	groupsUnread := false
 	for _, c := range set.TorrentClients {
 		if c.Kind != models.ClientQUI || !c.Enabled {
 			continue
 		}
 		g, err := quiCustomizations(c.URL, c.Password)
+		if errors.Is(err, errQUIRefused) && !got.silent[c.ID] {
+			err = nil // it goes without; from one that is down, that is a proxy's answer
+		}
 		if err == nil {
-			if d.quiGroups == nil {
-				d.quiGroups = map[string][][]string{}
-			}
-			d.quiGroups[c.URL] = g
-		} else if last, ok := d.quiGroups[c.URL]; ok {
+			got.memory[c.ID] = clientMemory{Of: clientKey(c), Groups: g}
+		} else if last, ok := past[c.ID]; ok {
 			// They hardly ever change, and a backup that stands in for a qui
 			// that is down needs them.
-			g = last
+			got.memory[c.ID], g = last, last.Groups
 		} else {
+			groupsUnread = true
 			// Without them a tracker's mirror domains go uncounted, so anything
 			// added up from the torrents this pass would be a guess.
 			d.logWarnf("qui: torrents unavailable: %s tracker customizations: %v", c.Name, err)
@@ -181,6 +174,7 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 		groups = append(groups, g...)
 	}
 	seedHosts := quiSeedHosts(d, groups)
+	got.memory.remember(d) // first: were it older than the layers, a client's newest trackers would be missing
 
 	needs := map[string]*quiInstanceNeed{}
 	loading := map[string]bool{} // clients whose needs aren't all known yet
@@ -207,10 +201,11 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 
 		var total, unsure int64
 		var times quiSeedTimes
-		seedPartial := partial
+		// A client that is down, or unreadable, and had torrents here: what the
+		// others have isn't all of it.
+		seedPartial := groupsUnread || slices.ContainsFunc(got.gaps, func(g clientGap) bool { return g.torrents && g.on(seedHosts[t.ID]) })
 		for _, snap := range snaps {
 			if snap.seed == nil {
-				seedPartial = true // answered, but its torrents weren't readable
 				continue
 			}
 			size, maybe := snap.seed.on(seedHosts[t.ID])
@@ -228,7 +223,7 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 		}
 		if seedOn {
 			if seedPartial {
-				unsure = 1 << 60 // a client is down or unreadable: it could hold anything
+				unsure = 1 << 60 // it could hold anything
 			}
 			old, had := existing["seed_size"]
 			switch {
@@ -239,11 +234,11 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 			case total > 0:
 				layer["seed_size"] = parse.BytesToSize(total)
 			}
-			// else: every client answered and none has it — cleared.
+			// else: every client that could have it answered, and none does — cleared.
 		}
 
 		if alertsOn {
-			if !problemsComplete {
+			if slices.ContainsFunc(got.gaps, func(g clientGap) bool { return g.problems && g.on(seedHosts[t.ID]) }) {
 				for k, fv := range existing {
 					if strings.HasPrefix(k, "qui_") {
 						layer[k] = fv.Value
@@ -262,7 +257,7 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 				// how a "> 0" rule clears, and "qui answered, nothing wrong"
 				// is a different fact from "qui did not answer".
 				layer["qui_errored"] = c.Errored
-				if !noHealth {
+				if !slices.ContainsFunc(snaps, func(s *clientSnapshot) bool { return s.noHealth && anyOn(s.hosts, seedHosts[t.ID]) }) {
 					layer["qui_unregistered"] = c.Unregistered
 					layer["qui_tracker_down"] = c.TrackerDown
 					layer["qui_tracker_error"] = c.TrackerError

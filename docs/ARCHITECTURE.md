@@ -180,6 +180,7 @@ A def with its own `api.path` always uses `custom`, whatever its type.
 | `tracker_events`, `connection_daily` | Rank changes and connection timeline; daily uptime rollups. |
 | `tracker_checks` | Last outcome per channel (API, scrape) for the Status column and Test modal. |
 | `group_ladders` | Ladders served by a tracker's own endpoint. |
+| `client_memory` | Where each torrent client had torrents when it was last read, and each qui's last tracker customizations. |
 | `alerts` | Recorded alerts for the in-app panel. |
 | `auth`, `sessions`, `recovery_codes`, `api_tokens` | Login account, sessions, 2FA recovery codes, integration tokens. |
 
@@ -209,6 +210,12 @@ One read directly can be the backup for another of the same software, or for an 
 and read in its place when it can't. When that one is switched off or removed, it counts with the
 others. `GET /api/clients/{id}/same` finds the client it could be the backup for by comparing their
 torrents, which the page does after a connect and under Edit.
+
+A client that can't be read holds up only the trackers it had torrents on: their numbers stay as they
+were, while the others follow the clients that answer. `client_memory` keeps those trackers, so it
+works after a restart too (`api/clientmemory.go`). One that was never read at its address could have
+torrents anywhere, so it holds up every tracker. One that was the same as another client holds up
+none while that one is read.
 
 Alerts work the same way. The editor saves with `PATCH /api/notifications`: the rules and
 destinations it changed (whole items, matched by id), the ids it deleted, and the fields of the
@@ -248,7 +255,7 @@ views render HTML strings and re-render on state changes.
 | Alerts and weekly digest | `internal/notify`, `api/alerts.go`, `digest.go` | `components/alertsPanel.ts`, `alertsTab.ts` |
 | Pathways (invite routes) | `internal/pathways`, `api/pathways.go` | `views/pathways.ts`, `utils/pins.ts` |
 | Dashboard filters | `api/stats.go` (a disabled tracker's stored stats) | `utils/filters.ts`, `views/filterBar.ts` |
-| Torrent clients: qui, or qBittorrent and Deluge directly | `api/torrentsources.go`, `qui.go`, `quiseed.go`, `quiproblems.go`, `quineeds.go`, `clients.go`, `clientdown.go`, `internal/torrentclient`, `internal/qbittorrent`, `internal/deluge` | `components/clients.ts`, `qui.ts` |
+| Torrent clients: qui, or qBittorrent and Deluge directly | `api/torrentsources.go`, `qui.go`, `quiseed.go`, `quiproblems.go`, `quineeds.go`, `clients.go`, `clientdown.go`, `clientmemory.go`, `internal/torrentclient`, `internal/qbittorrent`, `internal/deluge` | `components/clients.ts`, `qui.ts` |
 | Import from Prowlarr or Jackett | `api/prowlarr.go`, `jackett.go` | Add-tracker modal |
 | Alert: Prowlarr stopped using a tracker | `api/prowlarrstatus.go` | `components/alertsTab.ts` |
 | Tracker test and type detection | `api/trackertest.go`, `trackerdetect.go` | `components/trackerTest.ts` |

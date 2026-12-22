@@ -43,7 +43,8 @@ func (s torrentSource) snapshot(d *Deps, alerts bool) *clientSnapshot {
 
 // clientSnapshot is one torrent client's answer for this refresh.
 type clientSnapshot struct {
-	id        string // the source's
+	id        string // the source's that was read
+	source    string // the one it counts as: that of the client it is the backup for, or its own
 	client    models.TorrentClient
 	torrents  []quiTorrent                // nil = unread
 	seed      *quiSeeded                  // what they add up to; nil = unread
@@ -52,7 +53,8 @@ type clientSnapshot struct {
 	// noHealth: the client can't say what its trackers answer, so only the
 	// errored torrents among the problems are counted.
 	noHealth     bool
-	unregistered *int // see quiInstanceNeed
+	unregistered *int     // see quiInstanceNeed
+	hosts        []string // see announceHosts
 }
 
 // instanceSource is the id of one instance of a qui as a source.
@@ -212,9 +214,11 @@ func problemsOf(torrents []quiTorrent) map[string]quiProblemCounts {
 
 // withoutRepeats leaves out a source that is the same qBittorrent or Deluge as
 // one of another client's, or everything in it would count twice: one that a
-// qui manages and is read directly too, say, where qui's stays. unsure: the
-// torrents of one weren't read, so it can't be told.
-func withoutRepeats(d *Deps, snaps []*clientSnapshot) (kept []*clientSnapshot, unsure bool) {
+// qui manages and is read directly too, say, where qui's stays. repeats has the
+// source each is the same as. unsure are those it can't be told of, because
+// their torrents weren't read.
+func withoutRepeats(d *Deps, snaps []*clientSnapshot) (kept []*clientSnapshot, repeats map[string]string, unsure map[string]bool) {
+	repeats, unsure = map[string]string{}, map[string]bool{}
 	snaps = slices.Clone(snaps)
 	slices.SortStableFunc(snaps, func(a, b *clientSnapshot) int { return cmp.Compare(a.direct(), b.direct()) })
 	for _, s := range snaps {
@@ -224,13 +228,16 @@ func withoutRepeats(d *Deps, snaps []*clientSnapshot) (kept []*clientSnapshot, u
 		})
 		if i := slices.IndexFunc(others, func(k *clientSnapshot) bool { return sameClient(s.torrents, k.torrents) }); i >= 0 {
 			d.logDebugf("clients: %s is the same as %s: counted once", s.id, others[i].id)
+			repeats[s.source] = others[i].source
 			continue
 		}
-		unread := func(k *clientSnapshot) bool { return s.torrents == nil || k.torrents == nil }
-		unsure = unsure || slices.ContainsFunc(others, unread)
+		for _, k := range others {
+			unsure[s.source] = unsure[s.source] || s.torrents == nil
+			unsure[k.source] = unsure[k.source] || k.torrents == nil
+		}
 		kept = append(kept, s)
 	}
-	return kept, unsure
+	return kept, repeats, unsure
 }
 
 // sameSource returns the source a client read directly turns out to be the same
