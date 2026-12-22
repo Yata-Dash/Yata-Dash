@@ -155,6 +155,12 @@ type notificationsPatch struct {
 	UpsertRules        []models.AlertRule         `json:"upsert_rules"`
 	DeleteRules        []string                   `json:"delete_rules"`
 	Digest             *digestPatch               `json:"digest"`
+	ClientDown         *clientDownPatch           `json:"client_down"`
+}
+
+type clientDownPatch struct {
+	Enabled      *bool     `json:"enabled"`
+	Destinations *[]string `json:"destinations"`
 }
 
 // digestPatch holds the digest schedule fields that changed.
@@ -228,6 +234,14 @@ func (p notificationsPatch) apply(n *models.NotificationConfig) []models.AlertRu
 		}
 		if g.Destinations != nil {
 			n.Digest.Destinations = append([]string{}, *g.Destinations...)
+		}
+	}
+	if c := p.ClientDown; c != nil {
+		if c.Enabled != nil {
+			n.ClientDown.Enabled = c.Enabled
+		}
+		if c.Destinations != nil {
+			n.ClientDown.Destinations = append([]string{}, *c.Destinations...)
 		}
 	}
 	return added

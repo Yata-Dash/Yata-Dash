@@ -200,10 +200,10 @@ with a typed qui key. If the stored address has since moved to another origin, t
 refused with 409 and nothing changes (`config.EditTracker` checks under the same lock as the save).
 
 Alerts work the same way. The editor saves with `PATCH /api/notifications`: the rules and
-destinations it changed (whole items, matched by id), the ids it deleted, and the digest fields
-it changed. `config.PatchNotifications` applies them to the stored config under the lock and keeps
-nothing if the save fails. `PUT /api/notifications` still replaces everything, which is what Import
-means.
+destinations it changed (whole items, matched by id), the ids it deleted, and the fields of the
+digest and the client-down notice it changed. `config.PatchNotifications` applies them to the
+stored config under the lock and keeps nothing if the save fails. `PUT /api/notifications` still
+replaces everything it names, which is what Import means.
 
 Every write to `config.json` works like that: if the save fails, the in-memory config is put back,
 so a 500 is never followed by requests that use a change the disk never got. On the database side, a
@@ -237,7 +237,7 @@ views render HTML strings and re-render on state changes.
 | Alerts and weekly digest | `internal/notify`, `api/alerts.go`, `digest.go` | `components/alertsPanel.ts`, `alertsTab.ts` |
 | Pathways (invite routes) | `internal/pathways`, `api/pathways.go` | `views/pathways.ts`, `utils/pins.ts` |
 | Dashboard filters | `api/stats.go` (a disabled tracker's stored stats) | `utils/filters.ts`, `views/filterBar.ts` |
-| Torrent clients: qui, or qBittorrent and Deluge directly | `api/torrentsources.go`, `qui.go`, `quiseed.go`, `quiproblems.go`, `quineeds.go`, `directclients.go`, `internal/torrentclient`, `internal/qbittorrent`, `internal/deluge` | `components/qui.ts`, `directClients.ts` |
+| Torrent clients: qui, or qBittorrent and Deluge directly | `api/torrentsources.go`, `qui.go`, `quiseed.go`, `quiproblems.go`, `quineeds.go`, `directclients.go`, `clientdown.go`, `internal/torrentclient`, `internal/qbittorrent`, `internal/deluge` | `components/qui.ts`, `directClients.ts` |
 | Import from Prowlarr or Jackett | `api/prowlarr.go`, `jackett.go` | Add-tracker modal |
 | Tracker test and type detection | `api/trackertest.go`, `trackerdetect.go` | `components/trackerTest.ts` |
 | Login, 2FA, API tokens | `api/auth.go`, `auth_2fa.go`, `totp.go`, `tokens.go`, `logins.go` | `components/tokensTab.ts` |
@@ -249,6 +249,7 @@ views render HTML strings and re-render on state changes.
 | Job | Cadence | Where |
 |---|---|---|
 | Refresh and alert evaluation | Refresh interval (default 30 min, floor 15), first run 20 s after start | `api.RunRefreshCycle` |
+| Torrent client down or back | Each refresh cycle | `api.watchClients` |
 | Weekly digest | Checked every 5 min | `api.RunDigestIfDue` |
 | Config backups (opt-in) | Checked hourly | `runScheduledBackup` |
 | Housekeeping (pruning) | Every 6 h | `cmd/yata/main.go` |

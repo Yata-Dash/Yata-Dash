@@ -10,6 +10,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 - **qBittorrent without qui**: connect it under Settings → Integrations for the same dashboard bar, seed sizes and torrent alerts qui gives. Which torrents are unregistered or have a tracker down needs qBittorrent 5.1 or later.
 - **Deluge**: connect its Web UI under Settings → Integrations for the same. Works with Deluge 1.3 and later.
+- **A notice when a torrent client goes down**, and another when it is back, for qui, qBittorrent and Deluge. It comes after two missed refreshes and is on from the start, in the notification centre only: Settings → Alerts turns it off or sends it elsewhere too.
 - **`GET /api/standing`, for apps that help you download**: your totals, your rank and what it gives, the rules, and what your goal or next rank still needs on each tracker, in one call. Tick **Standing** under Settings → Integrations → API access to give it to a token you already have.
 
 ### Changed

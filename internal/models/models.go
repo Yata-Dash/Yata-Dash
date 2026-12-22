@@ -501,6 +501,20 @@ type NotificationConfig struct {
 	SeedVersion int `json:"seed_version,omitempty"`
 	// Digest schedules the weekly summary notification (internal/api/digest.go).
 	Digest DigestConfig `json:"digest"`
+	// ClientDown is the notice that a torrent client stopped answering
+	// (internal/api/clientdown.go).
+	ClientDown ClientDownConfig `json:"client_down"`
+}
+
+// ClientDownConfig is on from the start, for the notification centre alone.
+type ClientDownConfig struct {
+	Enabled      *bool    `json:"enabled"`      // nil: never set (config.normalizeClientDown)
+	Destinations []string `json:"destinations"` // destination IDs; empty = all enabled
+
+	// Down holds the clients a notice is out for, so that a restart neither
+	// repeats it nor forgets to say they are back. Server-maintained, as the
+	// digest's state below is.
+	Down []string `json:"down,omitempty"`
 }
 
 // DigestConfig schedules the weekly summary notification: per-tracker

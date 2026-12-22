@@ -38,6 +38,9 @@ type Deps struct {
 
 	quiNeeds quiNeedCache
 	direct   directHolder
+	// clientsMissed is how many refreshes in a row each torrent client has
+	// missed. The refresh loop's alone.
+	clientsMissed map[string]int
 }
 
 // compressible lists the response types worth gzipping; text/plain and

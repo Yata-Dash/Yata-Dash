@@ -12,7 +12,7 @@ import { appSettings, trackers } from '../state';
 import { DIRECT_CLIENTS } from './directClients';
 import { normalizeInput } from '../utils/units';
 import { WriteGate, writeOutcome } from '../utils/writeGate';
-import type { AlertCondition, AlertRule, DigestConfig, DryRunResult, NotificationsPatch, NotifyDestination } from '../types';
+import type { AlertCondition, AlertRule, ClientDownConfig, DigestConfig, DryRunResult, NotificationsPatch, NotifyDestination } from '../types';
 import type { ToastType } from './toast';
 
 type Toast = (msg: string, type?: ToastType) => void;
@@ -21,6 +21,8 @@ let toast: Toast = () => {};
 let destinations: NotifyDestination[] = [];
 let rules: AlertRule[] = [];
 let digest: DigestConfig = { enabled: false, weekday: 1, hour: 9, destinations: [] };
+let clientDown: ClientDownConfig = { enabled: true, destinations: [] };
+let baseClientDown: ClientDownConfig = { enabled: true, destinations: [] }; // as last loaded or saved
 // What the server holds as far as this tab knows: set by a load, advanced by
 // each save. Item maps are id → itemKey; a save sends what differs from them.
 let baseDests = new Map<string, string>();
@@ -185,10 +187,10 @@ export function isInAppDest(d: { id?: string; type?: string }): boolean {
 }
 
 // ── Reusable searchable multi-select (chips + dropdown) ─────────────────────
-// 'digest-dest' reuses the exact same component as a rule's 'dest' select,
-// but reads/writes the standalone digest.destinations array instead of a
-// rule's — ri is unused for it (callers pass -1).
-type MsKind = 'tracker' | 'dest' | 'digest-dest';
+// 'digest-dest' and 'client-dest' reuse the exact same component as a rule's
+// 'dest' select, but read/write the digest's or the client notice's own
+// destinations instead of a rule's — ri is unused for them (callers pass -1).
+type MsKind = 'tracker' | 'dest' | 'digest-dest' | 'client-dest';
 interface MsOption { id: string; label: string; }
 
 function msOptions(kind: MsKind): MsOption[] {
@@ -201,6 +203,7 @@ function msOptions(kind: MsKind): MsOption[] {
 function msArr(kind: MsKind, ri: number): string[] {
   if (kind === 'tracker') return rules[ri].tracker_ids;
   if (kind === 'digest-dest') return digest.destinations;
+  if (kind === 'client-dest') return clientDown.destinations;
   return rules[ri].destinations;
 }
 
@@ -297,6 +300,8 @@ async function fetchAndInstall(): Promise<void> {
   }));
   digest = data.digest ?? { enabled: false, weekday: 1, hour: 9, destinations: [] };
   digest.destinations = digest.destinations ?? [];
+  clientDown = { enabled: data.client_down?.enabled ?? true, destinations: data.client_down?.destinations ?? [] };
+  baseClientDown = { ...clientDown, destinations: [...clientDown.destinations] };
   baseDests = new Map(destinations.map(d => [d.id, destKey(d)]));
   baseRules = new Map(rules.map(r => [r.id, ruleKey(r)]));
   baseDigest = { enabled: digest.enabled, weekday: digest.weekday, hour: digest.hour, destinations: [...digest.destinations] };
@@ -342,6 +347,7 @@ export async function saveAlerts(): Promise<void> {
     destKeys.forEach((k, id) => baseDests.set(id, k));
     ruleKeys.forEach((k, id) => baseRules.set(id, k));
     if (patch.digest) baseDigest = { ...baseDigest, ...patch.digest };
+    if (patch.client_down) baseClientDown = { ...baseClientDown, ...patch.client_down };
   }
   toast(ok ? 'Alerts saved' : 'Failed to save alerts', ok ? 'success' : 'error');
 }
@@ -393,6 +399,10 @@ function changesSinceLoad(): { patch: NotificationsPatch; destKeys: Map<string, 
   if (digest.hour !== baseDigest.hour) dg.hour = digest.hour;
   if (JSON.stringify(digest.destinations) !== JSON.stringify(baseDigest.destinations)) dg.destinations = [...digest.destinations];
   if (Object.keys(dg).length) patch.digest = dg;
+  const cd: Partial<ClientDownConfig> = {};
+  if (clientDown.enabled !== baseClientDown.enabled) cd.enabled = clientDown.enabled;
+  if (JSON.stringify(clientDown.destinations) !== JSON.stringify(baseClientDown.destinations)) cd.destinations = [...clientDown.destinations];
+  if (Object.keys(cd).length) patch.client_down = cd;
   return { patch, destKeys, ruleKeys };
 }
 
@@ -497,7 +507,10 @@ function render(): void {
       <button type="button" class="btn btn-ghost btn-sm" style="margin-top:8px" data-action="add-dest">+ Add destination</button>
     </div>
 
-    ${renderDigestCard()}
+    <div>
+      ${renderDigestCard()}
+      ${renderClientDownCard()}
+    </div>
   </div>
 
   <div class="set-section">
@@ -549,6 +562,27 @@ function renderDigestCard(): string {
     </div>
     ${digestPreviewText !== null ? resultPanel('digest-preview-panel', 'Digest preview',
         `<pre style="white-space:pre-wrap;margin:0;font:inherit">${esc(digestPreviewText)}</pre>`) : ''}
+  </div>`;
+}
+
+function renderClientDownCard(): string {
+  return `<div class="set-section">
+    <div class="set-section-head">
+      <h2 class="set-section-title">Torrent client down</h2>
+      <p class="set-section-note">Says when a client set up under Integrations has missed two refreshes in a row, and when it is back.</p>
+    </div>
+    <div class="set-card">
+      <div class="set-field">
+        <span class="set-field-label">Send notices</span>
+        <div class="set-field-control">
+          <label class="alerts-inline"><input type="checkbox" id="client-down-enabled" ${clientDown.enabled ? 'checked' : ''}/> Enabled</label>
+        </div>
+      </div>
+      <div class="set-field">
+        <span class="set-field-label">Send to</span>
+        <div class="set-field-control">${msHtml('client-dest', -1, 'All enabled destinations')}</div>
+      </div>
+    </div>
   </div>`;
 }
 
@@ -808,6 +842,9 @@ function collectFromDOM(): void {
       cooldown_minutes: parseInt(q<HTMLInputElement>('.rule-cooldown')?.value ?? '0', 10) || 0,
     };
   });
+
+  const clientDownOn = root.querySelector<HTMLInputElement>('#client-down-enabled');
+  if (clientDownOn) clientDown.enabled = clientDownOn.checked;
 
   // Digest: destinations are managed in place by the multi-select (see
   // msArr's 'digest-dest' case) — only the plain fields need reading here.
