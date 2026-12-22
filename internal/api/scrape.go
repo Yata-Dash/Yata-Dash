@@ -7,6 +7,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/Yata-Dash/Yata-Dash/internal/defs"
 	"github.com/Yata-Dash/Yata-Dash/internal/models"
 	"github.com/Yata-Dash/Yata-Dash/internal/notify"
 	"github.com/Yata-Dash/Yata-Dash/internal/scrape"
@@ -18,6 +19,22 @@ func registerScrape(r chi.Router, d *Deps) {
 	// POSTs. The page has always used POST.
 	r.Post("/scrape/{id}", runScrape(d))
 	r.Get("/scrape-status", scrapeStatus(d))
+}
+
+// scrapeSpec is what the scraper needs to know about the tracker: its
+// definition's scrape settings, and the user id an earlier scrape found.
+func scrapeSpec(d *Deps, t models.Tracker, rs defs.ResolvedScrape) scrape.Spec {
+	return scrape.Spec{
+		ExtraLabels:     rs.Labels,
+		ProfilePath:     rs.ProfilePath,
+		EventTitleClass: rs.EventTitleClass,
+		StatCardClasses: rs.StatCardClasses,
+		IgnoreClasses:   rs.IgnoreClasses,
+		PresenceFlags:   rs.PresenceFlags,
+		Identify:        rs.Identify,
+		Gazelle:         d.Reg.TypeKeyFor(t.URL, t.Type) == gazelleANTNEBType,
+		KnownUserID:     mergedString(d, t.ID, "user_id"),
+	}
 }
 
 // scrapeStatusEntry is the per-tracker policy + health snapshot for the UI.
@@ -202,17 +219,7 @@ func runScrape(d *Deps) http.HandlerFunc {
 			return
 		}
 
-		spec := scrape.Spec{
-			ExtraLabels:     rs.Labels,
-			ProfilePath:     rs.ProfilePath,
-			EventTitleClass: rs.EventTitleClass,
-			StatCardClasses: rs.StatCardClasses,
-			PresenceFlags:   rs.PresenceFlags,
-			Identify:        rs.Identify,
-			Gazelle:         d.Reg.TypeKeyFor(t.URL, t.Type) == gazelleANTNEBType,
-			KnownUserID:     mergedString(d, t.ID, "user_id"),
-		}
-		result, serr := scrape.Profile(t, spec)
+		result, serr := scrape.Profile(t, scrapeSpec(d, t, rs))
 		recordScrapeAttempt(d, t, serr, len(result))
 		if serr != nil {
 			d.logWarnf("scrape: %s (%s) failed — %s", trackerLabel(d, t), t.ID, serr.Kind)
