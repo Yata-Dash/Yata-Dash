@@ -29,8 +29,8 @@ func clientKey(c models.TorrentClient) string {
 	if err != nil {
 		return ""
 	}
-	u.User = nil // no secrets in the database
-	return c.Kind + " " + u.String()
+	at := url.URL{Scheme: u.Scheme, Host: u.Host, Path: u.Path} // no secrets in the database
+	return c.Kind + " " + at.String()
 }
 
 // clientMemories is what is remembered of the clients as they are set up now.
@@ -48,6 +48,13 @@ func recallClients(d *Deps, set models.Settings) clientMemories {
 			if json.Unmarshal([]byte(kept[id]), &m) == nil && m.Of == clientKey(c) {
 				out[id] = m
 			}
+		}
+	}
+	// Two were the same at the addresses they had: neither may have moved.
+	for id, m := range out {
+		if _, ok := out[m.Same]; !ok {
+			m.Same = ""
+			out[id] = m
 		}
 	}
 	return out
@@ -103,6 +110,8 @@ type clientsRead struct {
 	gaps  []clientGap
 	// memory is what to keep for the next one.
 	memory clientMemories
+	// silent has the ids of the clients that were asked for torrents and gave none.
+	silent map[string]bool
 }
 
 // readClients reads every source, and works out what is missing. ok is false
@@ -142,16 +151,32 @@ func readClients(d *Deps, sources []torrentSource, past clientMemories, alerts b
 	kept, repeats, unsure := withoutRepeats(d, snaps)
 	out.snaps, out.memory = kept, clientMemories{}
 
+	itself := func(id string) bool { return read[id] != nil && read[id].id == id } // and not its backup
+	out.silent = map[string]bool{}
+	for _, src := range sources {
+		out.silent[src.client.ID] = true
+	}
+	for _, src := range sources {
+		if itself(src.id) {
+			delete(out.silent, src.client.ID)
+		}
+	}
+
 	for _, src := range sources {
 		snap := read[src.id]
 		was, known := past[src.id]
-		if snap != nil {
-			now := clientMemory{Of: clientKey(src.client), Hosts: snap.hosts, Same: repeats[src.id]}
-			if now.Same == "" && was.Same != "" && read[was.Same] == nil {
+		if itself(src.id) {
+			now := clientMemory{Of: clientKey(src.client), Hosts: snap.hosts}
+			if same := repeats[src.id]; itself(same) {
+				now.Same = same
+			} else if !itself(was.Same) {
 				now.Same = was.Same // nothing to compare it with this time
 			}
 			out.memory[src.id] = now
 		} else if known {
+			if snap != nil { // its backup may hold something else
+				was.Hosts = slices.Compact(slices.Sorted(slices.Values(slices.Concat(was.Hosts, snap.hosts))))
+			}
 			out.memory[src.id] = was
 		}
 		if repeats[src.id] != "" || covered(src.id) {

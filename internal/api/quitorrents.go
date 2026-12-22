@@ -194,6 +194,9 @@ func withinQUISeed(stored any, size, unsure int64) bool {
 	return have > float64(size) && have <= float64(size+unsure)*1.01
 }
 
+// errQUIRefused: an older qui, or a key not allowed to read them.
+var errQUIRefused = errors.New("not available to this key")
+
 // quiCustomizations returns the domains qui's tracker customizations put
 // together, one list each.
 func quiCustomizations(base, key string) ([][]string, error) {
@@ -201,7 +204,7 @@ func quiCustomizations(base, key string) ([][]string, error) {
 	if err != nil {
 		switch status {
 		case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound:
-			return nil, nil // an older qui, or a key not allowed to read them
+			return nil, errQUIRefused
 		}
 		return nil, err
 	}

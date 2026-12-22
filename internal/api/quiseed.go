@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"slices"
@@ -125,7 +126,11 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 		d.quiNeeds.clear()
 	}
 	sources := torrentSources(d, set)
-	if (!seedOn && !timeOn && !alertsOn) || len(sources) == 0 {
+	if len(sources) == 0 {
+		clientMemories{}.remember(d)
+		return nil
+	}
+	if !seedOn && !timeOn && !alertsOn {
 		return nil
 	}
 
@@ -148,6 +153,9 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 			continue
 		}
 		g, err := quiCustomizations(c.URL, c.Password)
+		if errors.Is(err, errQUIRefused) && !got.silent[c.ID] {
+			err = nil // it goes without; from one that is down, that is a proxy's answer
+		}
 		if err == nil {
 			got.memory[c.ID] = clientMemory{Of: clientKey(c), Groups: g}
 		} else if last, ok := past[c.ID]; ok {
@@ -166,6 +174,7 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 		groups = append(groups, g...)
 	}
 	seedHosts := quiSeedHosts(d, groups)
+	got.memory.remember(d) // first: were it older than the layers, a client's newest trackers would be missing
 
 	needs := map[string]*quiInstanceNeed{}
 	loading := map[string]bool{} // clients whose needs aren't all known yet
@@ -295,7 +304,6 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 			}
 		}
 	}
-	got.memory.remember(d)
 	d.logDebugf("qui: refreshed from %d torrent client(s)", len(snaps))
 	return written
 }

@@ -169,7 +169,10 @@ func TestProblemCountsWithoutTheTorrents(t *testing.T) {
 		{"beside one it could be", []models.TorrentClient{quiAt(qui.URL, ""), direct}, nil, "<nil>"},
 		{"after one it could be", []models.TorrentClient{quiAt(third.URL, ""), second}, nil, "<nil>"},
 		{"known to be the other", []models.TorrentClient{quiAt(qui.URL, ""), direct},
-			map[string]string{"qbittorrent": fmt.Sprintf(`{"of":%q,"same":"qui/1"}`, clientKey(direct))}, "1"},
+			map[string]string{
+				"qui/1":       fmt.Sprintf(`{"of":%q}`, clientKey(quiAt(qui.URL, ""))),
+				"qbittorrent": fmt.Sprintf(`{"of":%q,"same":"qui/1"}`, clientKey(direct)),
+			}, "1"},
 	} {
 		d := needDeps(t, newTorrentQUI(t))
 		setStored(t, d, clientsAre(tc.clients...))
@@ -251,6 +254,113 @@ func TestWhatIsKeptOfClients(t *testing.T) {
 	refreshQUI(d)
 	if kept, _ = d.DB.ClientMemory(); len(kept) != 1 || !strings.Contains(kept["music"], `"hosts":["tracker.beta.example"]`) {
 		t.Errorf("kept %v", kept)
+	}
+	setStored(t, d, clientsAre())
+	refreshQUI(d)
+	if kept, _ = d.DB.ClientMemory(); len(kept) != 0 {
+		t.Errorf("kept without a client: %v", kept)
+	}
+}
+
+// Two that were the same aren't by now if either has another address.
+func TestAClientConnectedTwiceUntilOneMoves(t *testing.T) {
+	q, qb := newTorrentQUI(t), qbittest.New(t)
+	qb.Torrents = []qbittest.Torrent{seeded("a", "alpha", "uploading", ""), seeded("b", "alpha", "uploading", "")}
+	q.instances["1"] = asQUIHas(qb.Torrents)
+	d := directDeps(t, qb)
+	setStored(t, d, withClient(quiAt(q.URL, "", 1)))
+	refreshQUI(d)
+	setStored(t, d, func(s *models.Settings) { s.TorrentClients[1].URL = "http://127.0.0.1:1" })
+	addTo(qb, seeded("c", "alpha", "uploading", "Unregistered torrent"))
+	for range 2 {
+		refreshQUI(d)
+		if n := storedCount(t, d, "qui_unregistered"); n != "0" {
+			t.Errorf("unregistered = %s, want the last 0", n)
+		}
+	}
+}
+
+// A backup needn't hold just what the one it is for does, so what it has is only
+// added to what is kept of that one.
+func TestWhatIsKeptWhileABackupStandsIn(t *testing.T) {
+	d, q, qb := quiAndBackup(t)
+	hosts := func(want ...string) {
+		t.Helper()
+		refreshQUI(d)
+		got := recallClients(d, d.Cfg.Settings())["qui/1"]
+		if !reflect.DeepEqual(got.Hosts, want) || got.Same != "" {
+			t.Errorf("kept %+v, want %q", got, want)
+		}
+	}
+	qb.Set(func(s *qbittest.Server) { s.Torrents = []qbittest.Torrent{seeded("x", "gamma", "uploading", "")} })
+	was := q.instances["1"]
+	delete(q.instances, "1")
+	hosts() // qui was never read: it could hold anything
+	q.instances["1"] = []seedTorrent{{Hash: "z", Tracker: "https://tracker.beta.example/a", State: "uploading", Progress: 1}}
+	hosts("tracker.beta.example")
+	delete(q.instances, "1")
+	hosts("tracker.beta.example", "tracker.gamma.example")
+	q.instances["1"] = was
+	hosts("tracker.alpha.example")
+}
+
+// Nor is another client the same as the main one because it is the same as the
+// backup.
+func TestTheSameAsABackupIsNotTheSameAsTheMainOne(t *testing.T) {
+	d, q, qb := quiAndBackup(t)
+	third := qbAt(qb.URL, qb.User, qb.Pass)
+	third.ID = "third"
+	setStored(t, d, withClient(third))
+	qb.Set(func(s *qbittest.Server) { s.Torrents = []qbittest.Torrent{seeded("x", "gamma", "uploading", "")} })
+	refreshQUI(d)
+	delete(q.instances, "1")
+	refreshQUI(d)
+	if same := recallClients(d, d.Cfg.Settings())["third"].Same; same != "" {
+		t.Errorf("same as %q", same)
+	}
+}
+
+// A proxy answers for a qui that is down, in its own way.
+func TestCustomizationsRefusedForAQUIThatIsDown(t *testing.T) {
+	d, q, qb := quiAndBackup(t)
+	q.customs = func(w http.ResponseWriter) {
+		fmt.Fprint(w, `[{"domains":["tracker.alpha.example","alpha-mirror.example"]}]`)
+	}
+	wantSeedSizes(t, d, map[string]string{"t1": "2.00 GiB"})
+	delete(q.instances, "1")
+	q.customs = func(w http.ResponseWriter) { http.Error(w, "no such service", http.StatusNotFound) }
+	addTo(qb, seeded("c", "alpha-mirror", "uploading", ""))
+	wantSeedSizes(t, d, map[string]string{"t1": "3.00 GiB"})
+
+	// With another of its instances up, it is qui itself that refuses.
+	q.instances["2"] = []seedTorrent{{Hash: "z", Tracker: "https://tracker.beta.example/a", State: "uploading", Progress: 1}}
+	setStored(t, d, func(s *models.Settings) { s.TorrentClients[0].Instances = []int{2, 1} })
+	wantSeedSizes(t, d, map[string]string{"t1": "2.00 GiB"})
+}
+
+// What is kept is saved before the numbers, so it is never older than they are:
+// a pass whose numbers are dropped has saved it.
+func TestWhatIsKeptIsSavedFirst(t *testing.T) {
+	q := newTorrentQUI(t)
+	q.instances["1"] = []seedTorrent{{Hash: "a", Tracker: "https://tracker.alpha.example/a", State: "stalledUP", Progress: 1, Size: gib}}
+	d := seedDeps(t, q, 1)
+	q.customs = func(w http.ResponseWriter) {
+		setStored(t, d, func(s *models.Settings) { s.QUISeedTimeEstimate = !s.QUISeedTimeEstimate })
+		fmt.Fprint(w, `[]`)
+	}
+	refreshQUI(d)
+	if layer, _ := d.DB.Layer("t1", string(models.SourceQUI)); len(layer) != 0 {
+		t.Fatalf("the pass wasn't dropped: %v", layer)
+	}
+	if got := recallClients(d, d.Cfg.Settings())["qui/1"].Hosts; !reflect.DeepEqual(got, []string{"tracker.alpha.example"}) {
+		t.Errorf("kept %q", got)
+	}
+}
+
+func TestClientKeyHasNoSecrets(t *testing.T) {
+	c := models.TorrentClient{Kind: models.ClientQUI, URL: "http://alice:made-up@192.0.2.1:7476/qui?apikey=made-up#made-up"}
+	if got, want := clientKey(c), "qui http://192.0.2.1:7476/qui"; got != want {
+		t.Errorf("%q, want %q", got, want)
 	}
 }
 
