@@ -152,6 +152,13 @@ func patchSettings(d *Deps) http.HandlerFunc {
 			jsonError(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		// null leaves a setting as it is, which is what leaving it out means: a
+		// secret sent as null isn't one that was typed.
+		for key, value := range present {
+			if string(value) == "null" {
+				delete(present, key)
+			}
+		}
 		stored, ns, err := d.Cfg.PatchSettings(func(s *models.Settings) error {
 			prev := *s
 			dec := json.NewDecoder(bytes.NewReader(body))

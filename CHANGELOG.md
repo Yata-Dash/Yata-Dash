@@ -20,6 +20,11 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 - **The "Ratio hits tracker min" alert works on Gazelle trackers**: it uses the required ratio the tracker reports for your account, as the dashboard already does, before the definition's.
 - **`/api/summary` no longer calls old stats fresh**: `updated_at` is when the tracker's own totals were read, and a qui update doesn't change it. The Detail page's time for a tracker without an API follows the same rule.
+- **The dot on a torrent client's bar follows the client**: it kept its first colour, so it stayed green when the client stopped answering.
+
+### Security
+
+- **A stored key or password no longer follows an integration to a new address** when a request changes the address and sends the key as `null`.
 
 
 ## [Beta-20261222]

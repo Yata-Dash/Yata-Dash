@@ -98,6 +98,7 @@ export function buildQuiBarHTML(instId: number | DirectClientID, instName: strin
       <div class="qui-count-pill"><span class="qui-count-label" style="color:var(--text2)">Total</span><span class="qui-count-value qi-total-torrents" style="color:var(--text2)">—</span></div>
       <div class="qui-count-pill"><span class="qui-count-label" style="color:var(--green)">Seeding</span><span class="qui-count-value qi-seeding" style="color:var(--green)">—</span></div>
       <div class="qui-count-pill"><span class="qui-count-label" style="color:var(--purple)">Downloading</span><span class="qui-count-value qi-downloading" style="color:var(--purple)">—</span></div>
+      <div class="qui-count-pill qi-queued-pill" style="display:none"><span class="qui-count-label" style="color:var(--text2)">Queued</span><span class="qui-count-value qi-queued" style="color:var(--text2)">—</span></div>
       <div class="qui-count-pill"><span class="qui-count-label" style="color:var(--blue)">Checking</span><span class="qui-count-value qi-checking" style="color:var(--blue)">—</span></div>
       <div class="qui-count-pill"><span class="qui-count-label" style="color:var(--amber)">Paused</span><span class="qui-count-value qi-paused" style="color:var(--amber)">—</span></div>
       <div class="qui-count-pill"><span class="qui-count-label" style="color:var(--red)">Error</span><span class="qui-count-value qi-error" style="color:var(--red)">—</span></div>
@@ -155,13 +156,14 @@ export function updateQuiBar(bar: Element, data: Record<string, unknown>): void 
 
   if (!data || data['error']) {
     const dot = bar.querySelector('.qi-dot');
-    if (dot) dot.className = 'sdot red';
+    if (dot) dot.className = 'sdot qi-dot red';
     const err = String(data?.['error'] ?? '');
     set('.qi-conn-label', BAR_PROBLEM[err] ?? (err || '—'));
     ['.qi-dl-speed', '.qi-ul-speed', '.qi-free-space', '.qi-global-ratio',
      '.qi-seeding', '.qi-downloading', '.qi-checking', '.qi-paused', '.qi-error',
      '.qi-unregistered', '.qi-need', '.qi-total-torrents', '.qi-total-size'].forEach(c => set(c, '—'));
     set('.qi-need-stopped', '');
+    setStyle('.qi-queued-pill', 'display', 'none');
     setStyle('.qi-global-ratio', 'color', 'var(--text3)');
     setStyle('.qi-ratio-icon', 'fill', 'var(--text3)');
     return;
@@ -169,7 +171,7 @@ export function updateQuiBar(bar: Element, data: Record<string, unknown>): void 
 
   const connected = String(data['connection_status'] ?? '').toLowerCase().includes('connect');
   const dot = bar.querySelector('.qi-dot');
-  if (dot) dot.className = `sdot ${connected ? 'green pulse' : 'amber'}`;
+  if (dot) dot.className = `sdot qi-dot ${connected ? 'green pulse' : 'amber'}`;
   set('.qi-conn-label', data['connection_status'] ?? '—');
   set('.qi-dl-speed', fmtSpeed(Number(data['dl_info_speed']) || 0));
   set('.qi-ul-speed', fmtSpeed(Number(data['up_info_speed']) || 0));
@@ -185,6 +187,9 @@ export function updateQuiBar(bar: Element, data: Record<string, unknown>): void 
 
   set('.qi-seeding',        data['seeding'] ?? '—');
   set('.qi-downloading',    data['downloading'] ?? '—');
+  // Queued — only where the client counts them apart from the two above.
+  setStyle('.qi-queued-pill', 'display', data['queued'] ? '' : 'none');
+  set('.qi-queued',         data['queued'] ?? 0);
   set('.qi-checking',       data['checking'] ?? 0);
   set('.qi-paused',         data['paused'] ?? '—');
   set('.qi-error',          data['errors'] ?? 0);

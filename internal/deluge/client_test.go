@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"slices"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -239,7 +240,11 @@ func TestAListCutShortIsAnError(t *testing.T) {
 				return true
 			}
 		})
-		if got, err := clientOf(s).Torrents(); got.Torrents != nil || err == nil || tc.Code(err) != want {
+		got, err := clientOf(s).Torrents()
+		if err != nil && strings.Contains(err.Error(), "Unknown") {
+			t.Errorf("%v: passes on what the server said, and so into the log", err)
+		}
+		if got.Torrents != nil || err == nil || tc.Code(err) != want {
 			t.Errorf("%s: %v, %v; want %s", body, got, err, want)
 		}
 	}
@@ -253,7 +258,7 @@ func TestBar(t *testing.T) {
 	s.Stats["download_rate"], s.Stats["upload_rate"], s.Stats["max_upload"], s.Stats["free_space"] = 1.5, 2048.0, 100.0, int64(5<<30)
 	c, now := clocked(clientOf(s))
 	want := tc.Bar{Connection: "connected", DownloadSpeed: 1, UploadSpeed: 2048, UploadLimit: 100 << 10,
-		Total: 10, Seeding: 2, Downloading: 3, Paused: 2, Checking: 1, Errored: 1, Size: 100}
+		Total: 10, Seeding: 1, Downloading: 2, Queued: 2, Paused: 2, Checking: 1, Errored: 1, Size: 100}
 	read := func(when string) {
 		t.Helper()
 		got, err := c.Bar()
@@ -271,7 +276,7 @@ func TestBar(t *testing.T) {
 		t.Errorf("%d reads, want 1", n)
 	}
 	*now = now.Add(tc.BarFresh)
-	want.Connection, want.Total, want.Seeding, want.Downloading, want.Paused, want.Checking, want.Errored, want.Size = "firewalled", 1, 1, 0, 0, 0, 0, 10
+	want.Connection, want.Total, want.Seeding, want.Downloading, want.Queued, want.Paused, want.Checking, want.Errored, want.Size = "firewalled", 1, 1, 0, 0, 0, 0, 0, 10
 	read("later")
 	// 1.3 says true where 2 says 1.
 	s.Set(func(s *delugetest.Server) { s.Stats["free_space"], s.Stats["has_incoming_connections"] = -1, true })

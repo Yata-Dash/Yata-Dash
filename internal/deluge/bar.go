@@ -54,7 +54,11 @@ func (c *Client) readBar() (tc.Bar, error) {
 					if err := tc.Value(dec, &t); err != nil {
 						return err
 					}
-					bar.Count(state(t.State, t.Finished), int64(t.Wanted))
+					word := state(t.State, t.Finished)
+					if t.State == "Queued" { // most are, with its own limits, and its page says so
+						word = "queued"
+					}
+					bar.Count(word, int64(t.Wanted))
 					return nil
 				})
 				return err

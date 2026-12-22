@@ -287,7 +287,7 @@ func TestQBittorrentBar(t *testing.T) {
 	d := directDeps(t, qb)
 	want := map[string]any{"connection_status": "connected", "dl_info_speed": 0.0, "up_info_speed": 1500.0, "dl_rate_limit": 0.0,
 		"up_rate_limit": 0.0, "use_alt_speed_limits": false, "free_space_on_disk": float64(7 * gib), "global_ratio": "2.50",
-		"seeding": 7.0, "downloading": 1.0, "paused": 1.0, "errors": 1.0, "checking": 0.0, "total_torrents": 10.0,
+		"seeding": 7.0, "downloading": 1.0, "paused": 1.0, "errors": 1.0, "checking": 0.0, "queued": 0.0, "total_torrents": 10.0,
 		"total_size": float64(9 * gib), "unregistered": nil, "need_seeding": nil}
 	if got := directBar(t, d); !reflect.DeepEqual(got, want) {
 		t.Errorf("before a refresh:\ngot  %v\nwant %v", got, want)

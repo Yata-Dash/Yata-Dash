@@ -253,14 +253,20 @@ async function doLogout() {
 api.setUnauthorizedHandler(showLogin);
 
 // ── Settings ──────────────────────────────────────────────────────────────
-async function loadSettings() {
+let settingsAsked = 0, settingsShown = 0;
+/** False when they couldn't be read. An answer that a later one has overtaken
+ *  is dropped: it may lack what was saved in between. */
+async function loadSettings(): Promise<boolean> {
+  const turn = ++settingsAsked;
   const { ok, data } = await api.fetchSettings();
-  if (ok) {
+  if (ok && turn > settingsShown) {
+    settingsShown = turn;
     state.setAppSettings(data);
     applyPrivateMode(data.private_mode ?? false);
     api.applyTheme(data.theme ?? '');
     updateScrapeAlert();
   }
+  return ok;
 }
 
 /** Auto-load a self-hosted Font Awesome (e.g. Pro) if the user has dropped the

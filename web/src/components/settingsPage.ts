@@ -22,7 +22,7 @@ import { appSettings } from '../state';
 import { checkClient, DIRECT_CLIENTS, fillClientForm } from './directClients';
 
 interface SettingsDeps {
-  loadSettings: () => Promise<void>;
+  loadSettings: () => Promise<unknown>;
   loadQUIInstances: () => Promise<void>;
   renderQuiBarsWrapper: () => void;
   refreshQuiStatsWrapper: () => Promise<void>;

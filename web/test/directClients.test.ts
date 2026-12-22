@@ -14,13 +14,14 @@ type Component = typeof import('../src/components/directClients.ts');
 let wired = false;
 const calls: string[] = [];
 let patched: Partial<AppSettings> | undefined;
+let reloads = true;
 async function component(): Promise<Component> {
   const qb = await import('../src/components/directClients.ts');
   calls.length = 0;
   if (!wired) {
     qb.initDirectClients({
       toast: m => { calls.push(`toast ${m}`); },
-      loadSettings: async () => { calls.push('loadSettings'); },
+      loadSettings: async () => { calls.push('loadSettings'); return reloads; },
       patchSettings: async c => { patched = c; return { ok: true }; },
       refreshBars: () => { calls.push('refreshBars'); },
     });
@@ -203,4 +204,46 @@ test('each bar gets its own numbers, and a hidden one asks for none', async () =
   sent.length = 0;
   await refreshQuiStats({ ...both, qbittorrent_bar_visible: false });
   assert.deepEqual(sent.map(r => r.path), ['/api/qui/stats?id=3']);
+});
+
+test('the bar’s dot follows every change, not only the first', async () => {
+  openPage();
+  const { buildQuiBarHTML, updateQuiBar } = await import('../src/components/qui.ts');
+  const box = document.createElement('div');
+  box.innerHTML = buildQuiBarHTML('deluge', 'Deluge');
+  const bar = box.querySelector('.qui-inst-bar')!;
+  const dot = box.querySelector('.sdot')!;
+  const seen = [{ connection_status: 'connected' }, { error: 'daemon_offline' }, { connection_status: 'connected' }, { connection_status: 'firewalled' }]
+    .map(data => { updateQuiBar(bar, data); return ['green', 'red', 'amber'].filter(c => dot.classList.contains(c)).join(); });
+  assert.deepEqual(seen, ['green', 'red', 'green', 'amber']);
+});
+
+test('queued torrents have a number of their own where there are any', async () => {
+  openPage();
+  const { buildQuiBarHTML, updateQuiBar } = await import('../src/components/qui.ts');
+  const box = document.createElement('div');
+  box.innerHTML = buildQuiBarHTML('deluge', 'Deluge');
+  const bar = box.querySelector('.qui-inst-bar')!;
+  const pill = box.querySelector<HTMLElement>('.qi-queued-pill')!;
+  const shown = (data: Record<string, unknown>) => { updateQuiBar(bar, data); return pill.style.display === 'none' ? '' : box.querySelector('.qi-queued')!.textContent; };
+  assert.equal(shown({ queued: 495 }), '495');
+  assert.equal(shown({ queued: 0 }), '');
+  assert.equal(shown({}), '', 'qui has no such number');
+  shown({ queued: 3 });
+  assert.equal(shown({ error: 'daemon_offline' }), '');
+});
+
+// The connection is saved by then: clearing the form would look like it isn't.
+test('settings that can’t be reloaded leave the form as it was', async () => {
+  openPage(() => ({ body: { version: '2.2.0' } }));
+  const page = await component();
+  reloads = false;
+  try {
+    el('s-deluge-url').value = 'http://192.0.2.1:8112';
+    el('s-deluge-password').value = 'made up';
+    await page.connectClient('deluge');
+    assert.equal(el('s-deluge-url').value, 'http://192.0.2.1:8112');
+    assert.equal(el('s-deluge-password').value, 'made up');
+    assert.match(el('s-deluge-status').textContent!, /Connected.*reload the page/i);
+  } finally { reloads = true; }
 });

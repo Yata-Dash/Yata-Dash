@@ -213,6 +213,7 @@ func directStats(d *Deps, k directKind) http.HandlerFunc {
 			"paused":               bar.Paused,
 			"errors":               bar.Errored,
 			"checking":             bar.Checking,
+			"queued":               bar.Queued,
 			"total_torrents":       bar.Total,
 			"total_size":           bar.Size,
 			"unregistered":         nil,

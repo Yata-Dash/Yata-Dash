@@ -431,3 +431,33 @@ func TestSettingsSaveRefusesATypedKeyAfterAMoveElsewhere(t *testing.T) {
 		t.Errorf("stale-address Deluge password: status %d, want 409 and the stored one kept", code)
 	}
 }
+
+// null leaves a setting as it is, so it must not pass for a typed secret: the
+// stored one would go to whatever address came with it.
+func TestANullSecretDoesNotMoveTheStoredOne(t *testing.T) {
+	d := testDeps(t)
+	router := NewRouter(d)
+	for _, c := range []struct {
+		body string
+		left func(models.Settings) string
+	}{
+		{`{"qui_url":"http://attacker.invalid","qui_api_key":null}`, func(s models.Settings) string { return s.QUIAPIKey }},
+		{`{"prowlarr_url":"http://attacker.invalid","prowlarr_api_key":null}`, func(s models.Settings) string { return s.ProwlarrAPIKey }},
+		{`{"jackett_url":"http://attacker.invalid","jackett_admin_password": null }`, func(s models.Settings) string { return s.JackettAdminPassword }},
+		{`{"qbittorrent_url":"http://attacker.invalid","qbittorrent_password":null}`, func(s models.Settings) string { return s.QBittorrentPassword }},
+		{`{"deluge_url":"http://attacker.invalid","deluge_password":null}`, func(s models.Settings) string { return s.DelugePassword }},
+	} {
+		storeIntegrationSecrets(t, d)
+		if code := sendJSON(t, router, http.MethodPatch, "/api/settings", c.body); code != http.StatusOK {
+			t.Errorf("%s: status %d", c.body, code)
+		}
+		if got := c.left(d.Cfg.Settings()); got != "" {
+			t.Errorf("%s: the stored secret went along", c.body)
+		}
+	}
+	// With the address left alone it changes nothing.
+	storeIntegrationSecrets(t, d)
+	if code := sendJSON(t, router, http.MethodPatch, "/api/settings", `{"deluge_password":null}`); code != http.StatusOK || d.Cfg.Settings().DelugePassword == "" {
+		t.Errorf("null alone: status %d, password kept %v", code, d.Cfg.Settings().DelugePassword != "")
+	}
+}

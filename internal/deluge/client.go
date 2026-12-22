@@ -213,8 +213,7 @@ func (c *Client) request(method string, timeout time.Duration, result func(*json
 	req.Header.Set("Content-Type", "application/json")
 	err = tc.Do(c.http, req, func(r io.Reader) error {
 		var refusal *struct {
-			Code    int    `json:"code"`
-			Message string `json:"message"`
+			Code int `json:"code"`
 		}
 		dec := json.NewDecoder(io.LimitReader(r, tc.MaxListBytes))
 		err := tc.Object(dec, func(key string) error {
@@ -234,7 +233,8 @@ func (c *Client) request(method string, timeout time.Duration, result func(*json
 			return errSignedOut
 		}
 		// "Unknown method" too: it only knows the daemon's while connected.
-		return fmt.Errorf("%w: %s: %.200s", ErrDaemon, method, refusal.Message)
+		// Its message stays out: it could hold anything, and this is logged.
+		return fmt.Errorf("%w: %s: error %d", ErrDaemon, method, refusal.Code)
 	})
 	if errors.Is(err, tc.StatusError(http.StatusNotFound)) || errors.Is(err, tc.StatusError(http.StatusMethodNotAllowed)) {
 		return ErrNotDeluge

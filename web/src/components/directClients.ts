@@ -46,7 +46,8 @@ export const connectProblem = (id: DirectClientID, code: string): string =>
 
 export interface DirectClientDeps {
   toast: (msg: string, type?: ToastType) => void;
-  loadSettings: () => Promise<void>;
+  /** False when they couldn't be read. */
+  loadSettings: () => Promise<boolean>;
   /** Disconnecting is a settings change like any other. */
   patchSettings: (changes: Partial<AppSettings>) => Promise<{ ok: boolean }>;
   /** Redraw the bars, and read them. */
@@ -102,7 +103,10 @@ export async function connectClient(id: DirectClientID): Promise<void> {
   try {
     const { ok, data } = await api.connectClient(id, url, typed('username'), typed('password'));
     if (!ok) { status(id, connectProblem(id, data?.error ?? 'connection_error'), 'red'); return; }
-    await _deps.loadSettings();
+    if (!await _deps.loadSettings()) {
+      status(id, `Connected to ${nameOf(id)}. Yata couldn’t read its settings back, so reload the page.`, 'amber');
+      return;
+    }
     fillClientForm(id, appSettings);
     status(id, `Connected to ${nameOf(id)} ${data.version ?? ''}`.trim(), 'green');
     _deps.refreshBars();
