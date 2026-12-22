@@ -361,6 +361,11 @@ export interface HistorySeriesResponse {
 
 // ── Settings ──────────────────────────────────────────────────────────────
 
+/** A torrent client Yata reads directly (internal/api/directclients.go). */
+export type DirectClientID = 'qbittorrent' | 'deluge';
+/** The settings that show or hide a torrent client's bar. */
+export type BarSwitch = 'qui_bars_visible' | `${DirectClientID}_bar_visible`;
+
 export interface AppSettings {
   theme: string;                    // theme id; "" or "default" = Colorful default
   tracker_name_mode: 'name' | 'both' | 'abbr' | string;
@@ -422,6 +427,10 @@ export interface AppSettings {
   qbittorrent_username?: string;
   qbittorrent_password?: string; // or an API key; masked
   qbittorrent_bar_visible?: boolean | null; // null = true
+  /** A Deluge read directly, likewise. */
+  deluge_url?: string;
+  deluge_password?: string; // masked
+  deluge_bar_visible?: boolean | null; // null = true
   backup_enabled: boolean;          // automatic config backups (opt-in)
   backup_frequency: 'daily' | 'weekly' | 'monthly' | string;
   backup_keep: number;              // retain last N backups (1–99)

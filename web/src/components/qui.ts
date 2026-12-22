@@ -1,8 +1,9 @@
 // components/qui.ts — the torrent client bars: one per qui instance, and one
-// for a qBittorrent read directly
-import type { AppSettings, QUIInstanceMeta } from '../types';
+// for each client read directly
+import type { AppSettings, DirectClientID, QUIInstanceMeta } from '../types';
 import { esc, fmtBytes, fmtSpeed, ratioColor } from '../utils/format';
 import * as api from '../api';
+import { DIRECT_CLIENTS } from './directClients';
 
 // qui answers 401 to a key it doesn't know, and 403 to one without the
 // permission a route needs (Settings → API keys, qui 1.36 on).
@@ -10,7 +11,7 @@ const BAR_PROBLEM: Record<string, string> = {
   connection_error: 'Not reachable',
   http_401: 'API key not accepted',
   http_403: 'API key lacks a permission',
-  // A qBittorrent read directly (internal/qbittorrent).
+  // The clients read directly (internal/torrentclient).
   redirected: 'Address redirects',
   bad_certificate: 'Certificate not trusted',
   login_refused: 'Login not accepted',
@@ -18,6 +19,9 @@ const BAR_PROBLEM: Record<string, string> = {
   key_refused: 'API key not accepted',
   login_needed: 'Needs a login',
   not_qbittorrent: 'Not a qBittorrent',
+  not_deluge: 'Not a Deluge',
+  daemon_offline: 'Its daemon isn’t running',
+  daemon_not_chosen: 'No daemon chosen in its Web UI',
   bad_reply: 'Unreadable answer',
 };
 const LIST_PROBLEM: Record<string, string> = {
@@ -25,11 +29,9 @@ const LIST_PROBLEM: Record<string, string> = {
   http_403: 'qui refused this API key the instance list: give it Instances and Torrents at read',
 };
 
-/** Stands for a qui instance's number on the bar of a qBittorrent read directly. */
-const DIRECT = 'qbittorrent';
-
-/** Build the scaffold HTML for one torrent client's bar */
-export function buildQuiBarHTML(instId: number | typeof DIRECT, instName: string): string {
+/** Build the scaffold HTML for one torrent client's bar: a qui instance's, or
+ *  that of a client read directly */
+export function buildQuiBarHTML(instId: number | DirectClientID, instName: string): string {
   const n = esc(instName || `Instance ${instId}`);
   return `<div class="qui-bar qui-inst-bar" data-inst-id="${instId}">
     <div class="qui-section">
@@ -96,6 +98,7 @@ export function buildQuiBarHTML(instId: number | typeof DIRECT, instName: string
       <div class="qui-count-pill"><span class="qui-count-label" style="color:var(--text2)">Total</span><span class="qui-count-value qi-total-torrents" style="color:var(--text2)">—</span></div>
       <div class="qui-count-pill"><span class="qui-count-label" style="color:var(--green)">Seeding</span><span class="qui-count-value qi-seeding" style="color:var(--green)">—</span></div>
       <div class="qui-count-pill"><span class="qui-count-label" style="color:var(--purple)">Downloading</span><span class="qui-count-value qi-downloading" style="color:var(--purple)">—</span></div>
+      <div class="qui-count-pill qi-queued-pill" style="display:none"><span class="qui-count-label" style="color:var(--text2)">Queued</span><span class="qui-count-value qi-queued" style="color:var(--text2)">—</span></div>
       <div class="qui-count-pill"><span class="qui-count-label" style="color:var(--blue)">Checking</span><span class="qui-count-value qi-checking" style="color:var(--blue)">—</span></div>
       <div class="qui-count-pill"><span class="qui-count-label" style="color:var(--amber)">Paused</span><span class="qui-count-value qi-paused" style="color:var(--amber)">—</span></div>
       <div class="qui-count-pill"><span class="qui-count-label" style="color:var(--red)">Error</span><span class="qui-count-value qi-error" style="color:var(--red)">—</span></div>
@@ -105,16 +108,16 @@ export function buildQuiBarHTML(instId: number | typeof DIRECT, instName: string
   </div>`;
 }
 
-/** Whether there is a qBittorrent read directly whose bar is wanted. */
-const directBarOn = (s: AppSettings) => !!s.qbittorrent_url && s.qbittorrent_bar_visible !== false;
+/** The clients read directly whose bars are wanted. */
+const directBars = (s: AppSettings) => DIRECT_CLIENTS.filter(({ id }) => s[`${id}_url`] && s[`${id}_bar_visible`] !== false);
 
 /** The bars the dashboard shows, '' for none. */
 export function quiBarsHTML(settings: AppSettings, meta: QUIInstanceMeta[]): string {
-  const direct = directBarOn(settings) ? buildQuiBarHTML(DIRECT, 'qBittorrent') : '';
+  const direct = directBars(settings).map(c => buildQuiBarHTML(c.id, c.name)).join('');
   if (settings.qui_bars_visible === false) return direct; // null = true
   const enabled = settings.qui_enabled_instances ?? [];
-  // Someone who reads qBittorrent directly has no qui to configure.
-  if (!enabled.length && !settings.qbittorrent_url) {
+  // Someone who reads a client directly has no qui to configure.
+  if (!enabled.length && !DIRECT_CLIENTS.some(({ id }) => settings[`${id}_url`])) {
     return `<div class="qui-bar" style="margin-bottom:16px"><span style="font-size:12px;color:var(--text3);font-style:italic">No torrent client connected — Settings → Integrations</span></div>`;
   }
   return enabled.map(id => buildQuiBarHTML(id, meta.find(x => x.id === id)?.name ?? `Instance ${id}`)).join('') + direct;
@@ -153,25 +156,26 @@ export function updateQuiBar(bar: Element, data: Record<string, unknown>): void 
 
   if (!data || data['error']) {
     const dot = bar.querySelector('.qi-dot');
-    if (dot) dot.className = 'sdot red';
+    if (dot) dot.className = 'sdot qi-dot red';
     const err = String(data?.['error'] ?? '');
     set('.qi-conn-label', BAR_PROBLEM[err] ?? (err || '—'));
     ['.qi-dl-speed', '.qi-ul-speed', '.qi-free-space', '.qi-global-ratio',
      '.qi-seeding', '.qi-downloading', '.qi-checking', '.qi-paused', '.qi-error',
      '.qi-unregistered', '.qi-need', '.qi-total-torrents', '.qi-total-size'].forEach(c => set(c, '—'));
     set('.qi-need-stopped', '');
+    setStyle('.qi-queued-pill', 'display', 'none');
     setStyle('.qi-global-ratio', 'color', 'var(--text3)');
     setStyle('.qi-ratio-icon', 'fill', 'var(--text3)');
     return;
   }
 
-  const connected = String(data['connection_status'] ?? '').toLowerCase().includes('connect');
+  const connected = String(data['connection_status'] ?? '').toLowerCase() === 'connected';
   const dot = bar.querySelector('.qi-dot');
-  if (dot) dot.className = `sdot ${connected ? 'green pulse' : 'amber'}`;
+  if (dot) dot.className = `sdot qi-dot ${connected ? 'green pulse' : 'amber'}`;
   set('.qi-conn-label', data['connection_status'] ?? '—');
   set('.qi-dl-speed', fmtSpeed(Number(data['dl_info_speed']) || 0));
   set('.qi-ul-speed', fmtSpeed(Number(data['up_info_speed']) || 0));
-  // null = qBittorrent hasn't worked it out yet, just after it was asked.
+  // null = the client can't say, as qBittorrent just after it was asked.
   set('.qi-free-space', data['free_space_on_disk'] === null ? '—' : fmtBytes(Number(data['free_space_on_disk']) || 0));
 
   // Ratio — same colour scheme as tracker Ratio / Real Ratio columns
@@ -183,6 +187,9 @@ export function updateQuiBar(bar: Element, data: Record<string, unknown>): void 
 
   set('.qi-seeding',        data['seeding'] ?? '—');
   set('.qi-downloading',    data['downloading'] ?? '—');
+  // Queued — only where the client counts them apart from the two above.
+  setStyle('.qi-queued-pill', 'display', data['queued'] ? '' : 'none');
+  set('.qi-queued',         data['queued'] ?? 0);
   set('.qi-checking',       data['checking'] ?? 0);
   set('.qi-paused',         data['paused'] ?? '—');
   set('.qi-error',          data['errors'] ?? 0);
@@ -206,13 +213,13 @@ export function updateQuiBar(bar: Element, data: Record<string, unknown>): void 
 
 /** Fetch and update stats for every client with a bar */
 export async function refreshQuiStats(settings: AppSettings): Promise<void> {
-  const update = async (id: number | typeof DIRECT, read: ReturnType<typeof api.fetchQUIStats>) => {
+  const update = async (id: number | DirectClientID, read: ReturnType<typeof api.fetchQUIStats>) => {
     const { ok, data } = await read;
     document.querySelectorAll(`.qui-inst-bar[data-inst-id="${id}"]`)
       .forEach(bar => updateQuiBar(bar, ok ? data as Record<string, unknown> : { error: (data as {error?:string})?.error ?? 'failed' }));
   };
   const reads = (settings.qui_enabled_instances ?? []).map(id => update(id, api.fetchQUIStats(id)));
-  if (directBarOn(settings)) reads.push(update(DIRECT, api.fetchQBittorrentStats()));
+  reads.push(...directBars(settings).map(({ id }) => update(id, api.fetchClientStats(id))));
   await Promise.all(reads);
 }
 

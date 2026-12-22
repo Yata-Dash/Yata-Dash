@@ -87,6 +87,11 @@ func Object(dec *json.Decoder, each func(key string) error) error {
 	if err := Expect(dec, '{'); err != nil {
 		return err
 	}
+	return Members(dec, each)
+}
+
+// Members is Object from after its opening brace.
+func Members(dec *json.Decoder, each func(key string) error) error {
 	for dec.More() {
 		tok, err := dec.Token()
 		if err != nil {

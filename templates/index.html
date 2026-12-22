@@ -1257,7 +1257,7 @@
 
               <div class="set-card">
                 <div class="set-card-head">
-                  <button type="button" class="toggle-track" id="s-qbit-bar-track" data-switch role="switch" title="Show the qBittorrent bar on the dashboard" aria-label="Show the qBittorrent bar on the dashboard" aria-checked="false"><span class="toggle-thumb"></span></button>
+                  <button type="button" class="toggle-track" id="s-qbittorrent-bar-track" data-switch role="switch" title="Show the qBittorrent bar on the dashboard" aria-label="Show the qBittorrent bar on the dashboard" aria-checked="false"><span class="toggle-thumb"></span></button>
                   <span class="set-card-name">qBittorrent</span>
                   <span class="set-card-meta">Read directly, if you don&rsquo;t use qui</span>
                 </div>
@@ -1267,26 +1267,57 @@
                   <div class="set-card-cols">
                     <div class="set-stack">
                       <div class="form-group">
-                        <label class="form-label" for="s-qbit-url">Web UI address</label>
-                        <input class="form-input" type="url" id="s-qbit-url" placeholder="http://localhost:8080" data-keydown="connectQBittorrentOnEnter"/>
+                        <label class="form-label" for="s-qbittorrent-url">Web UI address</label>
+                        <input class="form-input" type="url" id="s-qbittorrent-url" placeholder="http://localhost:8080" data-keydown="connectClientOnEnter" data-client="qbittorrent"/>
                         <span class="form-hint">qBittorrent &rarr; Options &rarr; Web UI. Works with VueTorrent and other web UIs too.</span>
                       </div>
                       <div class="form-group" style="margin-bottom:0">
-                        <label class="form-label" for="s-qbit-user">Username</label>
-                        <input class="form-input" type="text" id="s-qbit-user" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" data-keydown="connectQBittorrentOnEnter"/>
+                        <label class="form-label" for="s-qbittorrent-username">Username</label>
+                        <input class="form-input" type="text" id="s-qbittorrent-username" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" data-keydown="connectClientOnEnter" data-client="qbittorrent"/>
                       </div>
                     </div>
                     <div class="set-stack">
                       <div class="form-group">
-                        <label class="form-label" for="s-qbit-pass">Password or API key</label>
-                        <input class="form-input" type="password" id="s-qbit-pass" autocomplete="new-password" data-lpignore="true" data-1p-ignore data-form-type="other" data-keydown="connectQBittorrentOnEnter"/>
+                        <label class="form-label" for="s-qbittorrent-password">Password or API key</label>
+                        <input class="form-input" type="password" id="s-qbittorrent-password" autocomplete="new-password" data-lpignore="true" data-1p-ignore data-form-type="other" data-keydown="connectClientOnEnter" data-client="qbittorrent"/>
                         <span class="form-hint">An API key (qBittorrent 5.2 and later) needs no username.</span>
                       </div>
                       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-                        <button type="button" class="btn btn-primary btn-sm" id="s-qbit-connect" data-click="connectQBittorrent">Connect</button>
-                        <button type="button" class="btn btn-ghost btn-sm" id="s-qbit-disconnect" data-click="disconnectQBittorrent" style="display:none">Disconnect</button>
+                        <button type="button" class="btn btn-primary btn-sm" id="s-qbittorrent-connect" data-click="connectClient" data-client="qbittorrent">Connect</button>
+                        <button type="button" class="btn btn-ghost btn-sm" id="s-qbittorrent-disconnect" data-click="disconnectClient" data-client="qbittorrent" style="display:none">Disconnect</button>
                       </div>
-                      <div class="form-hint" id="s-qbit-status" role="status" style="margin-top:8px"></div>
+                      <div class="form-hint" id="s-qbittorrent-status" role="status" style="margin-top:8px"></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="set-card">
+                <div class="set-card-head">
+                  <button type="button" class="toggle-track" id="s-deluge-bar-track" data-switch role="switch" title="Show the Deluge bar on the dashboard" aria-label="Show the Deluge bar on the dashboard" aria-checked="false"><span class="toggle-thumb"></span></button>
+                  <span class="set-card-name">Deluge</span>
+                  <span class="set-card-meta">Read directly, through its Web UI</span>
+                </div>
+                <!-- Saved by Connect, like qBittorrent's. -->
+                <div class="set-card-body" data-no-autosave>
+                  <div class="set-card-cols">
+                    <div class="set-stack">
+                      <div class="form-group" style="margin-bottom:0">
+                        <label class="form-label" for="s-deluge-url">Web UI address</label>
+                        <input class="form-input" type="url" id="s-deluge-url" placeholder="http://localhost:8112" data-keydown="connectClientOnEnter" data-client="deluge"/>
+                        <span class="form-hint">Not the daemon&rsquo;s, which is on port 58846. If its Web UI has lost its only daemon, Yata connects it again.</span>
+                      </div>
+                    </div>
+                    <div class="set-stack">
+                      <div class="form-group">
+                        <label class="form-label" for="s-deluge-password">Web UI password</label>
+                        <input class="form-input" type="password" id="s-deluge-password" autocomplete="new-password" data-lpignore="true" data-1p-ignore data-form-type="other" data-keydown="connectClientOnEnter" data-client="deluge"/>
+                      </div>
+                      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                        <button type="button" class="btn btn-primary btn-sm" id="s-deluge-connect" data-click="connectClient" data-client="deluge">Connect</button>
+                        <button type="button" class="btn btn-ghost btn-sm" id="s-deluge-disconnect" data-click="disconnectClient" data-client="deluge" style="display:none">Disconnect</button>
+                      </div>
+                      <div class="form-hint" id="s-deluge-status" role="status" style="margin-top:8px"></div>
                     </div>
                   </div>
                 </div>

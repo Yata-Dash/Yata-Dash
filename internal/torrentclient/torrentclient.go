@@ -51,10 +51,13 @@ type Bar struct {
 	UploadLimit   int64
 	AltLimits     bool   // the alternative limits are on
 	FreeSpace     *int64 // nil = not known yet
-	Ratio         string // all-time, "-" when there is none
+	Ratio         string // all-time; "" or "-" when there is none
 
 	Total, Seeding, Downloading, Paused, Checking, Errored int
 	Size                                                   int64
+	// Queued: waiting their turn, for a client that doesn't count those as
+	// seeding or downloading.
+	Queued int
 }
 
 // Count adds a torrent to the bar's numbers.
@@ -72,6 +75,8 @@ func (b *Bar) Count(state string, size int64) {
 		b.Checking++
 	case "error", "missingFiles":
 		b.Errored++
+	case "queued":
+		b.Queued++
 	}
 }
 

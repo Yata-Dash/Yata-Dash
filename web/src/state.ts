@@ -71,6 +71,7 @@ export let appSettings: AppSettings = {
   qui_url: 'http://localhost:7476', qui_api_key: '',
   qui_enabled_instances: [], qui_bars_visible: true, qui_seedsize_mode: 'off',
   qbittorrent_url: '', qbittorrent_username: '', qbittorrent_password: '', qbittorrent_bar_visible: true,
+  deluge_url: '', deluge_password: '', deluge_bar_visible: true,
   backup_enabled: false, backup_frequency: 'weekly', backup_keep: 5,
   prowlarr_url: '', prowlarr_api_key: '', jackett_url: '', jackett_admin_password: '',
 };

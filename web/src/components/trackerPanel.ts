@@ -49,7 +49,7 @@ interface ModalDeps {
 
 interface EditDeps extends ModalDeps {
   scrapeProfile: (id: string) => Promise<void>;
-  loadSettings: () => Promise<void>;
+  loadSettings: () => Promise<unknown>;
   renderTable: () => void;
   renderGrid: () => void;
   renderAggCards: () => void;

@@ -428,6 +428,11 @@ type Settings struct {
 	// QBittorrentBarVisible shows its bar on the dashboard; nil = true.
 	QBittorrentBarVisible *bool `json:"qbittorrent_bar_visible"`
 
+	// ── Deluge, read directly, on the same terms ───────────────────────────
+	DelugeURL        string `json:"deluge_url"` // of its Web UI
+	DelugePassword   string `json:"deluge_password"`
+	DelugeBarVisible *bool  `json:"deluge_bar_visible"` // nil = true
+
 	// ── Indexer-manager imports (saved on first successful fetch so the
 	//    import sections come prefilled; secrets are masked like QUIAPIKey) ──
 	ProwlarrURL          string `json:"prowlarr_url"`

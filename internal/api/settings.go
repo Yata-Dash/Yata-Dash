@@ -42,6 +42,9 @@ func maskSettings(s models.Settings) models.Settings {
 	if s.QBittorrentPassword != "" {
 		s.QBittorrentPassword = maskedKey
 	}
+	if s.DelugePassword != "" {
+		s.DelugePassword = maskedKey
+	}
 	return s
 }
 
@@ -149,6 +152,13 @@ func patchSettings(d *Deps) http.HandlerFunc {
 			jsonError(w, err.Error(), http.StatusBadRequest)
 			return
 		}
+		// null leaves a setting as it is, which is what leaving it out means: a
+		// secret sent as null isn't one that was typed.
+		for key, value := range present {
+			if string(value) == "null" {
+				delete(present, key)
+			}
+		}
 		stored, ns, err := d.Cfg.PatchSettings(func(s *models.Settings) error {
 			prev := *s
 			dec := json.NewDecoder(bytes.NewReader(body))
@@ -164,6 +174,7 @@ func patchSettings(d *Deps) http.HandlerFunc {
 				{"prowlarr_url", "prowlarr_api_key", s.ProwlarrAPIKey, prev.ProwlarrURL},
 				{"jackett_url", "jackett_admin_password", s.JackettAdminPassword, prev.JackettURL},
 				{"qbittorrent_url", "qbittorrent_password", s.QBittorrentPassword, prev.QBittorrentURL},
+				{"deluge_url", "deluge_password", s.DelugePassword, prev.DelugeURL},
 			} {
 				_, sent := present[c.secretKey]
 				typed := sent && c.sent != maskedKey && strings.TrimSpace(c.sent) != ""
@@ -183,6 +194,7 @@ func patchSettings(d *Deps) http.HandlerFunc {
 			s.ProwlarrAPIKey = secret("prowlarr_api_key", s.ProwlarrAPIKey, prev.ProwlarrAPIKey, s.ProwlarrURL, prev.ProwlarrURL)
 			s.JackettAdminPassword = secret("jackett_admin_password", s.JackettAdminPassword, prev.JackettAdminPassword, s.JackettURL, prev.JackettURL)
 			s.QBittorrentPassword = secret("qbittorrent_password", s.QBittorrentPassword, prev.QBittorrentPassword, s.QBittorrentURL, prev.QBittorrentURL)
+			s.DelugePassword = secret("deluge_password", s.DelugePassword, prev.DelugePassword, s.DelugeURL, prev.DelugeURL)
 			return nil
 		})
 		if errors.Is(err, errSettingsOriginMoved) {

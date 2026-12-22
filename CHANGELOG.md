@@ -9,6 +9,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 ### Added
 
 - **qBittorrent without qui**: connect it under Settings → Integrations for the same dashboard bar, seed sizes and torrent alerts qui gives. Which torrents are unregistered or have a tracker down needs qBittorrent 5.1 or later.
+- **Deluge**: connect its Web UI under Settings → Integrations for the same. Works with Deluge 1.3 and later.
 - **`GET /api/standing`, for apps that help you download**: your totals, your rank and what it gives, the rules, and what your goal or next rank still needs on each tracker, in one call. Tick **Standing** under Settings → Integrations → API access to give it to a token you already have.
 
 ### Changed
@@ -19,6 +20,11 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 - **The "Ratio hits tracker min" alert works on Gazelle trackers**: it uses the required ratio the tracker reports for your account, as the dashboard already does, before the definition's.
 - **`/api/summary` no longer calls old stats fresh**: `updated_at` is when the tracker's own totals were read, and a qui update doesn't change it. The Detail page's time for a tracker without an API follows the same rule.
+- **The dot on a torrent client's bar follows the client**: it kept its first colour, so it stayed green when the client stopped answering.
+
+### Security
+
+- **A stored key or password no longer follows an integration to a new address** when a request changes the address and sends the key as `null`.
 
 
 ## [Beta-20261222]

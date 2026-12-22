@@ -243,6 +243,8 @@ func TestWhichClientsAreRead(t *testing.T) {
 		{"a fresh install", models.DefaultSettings(), "qui/1"},
 		{"qui", models.Settings{QUIURL: "http://qui.invalid", QUIAPIKey: "k", QUIEnabledInstances: []int{2, 5}}, "qui/2 qui/5"},
 		{"qBittorrent", models.Settings{QUIURL: "http://localhost:7476", QBittorrentURL: "http://qb.invalid"}, "qbittorrent"},
+		{"Deluge", models.Settings{QUIURL: "http://localhost:7476", DelugeURL: "http://dl.invalid"}, "deluge"},
+		{"qBittorrent and Deluge", models.Settings{QBittorrentURL: "http://qb.invalid", DelugeURL: "http://dl.invalid"}, "qbittorrent deluge"},
 		{"both, with a key", models.Settings{QUIURL: "http://qui.invalid", QUIAPIKey: "k", QBittorrentURL: "http://qb.invalid"}, "qui/1 qbittorrent"},
 		{"both, with an instance", models.Settings{QUIURL: "http://qui.invalid", QUIEnabledInstances: []int{3}, QBittorrentURL: "http://qb.invalid"}, "qui/3 qbittorrent"},
 	} {
@@ -258,10 +260,16 @@ func TestWhichClientsAreRead(t *testing.T) {
 
 // ── The bar ─────────────────────────────────────────────────────────────────
 
-func directBar(t *testing.T, d *Deps) map[string]any {
+func directBar(t *testing.T, d *Deps) map[string]any { t.Helper(); return barOf(t, d, "qbittorrent") }
+
+func barOf(t *testing.T, d *Deps, id string) map[string]any {
 	t.Helper()
 	w := httptest.NewRecorder()
-	directStats(d, directKinds[0])(w, httptest.NewRequest("GET", "/api/qbittorrent/stats", nil))
+	for _, k := range directKinds {
+		if k.id == id {
+			directStats(d, k)(w, httptest.NewRequest("GET", "/api/"+id+"/stats", nil))
+		}
+	}
 	if w.Code != http.StatusOK {
 		t.Fatalf("status %d", w.Code)
 	}
@@ -279,7 +287,7 @@ func TestQBittorrentBar(t *testing.T) {
 	d := directDeps(t, qb)
 	want := map[string]any{"connection_status": "connected", "dl_info_speed": 0.0, "up_info_speed": 1500.0, "dl_rate_limit": 0.0,
 		"up_rate_limit": 0.0, "use_alt_speed_limits": false, "free_space_on_disk": float64(7 * gib), "global_ratio": "2.50",
-		"seeding": 7.0, "downloading": 1.0, "paused": 1.0, "errors": 1.0, "checking": 0.0, "total_torrents": 10.0,
+		"seeding": 7.0, "downloading": 1.0, "paused": 1.0, "errors": 1.0, "checking": 0.0, "queued": 0.0, "total_torrents": 10.0,
 		"total_size": float64(9 * gib), "unregistered": nil, "need_seeding": nil}
 	if got := directBar(t, d); !reflect.DeepEqual(got, want) {
 		t.Errorf("before a refresh:\ngot  %v\nwant %v", got, want)

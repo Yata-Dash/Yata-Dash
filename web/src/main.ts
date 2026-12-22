@@ -16,7 +16,7 @@ import { gridFilterStale, renderGrid, renderCard, setGridRerender } from './view
 import { renderFilterBar, setFilterRerender } from './views/filterBar';
 import { renderAggCards } from './views/aggCards';
 import { renderQuiBars, refreshQuiStats, renderQUIInstanceChecklist } from './components/qui';
-import { initQBittorrent } from './components/qbittorrent';
+import { initDirectClients } from './components/directClients';
 import { initAlertsPanel, refreshAlertCount } from './components/alertsPanel';
 import { toast } from './components/toast';
 import { openColCustomizer, toggleColVisible } from './components/cols';
@@ -38,7 +38,7 @@ import { localStore, sessionStore } from './utils/storage';
 import { newestFetchMs, refreshStamp } from './utils/freshness';
 import { idOf, registerActions } from './utils/actions';
 import { clampToLimits } from './utils/elements';
-import type { ColPref, HistoryPoint, ScrapeBlocked, Tracker, TrackerStatsResponse, ViewMode } from './types';
+import type { BarSwitch, ColPref, HistoryPoint, ScrapeBlocked, Tracker, TrackerStatsResponse, ViewMode } from './types';
 
 // ── Column prefs (persisted) ──────────────────────────────────────────────
 let colPrefs: ColPref[] = loadColPrefs();
@@ -253,14 +253,20 @@ async function doLogout() {
 api.setUnauthorizedHandler(showLogin);
 
 // ── Settings ──────────────────────────────────────────────────────────────
-async function loadSettings() {
+let settingsAsked = 0, settingsShown = 0;
+/** False when they couldn't be read. An answer that a later one has overtaken
+ *  is dropped: it may lack what was saved in between. */
+async function loadSettings(): Promise<boolean> {
+  const turn = ++settingsAsked;
   const { ok, data } = await api.fetchSettings();
-  if (ok) {
+  if (ok && turn > settingsShown) {
+    settingsShown = turn;
     state.setAppSettings(data);
     applyPrivateMode(data.private_mode ?? false);
     api.applyTheme(data.theme ?? '');
     updateScrapeAlert();
   }
+  return ok;
 }
 
 /** Auto-load a self-hosted Font Awesome (e.g. Pro) if the user has dropped the
@@ -1107,7 +1113,7 @@ registerActions('change', {
   modalOnAutoIntervalChange: () => panel.modalOnAutoIntervalChange(),
   setLoginWarnVisible: el => { void setLoginWarnVisible((el as HTMLInputElement).checked); },
 });
-initQBittorrent({
+initDirectClients({
   toast, loadSettings,
   patchSettings: changes => settingsPage.patchSettingsNow(changes),
   refreshBars: () => { renderQuiBars(state.appSettings, state.quiInstancesMeta); void refreshQui(); },
@@ -1270,7 +1276,7 @@ const settingsDeps = () => ({
   applyQuiInstances: (ids: number[]) => { state.appSettings.qui_enabled_instances = ids; renderQuiBars(state.appSettings, state.quiInstancesMeta); void refreshQui(); },
   applyFavicon: (on: boolean) => { state.appSettings.show_favicons = on; renderTable(); renderGridFull(); },
   applyNameMode: (mode: string) => { state.appSettings.tracker_name_mode = mode; renderTable(); renderGridFull(); },
-  applyBarVisible: (key: 'qui_bars_visible' | 'qbittorrent_bar_visible', on: boolean) => { state.appSettings[key] = on; renderQuiBars(state.appSettings, state.quiInstancesMeta); void refreshQui(); },
+  applyBarVisible: (key: BarSwitch, on: boolean) => { state.appSettings[key] = on; renderQuiBars(state.appSettings, state.quiInstancesMeta); void refreshQui(); },
   applyStatSources: (on: boolean) => { state.appSettings.show_stat_sources = on; renderTable(); renderGridFull(); },
   rescheduleTimers,
   toast,

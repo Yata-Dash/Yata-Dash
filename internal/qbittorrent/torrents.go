@@ -61,5 +61,6 @@ func (c *Client) Torrents() (tc.List, error) {
 	if err != nil {
 		return tc.List{}, err
 	}
+	c.health.Fill(out.Torrents)
 	return out, nil
 }

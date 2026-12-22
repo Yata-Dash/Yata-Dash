@@ -9,6 +9,7 @@ import * as api from '../api';
 import { esc } from '../utils/format';
 import { setSwitch } from '../utils/controls';
 import { appSettings, trackers } from '../state';
+import { DIRECT_CLIENTS } from './directClients';
 import { normalizeInput } from '../utils/units';
 import { WriteGate, writeOutcome } from '../utils/writeGate';
 import type { AlertCondition, AlertRule, DigestConfig, DryRunResult, NotificationsPatch, NotifyDestination } from '../types';
@@ -117,7 +118,7 @@ const FIELDS: FieldDef[] = [
   { value: 'cookie_expired',   label: 'Session cookie expired', type: 'bool',
     hint: 'Profile scrapes are being refused. Re-copy the cookie in Settings → Trackers.' },
   { value: 'goal_behind_pace', label: 'Behind goal pace',   type: 'bool' },
-  // Problem counts from qui or a qBittorrent read directly, per tracker.
+  // Problem counts from qui or a client read directly, per tracker.
   // Labelled rather than hidden without one: a filtered catalogue would silently rewrite a
   // saved rule that uses one, see fieldDef. Absent — so never matching —
   // whenever the counts are off or the client could not be read.
@@ -750,7 +751,7 @@ function renderCond(c: AlertCondition, ri: number, ci: number): string {
  *  field needs a client; this says this rule is currently dead. */
 function quiNeededNote(r: AlertRule): string {
   if (!r.conditions.some(c => isQuiField(c.field))) return '';
-  const url = (appSettings.qui_url ?? '').trim() || (appSettings.qbittorrent_url ?? '').trim();
+  const url = [appSettings.qui_url, ...DIRECT_CLIENTS.map(({ id }) => appSettings[`${id}_url`])].some(u => u?.trim());
   const on = !!appSettings.qui_alerts_enabled;
   if (url && on) return '';
   const why = !url ? 'none is set up' : 'those counts are switched off';
