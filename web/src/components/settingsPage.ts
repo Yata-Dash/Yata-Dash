@@ -2,7 +2,7 @@
 // its live preview, config export and backups, the update check, allowed
 // hosts, and saving the settings as they change. The tracker panel is in
 // trackerPanel.ts and the account section in accountSettings.ts.
-import type { AppSettings, GroupDef, UpdateStatus, BarSwitch } from '../types';
+import type { AppSettings, DirectClientID, GroupDef, UpdateStatus, BarSwitch } from '../types';
 import { MASKED_KEY } from '../types';
 import * as api from '../api';
 import { eventGlobeSvg } from '../utils/icons';
@@ -569,15 +569,16 @@ export function openSettingsPage(settings: AppSettings, deps: SettingsDeps) {
 
   const faviconTrack = document.getElementById('s-favicon-track');
   const privateTrack = document.getElementById('s-private-track');
-  const quiBarsTrack = document.getElementById('s-qui-bars-track');
   const statSrcTrack = document.getElementById('s-stat-src-track');
   if (faviconTrack) setSwitch(faviconTrack, settings.show_favicons);
   if (privateTrack) setSwitch(privateTrack, settings.private_mode);
-  if (quiBarsTrack) setSwitch(quiBarsTrack, settings.qui_bars_visible !== false);
-  applyQuiOptionsEnabled(settings.qui_bars_visible !== false);
+  const quiOn = settings.qui_bars_visible !== false;
+  setSwitch(document.getElementById('s-qui-bars-track'), quiOn);
+  foldClientCard('qui', quiOn, settings);
   for (const { id } of DIRECT_CLIENTS) {
-    const track = document.getElementById(`s-${id}-bar-track`);
-    if (track) setSwitch(track, settings[`${id}_bar_visible`] !== false);
+    const on = settings[`${id}_bar_visible`] !== false && !!settings[`${id}_url`];
+    setSwitch(document.getElementById(`s-${id}-bar-track`), on);
+    foldClientCard(id, on, settings);
     fillClientForm(id, settings);
     void checkClient(id, settings);
   }
@@ -711,10 +712,17 @@ export function openSettingsPage(settings: AppSettings, deps: SettingsDeps) {
   setTimeout(() => deps.renderQUIInstanceChecklist(), 80);
 }
 
-/** Grey out + deactivate the qui connection/instance options while its bar
- *  is switched off. */
-function applyQuiOptionsEnabled(on: boolean) {
-  document.getElementById('s-qui-options')?.classList.toggle('qui-options-disabled', !on);
+/** Fold a torrent client's card down to its heading while its switch is off.
+ *  The switch is only its bar's: a connected client is still read, so say so. */
+function foldClientCard(id: 'qui' | DirectClientID, on: boolean, settings: AppSettings): void {
+  const show = (part: string, visible: boolean) => {
+    const el = document.getElementById(`s-${id}-${part}`);
+    if (el) el.style.display = visible ? '' : 'none';
+  };
+  const connected = id === 'qui' ? settings.qui_enabled_instances?.length : settings[`${id}_url`];
+  show('options', on);
+  show('about', on || !connected);
+  show('hidden', !on && !!connected);
 }
 
 export function onQuiInstanceToggle() {
@@ -746,9 +754,9 @@ const SWITCH_EFFECTS: Record<string, (on: boolean) => void> = {
   's-favicon-track':  on => _sd?.applyFavicon(on),
   's-private-track':  on => document.body.classList.toggle('private-mode', on),
   's-stat-src-track': on => _sd?.applyStatSources(on),
-  's-qui-bars-track': on => { applyQuiOptionsEnabled(on); _sd?.applyBarVisible('qui_bars_visible', on); },
-  's-qbittorrent-bar-track': on => _sd?.applyBarVisible('qbittorrent_bar_visible', on),
-  's-deluge-bar-track': on => _sd?.applyBarVisible('deluge_bar_visible', on),
+  's-qui-bars-track': on => { foldClientCard('qui', on, appSettings); _sd?.applyBarVisible('qui_bars_visible', on); },
+  's-qbittorrent-bar-track': on => { foldClientCard('qbittorrent', on, appSettings); _sd?.applyBarVisible('qbittorrent_bar_visible', on); },
+  's-deluge-bar-track': on => { foldClientCard('deluge', on, appSettings); _sd?.applyBarVisible('deluge_bar_visible', on); },
   's-backup-track':   () => applyBackupLock(),
   's-api-only-track': () => applyScrapeLockouts(),
 };

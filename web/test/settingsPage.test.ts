@@ -104,7 +104,8 @@ test('every switch shows its stored setting', async () => {
     await save();
     return Object.entries(patches().at(-1)).filter(([, v]) => typeof v === 'boolean');
   };
-  open();
+  // Connected: a client that isn't shows as off, whatever is stored.
+  open({ qbittorrent_url: 'http://192.0.2.1:8080', deluge_url: 'http://192.0.2.1:8112' });
   const once = await flipAll();
   assert.ok(once.length >= 20, `only ${once.length} switches found`);
   open(server.settings);
@@ -258,4 +259,19 @@ test('a theme is picked by clicking it, and Save sends it', async () => {
   assert.equal(paper()!.getAttribute('aria-pressed'), 'true');
   await save();
   assert.equal(patches().at(-1)?.theme, 'paper');
+});
+
+test('a torrent client that is switched off is folded away', () => {
+  const shown = (id: string) => field(id).style.display !== 'none';
+  const state3 = (id: string) => [field(`s-${id === 'qui' ? 'qui-bars' : `${id}-bar`}-track`).classList.contains('on'), shown(`s-${id}-options`), shown(`s-${id}-hidden`)];
+
+  open({ qui_bars_visible: false, qui_enabled_instances: [1], qbittorrent_url: 'http://192.0.2.1:8080', deluge_url: '' });
+  assert.deepEqual(state3('qui'), [false, false, true], 'qui is off, but still read');
+  assert.deepEqual(state3('qbittorrent'), [true, true, false]);
+  assert.deepEqual(state3('deluge'), [false, false, false], 'never connected: off, whatever is stored');
+
+  field('s-deluge-bar-track').click();
+  assert.deepEqual(state3('deluge'), [true, true, false], 'switching it on opens its form');
+  field('s-qbittorrent-bar-track').click();
+  assert.deepEqual(state3('qbittorrent'), [false, false, true]);
 });

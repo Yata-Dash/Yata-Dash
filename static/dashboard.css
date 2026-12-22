@@ -1137,9 +1137,6 @@ button.ms-option{font-family:inherit;line-height:inherit;width:100%;text-align:l
 /* Unread mail/notification flags (scraped header presence, Display toggle) */
 .unread-flag{color:var(--amber);font-size:10px;margin-left:5px;cursor:help}
 
-/* qui integration options — inert while the integration is toggled off */
-.qui-options-disabled{opacity:.4;pointer-events:none;user-select:none}
-
 /* Def staff-approval warning — shown wherever a non-approved def appears */
 .approval-warn{color:var(--amber);font-size:11px;margin-left:6px;cursor:help}
 .approval-warn.informal{opacity:.75}

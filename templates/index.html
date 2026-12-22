@@ -1212,13 +1212,14 @@
                 <div class="set-card-head">
                   <button type="button" class="toggle-track" id="s-qui-bars-track" data-switch role="switch" title="Show the qui bar on the dashboard" aria-label="Show the qui bar on the dashboard" aria-checked="false"><span class="toggle-thumb"></span></button>
                   <span class="set-card-name">qui</span>
-                  <span class="set-card-meta">qBittorrent stats along the top of the dashboard</span>
+                  <span class="set-card-meta" id="s-qui-about">qBittorrent stats along the top of the dashboard</span>
+                  <span class="set-card-meta" id="s-qui-hidden" style="display:none">Its bar is hidden; its torrents still count</span>
                   <div class="set-card-actions">
                     <a class="set-card-meta link-accent" href="https://github.com/autobrr/qui" target="_blank" rel="noopener noreferrer">What is qui?</a>
                   </div>
                 </div>
 
-                <!-- Greyed out while the qui switch is off. -->
+                <!-- Folded away while the switch is off, like the two below. -->
                 <div class="set-card-body" id="s-qui-options">
                   <!-- Connection and instances sit side by side because they
                        are cause and effect: the list fills in as the address
@@ -1259,11 +1260,12 @@
                 <div class="set-card-head">
                   <button type="button" class="toggle-track" id="s-qbittorrent-bar-track" data-switch role="switch" title="Show the qBittorrent bar on the dashboard" aria-label="Show the qBittorrent bar on the dashboard" aria-checked="false"><span class="toggle-thumb"></span></button>
                   <span class="set-card-name">qBittorrent</span>
-                  <span class="set-card-meta">Read directly, if you don&rsquo;t use qui</span>
+                  <span class="set-card-meta" id="s-qbittorrent-about">Read directly, if you don&rsquo;t use qui</span>
+                  <span class="set-card-meta" id="s-qbittorrent-hidden" style="display:none">Its bar is hidden; its torrents still count</span>
                 </div>
                 <!-- Saved by Connect, never while typing: a few wrong logins
                      make qBittorrent block Yata's address. -->
-                <div class="set-card-body" data-no-autosave>
+                <div class="set-card-body" id="s-qbittorrent-options" data-no-autosave>
                   <div class="set-card-cols">
                     <div class="set-stack">
                       <div class="form-group">
@@ -1296,10 +1298,11 @@
                 <div class="set-card-head">
                   <button type="button" class="toggle-track" id="s-deluge-bar-track" data-switch role="switch" title="Show the Deluge bar on the dashboard" aria-label="Show the Deluge bar on the dashboard" aria-checked="false"><span class="toggle-thumb"></span></button>
                   <span class="set-card-name">Deluge</span>
-                  <span class="set-card-meta">Read directly, through its Web UI</span>
+                  <span class="set-card-meta" id="s-deluge-about">Read directly, through its Web UI</span>
+                  <span class="set-card-meta" id="s-deluge-hidden" style="display:none">Its bar is hidden; its torrents still count</span>
                 </div>
                 <!-- Saved by Connect, like qBittorrent's. -->
-                <div class="set-card-body" data-no-autosave>
+                <div class="set-card-body" id="s-deluge-options" data-no-autosave>
                   <div class="set-card-cols">
                     <div class="set-stack">
                       <div class="form-group" style="margin-bottom:0">
