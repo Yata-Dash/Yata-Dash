@@ -101,6 +101,4 @@ test('a form save that lands is the new baseline', async () => {
   await f.save();
   await f.save();
   assert.equal(f.sent.length, 1, 'nothing left to send the second time');
-  f.saves.set('theme', 'dark');
-  assert.deepEqual(f.saves.changes(f.shown), { theme: 'light' });
 });

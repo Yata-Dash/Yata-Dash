@@ -9,7 +9,6 @@ import * as api from '../api';
 import { esc } from '../utils/format';
 import { setSwitch } from '../utils/controls';
 import { appSettings, trackers } from '../state';
-import { DIRECT_CLIENTS } from './directClients';
 import { normalizeInput } from '../utils/units';
 import { WriteGate, writeOutcome } from '../utils/writeGate';
 import type { AlertCondition, AlertRule, ClientDownConfig, DigestConfig, DryRunResult, NotificationsPatch, NotifyDestination } from '../types';
@@ -798,10 +797,10 @@ const neededNote = (text: string): string =>
 
 function quiNeededNote(r: AlertRule): string {
   if (!r.conditions.some(c => isQuiField(c.field))) return '';
-  const url = [appSettings.qui_url, ...DIRECT_CLIENTS.map(({ id }) => appSettings[`${id}_url`])].some(u => u?.trim());
-  const on = !!appSettings.qui_alerts_enabled;
-  if (url && on) return '';
-  const why = !url ? 'none is set up' : 'those counts are switched off';
+  const clients = appSettings.torrent_clients;
+  const read = clients.some(c => c.enabled);
+  if (read && appSettings.qui_alerts_enabled) return '';
+  const why = !clients.length ? 'none is set up' : !read ? 'none is switched on' : 'those counts are switched off';
   return neededNote(`This rule uses a count from your torrent client, but ${why} — it cannot fire until that changes (Settings → Integrations).`);
 }
 

@@ -1,6 +1,6 @@
 // state.ts — single source of truth for all mutable app state
 import type {
-  AppSettings, ColDef, ColPref, HistoryPoint, QUIInstanceMeta, ScrapeStatusMap,
+  AppSettings, ColDef, ColPref, HistoryPoint, QUIInstance, ScrapeStatusMap,
   SortDir, StatField, StatsMap, Tracker, TrackerGroupMap, TrackerStatsResponse,
   ViewMode,
 } from './types';
@@ -68,15 +68,13 @@ export let appSettings: AppSettings = {
   api_only_mode: false,
   scrape_interval_minutes: 120, max_scrapes_per_day: 0, auto_interval: false,
   refresh_interval_minutes: 30, qui_refresh_seconds: 10,
-  qui_url: 'http://localhost:7476', qui_api_key: '',
-  qui_enabled_instances: [], qui_bars_visible: true, qui_seedsize_mode: 'off',
-  qbittorrent_url: '', qbittorrent_username: '', qbittorrent_password: '', qbittorrent_bar_visible: true,
-  deluge_url: '', deluge_password: '', deluge_bar_visible: true,
+  torrent_clients: [], qui_seedsize_mode: 'off',
   backup_enabled: false, backup_frequency: 'weekly', backup_keep: 5,
   prowlarr_url: '', prowlarr_api_key: '', jackett_url: '', jackett_admin_password: '',
 };
 export let groupDefs: TrackerGroupMap = {};
-export let quiInstancesMeta: QUIInstanceMeta[] = [];
+/** The instances of each qui, by its client id. */
+export const quiInstances: Record<string, QUIInstance[]> = {};
 export let scrapeStatus: ScrapeStatusMap = {};
 
 export let currentView: ViewMode = (localStore.get('u3d-view') as ViewMode) || 'grid';
@@ -91,7 +89,7 @@ export function setStatsCacheEntry(id: string, v: TrackerStatsResponse) { statsC
 export function setHistoryData(v: HistoryPoint[]) { historyData = v; }
 export function setAppSettings(v: AppSettings) { appSettings = v; }
 export function setGroupDefs(v: TrackerGroupMap) { groupDefs = v; }
-export function setQUIInstancesMeta(v: QUIInstanceMeta[]) { quiInstancesMeta = v; }
+export function setQUIInstances(id: string, v: QUIInstance[]) { quiInstances[id] = v; }
 export function setScrapeStatus(v: ScrapeStatusMap) { scrapeStatus = v; }
 export function setCurrentView(v: ViewMode) { currentView = v; }
 export function toggleExpanded(id: string) {

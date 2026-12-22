@@ -108,7 +108,7 @@ Each tracker's stats are stored as separate **layers** in `stat_layers`:
 |---|---|
 | `api` | The fetcher, on every successful refresh. Replaced whole each time. |
 | `scrape` | The profile scraper. |
-| `qui` | Seed size, average seed time, and problem and still-need-seeding counts from the torrent clients Yata reads: qui instances, a qBittorrent and a Deluge, added up. |
+| `qui` | Seed size, average seed time, and problem and still-need-seeding counts from the torrent clients Yata reads, added up. One reached in two ways, through qui and directly, counts once. |
 | `manual` | Values typed in by the user, seeded from `config.json` at startup. |
 
 `stats.Merged` reads them in priority order, **api → scrape → manual**. The
@@ -195,9 +195,14 @@ since it opened. The one exception: a `url` on another origin clears a key or co
 omitted or masked, so a credential never follows the tracker to a new host.
 
 The reverse holds too: a typed key or cookie is meant for the address the form showed. The Edit
-form sends that address as `expected_url`, and the settings page sends `expected: {"qui_url": …}`
-with a typed qui key. If the stored address has since moved to another origin, the write is
-refused with 409 and nothing changes (`config.EditTracker` checks under the same lock as the save).
+form sends that address as `expected_url`. If the stored address has since moved to another origin,
+the write is refused with 409 and nothing changes (`config.EditTracker` checks under the same lock
+as the save).
+
+The torrent clients aren't saved with the settings. Each has an id, and `/api/clients` adds, changes
+and removes one at a time, answering with the whole list. An address is stored only once Yata has
+logged in at it, so a login is sent when Connect is pressed and never as it is typed: a few wrong
+ones make qBittorrent block Yata's address.
 
 Alerts work the same way. The editor saves with `PATCH /api/notifications`: the rules and
 destinations it changed (whole items, matched by id), the ids it deleted, and the fields of the
@@ -237,7 +242,7 @@ views render HTML strings and re-render on state changes.
 | Alerts and weekly digest | `internal/notify`, `api/alerts.go`, `digest.go` | `components/alertsPanel.ts`, `alertsTab.ts` |
 | Pathways (invite routes) | `internal/pathways`, `api/pathways.go` | `views/pathways.ts`, `utils/pins.ts` |
 | Dashboard filters | `api/stats.go` (a disabled tracker's stored stats) | `utils/filters.ts`, `views/filterBar.ts` |
-| Torrent clients: qui, or qBittorrent and Deluge directly | `api/torrentsources.go`, `qui.go`, `quiseed.go`, `quiproblems.go`, `quineeds.go`, `directclients.go`, `clientdown.go`, `internal/torrentclient`, `internal/qbittorrent`, `internal/deluge` | `components/qui.ts`, `directClients.ts` |
+| Torrent clients: qui, or qBittorrent and Deluge directly | `api/torrentsources.go`, `qui.go`, `quiseed.go`, `quiproblems.go`, `quineeds.go`, `clients.go`, `clientdown.go`, `internal/torrentclient`, `internal/qbittorrent`, `internal/deluge` | `components/clients.ts`, `qui.ts` |
 | Import from Prowlarr or Jackett | `api/prowlarr.go`, `jackett.go` | Add-tracker modal |
 | Alert: Prowlarr stopped using a tracker | `api/prowlarrstatus.go` | `components/alertsTab.ts` |
 | Tracker test and type detection | `api/trackertest.go`, `trackerdetect.go` | `components/trackerTest.ts` |

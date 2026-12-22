@@ -60,8 +60,7 @@ func quiTracker(t *testing.T, d *Deps) models.Tracker {
 func quiSettings(t *testing.T, d *Deps, url string) {
 	t.Helper()
 	s := d.Cfg.Settings()
-	s.QUIURL, s.QUIAlertsEnabled, s.QUISeedsizeMode = url, true, "off"
-	s.QUIEnabledInstances = []int{1}
+	s.TorrentClients, s.QUIAlertsEnabled, s.QUISeedsizeMode = []models.TorrentClient{quiAt(url, "")}, true, "off"
 	if err := d.Cfg.UpdateSettings(s); err != nil {
 		t.Fatal(err)
 	}
@@ -180,8 +179,7 @@ func TestQUISeedSurvivesAFailedProblemFetch(t *testing.T) {
 	}))
 	defer ts.Close()
 	s := d.Cfg.Settings()
-	s.QUIURL, s.QUIAlertsEnabled, s.QUISeedsizeMode = ts.URL, true, "missing"
-	s.QUIEnabledInstances = []int{1}
+	s.TorrentClients, s.QUIAlertsEnabled, s.QUISeedsizeMode = []models.TorrentClient{quiAt(ts.URL, "")}, true, "missing"
 	if err := d.Cfg.UpdateSettings(s); err != nil {
 		t.Fatal(err)
 	}

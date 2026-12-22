@@ -63,8 +63,11 @@ func Open(path string) (*Manager, error) {
 // normalizeLoaded migrates a config read at startup or imported, reporting
 // whether it needs writing back. Shared so an import matches a restart.
 func (m *Manager) normalizeLoaded() bool {
+	migrated := convertOldClients(&m.cfg.Settings)
 	m.applyDefaults()
-	migrated := migrateTrackerTypes(m.cfg.Trackers)
+	if migrateTrackerTypes(m.cfg.Trackers) {
+		migrated = true
+	}
 	// A hostname stored before the check tightened would fail validation on
 	// the way back in, and UpdateSettings validates the WHOLE settings
 	// object — so one bad entry from an older build would block every
@@ -393,12 +396,10 @@ func (m *Manager) applyDefaults() {
 	if m.cfg.Settings.ScrapeIntervalMinutes < 60 {
 		m.cfg.Settings.ScrapeIntervalMinutes = 60
 	}
-	if m.cfg.Settings.QUIEnabledInstances == nil {
-		m.cfg.Settings.QUIEnabledInstances = []int{}
-	}
 	if m.cfg.Trackers == nil {
 		m.cfg.Trackers = []models.Tracker{}
 	}
+	normalizeClients(&m.cfg.Settings)
 	normalizeBackup(&m.cfg.Settings)
 	normalizeDigest(&m.cfg.Notifications.Digest)
 	normalizeClientDown(&m.cfg.Notifications.ClientDown)
@@ -776,9 +777,7 @@ func normalizeSettings(s *models.Settings) {
 	if s.ScrapeIntervalMinutes < 60 {
 		s.ScrapeIntervalMinutes = 60
 	}
-	if s.QUIEnabledInstances == nil {
-		s.QUIEnabledInstances = []int{}
-	}
+	normalizeClients(s)
 	if s.QUISeedsizeMode != "missing" && s.QUISeedsizeMode != "prefer" {
 		s.QUISeedsizeMode = "off"
 	}
@@ -933,7 +932,7 @@ func (m *Manager) copyLocked() models.Config {
 // would change the stored settings without the lock.
 func copySettings(s models.Settings) models.Settings {
 	s.AllowedHosts = slices.Clone(s.AllowedHosts)
-	s.QUIEnabledInstances = slices.Clone(s.QUIEnabledInstances)
+	s.TorrentClients = copyClients(s.TorrentClients)
 	s.PathwayFavorites = slices.Clone(s.PathwayFavorites)
 	s.PathwayNotInterested = slices.Clone(s.PathwayNotInterested)
 	if s.PathwayPins != nil {

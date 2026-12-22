@@ -40,20 +40,24 @@ var quiWork sync.WaitGroup
 // it ran drops its results: it would write the old address's numbers, or
 // counts that were just switched off, and nothing after it would correct them.
 type quiConf struct {
-	url, key, instances string
-	direct              directConfs
-	seedMode            string
-	seedTime, alerts    bool
+	clients          string // which are read, and how they are reached
+	seedMode         string
+	seedTime, alerts bool
 }
 
 func quiConfOf(s models.Settings) quiConf {
-	return quiConf{url: s.QUIURL, key: s.QUIAPIKey, instances: fmt.Sprint(s.QUIEnabledInstances),
-		direct: directConfsOf(s), seedMode: s.QUISeedsizeMode, seedTime: s.QUISeedTimeEstimate, alerts: s.QUIAlertsEnabled}
+	var clients strings.Builder
+	for _, c := range s.TorrentClients {
+		if c.Enabled {
+			fmt.Fprintf(&clients, "%q %q %q %q %q %v\n", c.ID, c.Kind, c.URL, c.Username, c.Password, c.Instances)
+		}
+	}
+	return quiConf{clients: clients.String(), seedMode: s.QUISeedsizeMode, seedTime: s.QUISeedTimeEstimate, alerts: s.QUIAlertsEnabled}
 }
 
 // sameSource: both read the same clients, so what one stored the other may keep.
 func (c quiConf) sameSource(o quiConf) bool {
-	return c.url == o.url && c.key == o.key && c.instances == o.instances && c.direct == o.direct
+	return c.clients == o.clients
 }
 
 func quiSeedOn(s models.Settings) bool {
@@ -66,11 +70,11 @@ func quiSeedOn(s models.Settings) bool {
 // removed. Started by a settings save that changed anything qui reads; from is
 // what qui was read with before it.
 //
-// When the address, key or instances changed, nothing the old ones reported
-// is kept: the new qui's answer replaces it, and a new qui that doesn't
-// answer leaves no seed size and no counts. Otherwise the old address's
-// numbers, stored by an earlier pass or by one that was finishing as the
-// settings changed, would stand as the new one's for as long as it is down.
+// When the clients changed, nothing the old ones reported is kept: the new
+// ones' answer replaces it, and a new one that doesn't answer leaves no seed
+// size and no counts. Otherwise the old one's numbers, stored by an earlier
+// pass or by one that was finishing as the settings changed, would stand as
+// the new one's for as long as it is down.
 func settleQUI(d *Deps, from quiConf) {
 	quiMu.Lock()
 	defer quiMu.Unlock()
@@ -152,16 +156,20 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 	}
 
 	var groups [][]string
-	if readsQUI(set) {
-		var err error
-		if groups, err = quiCustomizations(set.QUIURL, set.QUIAPIKey); err != nil {
+	for _, c := range set.TorrentClients {
+		if c.Kind != models.ClientQUI || !c.Enabled {
+			continue
+		}
+		g, err := quiCustomizations(c.URL, c.Password)
+		if err != nil {
 			// Without them a tracker's mirror domains go uncounted, so anything
 			// added up from the torrents this pass would be a guess.
-			d.logWarnf("qui: torrents unavailable: tracker customizations: %v", err)
+			d.logWarnf("qui: torrents unavailable: %s tracker customizations: %v", c.Name, err)
 			for i := range snaps {
 				snaps[i].seed = nil
 			}
 		}
+		groups = append(groups, g...)
 	}
 	seedHosts := quiSeedHosts(d, groups)
 

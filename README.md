@@ -166,7 +166,7 @@ Reaching Yata by a **domain or Tailscale name** (rather than an IP or `localhost
 ## Integrations
 
 - **API** — `/api/summary` for Homepage, Homarr, Uptime Kuma or your own scripts, and `/api/history/series` for Grafana. You choose what each token may use; none can change settings or see credentials. See the **[API reference](docs/API.md)**.
-- **qui, or qBittorrent and Deluge directly** — live stats, seed size for trackers that don't report it, torrents that still need seeding for the time a tracker asks, and per-tracker problem counts (unregistered, tracker down/error) for alert rules. It can also estimate average seed time where a tracker doesn't report it, and Yata tells you when a client goes down.
+- **qui, or qBittorrent and Deluge directly** — live stats, seed size for trackers that don't report it, torrents that still need seeding for the time a tracker asks, and per-tracker problem counts (unregistered, tracker down/error) for alert rules. It can also estimate average seed time where a tracker doesn't report it, and Yata tells you when a client goes down. Add as many as you have: what they hold is added up.
 - **Prowlarr / Jackett** — import your indexer list, credentials included, so trackers arrive ready to go. (Prowlarr hides the API keys of some trackers: enter those yourself.) An alert rule can also tell you when Prowlarr has stopped using a tracker.
 - **Webhooks** — Discord, Telegram, Gotify or any JSON endpoint, for alerts and the weekly digest.
 

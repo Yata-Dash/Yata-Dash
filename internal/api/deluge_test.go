@@ -45,10 +45,7 @@ func newDeluge(t *testing.T, torrents ...qbittest.Torrent) *delugetest.Server {
 func delugeDeps(t *testing.T, s *delugetest.Server) *Deps {
 	t.Helper()
 	d := directDeps(t, qbittest.New(t))
-	setStored(t, d, func(set *models.Settings) {
-		set.QBittorrentURL, set.QBittorrentUsername, set.QBittorrentPassword = "", "", ""
-		set.DelugeURL, set.DelugePassword = s.URL, s.Pass
-	})
+	setStored(t, d, clientsAre(delugeAt(s.URL, s.Pass)))
 	return d
 }
 
@@ -87,7 +84,7 @@ func TestDelugeBesideQBittorrent(t *testing.T) {
 	qb, dl := qbittest.New(t), newDeluge(t, manyTorrents()[4], seeded("z", "alpha", "uploading", ""))
 	qb.Torrents = manyTorrents()[:5]
 	d := directDeps(t, qb)
-	setStored(t, d, func(s *models.Settings) { s.DelugeURL, s.DelugePassword = dl.URL, dl.Pass })
+	setStored(t, d, withClient(delugeAt(dl.URL, dl.Pass)))
 	want := counts(2, 0, 0, 0, "seed_size", "4.00 GiB", "avg_seed_time", fmt.Sprint((5*10+2)*daySeconds/7),
 		"qui_seed_needed", "2", "qui_seed_stopped", "1")
 	wantLayer(t, d, "t1", want)
@@ -108,7 +105,7 @@ func TestDelugeBar(t *testing.T) {
 	if got := barOf(t, d, "deluge"); !reflect.DeepEqual(got, want) {
 		t.Errorf("got  %v\nwant %v", got, want)
 	}
-	if e := directBar(t, d)["error"]; e != "not_connected" {
+	if e := barOf(t, d, "qbittorrent")["error"]; e != "not_connected" {
 		t.Errorf("qBittorrent's bar: %v, want not_connected", e)
 	}
 	s.Set(func(s *delugetest.Server) { s.Attached, s.Offline = false, true })
@@ -121,24 +118,27 @@ func TestDelugeBar(t *testing.T) {
 func TestConnectingDeluge(t *testing.T) {
 	s := newDeluge(t, manyTorrents()[:3]...)
 	d := needDeps(t, newTorrentQUI(t))
-	setStored(t, d, func(s *models.Settings) { s.QUIURL, s.QUIEnabledInstances = "", nil })
+	setStored(t, d, clientsAre())
 	router := NewRouter(d)
 	connect := func(url, pass string) (int, map[string]any) {
 		t.Helper()
 		// A username means nothing to it.
-		code, body := postIntegration(t, router, "/api/deluge/connect", map[string]string{"url": url, "username": "alice", "password": pass})
-		quiWork.Wait()
-		return code, body
+		req := map[string]any{"url": url, "username": "alice", "password": pass}
+		if list := d.Cfg.Settings().TorrentClients; len(list) > 0 {
+			return sendClient(t, router, http.MethodPatch, "/"+list[0].ID, req)
+		}
+		req["kind"] = "deluge"
+		return sendClient(t, router, http.MethodPost, "", req)
 	}
 	code, body := connect(s.URL, "wrong")
-	if set := d.Cfg.Settings(); code != http.StatusBadGateway || body["error"] != "login_refused" || set.DelugeURL != "" || set.DelugePassword != "" {
-		t.Errorf("wrong password: %d %v, stored %q", code, body, set.DelugeURL)
+	if n := len(d.Cfg.Settings().TorrentClients); code != http.StatusBadGateway || body["error"] != "login_refused" || n != 0 {
+		t.Errorf("wrong password: %d %v, stored %d", code, body, n)
 	}
 	if code, body = connect(s.URL+"/", s.Pass); code != http.StatusOK || body["version"] != "2.2.0" {
 		t.Fatalf("%d %v", code, body)
 	}
-	if set := d.Cfg.Settings(); set.DelugeURL != s.URL || set.DelugePassword != s.Pass || set.QBittorrentURL != "" {
-		t.Errorf("stored %q, and for qBittorrent %q", set.DelugeURL, set.QBittorrentURL)
+	if c := onlyClient(t, d); c.URL != s.URL || c.Password != s.Pass || c.Kind != models.ClientDeluge || c.Name != "Deluge" || !c.Enabled || !c.Bar {
+		t.Errorf("stored a %s %q at %q, enabled %v, bar %v", c.Kind, c.Name, c.URL, c.Enabled, c.Bar)
 	}
 	if got := quiLayer(t, d)["seed_size"]; got != "3.00 GiB" {
 		t.Errorf("seed_size = %v, want 3.00 GiB without waiting for a refresh", got)
@@ -146,7 +146,7 @@ func TestConnectingDeluge(t *testing.T) {
 	if n := s.Called("auth.login"); n != 2 {
 		t.Errorf("%d logins, want 2: the one refused, and one kept in use", n)
 	}
-	if code, body := connect(s.URL, maskedKey); code != http.StatusOK || d.Cfg.Settings().DelugePassword != s.Pass {
+	if code, body := connect(s.URL, maskedKey); code != http.StatusOK || onlyClient(t, d).Password != s.Pass {
 		t.Errorf("again, with the mask: %d %v", code, body)
 	}
 	other := httptest.NewServer(http.NotFoundHandler())
@@ -154,11 +154,10 @@ func TestConnectingDeluge(t *testing.T) {
 	if code, body := connect(other.URL, maskedKey); code != http.StatusBadRequest || body["error"] != "password_needed" {
 		t.Errorf("elsewhere, with the mask: %d %v, want password_needed", code, body)
 	}
-	if rec := patchSettingsRaw(t, router, http.MethodPatch, `{"deluge_url":""}`); rec.Code != http.StatusOK {
-		t.Fatal(rec.Code)
+	if code, _ := sendClient(t, router, http.MethodDelete, "/"+onlyClient(t, d).ID, nil); code != http.StatusOK {
+		t.Fatal(code)
 	}
-	quiWork.Wait()
-	if set := d.Cfg.Settings(); set.DelugePassword != "" || len(quiLayer(t, d)) != 0 {
-		t.Errorf("left behind after disconnecting: password kept %v, %v", set.DelugePassword != "", quiLayer(t, d))
+	if n := len(d.Cfg.Settings().TorrentClients); n != 0 || len(quiLayer(t, d)) != 0 || len(d.direct.held) != 0 {
+		t.Errorf("left behind after deleting it: %d clients, %v, %d connections", n, quiLayer(t, d), len(d.direct.held))
 	}
 }

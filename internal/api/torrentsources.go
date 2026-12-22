@@ -1,20 +1,20 @@
 package api
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/Yata-Dash/Yata-Dash/internal/models"
 	"github.com/Yata-Dash/Yata-Dash/internal/torrentclient"
 )
 
-// torrentSource is one torrent client a pass reads (see refreshQUI): each qui
-// instance is one, and so is each client read directly. What the clients hold
-// is added up.
+// torrentSource is what a pass reads as one (see refreshQUI): a client read
+// directly, or one instance of a qui. What they all hold is added up.
 type torrentSource struct {
-	id string
+	id     string
+	client models.TorrentClient
 	// read returns nil when the client didn't answer. alerts: the per-tracker
 	// problem counts are wanted too.
 	read func(alerts bool) *clientSnapshot
@@ -22,7 +22,8 @@ type torrentSource struct {
 
 // clientSnapshot is one torrent client's answer for this refresh.
 type clientSnapshot struct {
-	id        string
+	id        string // the source's
+	client    models.TorrentClient
 	torrents  []quiTorrent                // nil = unread
 	seed      *quiSeeded                  // what they add up to; nil = unread
 	problems  map[string]quiProblemCounts // announce host → counts; nil = unread
@@ -33,52 +34,43 @@ type clientSnapshot struct {
 	unregistered *int // see quiInstanceNeed
 }
 
-const quiSourcePrefix = "qui/"
+// instanceSource is the id of one instance of a qui as a source.
+func instanceSource(client string, instance int) string {
+	return fmt.Sprintf("%s/%d", client, instance)
+}
 
-func quiSourceID(instance int) string { return fmt.Sprint(quiSourcePrefix, instance) }
-
-// torrentSources returns the torrent clients that are set up.
+// torrentSources returns the sources of the clients that are switched on.
 func torrentSources(d *Deps, set models.Settings) []torrentSource {
 	var out []torrentSource
-	if readsQUI(set) {
-		instances := set.QUIEnabledInstances
-		if len(instances) == 0 {
-			instances = []int{1}
-		}
-		for _, id := range instances {
-			out = append(out, torrentSource{quiSourceID(id), func(alerts bool) *clientSnapshot {
-				return readQUIInstance(d, set, id, alerts)
-			}})
-		}
-	}
-	for _, k := range directKinds {
-		if k.conf(set).URL != "" {
-			out = append(out, torrentSource{k.id, func(alerts bool) *clientSnapshot {
-				return readDirect(d, k, set, alerts)
+	for _, c := range set.TorrentClients {
+		switch {
+		case !c.Enabled:
+		case c.Kind == models.ClientQUI:
+			for _, n := range c.Instances {
+				out = append(out, torrentSource{instanceSource(c.ID, n), c, func(alerts bool) *clientSnapshot {
+					return readQUIInstance(d, c, n, alerts)
+				}})
+			}
+		default:
+			out = append(out, torrentSource{c.ID, c, func(alerts bool) *clientSnapshot {
+				return readDirect(d, c, alerts)
 			}})
 		}
 	}
 	return out
 }
 
-// readsQUI reports whether qui is one of the clients. Its address is filled in
-// from the start, so where a client is read directly it takes more than an
-// address: a qui that isn't there would leave every count unread.
-func readsQUI(set models.Settings) bool {
-	return set.QUIURL != "" && (directConfsOf(set) == directConfs{} || set.QUIAPIKey != "" || len(set.QUIEnabledInstances) > 0)
-}
-
-func readQUIInstance(d *Deps, set models.Settings, id int, alerts bool) *clientSnapshot {
-	first, err := quiTorrentsPage(set.QUIURL, set.QUIAPIKey, id, 0, quiPageSize)
+func readQUIInstance(d *Deps, c models.TorrentClient, id int, alerts bool) *clientSnapshot {
+	first, err := quiTorrentsPage(c.URL, c.Password, id, 0, quiPageSize)
 	if err != nil {
-		d.logDebugf("qui: instance %d fetch failed: %v", id, err)
+		d.logDebugf("qui: %s instance %d fetch failed: %v", c.Name, id, err)
 		return nil
 	}
-	snap := &clientSnapshot{id: quiSourceID(id)}
+	snap := &clientSnapshot{id: instanceSource(c.ID, id), client: c}
 	// Warn, not debug: this failing silently is how a qui upgrade left
 	// every seed size blank without a word in the log.
-	if torrents, err := quiAllTorrents(set.QUIURL, set.QUIAPIKey, id, first); err != nil {
-		d.logWarnf("qui: instance %d torrents unavailable: %v", id, err)
+	if torrents, err := quiAllTorrents(c.URL, c.Password, id, first); err != nil {
+		d.logWarnf("qui: %s instance %d torrents unavailable: %v", c.Name, id, err)
 	} else {
 		snap.torrents, snap.seed = torrents, quiSeededBy(torrents)
 	}
@@ -86,9 +78,9 @@ func readQUIInstance(d *Deps, set models.Settings, id int, alerts bool) *clientS
 		// A failed problem fetch does not unsay the counts fetch that just
 		// succeeded: the seed snapshot is kept, and only the problem counts
 		// are unread this pass.
-		problems, truncated, err := fetchQUIProblems(set.QUIURL, set.QUIAPIKey, id, first.Counts.Status)
+		problems, truncated, err := fetchQUIProblems(c.URL, c.Password, id, first.Counts.Status)
 		if err != nil {
-			d.logDebugf("qui: instance %d problem counts failed: %v", id, err)
+			d.logDebugf("qui: %s instance %d problem counts failed: %v", c.Name, id, err)
 		} else {
 			snap.problems, snap.truncated = problems, truncated
 		}
@@ -96,17 +88,17 @@ func readQUIInstance(d *Deps, set models.Settings, id int, alerts bool) *clientS
 	return snap
 }
 
-func readDirect(d *Deps, k directKind, set models.Settings, alerts bool) *clientSnapshot {
-	list, err := d.direct.client(k, set).Torrents()
+func readDirect(d *Deps, c models.TorrentClient, alerts bool) *clientSnapshot {
+	list, err := d.direct.client(c).Torrents()
 	if err != nil {
 		log := d.logWarnf
 		if errors.Is(err, torrentclient.ErrUnreachable) {
 			log = d.logDebugf // switched off: nothing to do about it
 		}
-		log("%s: torrents unavailable: %v", k.id, err)
+		log("%s: %s torrents unavailable: %v", c.Kind, c.Name, err)
 		return nil
 	}
-	snap := &clientSnapshot{id: k.id, torrents: make([]quiTorrent, 0, len(list.Torrents)), noHealth: list.NoHealth}
+	snap := &clientSnapshot{id: c.ID, client: c, torrents: make([]quiTorrent, 0, len(list.Torrents)), noHealth: list.NoHealth}
 	unregistered := 0
 	for _, t := range list.Torrents {
 		if t.Health == torrentclient.Unregistered {
@@ -154,28 +146,35 @@ func problemsOf(torrents []quiTorrent) map[string]quiProblemCounts {
 	return out
 }
 
-// withoutRepeats leaves a client read directly out where qui manages the same
-// one, or everything in it would count twice. unsure: a qui instance's torrents
-// weren't read, so it can't be told.
+// withoutRepeats leaves out a source that is the same qBittorrent or Deluge as
+// one of another client's, or everything in it would count twice: one that a
+// qui manages and is read directly too, say, where qui's stays. unsure: the
+// torrents of one weren't read, so it can't be told.
 func withoutRepeats(d *Deps, snaps []*clientSnapshot) (kept []*clientSnapshot, unsure bool) {
-	var direct []*clientSnapshot
+	snaps = slices.Clone(snaps)
+	slices.SortStableFunc(snaps, func(a, b *clientSnapshot) int { return cmp.Compare(a.direct(), b.direct()) })
 	for _, s := range snaps {
-		if strings.HasPrefix(s.id, quiSourcePrefix) {
-			kept = append(kept, s)
-		} else {
-			direct = append(direct, s)
-		}
-	}
-	instances := kept
-	for _, s := range direct {
-		if slices.ContainsFunc(instances, func(qui *clientSnapshot) bool { return sameClient(s.torrents, qui.torrents) }) {
-			d.logDebugf("%s: qui has the same client: counted once", s.id)
+		// Those it could be the same as: what qui manages is qBittorrent.
+		others := slices.DeleteFunc(slices.Clone(kept), func(k *clientSnapshot) bool {
+			return k.client.ID == s.client.ID || (k.client.Kind == models.ClientDeluge) != (s.client.Kind == models.ClientDeluge)
+		})
+		if i := slices.IndexFunc(others, func(k *clientSnapshot) bool { return sameClient(s.torrents, k.torrents) }); i >= 0 {
+			d.logDebugf("clients: %s is the same as %s: counted once", s.id, others[i].id)
 			continue
 		}
-		unsure = unsure || slices.ContainsFunc(instances, func(qui *clientSnapshot) bool { return qui.torrents == nil })
+		unread := func(k *clientSnapshot) bool { return s.torrents == nil || k.torrents == nil }
+		unsure = unsure || slices.ContainsFunc(others, unread)
 		kept = append(kept, s)
 	}
 	return kept, unsure
+}
+
+// direct is 1 for a client read directly and 0 for a qui's instance.
+func (s *clientSnapshot) direct() int {
+	if s.client.Kind == models.ClientQUI {
+		return 0
+	}
+	return 1
 }
 
 // sameClient: both lists come from one client, read moments apart. The same

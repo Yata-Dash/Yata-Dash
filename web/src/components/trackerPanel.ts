@@ -27,7 +27,7 @@ import { detailTrackerDeleted } from '../views/detail';
 import { defaultGoalDeadline } from '../utils/pacing';
 import { commonDeadline, fanDeadline, goalDateControlHtml, wireGoalDateUI } from './goalDate';
 import { renderTestDetail } from './trackerTest';
-import { sameOrigin } from './qui';
+import { sameOrigin } from '../utils/origin';
 import type { ToastType } from './toast';
 import { toast } from './toast';
 import { groupDefs, strOf } from '../state';

@@ -290,18 +290,14 @@ func TestQUIStatsRefusesCrossSite(t *testing.T) {
 	}))
 	t.Cleanup(qui.Close)
 	d := testDeps(t)
-	s := d.Cfg.Settings()
-	s.QUIURL, s.QUIAPIKey = qui.URL, "qui-key-invented"
-	if err := d.Cfg.UpdateSettings(s); err != nil {
-		t.Fatal(err)
-	}
+	setStored(t, d, clientsAre(quiAt(qui.URL, "qui-key-invented")))
 	router := NewRouter(d)
 	for _, c := range []struct {
 		site string
 		want bool // refused
 	}{{"cross-site", true}, {"same-origin", false}, {"none", false}, {"", false}} {
 		before := hits.Load()
-		req := httptest.NewRequest(http.MethodGet, "/api/qui/stats?id=1", nil)
+		req := httptest.NewRequest(http.MethodGet, "/api/clients/qui/stats?instance=1", nil)
 		if c.site != "" {
 			req.Header.Set("Sec-Fetch-Site", c.site)
 		}
