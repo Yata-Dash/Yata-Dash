@@ -71,6 +71,18 @@ func TestDelugesQueue(t *testing.T) {
 		"qui_seed_needed", "1", "qui_seed_stopped", "1"))
 }
 
+// Whether it is finished isn't known while it is checked, so nothing drops.
+func TestDelugeCheckingATorrent(t *testing.T) {
+	s := newDeluge(t, seeded("a", "alpha", "uploading", ""), but(seeded("b", "alpha", "uploading", ""), "seeding_time", daySeconds))
+	d := delugeDeps(t, s)
+	refreshQUI(d)
+	s.Set(func(s *delugetest.Server) {
+		s.Torrents[1]["state"], s.Torrents[1]["is_finished"], s.Torrents[1]["progress"] = "Checking", false, 12.5
+	})
+	wantLayer(t, d, "t1", counts(0, 0, 0, 0, "seed_size", "2.00 GiB", "avg_seed_time", fmt.Sprint(10*daySeconds),
+		"qui_seed_needed", "1", "qui_seed_stopped", "0"))
+}
+
 func TestDelugeBesideQBittorrent(t *testing.T) {
 	qb, dl := qbittest.New(t), newDeluge(t, manyTorrents()[4], seeded("z", "alpha", "uploading", ""))
 	qb.Torrents = manyTorrents()[:5]

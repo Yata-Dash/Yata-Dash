@@ -273,10 +273,11 @@ func TestBar(t *testing.T) {
 	*now = now.Add(tc.BarFresh)
 	want.Connection, want.Total, want.Seeding, want.Downloading, want.Paused, want.Checking, want.Errored, want.Size = "firewalled", 1, 1, 0, 0, 0, 0, 10
 	read("later")
-	s.Set(func(s *delugetest.Server) { s.Stats["free_space"] = -1 })
+	// 1.3 says true where 2 says 1.
+	s.Set(func(s *delugetest.Server) { s.Stats["free_space"], s.Stats["has_incoming_connections"] = -1, true })
 	*now = now.Add(tc.BarFresh)
-	if b, err := c.Bar(); err != nil || b.FreeSpace != nil {
-		t.Errorf("free space it can't tell: %v, %v", b.FreeSpace, err)
+	if b, err := c.Bar(); err != nil || b.FreeSpace != nil || b.Connection != "connected" {
+		t.Errorf("free space it can't tell: %v, %s, %v", b.FreeSpace, b.Connection, err)
 	}
 }
 
