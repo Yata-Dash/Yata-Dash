@@ -2,8 +2,15 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -19,6 +26,8 @@ import (
 // tools/genversions whenever defs change). PRIVACY: the remote fetch contacts
 // raw.githubusercontent.com and runs ONLY when the user clicks "Check for
 // updates" or has explicitly enabled the daily auto-check — never silently.
+// When it finds a newer app, the same check reads CHANGELOG.md from there for
+// what is new.
 //
 // Version semantics (all lexicographically comparable):
 //   app      — "Beta-YYYYMMDD[letter]" from internal/version
@@ -26,7 +35,10 @@ import (
 //   pathways — routes.json source.updated (YYYY-MM): the upstream DATA date,
 //              not when we fetched it (falls back to source.fetched if absent)
 
-const remoteManifestURL = "https://raw.githubusercontent.com/Yata-Dash/Yata-Dash/main/versions.json"
+const (
+	remoteManifestURL  = "https://raw.githubusercontent.com/Yata-Dash/Yata-Dash/main/versions.json"
+	remoteChangelogURL = "https://raw.githubusercontent.com/Yata-Dash/Yata-Dash/main/CHANGELOG.md"
+)
 
 // VersionsManifest is versions.json — the repo-side source of truth.
 type VersionsManifest struct {
@@ -57,6 +69,24 @@ type updateStatus struct {
 	BuildDate string `json:"build_date,omitempty"`
 	CheckedAt int64  `json:"checked_at,omitempty"` // unix seconds; 0 = never
 	Error     string `json:"error,omitempty"`      // last check's failure, if any
+	// Releases are the newer releases' notes, newest first. Empty when they
+	// could not be read: that doesn't fail the check.
+	Releases []releaseNotes `json:"releases,omitempty"`
+	Install  installInfo    `json:"install"`
+}
+
+// releaseNotes is one release's section of CHANGELOG.md.
+type releaseNotes struct {
+	Version string `json:"version"`
+	Notes   string `json:"notes"` // markdown
+}
+
+// installInfo is how this Yata was installed, which decides how to update it.
+type installInfo struct {
+	Kind string `json:"kind"` // docker | source | release
+	OS   string `json:"os"`   // runtime.GOOS
+	// Download is the newer release's zip for this machine, when there is one.
+	Download string `json:"download,omitempty"`
 }
 
 var (
@@ -64,6 +94,7 @@ var (
 	updRemote    *VersionsManifest
 	updCheckedAt time.Time
 	updErr       string
+	updReleases  []releaseNotes
 )
 
 // The manifest URL is a fixed constant, so there is no caller-controlled
@@ -105,7 +136,7 @@ func localVersions(d *Deps) VersionsManifest {
 func buildStatus(d *Deps) updateStatus {
 	local := localVersions(d)
 	updMu.Lock()
-	remote, at, errMsg := updRemote, updCheckedAt, updErr
+	remote, at, errMsg, releases := updRemote, updCheckedAt, updErr, updReleases
 	updMu.Unlock()
 
 	newer := func(cur, latest string) bool { return latest != "" && cur != "" && latest > cur }
@@ -125,24 +156,43 @@ func buildStatus(d *Deps) updateStatus {
 		s.Defs.Latest, s.Defs.Available = remote.Defs, newer(local.Defs, remote.Defs)
 		s.Pathways.Latest, s.Pathways.Available = remote.Pathways, newer(local.Pathways, remote.Pathways)
 	}
+	if s.App.Available {
+		s.Releases = releases
+	}
+	s.Install = installOf(d.BaseDir, s.App.Latest)
 	return s
+}
+
+// releasePlatforms are the machines scripts/package.sh builds a zip for.
+var releasePlatforms = []string{"windows/amd64", "linux/amd64", "linux/arm64", "darwin/arm64"}
+
+var releaseRe = regexp.MustCompile(`^Beta-\d{8}[a-z]?$`)
+
+// installOf works out how this Yata was installed. Only a release's zip leaves
+// a base folder without go.mod; the Docker image, which does too, says so.
+func installOf(baseDir, latest string) installInfo {
+	in := installInfo{Kind: "release", OS: runtime.GOOS}
+	if os.Getenv("YATA_INSTALL") == "docker" { // set in the Dockerfile
+		in.Kind = "docker"
+		return in
+	}
+	if _, err := os.Stat(filepath.Join(baseDir, "go.mod")); err == nil {
+		in.Kind = "source"
+		return in
+	}
+	if slices.Contains(releasePlatforms, runtime.GOOS+"/"+runtime.GOARCH) && releaseRe.MatchString(latest) {
+		in.Download = fmt.Sprintf("%s/download/%s/yata-%s-%s-%s.zip", releasesURL, latest, latest, runtime.GOOS, runtime.GOARCH)
+	}
+	return in
 }
 
 // fetchRemoteManifest pulls versions.json from the repo and caches the result
 // (also caching failures so the UI can show what went wrong).
 func fetchRemoteManifest(d *Deps, url string) error {
-	resp, err := updateClient.Get(url)
 	var m VersionsManifest
+	body, err := getFromRepo(url, 64<<10)
 	if err == nil {
-		defer resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			err = &httpErr{resp.StatusCode}
-		} else {
-			var body []byte
-			if body, err = io.ReadAll(io.LimitReader(resp.Body, 64<<10)); err == nil {
-				err = json.Unmarshal(body, &m)
-			}
-		}
+		err = json.Unmarshal(body, &m)
 	}
 	updMu.Lock()
 	defer updMu.Unlock()
@@ -155,6 +205,59 @@ func fetchRemoteManifest(d *Deps, url string) error {
 	updErr = ""
 	updRemote = &m
 	return nil
+}
+
+// getFromRepo reads one file of the repo, up to max bytes of it.
+func getFromRepo(url string, max int64) ([]byte, error) {
+	resp, err := updateClient.Get(url)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, &httpErr{resp.StatusCode}
+	}
+	return io.ReadAll(io.LimitReader(resp.Body, max))
+}
+
+// fetchReleaseNotes reads what is new when the check before it found a newer
+// app, unless an earlier check already has.
+func fetchReleaseNotes(d *Deps, url string) {
+	s := buildStatus(d)
+	if !s.App.Available || len(s.Releases) > 0 && s.Releases[0].Version == s.App.Latest {
+		return
+	}
+	body, err := getFromRepo(url, 4<<20)
+	if err != nil {
+		d.logWarnf("updates: could not read the release notes — %v", err)
+	}
+	updMu.Lock()
+	defer updMu.Unlock()
+	updReleases = releasesBetween(string(body), s.App.Current, s.App.Latest)
+}
+
+// releasesBetween returns the changelog's sections for the releases after
+// current, up to latest, in the changelog's order: newest first.
+func releasesBetween(changelog, current, latest string) []releaseNotes {
+	var out []releaseNotes
+	in := false // inside a wanted release's section
+	for line := range strings.Lines(changelog) {
+		line = strings.TrimRight(line, "\r\n")
+		if heading, ok := strings.CutPrefix(line, "## "); ok {
+			v := strings.Trim(heading, "[]")
+			if in = releaseRe.MatchString(v) && v > current && v <= latest; in {
+				out = append(out, releaseNotes{Version: v})
+			}
+			continue
+		}
+		if in {
+			out[len(out)-1].Notes += line + "\n"
+		}
+	}
+	for i := range out {
+		out[i].Notes = strings.TrimSpace(out[i].Notes)
+	}
+	return out
 }
 
 type httpErr struct{ code int }
@@ -171,7 +274,9 @@ func getUpdates(d *Deps) http.HandlerFunc {
 // POST /api/updates/check — contact the repo now, then return fresh status.
 func checkUpdates(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
-		_ = fetchRemoteManifest(d, remoteManifestURL)
+		if fetchRemoteManifest(d, remoteManifestURL) == nil {
+			fetchReleaseNotes(d, remoteChangelogURL)
+		}
 		s := buildStatus(d)
 		if s.Error == "" {
 			d.logInfof("updates: checked — app %s/%s defs %s/%s pathways %s/%s",
@@ -192,6 +297,7 @@ func StartUpdateChecker(d *Deps) {
 		for {
 			if d.Cfg.Settings().UpdateCheckAuto {
 				if err := fetchRemoteManifest(d, remoteManifestURL); err == nil {
+					fetchReleaseNotes(d, remoteChangelogURL)
 					s := buildStatus(d)
 					if s.App.Available || s.Defs.Available || s.Pathways.Available {
 						d.logInfof("updates: available — app %s→%s, defs %s→%s, pathways %s→%s",
@@ -236,7 +342,7 @@ func announceAppUpdate(d *Deps, s updateStatus) {
 	err := d.DB.AddAlert(store.Alert{
 		At: time.Now().UTC().Unix(), RuleID: updateRuleID, RuleName: "Yata update",
 		Title: title,
-		Body:  "You are on " + s.App.Current + ". Release notes and downloads are on GitHub.",
+		Body:  "You are on " + s.App.Current + ".",
 		URL:   releasesURL,
 	})
 	if err != nil {

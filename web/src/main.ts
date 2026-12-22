@@ -18,6 +18,7 @@ import { renderAggCards } from './views/aggCards';
 import { renderQuiBars, refreshQuiStats } from './components/qui';
 import { initClients, loadQUIInstances } from './components/clients';
 import { closeAlertsPanel, initAlertsPanel, refreshAlertCount } from './components/alertsPanel';
+import { closeUpdateDialog } from './components/updateDialog';
 import { toast } from './components/toast';
 import { openColCustomizer, toggleColVisible } from './components/cols';
 import { initTargetsPopover, openTargetsPopover, closeTargetsPopover } from './components/targetsPopover';
@@ -814,6 +815,7 @@ function showRoute(r: Route) {
   closeTargetsPopover();
   closeAlertsPanel();
   if (document.getElementById('col-modal')?.classList.contains('open')) closeColModal();
+  closeUpdateDialog();
 
   const view = r.page === 'view' ? r.view : null;
   for (const v of VIEWS) {
@@ -1146,9 +1148,10 @@ document.addEventListener('DOMContentLoaded', () => {
   // itself. A click that starts inside the dialog (e.g. selecting text) and
   // ends on the backdrop must NOT close it.
   wireOverlayClose(document.getElementById('col-modal'), closeColModal);
+  wireOverlayClose(document.getElementById('update-modal'), closeUpdateDialog);
 
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { panel.escapeForm(); closeColModal(); closeTargetsPopover(); }
+    if (e.key === 'Escape') { panel.escapeForm(); closeColModal(); closeUpdateDialog(); closeTargetsPopover(); }
   });
 
   // Re-render sparklines whenever a theme is applied so they pick up the new CSS variable values

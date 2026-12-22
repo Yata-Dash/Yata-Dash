@@ -265,7 +265,7 @@ views render HTML strings and re-render on state changes.
 | Tracker test and type detection | `api/trackertest.go`, `trackerdetect.go` | `components/trackerTest.ts` |
 | Login, 2FA, API tokens | `api/auth.go`, `auth_2fa.go`, `totp.go`, `tokens.go`, `logins.go` | `components/tokensTab.ts` |
 | Config export, import and backups | `api/config.go`, `internal/config/backup.go` | Settings |
-| Update check | `api/updates.go` (reads `versions.json`) | Settings |
+| Update check | `api/updates.go` (reads `versions.json`, and `CHANGELOG.md` for what is new) | Settings, `components/updateDialog.ts` |
 
 ## Background jobs
 

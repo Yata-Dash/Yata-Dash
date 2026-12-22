@@ -626,6 +626,15 @@ th.sort-desc .sort-icon .up{opacity:.2}
 .modal-close:hover{color:var(--text)}
 .modal-body{padding:20px;display:flex;flex-direction:column;gap:14px;overflow-y:auto}
 .modal-footer{padding:16px 20px;border-top:1px solid var(--border);display:flex;gap:8px;justify-content:flex-end;background:var(--surface2);flex-shrink:0}
+.update-body{display:block;font-size:13px;line-height:1.55;color:var(--text2);overflow-wrap:anywhere}
+.update-body h3{font-size:14px;color:var(--text);margin:18px 0 8px}
+.update-body h4{font-size:12px;color:var(--text);margin:12px 0 6px}
+.update-body p{margin:0 0 8px}
+.update-body ol,.update-body ul{margin:0 0 8px;padding-left:20px}
+.update-body li{margin-bottom:6px}
+.update-body pre{margin:6px 0 0;padding:8px 10px;background:var(--surface3);border:1px solid var(--border2);border-radius:6px;overflow-x:auto;user-select:all}
+.update-release{border-top:1px solid var(--border);padding:8px 0}
+.update-release summary{cursor:pointer;font-weight:600;color:var(--text)}
 .modal-divider{display:flex;align-items:center;gap:10px;margin:2px 0}
 .modal-divider-line{flex:1;height:1px;background:var(--border)}
 .modal-def-header{background:var(--surface2);border:1px solid var(--border2);border-radius:8px;padding:10px 13px;display:flex;flex-direction:column;gap:5px}
@@ -1159,6 +1168,7 @@ button.ms-option{font-family:inherit;line-height:inherit;width:100%;text-align:l
 /* Inline text links that follow the theme accent instead of browser blue */
 .link-accent{color:var(--accent);text-decoration:none}
 .link-accent:hover{text-decoration:underline}
+button.link-accent{background:none;border:0;padding:0;font:inherit;cursor:pointer}
 
 .trk-td-actions{text-align:right}
 .trk-td-actions .btn{margin-left:6px}

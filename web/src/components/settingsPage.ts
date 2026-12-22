@@ -377,6 +377,7 @@ function renderUpdateStatus(s: UpdateStatus, checked: boolean): void {
       badge.textContent = '';
     }
   }
+  document.getElementById('s-update-open')?.toggleAttribute('hidden', !s.app.update_available);
   // Build identity. Both rows stay hidden on an unstamped build rather than
   // showing an empty value, which reads as a fault rather than as "not
   // recorded".

@@ -52,7 +52,9 @@ COPY test_data.json /app/test_data.json
 
 # /data holds config.json + the SQLite database (mount a volume here).
 # defs/ and static/themes/ can also be mounted to customise without rebuilds.
-ENV YATA_CONFIG=/data/config.json \
+# YATA_INSTALL isn't a setting: it tells Yata which update steps to show.
+ENV YATA_INSTALL=docker \
+    YATA_CONFIG=/data/config.json \
     YATA_DATA=/data/yata.db \
     YATA_DEFS=/app/defs \
     YATA_BASE=/app \
