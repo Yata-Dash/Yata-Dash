@@ -9,15 +9,17 @@
 //
 // This module detects missing glyphs, from the stylesheet and a list of what the
 // free fonts have (freeIcons.ts), and shows the free version of
-// the same icon instead (Regular for outline styles, then Solid), or a star
-// when the icon itself is Pro-only. A MutationObserver covers every render
+// the same icon instead (Regular for outline styles, then Solid). An icon that
+// is itself Pro-only shows a free look-alike (lookAlikes.ts), or a star when it
+// has none. A MutationObserver covers every render
 // path — grid, table, modals, popovers — with no per-render wiring. Start it
 // ONLY after the stylesheet situation is settled (free CDN loaded, self-hosted
 // Pro probe finished), or Pro icons would be "fixed" before their CSS arrives.
 
 import { FREE_REGULAR, LOGOS } from './freeIcons';
+import { LOOK_ALIKES } from './lookAlikes';
 
-/** Shown when neither the icon nor any free style of it draws. */
+/** Shown when neither the icon, a free style of it nor a look-alike draws. */
 const FALLBACK = 'fas fa-star';
 
 /** Amber globe marking an active tracker event (freeleech/announcement) —
@@ -187,19 +189,24 @@ const STYLE_CLASS = /^(fa[a-z]{1,5}|fa-(solid|regular|light|thin|duotone|sharp|s
 const OUTLINE_CLASS = /^(fa[sd]{0,2}[lrt]|fa-(light|thin|regular))$/;
 const BRAND_CLASS = /^(fab|fa-brands)$/;
 
-/** The free styles of the same icon to try, best first, when its own style
- *  draws nothing. Logos exist only in Brands, so they have none. */
+/** What to try, best first, when an icon draws nothing: the free styles of the
+ *  same icon, then of its look-alike. Logos exist only in Brands, so they have
+ *  none. */
 export function freeAlternatives(cls: string): string[] {
   const tokens = cls.split(/\s+/).filter(Boolean);
   const styles = tokens.filter(t => STYLE_CLASS.test(t));
   const rest = tokens.filter(t => !STYLE_CLASS.test(t));
   if (styles.some(t => BRAND_CLASS.test(t)) || !rest.some(t => t.startsWith('fa-'))) return [];
   const order = styles.some(t => OUTLINE_CLASS.test(t)) ? ['far', 'fas'] : ['fas'];
-  return order.filter(s => styles.join(' ') !== s).map(s => [s, ...rest].join(' '));
+  const same = order.filter(s => styles.join(' ') !== s).map(s => [s, ...rest].join(' '));
+  const icon = rest.find(t => LOOK_ALIKES.has(t.replace(/^fa-/, '')));
+  if (!icon) return same;
+  const alike = rest.map(t => t === icon ? `fa-${LOOK_ALIKES.get(icon.slice(3))}` : t);
+  return [...same, ...order.map(s => [s, ...alike].join(' '))];
 }
 
-/** The class an icon shows: its own when it draws, else the first free style
- *  of the same icon that draws, else the star (which keeps inline styles but
+/** The class an icon shows: its own when it draws, else the first free
+ *  alternative that draws, else the star (which keeps inline styles but
  *  not colour classes). */
 export function resolveIcon(cls: string, draws: (cls: string) => boolean): string {
   if (draws(cls)) return cls;

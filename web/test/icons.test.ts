@@ -6,11 +6,13 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Window } from 'happy-dom';
 import { FREE_REGULAR, FREE_VERSION, LOGOS } from '../src/utils/freeIcons.ts';
+import { LOOK_ALIKES } from '../src/utils/lookAlikes.ts';
 import { fixupIcons, fontHasIcon, freeAlternatives, resolveIcon } from '../src/utils/icons.ts';
 
 // Free has the upload and crown icons in Solid only, the star in Solid and
-// Regular, and the logo in Brands; the squirrel is Pro-only.
-const FREE = new Set(['fas fa-upload text-blue', 'fas fa-upload', 'fas fa-crown', 'far fa-star', 'fas fa-star', 'fab fa-android']);
+// Regular, and the logo in Brands. Only Pro has the lobster and the made-up
+// fa-nothing-like-it; the lobster's look-alike is the shrimp.
+const FREE = new Set(['fas fa-upload text-blue', 'fas fa-upload', 'fas fa-crown', 'far fa-star', 'fas fa-star', 'fab fa-android', 'fas fa-shrimp text-blue']);
 const free = (cls: string) => FREE.has(cls);
 
 test('a Pro style tries the same icon in Regular, then Solid', () => {
@@ -24,7 +26,7 @@ test('a Pro style tries the same icon in Regular, then Solid', () => {
 test('a logo or a Solid icon has no other free style', () => {
   assert.deepEqual(freeAlternatives('fab fa-android'), []);
   assert.deepEqual(freeAlternatives('fa-brands fa-wpforms'), []);
-  assert.deepEqual(freeAlternatives('fas fa-squirrel'), []);
+  assert.deepEqual(freeAlternatives('fas fa-nothing-like-it'), []);
   assert.deepEqual(freeAlternatives('fas'), []);
 });
 
@@ -34,8 +36,24 @@ test('an icon shows its own class, else its free version, else the star', () => 
   assert.equal(resolveIcon('fal fa-star', free), 'far fa-star');
   assert.equal(resolveIcon('fal fa-upload text-blue', free), 'fas fa-upload text-blue');
   assert.equal(resolveIcon('far fa-crown', free), 'fas fa-crown');
-  assert.equal(resolveIcon('fal fa-squirrel', free), 'fas fa-star');
+  assert.equal(resolveIcon('fal fa-nothing-like-it', free), 'fas fa-star');
   assert.equal(resolveIcon('fas fa-wpforms', free), 'fas fa-star');
+});
+
+test('an icon only Pro has shows its look-alike, with its other classes', () => {
+  assert.deepEqual(freeAlternatives('fas fa-lobster text-blue'), ['fas fa-shrimp text-blue']);
+  assert.deepEqual(freeAlternatives('fal fa-lobster'), ['far fa-lobster', 'fas fa-lobster', 'far fa-shrimp', 'fas fa-shrimp']);
+  assert.equal(resolveIcon('fas fa-lobster text-blue', free), 'fas fa-shrimp text-blue');
+  assert.equal(resolveIcon('fas fa-solid fa-lobster text-blue', free), 'fas fa-shrimp text-blue');
+  // With Pro the lobster itself draws.
+  assert.equal(resolveIcon('fas fa-lobster', () => true), 'fas fa-lobster');
+});
+
+test('a look-alike is an icon of its own, not one that needs another', () => {
+  for (const [pro, alike] of LOOK_ALIKES) {
+    assert.match(alike, /^[a-z0-9]+(-[a-z0-9]+)*$/, pro);
+    assert.ok(!LOOK_ALIKES.has(alike), `${pro} → ${alike}`);
+  }
 });
 
 test('the list of free icons is for the Font Awesome the page loads', () => {

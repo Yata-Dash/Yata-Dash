@@ -513,9 +513,9 @@
         // Font Awesome class; omit for none. Use the EXACT icon the tracker
         // uses (copy the <i class="..."> from its Stats/User Classes page) —
         // Pro-only icons are fine: users who drop Font Awesome Pro into
-        // static/fontawesome/ see the real icon, and everyone else gets an
-        // automatic free-icon fallback (missing glyphs are detected at
-        // runtime and swapped for a generic badge icon).
+        // static/fontawesome/ see the real icon, and everyone else gets its
+        // free version or a free look-alike. An icon only Pro has shows a star
+        // until it has a look-alike in web/src/utils/lookAlikes.ts.
         "icon": "fas fa-user-plus",
         "sparkle": false             // shimmer animation for top-tier groups
       },
