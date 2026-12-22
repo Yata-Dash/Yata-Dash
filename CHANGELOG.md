@@ -15,6 +15,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 - **A notice when a torrent client goes down**, and another when it is back, for qui, qBittorrent and Deluge. It comes after two missed refreshes and is on from the start, in the notification centre only: Settings → Alerts turns it off or sends it elsewhere too.
 - **An alert when Prowlarr stops using a tracker**: after errors Prowlarr leaves a tracker alone, for up to a day at a time. A ready-made rule tells you in the notification centre once that has gone on for six hours. It needs Prowlarr connected under Settings → Trackers → Import trackers.
 - **`GET /api/standing`, for apps that help you download**: your totals, your rank and what it gives, the rules, and what your goal or next rank still needs on each tracker, in one call. Tick **Standing** under Settings → Integrations → API access to give it to a token you already have.
+- **vultu**: a definition for vultu.org, API only and approved by its staff.
 
 ### Changed
 
