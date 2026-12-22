@@ -24,6 +24,7 @@ import {
   checkValue, fillStatPicker, joinDateOf, readDeadlines, readTargets, targetKeys, wireGoalDatePrefill,
 } from './targetRows';
 import { detailTrackerDeleted } from '../views/detail';
+import { leaveFor, NEW_TRACKER, onFormPage } from '../utils/nav';
 import { defaultGoalDeadline } from '../utils/pacing';
 import { commonDeadline, fanDeadline, goalDateControlHtml, wireGoalDateUI } from './goalDate';
 import { renderTestDetail } from './trackerTest';
@@ -643,6 +644,7 @@ export async function openAddModal(deps: ModalDeps) {
   const sel = document.getElementById('modal-add-select') as HTMLSelectElement;
   if (sel) sel.value = '';
 
+  if (!onFormPage(NEW_TRACKER)) return; // the user went elsewhere while it loaded
   openTrackerPanel();
   setTimeout(() => sel?.focus(), 80);
 }
@@ -1858,8 +1860,22 @@ function openTrackerPanel() {
   document.getElementById('settings-page')?.scrollIntoView({ block: 'start' });
 }
 
+/** The form that is open: a tracker's id, NEW_TRACKER, or null. It stays open,
+ *  with what was typed, while the user looks at another page or tab. */
+export function openForm(): string | null {
+  if (document.getElementById('tracker-panel')?.style.display === 'none') return null;
+  return getVal('modal-tracker-id') || NEW_TRACKER;
+}
+
 /** Close the inline tracker form panel and return to the trackers table. */
 export function closeModal() {
+  const form = openForm();
+  hidePanel();
+  if (form !== null && onFormPage(form)) leaveFor({ page: 'settings', tab: 'trackers', form: '' });
+}
+
+/** Hides the form, for a page change that has already happened. */
+export function hidePanel() {
   _panel.close(); // a Test or save still running answers a panel that's gone
   hide('tracker-panel');
   show('trackers-list-section');

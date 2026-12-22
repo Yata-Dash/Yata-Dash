@@ -161,6 +161,8 @@ function toggle(force?: boolean): void {
   }
 }
 
+export function closeAlertsPanel(): void { if (open) toggle(false); }
+
 /** Escape gives focus back to the bell rather than dropping it. */
 const panelFocus = new PopoverFocus(() => el('alerts-panel'));
 

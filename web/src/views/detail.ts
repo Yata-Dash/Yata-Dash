@@ -4,8 +4,7 @@
 // account rules, the direct invite routes leaving this tracker, and the group
 // + connection timelines.
 // Entered by clicking a tracker's name on a card/row (or the edit screen's
-// Details button); NOT a persisted view — switching views or reloading
-// returns to the dashboard.
+// Details button), at its own address (utils/nav.ts).
 import * as api from '../api';
 import { renderChart } from '../components/chart';
 import type { ChartSeries } from '../components/chart';
@@ -26,8 +25,9 @@ import {
   fmtSignedDelta, HISTORY_METRICS, metricLabel, metricUnit, recentRatePerDay, rollingRate, targetRefLinesFor,
 } from '../utils/series';
 import type { HistoryRangeKey } from '../utils/series';
-import type { ActiveEvent, HistorySeriesResponse, PathwayStep, RankStint, Tracker, TrackerStatsResponse, ViewMode } from '../types';
+import type { ActiveEvent, HistorySeriesResponse, PathwayStep, RankStint, Tracker, TrackerStatsResponse } from '../types';
 import { isPinned, pinTitle, togglePin } from '../utils/pins';
+import { back, go } from '../utils/nav';
 import { localStore } from '../utils/storage';
 import { dataStamp, LastGood } from '../utils/freshness';
 
@@ -135,37 +135,26 @@ function chartMetrics(t: Tracker): string[] {
 
 // ── Entry / exit ────────────────────────────────────────────────────────────
 
-/** Shows a dashboard view, set by main.ts (its setView), so leaving the page
- *  doesn't reach back into app state. */
-let showView: (v: ViewMode) => void = () => {};
-
-export function setDetailShowView(fn: (v: ViewMode) => void): void { showView = fn; }
-
+/** Shows a tracker's page. main.ts calls it for the page's address, after
+ *  hiding the other pages; to open one, use go() (utils/nav.ts). */
 export function openTrackerDetail(id: string): void {
   if (id !== trackerId) resetCoach();
   trackerId = id;
   lastResp = null;
   seriesState.reset();
   lastRoutes = null;
-  // Hide whichever dashboard view is up; the view buttons stay unhighlighted
-  // (detail is a drill-down, not a fourth tab). Any view switch exits it.
-  for (const vid of ['view-grid', 'view-table', 'view-pathways', 'view-history']) {
-    const el = document.getElementById(vid);
-    if (el) el.style.display = 'none';
-  }
   const root = document.getElementById('view-detail');
   if (root) root.style.display = 'block';
   render();
   void loadData();
-  window.scrollTo(0, 0);
 }
 
-export function closeTrackerDetail(): void {
-  trackerId = null;
+/** Hides the page. The tracker is kept, so coming back to it finds the coach
+ *  as it was. */
+export function hideTrackerDetail(): void {
+  fetchSeq++; // a load still running has no page to draw on
   const root = document.getElementById('view-detail');
   if (root) { root.style.display = 'none'; root.innerHTML = ''; }
-  // Back to the dashboard view last chosen.
-  showView((localStore.get('u3d-view') || 'grid') as ViewMode);
 }
 
 /** Called from main.ts after tracker/stat reloads so an open page stays live.
@@ -179,21 +168,13 @@ export function redrawDetail(): void {
   void loadData(); // async: fresh series (new metrics/reflines) + routes, then redraws
 }
 
-/** Called after a tracker delete succeeds. If the deleted tracker is the one
- *  currently open in the detail page, close it — a redrawDetail() here would
- *  just render "Tracker not found" once it's gone from state.trackers.
- *  If the detail page isn't the visible view right now (user navigated away
- *  without an explicit close, so `trackerId` is stale), just forget the id
- *  rather than forcing navigation via closeTrackerDetail()'s setView() call —
- *  that would yank the user out of, say, the Settings page they're deleting
- *  from. Deleting some other tracker while detail IS open is a no-op. */
+/** Called after a tracker delete succeeds. If its page is on screen, the
+ *  dashboard takes its place. Usually it isn't — the delete is on the Settings
+ *  page — and then only the id is forgotten, so the user stays where they are. */
 export function detailTrackerDeleted(id: string): void {
   if (trackerId !== id) return;
-  if (document.getElementById('view-detail')?.style.display === 'none') {
-    trackerId = null;
-    return;
-  }
-  closeTrackerDetail();
+  trackerId = null;
+  if (document.getElementById('view-detail')?.style.display !== 'none') go({ page: 'dashboard' }, 'replace');
 }
 
 function current(): Tracker | undefined {
@@ -230,7 +211,8 @@ function render(): void {
   if (!root || !trackerId) return;
   const t = current();
   if (!t) {
-    root.innerHTML = `<div class="pw-notice"><p class="pw-notice-title">Tracker not found.</p></div>`;
+    root.innerHTML = `<div class="pw-notice"><p class="pw-notice-title">Tracker not found.</p>
+      <p>It may have been deleted. <a href="#/">Go to the dashboard</a></p></div>`;
     return;
   }
   const stats = statsCache[t.id];
@@ -256,7 +238,7 @@ function render(): void {
   const eventBanner = renderEventBanners(stats);
 
   const header = `<div class="detail-header">
-    <button type="button" class="btn btn-ghost btn-sm" data-click="closeTrackerDetail" title="Back to the dashboard">
+    <button type="button" class="btn btn-ghost btn-sm" data-click="closeTrackerDetail" title="Back to where you were">
       <i class="fas fa-arrow-left" style="margin-right:5px"></i>Back</button>
     ${favicon}
     <div class="detail-title-wrap">
@@ -953,10 +935,7 @@ function wireControls(t: Tracker): void {
   document.querySelectorAll<HTMLElement>('#view-detail .detail-chart-open').forEach(btn => {
     btn.onclick = () => {
       presetHistory(btn.dataset['metric']!, [t.id], btn.dataset['mode'] as 'value' | 'rate');
-      trackerId = null;
-      const root = document.getElementById('view-detail');
-      if (root) { root.style.display = 'none'; root.innerHTML = ''; }
-      showView('history');
+      go({ page: 'view', view: 'history' });
     };
   });
 }
@@ -964,5 +943,5 @@ function wireControls(t: Tracker): void {
 // The page's own action (utils/actions.ts); its Refresh, Edit and log-in
 // buttons name main.ts's.
 registerActions('click', {
-  closeTrackerDetail: () => closeTrackerDetail(),
+  closeTrackerDetail: () => back(),
 });

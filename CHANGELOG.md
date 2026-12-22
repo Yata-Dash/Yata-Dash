@@ -27,6 +27,8 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 - **The "Ratio hits tracker min" alert works on Gazelle trackers**: it uses the required ratio the tracker reports for your account, as the dashboard already does, before the definition's.
 - **`/api/summary` no longer calls old stats fresh**: `updated_at` is when the tracker's own totals were read, and a qui update doesn't change it. The Detail page's time for a tracker without an API follows the same rule.
 - **The dot on a torrent client's bar follows the client**: it kept its first colour, so it stayed green when the client stopped answering.
+- **The browser's Back button stays in Yata**: each view, tracker page and Settings tab has its own address, so Back returns to what you were looking at, scrolled to where you were, and a reload keeps the page you are on.
+- **DASHBOARD at the top opens your trackers**, in Grid or Detail, whichever you used last: from Pathways or History it did nothing. The Yata logo does the same, for phones, where DASHBOARD is hidden.
 
 ### Security
 
