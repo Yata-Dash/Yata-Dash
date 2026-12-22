@@ -185,13 +185,24 @@ func TestQBittorrentBesideAnUnreadQUI(t *testing.T) {
 	}
 	d := directDeps(t, qb)
 	setStored(t, d, withClient(quiAt(q.URL, "", 1)))
-	for _, failPage := range []string{"", "1"} {
-		q.failPage = failPage
+	want := func(when, w string) {
+		t.Helper()
 		refreshQUI(d)
-		if n := storedCount(t, d, "qui_unregistered"); n != "0" {
-			t.Errorf("page %q failing: unregistered = %s, want qui's 0", failPage, n)
+		if n := storedCount(t, d, "qui_unregistered"); n != w {
+			t.Errorf("%s: unregistered = %s, want %s", when, n, w)
 		}
 	}
+	want("both read", "0") // qui's
+	q.failPage = "1"
+	if err := d.DB.SetClientMemory(nil); err != nil {
+		t.Fatal(err)
+	}
+	want("not known to be the same", "0")
+	// Once they have been, the one that can be read counts for both.
+	q.failPage = ""
+	want("both read again", "0")
+	q.failPage = "1"
+	want("known to be the same", "1")
 }
 
 func TestSameClient(t *testing.T) {

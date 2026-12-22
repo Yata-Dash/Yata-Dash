@@ -38,9 +38,6 @@ type Deps struct {
 
 	quiNeeds quiNeedCache
 	direct   directHolder
-	// quiGroups are the last tracker customizations each qui gave, by its
-	// address. Under quiMu, like the pass that reads them.
-	quiGroups map[string][][]string
 	// clientsMissed is how many refreshes in a row each torrent client has
 	// missed. The refresh loop's alone.
 	clientsMissed map[string]int
