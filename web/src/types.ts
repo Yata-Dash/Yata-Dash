@@ -473,6 +473,14 @@ export interface NotificationConfig {
   destinations: NotifyDestination[];
   rules: AlertRule[];
   digest: DigestConfig;
+  /** Left out of a save, the stored one stays. */
+  client_down?: ClientDownConfig;
+}
+
+/** The notice that a torrent client stopped answering. */
+export interface ClientDownConfig {
+  enabled: boolean;
+  destinations: string[]; // destination ids; empty = all enabled
 }
 
 /** PATCH /api/notifications: only what the editor changed. Items are matched
@@ -483,6 +491,7 @@ export interface NotificationsPatch {
   upsert_rules?: AlertRule[];
   delete_rules?: string[];
   digest?: Partial<Pick<DigestConfig, 'enabled' | 'weekday' | 'hour' | 'destinations'>>;
+  client_down?: Partial<ClientDownConfig>;
 }
 
 /** Weekly digest schedule (Settings → Alerts). last_sent_at/last_ready_targets

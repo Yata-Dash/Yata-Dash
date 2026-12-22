@@ -41,6 +41,7 @@ func Open(path string) (*Manager, error) {
 		m.cfg = defaultConfig()
 		seedDefaultAlertRules(&m.cfg.Notifications)
 		normalizeDigest(&m.cfg.Notifications.Digest)
+		normalizeClientDown(&m.cfg.Notifications.ClientDown)
 		if err := m.saveLocked(); err != nil {
 			return nil, fmt.Errorf("create config: %w", err)
 		}
@@ -384,6 +385,19 @@ func (m *Manager) applyDefaults() {
 	}
 	normalizeBackup(&m.cfg.Settings)
 	normalizeDigest(&m.cfg.Notifications.Digest)
+	normalizeClientDown(&m.cfg.Notifications.ClientDown)
+}
+
+// normalizeClientDown switches the notice on where it was never set, for the
+// notification centre alone: it needs no setting up, and disturbs nobody.
+func normalizeClientDown(c *models.ClientDownConfig) {
+	if c.Enabled == nil {
+		on := true
+		c.Enabled, c.Destinations = &on, []string{models.InAppDestinationID}
+	}
+	if c.Destinations == nil {
+		c.Destinations = []string{}
+	}
 }
 
 // normalizeDigest defaults the weekly digest schedule to Monday 09:00 the
@@ -570,6 +584,7 @@ func fillNotificationDefaults(n *models.NotificationConfig) {
 	}
 	migrateOldNotificationShapes(n)
 	ensureInAppDestination(n)
+	normalizeClientDown(&n.ClientDown)
 }
 
 // PatchNotifications changes the stored notification config in place, under
@@ -598,6 +613,13 @@ func (m *Manager) PatchNotifications(mutate func(*models.NotificationConfig) err
 func (m *Manager) UpdateNotifications(n models.NotificationConfig) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	// An alerts file, or a page from before there was such a notice, doesn't
+	// mention it: that leaves it as it is.
+	stored := copyNotifications(m.cfg.Notifications).ClientDown
+	if n.ClientDown.Enabled == nil {
+		n.ClientDown = stored
+	}
+	n.ClientDown.Down = stored.Down
 	fillNotificationDefaults(&n)
 	// Carried forward so a save can never re-trigger seeding — the editor sends
 	// the whole config back, and a client that omits the counter would
@@ -637,6 +659,21 @@ func (m *Manager) UpdateDigestState(lastSentAt int64, lastReadyTargets []string)
 	return nil
 }
 
+// UpdateClientDown stores which torrent clients a notice is out for, and
+// nothing else (see UpdateDigestState).
+func (m *Manager) UpdateClientDown(down []string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	c := &m.cfg.Notifications.ClientDown
+	old := c.Down
+	c.Down = append([]string(nil), down...)
+	if err := m.saveLocked(); err != nil {
+		c.Down = old
+		return err
+	}
+	return nil
+}
+
 func copyNotifications(n models.NotificationConfig) models.NotificationConfig {
 	// make (not append-to-nil) so empty marshals as [] rather than null.
 	out := models.NotificationConfig{
@@ -644,6 +681,7 @@ func copyNotifications(n models.NotificationConfig) models.NotificationConfig {
 		Rules:        make([]models.AlertRule, len(n.Rules)),
 		SeedVersion:  n.SeedVersion,
 		Digest:       n.Digest,
+		ClientDown:   n.ClientDown,
 	}
 	copy(out.Destinations, n.Destinations)
 	for i, r := range n.Rules {
@@ -654,6 +692,12 @@ func copyNotifications(n models.NotificationConfig) models.NotificationConfig {
 	}
 	out.Digest.Destinations = append([]string(nil), n.Digest.Destinations...)
 	out.Digest.LastReadyTargets = append([]string(nil), n.Digest.LastReadyTargets...)
+	if n.ClientDown.Enabled != nil {
+		on := *n.ClientDown.Enabled
+		out.ClientDown.Enabled = &on
+	}
+	out.ClientDown.Destinations = append([]string{}, n.ClientDown.Destinations...)
+	out.ClientDown.Down = append([]string(nil), n.ClientDown.Down...)
 	return out
 }
 

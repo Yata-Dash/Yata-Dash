@@ -24,6 +24,7 @@ import (
 // directKind is one such client. The user can connect one of each.
 type directKind struct {
 	id   string // in its paths, the log and torrentSource ids
+	name string
 	conf func(models.Settings) torrentclient.Config
 	save func(*models.Settings, torrentclient.Config)
 	dial func(torrentclient.Config) torrentclient.Client
@@ -31,7 +32,7 @@ type directKind struct {
 
 var directKinds = [...]directKind{
 	{
-		id: "qbittorrent",
+		id: "qbittorrent", name: "qBittorrent",
 		conf: func(s models.Settings) torrentclient.Config {
 			return torrentclient.Config{URL: s.QBittorrentURL, Username: s.QBittorrentUsername, Password: s.QBittorrentPassword}
 		},
@@ -41,7 +42,7 @@ var directKinds = [...]directKind{
 		dial: func(c torrentclient.Config) torrentclient.Client { return qbittorrent.New(c) },
 	},
 	{
-		id: "deluge",
+		id: "deluge", name: "Deluge",
 		conf: func(s models.Settings) torrentclient.Config {
 			return torrentclient.Config{URL: s.DelugeURL, Password: s.DelugePassword}
 		},
