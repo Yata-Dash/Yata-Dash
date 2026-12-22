@@ -112,16 +112,15 @@ func state(word string, finished bool) string {
 // Deluge keeps one line per torrent, about whichever of its trackers did
 // something last, and doesn't say which.
 func (t entry) health(now time.Time) string {
-	status := t.TrackerStatus
-	if i := strings.Index(status, "Error: "); i >= 0 { // 1.3 puts the tracker's host before it
-		status = status[i:]
+	what, msg, _ := strings.Cut(t.TrackerStatus, ": ")
+	if msg != "" && what != "Error" && what != "Warning" { // 1.3 puts the tracker's host first
+		what, msg, _ = strings.Cut(msg, ": ")
 	}
-	msg, failed := strings.CutPrefix(status, "Error: ")
 	several := len(t.Trackers) > 1
 	switch {
-	case !failed && (status == "" || strings.HasSuffix(status, "Announce Sent")):
+	case what == "" || what == "Announce Sent":
 		return tc.Unsure // not asked since Deluge started, or being asked: the last answer is gone
-	case !failed:
+	case what != "Error":
 		return ""
 	case tc.SaysGone(msg):
 		// Public torrents list trackers that never had them.

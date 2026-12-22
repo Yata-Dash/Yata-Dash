@@ -309,6 +309,10 @@ func TestHealth(t *testing.T) {
 		"refused":                      {refused, 1, false, false, 0, tc.TrackerError},
 		"1.3, working":                 {"alpha.example: Announce OK", 1, true, false, 48 * time.Hour, ""},
 		"1.3, being asked":             {"alpha.example: Announce Sent", 1, true, false, 48 * time.Hour, tc.Unsure},
+		"a warning about an error":     {"Warning: Tracker Error: slow today", 1, true, false, 48 * time.Hour, ""},
+		"1.3, a warning about one":     {"alpha.example: Warning: Tracker Error: slow today", 1, true, false, 48 * time.Hour, ""},
+		"1.3, no host to name":         {": Announce Sent", 1, false, false, 48 * time.Hour, tc.Unsure},
+		"an error without a message":   {"Error: ", 1, false, false, 48 * time.Hour, tc.TrackerError},
 		"1.3, gone":                    {"alpha.example: " + gone, 1, false, false, 48 * time.Hour, tc.Unregistered},
 	} {
 		e := entry{TrackerStatus: is.status, Private: !is.public, Added: float64(now.Add(-is.age).Unix())}
