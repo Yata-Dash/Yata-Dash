@@ -20,6 +20,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 ### Changed
 
 - **Other apps can read a rank's freeleech, double upload and hit and run immunity from the definitions**, whatever a perk's wording or language: each has a `kind`, and a tracker that asks for no ratio is marked `ratioless`.
+- **Rank icons that only Font Awesome Pro has show a similar free icon without it**, instead of all showing the same star. Thanks @Cupped0559
 - **qui's switch under Settings → Integrations now means used or not.** Hiding its bars while still counting its torrents is an option of its own, under Edit.
 
 ### Fixed

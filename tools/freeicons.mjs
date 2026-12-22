@@ -4,9 +4,13 @@
 //
 //   node tools/freeicons.mjs
 //
+// It also checks the look-alikes (web/src/utils/lookAlikes.ts), and lists the
+// definitions' icons that have neither a free version nor a look-alike.
+//
 // The names come from Font Awesome's repository, their codepoints from the
 // stylesheet itself.
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { LOOK_ALIKES } from '../web/src/utils/lookAlikes.ts';
 
 const root = new URL('../', import.meta.url);
 const html = readFileSync(new URL('templates/index.html', root), 'utf8');
@@ -66,3 +70,25 @@ ${lines([...brands].filter(c => !solid.has(c)))}
 \`);
 `);
 console.log(`Font Awesome Free ${version}: ${regular.size} in Regular, ${brands.size} logos, ${solid.size} in Solid`);
+
+const isFree = name => codes.has(name);
+const wrong = [...LOOK_ALIKES].filter(([, free]) => !solid.has(codes.get(free)));
+if (wrong.length) {
+  console.error(`Look-alikes that aren't free: ${wrong.map(p => p.join(' → ')).join(', ')}`);
+  process.exitCode = 1;
+}
+const free = [...LOOK_ALIKES.keys()].filter(isFree);
+if (free.length) console.log(`Free now, so they need no look-alike: ${free.join(', ')}`);
+
+const stars = new Set();
+const defs = new URL('defs/trackers/', root);
+for (const file of readdirSync(defs)) {
+  if (!file.endsWith('.json')) continue;
+  JSON.parse(readFileSync(new URL(file, defs), 'utf8'), (key, value) => {
+    // The icon's own name is the first fa-… that isn't a style.
+    const name = key === 'icon' && /\bfa-(?!(?:solid|regular|light|thin|duotone|sharp|brands)\b)([a-z0-9-]+)/.exec(value)?.[1];
+    if (name && !isFree(name) && !LOOK_ALIKES.has(name)) stars.add(name);
+    return value;
+  });
+}
+console.log(stars.size ? `Shown as a star: ${[...stars].sort().join(', ')}` : "Every definition's icon has a free version or a look-alike");

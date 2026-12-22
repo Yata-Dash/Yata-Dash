@@ -329,7 +329,7 @@ function renderIconSetStatus(selfHosted: boolean, dead: { label: string }[]) {
   if (!el) return;
   el.style.display = '';
   if (!selfHosted) {
-    el.innerHTML = `<i class="fas fa-circle-info" style="margin-right:5px"></i>Using the bundled free icon set — Pro-only tracker icons show their free version where there is one, else a star.`;
+    el.innerHTML = `<i class="fas fa-circle-info" style="margin-right:5px"></i>Using the bundled free icon set — Pro-only tracker icons show their free version, or a free icon like it.`;
     el.style.color = 'var(--text3)';
   } else if (!dead.length) {
     el.innerHTML = `<i class="fas fa-circle-check" style="margin-right:5px"></i>Self-hosted Font Awesome loaded — all icon styles available.`;
