@@ -2,6 +2,7 @@ package api
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -55,6 +56,67 @@ var indexerManagerPolicy = netguard.Policy{AllowPrivate: true, PinOrigin: true}
 
 var prowlarrClient = netguard.Client(15*time.Second, indexerManagerPolicy)
 
+// prowlarrGet reads one list of Prowlarr's API into v. Its errors are for the
+// page, and hold nothing Prowlarr sent.
+func prowlarrGet(base, apiKey, path string, v any) error {
+	req, err := http.NewRequest(http.MethodGet, strings.TrimRight(strings.TrimSpace(base), "/")+"/api/v1/"+path, nil)
+	if err != nil {
+		return errors.New("request_error")
+	}
+	req.Header.Set("X-Api-Key", strings.TrimSpace(apiKey))
+	req.Header.Set("Accept", "application/json")
+	resp, err := prowlarrClient.Do(req)
+	if err != nil {
+		return errors.New("connection_error")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusUnauthorized {
+		return errors.New("invalid Prowlarr API key")
+	}
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("prowlarr http_%d", resp.StatusCode)
+	}
+	body, err := netguard.ReadLimited(resp.Body, netguard.MaxResponseBytes)
+	if err != nil {
+		return errors.New("read_error")
+	}
+	if json.Unmarshal(body, v) != nil {
+		return errors.New("parse_error")
+	}
+	return nil
+}
+
+// indexerFromProwlarr is what Yata reads of one of its indexers.
+type indexerFromProwlarr struct {
+	ID          int      `json:"id"`
+	Name        string   `json:"name"`
+	Enable      bool     `json:"enable"`
+	Privacy     string   `json:"privacy"`
+	Protocol    string   `json:"protocol"` // torrent | usenet
+	IndexerURLs []string `json:"indexerUrls"`
+	Fields      []struct {
+		Name    string `json:"name"`
+		Value   any    `json:"value"`
+		Privacy string `json:"privacy"`
+	} `json:"fields"`
+}
+
+func (ix indexerFromProwlarr) usenet() bool { return strings.EqualFold(ix.Protocol, "usenet") }
+
+// baseURL is the site's address: the one chosen for the indexer, else its
+// first. "" when it has neither.
+func (ix indexerFromProwlarr) baseURL() string {
+	for _, f := range ix.Fields {
+		if s, ok := f.Value.(string); ok && s != "" && strings.EqualFold(f.Name, "baseUrl") {
+			return strings.TrimRight(s, "/")
+		}
+	}
+	if len(ix.IndexerURLs) > 0 {
+		return strings.TrimRight(ix.IndexerURLs[0], "/")
+	}
+	return ""
+}
+
 func prowlarrIndexers(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		var req prowlarrRequest
@@ -91,49 +153,11 @@ func prowlarrIndexers(d *Deps) http.HandlerFunc {
 		}
 		auditPrivateDestination(d, "prowlarr", req.URL)
 
-		preq, err := http.NewRequest(http.MethodGet, req.URL+"/api/v1/indexer", nil)
-		if err != nil {
-			jsonError(w, "request_error", http.StatusBadRequest)
-			return
-		}
-		preq.Header.Set("X-Api-Key", strings.TrimSpace(req.APIKey))
-		preq.Header.Set("Accept", "application/json")
-
-		resp, err := prowlarrClient.Do(preq)
-		if err != nil {
-			jsonError(w, "connection_error", http.StatusBadGateway)
-			return
-		}
-		defer resp.Body.Close()
-		if resp.StatusCode == http.StatusUnauthorized {
-			// 502 not 401: a 401 from Yata means "session expired" to the SPA.
-			jsonError(w, "invalid Prowlarr API key", http.StatusBadGateway)
-			return
-		}
-		if resp.StatusCode != http.StatusOK {
-			jsonError(w, fmt.Sprintf("prowlarr http_%d", resp.StatusCode), http.StatusBadGateway)
-			return
-		}
-		body, err := netguard.ReadLimited(resp.Body, netguard.MaxResponseBytes)
-		if err != nil {
-			jsonError(w, "read_error", http.StatusBadGateway)
-			return
-		}
-
-		var raw []struct {
-			Name        string   `json:"name"`
-			Enable      bool     `json:"enable"`
-			Privacy     string   `json:"privacy"`
-			Protocol    string   `json:"protocol"` // torrent | usenet
-			IndexerURLs []string `json:"indexerUrls"`
-			Fields      []struct {
-				Name    string `json:"name"`
-				Value   any    `json:"value"`
-				Privacy string `json:"privacy"`
-			} `json:"fields"`
-		}
-		if err := json.Unmarshal(body, &raw); err != nil {
-			jsonError(w, "parse_error", http.StatusBadGateway)
+		var raw []indexerFromProwlarr
+		if err := prowlarrGet(req.URL, req.APIKey, "indexer", &raw); err != nil {
+			// 502 for a refused key too: a 401 from Yata means "session
+			// expired" to the page.
+			jsonError(w, err.Error(), http.StatusBadGateway)
 			return
 		}
 
@@ -141,12 +165,13 @@ func prowlarrIndexers(d *Deps) http.HandlerFunc {
 
 		out := make([]prowlarrIndexer, 0, len(raw))
 		for _, ix := range raw {
-			if strings.EqualFold(ix.Protocol, "usenet") {
+			if ix.usenet() {
 				continue // no tracker: it has no account stats to show
 			}
 			entry := prowlarrIndexer{
 				Name:    ix.Name,
 				Privacy: ix.Privacy,
+				BaseURL: ix.baseURL(),
 				Enabled: ix.Enable,
 			}
 			for _, f := range ix.Fields {
@@ -154,10 +179,6 @@ func prowlarrIndexers(d *Deps) http.HandlerFunc {
 				// "apiKey"/"baseUrl", Cardigann (YAML) definitions use lowercase
 				// "apikey"/"baseUrl" — match case-insensitively.
 				switch strings.ToLower(f.Name) {
-				case "baseurl":
-					if s, ok := f.Value.(string); ok && s != "" {
-						entry.BaseURL = strings.TrimRight(s, "/")
-					}
 				case "apikey", "api_key":
 					if s, ok := f.Value.(string); ok && s != "" {
 						// Prowlarr sends "********" for every value it marks this way.
@@ -169,9 +190,6 @@ func prowlarrIndexers(d *Deps) http.HandlerFunc {
 						entry.APIKey = s
 					}
 				}
-			}
-			if entry.BaseURL == "" && len(ix.IndexerURLs) > 0 {
-				entry.BaseURL = strings.TrimRight(ix.IndexerURLs[0], "/")
 			}
 			if entry.BaseURL == "" {
 				continue

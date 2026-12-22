@@ -33,6 +33,10 @@ var quiNeedFields = []string{"qui_seed_needed", "qui_seed_stopped"}
 type quiInstanceNeed struct {
 	quiNeed
 	Trackers []quiTrackerNeed `json:"trackers"` // most first; only those with any
+
+	// unregistered is how many torrents trackers have dropped, for the bar of a
+	// client that doesn't say itself; nil = not known.
+	unregistered *int
 }
 
 type quiTrackerNeed struct {
@@ -53,23 +57,29 @@ func (n *quiInstanceNeed) add(tracker string, o quiNeed) {
 // pass brings it back after a restart.
 type quiNeedCache struct {
 	mu         sync.Mutex
-	byInstance map[int]quiInstanceNeed
+	byInstance map[string]quiInstanceNeed // by torrentSource id
 }
 
-func (c *quiNeedCache) get(id int) (quiInstanceNeed, bool) {
+func (c *quiNeedCache) get(id string) (quiInstanceNeed, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	n, ok := c.byInstance[id]
 	return n, ok
 }
 
-func (c *quiNeedCache) set(id int, n quiInstanceNeed) {
+func (c *quiNeedCache) set(id string, n quiInstanceNeed) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.byInstance == nil {
-		c.byInstance = map[int]quiInstanceNeed{}
+		c.byInstance = map[string]quiInstanceNeed{}
 	}
 	c.byInstance[id] = n
+}
+
+func (c *quiNeedCache) drop(id string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.byInstance, id)
 }
 
 func (c *quiNeedCache) clear() {
@@ -83,8 +93,9 @@ func (c *quiNeedCache) clear() {
 // trackers that say name. An upload or a cross-seed is below it.
 func (t quiTorrent) downloaded() bool { return t.Downloaded*10 > t.fullSize() }
 
-// fullSize includes the files the user chose not to download.
-func (t quiTorrent) fullSize() int64 { return max(t.TotalSize, t.Size) }
+// fullSize includes the files the user chose not to download. A magnet link
+// still looking for its files has a size of -1.
+func (t quiTorrent) fullSize() int64 { return max(t.TotalSize, t.Size, 0) }
 
 // idle reports whether a torrent isn't being seeded, nor downloaded.
 func (t quiTorrent) idle() bool {

@@ -50,6 +50,10 @@
   // maintainers — never displayed in the app.
   "last_updated": "2026-07-02",
 
+  // [OPTIONAL] For whoever edits this def next, never shown in the app: what
+  // the API leaves out, how a value is counted, what was tried and when.
+  "notes": "",
+
   // [OPTIONAL — recommended] Which tracker staff member approved Yata
   // support, their role, and the approval date. The who/when details are
   // record-keeping only (never displayed in the app), but the derived STATUS
@@ -311,6 +315,10 @@
     // API reports wins.
     "buffer_from_bytes": true,
 
+    // Compute ratio = uploaded bytes / downloaded bytes, from the same two
+    // byte_fields entries. A ratio the API reports wins.
+    "ratio_from_bytes": true,
+
     // Map paths → canonical BOOLEAN fields, emitting "true"/"false" from any
     // truthy value. An unread-message COUNT becomes the unread_mail flag this
     // way — the flag is what the UI's envelope icon and alert rules read.
@@ -362,6 +370,16 @@
     "api_key_hint": "Preferences > Security > Create Session"
   },
 
+  // [OPTIONAL, unit3d] A second stats endpoint, for a fork that reports what
+  // /api/user lacks at an address of its own. Its fields must already have
+  // Yata's names; "byte_fields" lists those that come as byte counts. It fills
+  // gaps only, and a failure never fails the whole fetch.
+  "extended_stats": {
+    // Must start with a single "/" (see profile_path above).
+    "path": "/api/user/stats",
+    "byte_fields": ["seed_size", "real_uploaded"]
+  },
+
   // [OPTIONAL, unit3d] A site-events endpoint — UNIT3D's global freeleech flag
   // and its kin. This is usually the LAST reason a fully-API tracker still
   // needs scraping, since the freeleech banner lived only on the profile page.
@@ -397,11 +415,15 @@
     // Ratio below which the account is at risk (warnings/demotion/ban).
     // When set, the UI colors the ratio red ONLY below this value.
     "min_ratio": 0.4,
+    // Instead of min_ratio, for a tracker that asks for no ratio at all:
+    // "ratioless": true,
     // Minimum per-torrent seed time in whole days (e.g. seedpool 10,
-    // InfinityHD 3), or in hours with min_seed_hours. Shown in the card/detail
-    // Rules section, and used to count the torrents in qui that still need
-    // seeding; other fine print stays on the tracker's rules page.
+    // InfinityHD 3). Shown in the card/detail Rules section, and used to count
+    // the torrents that still need seeding; other fine print stays on the
+    // tracker's rules page.
     "min_seed_days": 10,
+    // Instead of min_seed_days, for a minimum that isn't whole days.
+    "min_seed_hours": 80,
     // When episode and season requirements differ, use these instead of
     // min_seed_days so the UI labels both rules accurately.
     "min_seed_days_episode": 1,
@@ -416,6 +438,13 @@
     // Leave out for a lifetime count. A tracker that reports both maps the
     // open ones to active_hit_and_runs instead.
     "hit_and_runs_are_current": true,
+    // Days an account may go without a login before the tracker acts on it:
+    // where it disables first and deletes later, the first. Starts the login
+    // countdown and its alerts. Leave out when you don't know.
+    "max_login_gap_days": 90,
+    // The first rank that rule no longer applies to, if there is one. Must
+    // match a groups entry; every rank above it is free of the rule too.
+    "login_immune_from_group": "Power User",
     // One short line, shown as "Details" under the rows the fields above make:
     // only what they can't say, not the tracker's whole rules page.
     "note": "Inactivity is measured as 90 days ~OR~ seed 1+ torrent"
@@ -484,9 +513,9 @@
         // Font Awesome class; omit for none. Use the EXACT icon the tracker
         // uses (copy the <i class="..."> from its Stats/User Classes page) —
         // Pro-only icons are fine: users who drop Font Awesome Pro into
-        // static/fontawesome/ see the real icon, and everyone else gets an
-        // automatic free-icon fallback (missing glyphs are detected at
-        // runtime and swapped for a generic badge icon).
+        // static/fontawesome/ see the real icon, and everyone else gets its
+        // free version or a free look-alike. An icon only Pro has shows a star
+        // until it has a look-alike in web/src/utils/lookAlikes.ts.
         "icon": "fas fa-user-plus",
         "sparkle": false             // shimmer animation for top-tier groups
       },
@@ -503,6 +532,7 @@
         "min_total_seedtime": "500D", // seed time of every torrent added together, same style
         "min_seed_size": "5 TiB",    // concurrent seeding size
         "min_uploads": 0,            // torrent upload count
+        "min_monthly_uploads": 0,    // uploads per month: recorded only, nothing measures it yet
         "min_adoptions": 0,          // adopted-torrent count (e.g. ANT's adoption program)
         "min_bonus_points": 0,       // bonus point balance
         "min_age": "1M",             // account age
@@ -529,9 +559,17 @@
       },
 
       // Perks: icon + label pairs. Fold values into the label text.
+      // Three also need a "kind", so other apps can read them whatever the
+      // label says:
+      //   freeleech          "value" is the percent of a download not counted
+      //   upload_multiplier  "value" 2 for double upload
+      //   hnr_immune         no automatic hit and run warnings; no value
+      // Give them to every rank that has the perk, not only the first.
       "perks": [
         { "icon": "fas fa-download", "label": "DL Slots: 15" },
-        { "icon": "fas fa-envelope", "label": "Send Invites" }
+        { "icon": "fas fa-envelope", "label": "Send Invites" },
+        { "icon": "fas fa-star", "label": "Freeleech", "kind": "freeleech", "value": 100 },
+        { "icon": "fas fa-shield", "label": "HnR immunity", "kind": "hnr_immune" }
       ]
     }
   ]

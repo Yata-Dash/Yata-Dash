@@ -281,7 +281,7 @@ export interface ApiTokenInfo {
   prefix: string;       // display hint (yata_xxxxxxxx…) — never the full token
   created_at: number;   // unix seconds
   last_used_at: number; // unix seconds; 0 = never used
-  access: string[];     // what it may do: summary | highlights | history | logins
+  access: string[];     // what it may do: summary | highlights | history | standing | logins
 }
 
 /** One tracker/field line from GET /api/history/series. */
@@ -361,6 +361,23 @@ export interface HistorySeriesResponse {
 
 // ── Settings ──────────────────────────────────────────────────────────────
 
+export type ClientKind = 'qui' | 'qbittorrent' | 'deluge';
+/** A torrent client Yata reads (models.TorrentClient). */
+export interface TorrentClient {
+  id: string;
+  kind: ClientKind;
+  name: string;
+  enabled: boolean;    // read, and counted with the others
+  bar: boolean;        // has a bar on the dashboard
+  url: string;
+  username: string;
+  password: string;    // or an API key; masked
+  instances: number[]; // of a qui: those that are read
+  /** The client this one is read in place of while that can't be: its id, or
+   *  `<id>/<instance>` for a qui's. */
+  backup_for?: string;
+}
+
 export interface AppSettings {
   theme: string;                    // theme id; "" or "default" = Colorful default
   tracker_name_mode: 'name' | 'both' | 'abbr' | string;
@@ -406,10 +423,8 @@ export interface AppSettings {
    *  Names only; the server re-resolves them on every read. */
   pathway_pins?: PathwayPin[];
   pathways_include_disabled?: boolean;         // disabled trackers can start paths (stats always unknown)
-  qui_url: string;
-  qui_api_key: string;
-  qui_enabled_instances: number[];
-  qui_bars_visible: boolean | null; // null = true
+  /** Changed through /api/clients, not with the settings. */
+  torrent_clients: TorrentClient[];
   /** Fill avg_seed_time in from qui where nothing else has it. */
   qui_seed_time_estimate?: boolean;
   /** Poll qui for per-tracker problem counts that alert rules can use. */
@@ -421,7 +436,7 @@ export interface AppSettings {
   backup_frequency: 'daily' | 'weekly' | 'monthly' | string;
   backup_keep: number;              // retain last N backups (1–99)
   // Indexer-manager imports — saved server-side on first successful fetch;
-  // secrets round-trip as the mask sentinel like qui_api_key.
+  // secrets round-trip as the mask sentinel.
   prowlarr_url: string;
   prowlarr_api_key: string;
   jackett_url: string;
@@ -459,6 +474,14 @@ export interface NotificationConfig {
   destinations: NotifyDestination[];
   rules: AlertRule[];
   digest: DigestConfig;
+  /** Left out of a save, the stored one stays. */
+  client_down?: ClientDownConfig;
+}
+
+/** The notice that a torrent client stopped answering. */
+export interface ClientDownConfig {
+  enabled: boolean;
+  destinations: string[]; // destination ids; empty = all enabled
 }
 
 /** PATCH /api/notifications: only what the editor changed. Items are matched
@@ -469,6 +492,7 @@ export interface NotificationsPatch {
   upsert_rules?: AlertRule[];
   delete_rules?: string[];
   digest?: Partial<Pick<DigestConfig, 'enabled' | 'weekday' | 'hour' | 'destinations'>>;
+  client_down?: Partial<ClientDownConfig>;
 }
 
 /** Weekly digest schedule (Settings → Alerts). last_sent_at/last_ready_targets
@@ -923,11 +947,13 @@ export interface ThemeInfo {
   swatches?: string[]; // [bg, surface, accent, highlight] — declared in CSS via /* swatches: */
 }
 
-export interface QUIInstanceMeta {
+/** One qBittorrent a qui manages. */
+export interface QUIInstance {
   id: number;
   name: string;
   connected: boolean;
   host: string;
+  isActive?: boolean; // false: switched off in qui
 }
 
 export interface ColDef {

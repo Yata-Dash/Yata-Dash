@@ -1,6 +1,7 @@
 package api
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"slices"
@@ -12,6 +13,10 @@ import (
 	"github.com/Yata-Dash/Yata-Dash/internal/store"
 )
 
+// What the torrent clients know of each tracker: qui, and those read
+// directly (torrentsources.go). The names say qui, which came first: they are
+// stored, and alert rules use them.
+//
 // QUI seedsize: the size of the torrents qui says are being seeded on each
 // tracker, added up from its torrent list (see quitorrents.go). qui's own
 // per-tracker totals won't do: they include paused and unfinished torrents,
@@ -22,13 +27,6 @@ import (
 // stats.Engine.Merged). It's a client-side calculation over one (or a few)
 // qBittorrent instances, so it can undercount for multi-client or seedbox
 // setups; the tracker-reported figure is always the truth for progressions.
-
-// quiSnapshot is one instance's answer for this refresh.
-type quiSnapshot struct {
-	id       int
-	seed     *quiSeeded                  // nil = unread
-	problems map[string]quiProblemCounts // announce host → counts (alerts on only)
-}
 
 // quiMu serializes everything that writes qui layers: a refresh pass, and
 // settling them after a settings change. It is held across the pass's qui
@@ -43,18 +41,24 @@ var quiWork sync.WaitGroup
 // it ran drops its results: it would write the old address's numbers, or
 // counts that were just switched off, and nothing after it would correct them.
 type quiConf struct {
-	url, key, seedMode, instances string
-	seedTime, alerts              bool
+	clients          string // which are read, and how they are reached
+	seedMode         string
+	seedTime, alerts bool
 }
 
 func quiConfOf(s models.Settings) quiConf {
-	return quiConf{url: s.QUIURL, key: s.QUIAPIKey, seedMode: s.QUISeedsizeMode,
-		instances: fmt.Sprint(s.QUIEnabledInstances), seedTime: s.QUISeedTimeEstimate, alerts: s.QUIAlertsEnabled}
+	var clients strings.Builder
+	for _, c := range s.TorrentClients {
+		if c.Enabled {
+			fmt.Fprintf(&clients, "%q %q %q %q %q %v %q\n", c.ID, c.Kind, c.URL, c.Username, c.Password, c.Instances, c.BackupFor)
+		}
+	}
+	return quiConf{clients: clients.String(), seedMode: s.QUISeedsizeMode, seedTime: s.QUISeedTimeEstimate, alerts: s.QUIAlertsEnabled}
 }
 
-// sameSource: both read the same qui, so what one stored the other may keep.
+// sameSource: both read the same clients, so what one stored the other may keep.
 func (c quiConf) sameSource(o quiConf) bool {
-	return c.url == o.url && c.key == o.key && c.instances == o.instances
+	return c.clients == o.clients
 }
 
 func quiSeedOn(s models.Settings) bool {
@@ -67,18 +71,18 @@ func quiSeedOn(s models.Settings) bool {
 // removed. Started by a settings save that changed anything qui reads; from is
 // what qui was read with before it.
 //
-// When the address, key or instances changed, nothing the old ones reported
-// is kept: the new qui's answer replaces it, and a new qui that doesn't
-// answer leaves no seed size and no counts. Otherwise the old address's
-// numbers, stored by an earlier pass or by one that was finishing as the
-// settings changed, would stand as the new one's for as long as it is down.
+// When the clients changed, nothing the old ones reported is kept: the new
+// ones' answer replaces it, and a new one that doesn't answer leaves no seed
+// size and no counts. Otherwise the old one's numbers, stored by an earlier
+// pass or by one that was finishing as the settings changed, would stand as
+// the new one's for as long as it is down.
 func settleQUI(d *Deps, from quiConf) {
 	quiMu.Lock()
 	defer quiMu.Unlock()
 	moved := !quiConfOf(d.Cfg.Settings()).sameSource(from)
 	written := refreshQUILocked(d, moved)
 	set := d.Cfg.Settings()
-	configured := set.QUIURL != ""
+	configured := len(torrentSources(d, set)) > 0
 	for _, t := range d.Cfg.Trackers() {
 		// After a move, only what the new qui just wrote may stay.
 		current := !moved || written[t.ID]
@@ -88,20 +92,22 @@ func settleQUI(d *Deps, from quiConf) {
 	}
 }
 
-// refreshQUI polls every enabled qui instance once and rewrites the qui stat
+// refreshQUI reads every torrent client once and rewrites the qui stat
 // layer of every enabled tracker with whatever is switched on: seed size
 // (Settings.QUISeedsizeMode), average seed time (Settings.QUISeedTimeEstimate)
 // and the per-tracker problem and still-need-seeding counts the alert rules
 // read (Settings.QUIAlertsEnabled). One writer, because the layer is
 // replaced wholesale — two independent halves would each wipe the other's
-// fields. No-op when neither is on or qui isn't configured. Errors are logged
+// fields. No-op when neither is on or no client is set up. Errors are logged
 // and skipped: qui being down must never disturb a refresh cycle.
 //
 // Absence is the honest answer whenever qui cannot be read: a rule on
 // qui_unregistered must go quiet then, not read 0 and announce "all clear".
-// So counts are written only when EVERY instance answered — a floor from the
-// instances that did would under-report exactly when the user most needs the
-// number — and the previous counts are carried across otherwise.
+// So a tracker's counts are written only when every client that could have
+// torrents there answered — a floor from those that did would under-report
+// exactly when the user most needs the number — and the previous counts are
+// carried across otherwise. clientmemory.go knows where one that is down had
+// torrents.
 func refreshQUI(d *Deps) {
 	quiMu.Lock()
 	defer quiMu.Unlock()
@@ -119,76 +125,66 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 	if fresh || !alertsOn {
 		d.quiNeeds.clear()
 	}
-	if (!seedOn && !timeOn && !alertsOn) || set.QUIURL == "" {
+	sources := torrentSources(d, set)
+	if len(sources) == 0 {
+		clientMemories{}.remember(d)
 		return nil
 	}
-	instances := set.QUIEnabledInstances
-	if len(instances) == 0 {
-		instances = []int{1}
+	if !seedOn && !timeOn && !alertsOn {
+		return nil
 	}
 
 	// Each torrent is counted once, under the host it announces to, so a
-	// tracker's hosts add up, within an instance and across them.
-	var snaps []quiSnapshot
-	truncated := false
-	problemsComplete := alertsOn // false once any instance's problem fetch fails
-	for _, id := range instances {
-		first, err := quiTorrentsPage(set.QUIURL, set.QUIAPIKey, id, 0, quiPageSize)
-		if err != nil {
-			d.logDebugf("qui: instance %d fetch failed: %v", id, err)
-			continue
-		}
-		snap := quiSnapshot{id: id}
-		// Warn, not debug: this failing silently is how a qui upgrade left
-		// every seed size blank without a word in the log.
-		if torrents, err := quiAllTorrents(set.QUIURL, set.QUIAPIKey, id, first); err != nil {
-			d.logWarnf("qui: instance %d torrents unavailable: %v", id, err)
-		} else {
-			snap.seed = quiSeededBy(torrents)
-		}
-		if alertsOn {
-			// A failed problem fetch does not unsay the counts fetch that
-			// just succeeded: the seed snapshot is kept, and only the problem
-			// counts are treated as unread this pass.
-			problems, trunc, err := fetchQUIProblems(set.QUIURL, set.QUIAPIKey, id, first.Counts.Status)
-			if err != nil {
-				d.logDebugf("qui: instance %d problem counts failed: %v", id, err)
-				problemsComplete = false
-			} else {
-				snap.problems = problems
-				truncated = truncated || trunc
-			}
-		}
-		snaps = append(snaps, snap)
+	// tracker's hosts add up, within a client and across them.
+	past := recallClients(d, set)
+	got, ok := readClients(d, sources, past, alertsOn)
+	if !ok {
+		return nil // none answered — keep whatever layers exist rather than wiping
 	}
-	if len(snaps) == 0 {
-		return nil // qui unreachable — keep whatever layers exist rather than wiping
-	}
-	// If some (but not all) instances failed, a tracker legitimately seeding
-	// only on a down instance would otherwise read as total==0 and get its
-	// layer wiped. Treat that case as unknown rather than confirmed-empty.
-	partial := len(snaps) < len(instances)
-	problemsComplete = problemsComplete && !partial
-	if truncated {
+	snaps := got.snaps
+	if slices.ContainsFunc(snaps, func(s *clientSnapshot) bool { return s.truncated }) {
 		d.logWarnf("qui: more than %d torrents in a problem class — counts are a floor", quiProblemLimit)
 	}
 
-	groups, err := quiCustomizations(set.QUIURL, set.QUIAPIKey)
-	if err != nil {
-		// Without them a tracker's mirror domains go uncounted, so anything
-		// added up from the torrents this pass would be a guess.
-		d.logWarnf("qui: torrents unavailable: tracker customizations: %v", err)
-		for i := range snaps {
-			snaps[i].seed = nil
+	var groups [][]string
+	groupsUnread := false
+	for _, c := range set.TorrentClients {
+		if c.Kind != models.ClientQUI || !c.Enabled {
+			continue
 		}
+		g, err := quiCustomizations(c.URL, c.Password)
+		if errors.Is(err, errQUIRefused) && !got.silent[c.ID] {
+			err = nil // it goes without; from one that is down, that is a proxy's answer
+		}
+		if err == nil {
+			got.memory[c.ID] = clientMemory{Of: clientKey(c), Groups: g}
+		} else if last, ok := past[c.ID]; ok {
+			// They hardly ever change, and a backup that stands in for a qui
+			// that is down needs them.
+			got.memory[c.ID], g = last, last.Groups
+		} else {
+			groupsUnread = true
+			// Without them a tracker's mirror domains go uncounted, so anything
+			// added up from the torrents this pass would be a guess.
+			d.logWarnf("qui: torrents unavailable: %s tracker customizations: %v", c.Name, err)
+			for i := range snaps {
+				snaps[i].seed = nil
+			}
+		}
+		groups = append(groups, g...)
 	}
 	seedHosts := quiSeedHosts(d, groups)
+	// First: were it older than the layers, a client's newest trackers would be
+	// missing from it.
+	if !got.memory.remember(d) {
+		return nil
+	}
 
-	needs := map[int]*quiInstanceNeed{}
-	loading := map[int]bool{} // instances whose needs aren't all known yet
+	needs := map[string]*quiInstanceNeed{}
+	loading := map[string]bool{} // clients whose needs aren't all known yet
 	for _, snap := range snaps {
 		if snap.seed != nil {
-			needs[snap.id] = &quiInstanceNeed{}
+			needs[snap.id] = &quiInstanceNeed{unregistered: snap.unregistered}
 		}
 	}
 
@@ -209,10 +205,11 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 
 		var total, unsure int64
 		var times quiSeedTimes
-		seedPartial := partial
+		// A client that is down, or unreadable, and had torrents here: what the
+		// others have isn't all of it.
+		seedPartial := groupsUnread || slices.ContainsFunc(got.gaps, func(g clientGap) bool { return g.torrents && g.on(seedHosts[t.ID]) })
 		for _, snap := range snaps {
 			if snap.seed == nil {
-				seedPartial = true // answered, but its torrents weren't readable
 				continue
 			}
 			size, maybe := snap.seed.on(seedHosts[t.ID])
@@ -230,7 +227,7 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 		}
 		if seedOn {
 			if seedPartial {
-				unsure = 1 << 60 // an instance is down or unreadable: it could hold anything
+				unsure = 1 << 60 // it could hold anything
 			}
 			old, had := existing["seed_size"]
 			switch {
@@ -241,11 +238,11 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 			case total > 0:
 				layer["seed_size"] = parse.BytesToSize(total)
 			}
-			// else: every instance answered and none has it — cleared.
+			// else: every client that could have it answered, and none does — cleared.
 		}
 
 		if alertsOn {
-			if !problemsComplete {
+			if slices.ContainsFunc(got.gaps, func(g clientGap) bool { return g.problems && g.on(seedHosts[t.ID]) }) {
 				for k, fv := range existing {
 					if strings.HasPrefix(k, "qui_") {
 						layer[k] = fv.Value
@@ -263,10 +260,12 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 				// Zeros are written on purpose: a count that fell to zero is
 				// how a "> 0" rule clears, and "qui answered, nothing wrong"
 				// is a different fact from "qui did not answer".
-				layer["qui_unregistered"] = c.Unregistered
-				layer["qui_tracker_down"] = c.TrackerDown
-				layer["qui_tracker_error"] = c.TrackerError
 				layer["qui_errored"] = c.Errored
+				if !slices.ContainsFunc(snaps, func(s *clientSnapshot) bool { return s.noHealth && anyOn(s.hosts, seedHosts[t.ID]) }) {
+					layer["qui_unregistered"] = c.Unregistered
+					layer["qui_tracker_down"] = c.TrackerDown
+					layer["qui_tracker_error"] = c.TrackerError
+				}
 			}
 			if rules := quiNeedRules(d, t); rules != nil {
 				var need quiNeed
@@ -309,7 +308,7 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 			}
 		}
 	}
-	d.logDebugf("qui: refreshed from %d instance(s)", len(snaps))
+	d.logDebugf("qui: refreshed from %d torrent client(s)", len(snaps))
 	return written
 }
 

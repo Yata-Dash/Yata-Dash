@@ -649,7 +649,7 @@ func TestQUIFieldsAreSilentWhenAbsent(t *testing.T) {
 	if !evalCondition(gt, models.MergedStats{}, have, none, true, TrendContext{}) {
 		t.Error("3 > 0 should match")
 	}
-	if got := describeCondition(gt, models.MergedStats{}, have, none, TrendContext{}); got != "unregistered torrents 3 > 0 (qui)" {
+	if got := describeCondition(gt, models.MergedStats{}, have, none, TrendContext{}); got != "unregistered torrents 3 > 0 (torrent client)" {
 		t.Errorf("description = %q", got)
 	}
 }

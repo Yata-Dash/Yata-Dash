@@ -384,7 +384,48 @@ func trackerWarnings(td TrackerDef) []string {
 		out = appendClassPercentWarnings(out, "api", td.API)
 	}
 	out = appendSecondRankWarnings(out, td.SecondRank)
+	if td.Rules != nil && td.Rules.Ratioless && td.Rules.MinRatio > 0 {
+		out = append(out, "rules.ratioless and rules.min_ratio contradict each other")
+	}
+	for _, g := range td.Groups {
+		for _, p := range g.Perks {
+			if fault := p.kindFault(); fault != "" {
+				out = append(out, fmt.Sprintf("rank %q, perk %q: %s", g.Name, p.Label, fault))
+			}
+		}
+	}
 	return appendIdentifyWarning(out, td.Scrape.Identify)
+}
+
+// HasFact reports whether the perk says something an app can rely on: a kind
+// this Yata knows, with a value that fits it.
+func (p GroupPerk) HasFact() bool {
+	return p.Kind != "" && p.kindFault() == ""
+}
+
+// kindFault says what is wrong with a perk's kind and value; "" = nothing.
+func (p GroupPerk) kindFault() string {
+	switch p.Kind {
+	case "":
+		if p.Value != 0 {
+			return fmt.Sprintf("value %v has no kind", p.Value)
+		}
+	case PerkFreeleech:
+		if p.Value < 1 || p.Value > 100 {
+			return fmt.Sprintf("kind %q needs a value from 1 to 100 (percent), not %v", p.Kind, p.Value)
+		}
+	case PerkUploadMultiplier:
+		if p.Value <= 1 {
+			return fmt.Sprintf("kind %q needs a value above 1 (2 = double), not %v", p.Kind, p.Value)
+		}
+	case PerkHnRImmune:
+		if p.Value != 0 {
+			return fmt.Sprintf("kind %q takes no value, not %v", p.Kind, p.Value)
+		}
+	default:
+		return fmt.Sprintf("kind %q isn't one this Yata knows", p.Kind)
+	}
+	return ""
 }
 
 // appendClassPercentWarnings: class_fields wins over class_field, so a def

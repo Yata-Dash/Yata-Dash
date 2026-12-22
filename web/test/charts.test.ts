@@ -99,7 +99,7 @@ test('the least time a rank has been held is never rounded up', async () => {
     await openDetail(['rank_time']);
     assert.deepEqual(rankRows(), [`Leech: ${want} so far`]);
     assert.doesNotMatch($('.rank-time-bar > span').getAttribute('style')!, /NaN/);
-    detail.closeTrackerDetail();
+    detail.hideTrackerDetail();
   }
 });
 

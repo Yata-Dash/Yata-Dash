@@ -12,7 +12,7 @@ export type Reply = { status?: number; body?: unknown };
 
 // The browser's names the sources use that Node lacks, or has its own of.
 const NAMES = [
-  'document', 'location', 'navigator', 'localStorage', 'sessionStorage', 'CSS', 'ResizeObserver',
+  'document', 'location', 'history', 'navigator', 'localStorage', 'sessionStorage', 'CSS', 'ResizeObserver',
   'Node', 'Element', 'HTMLElement', 'HTMLInputElement', 'HTMLSelectElement', 'HTMLButtonElement',
   'Event', 'CustomEvent', 'KeyboardEvent', 'MouseEvent', 'getComputedStyle', 'requestAnimationFrame',
 ];

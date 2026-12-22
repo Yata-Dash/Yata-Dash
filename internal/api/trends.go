@@ -27,19 +27,15 @@ func buildTrendContext(d *Deps, t models.Tracker, merged models.MergedStats, rat
 	}
 	signals := d.Stats.DeclineSignals(t.ID)
 
-	var minRatio float64
-	if td, ok := d.Reg.TrackerByURL(t.URL); ok && td.Rules != nil {
-		minRatio = td.Rules.MinRatio
-	}
-
 	tc := notify.TrendContext{
-		RatioMinEtaDays:   ratioEtaDays(mergedFieldString(merged, "ratio"), minRatio, signals.RatioPerDay),
+		RatioMinEtaDays:   ratioEtaDays(mergedFieldString(merged, "ratio"), requiredRatio(d, t, merged), signals.RatioPerDay),
 		BufferZeroEtaDays: bufferZeroEtaDays(mergedFieldString(merged, "buffer"), signals.BufferPerDay),
 		SeedSizeDropPct:   signals.SeedSizeDrop7dPct,
 		SeedingDropPct:    signals.SeedingDrop7dPct,
 		GoalsBehind:       goalsBehindLabels(withResolvedTargets(d, t), merged, rates, time.Now()),
 	}
 	addScrapeSignals(d, t, &tc)
+	addProwlarrSignal(d, t, &tc)
 	return tc
 }
 
@@ -80,6 +76,19 @@ func addScrapeSignals(d *Deps, t models.Tracker, tc *notify.TrendContext) {
 	if h, err := d.DB.GetScrapeHealth(t.ID); err == nil && !h.LastOK && cookieExpired(h) {
 		tc.CookieExpiredKind = h.LastKind
 	}
+}
+
+// requiredRatio is the ratio the account has to keep: the one the tracker
+// reports for it where it does (Gazelle works it out per account), else the
+// def's. 0 = not known. The dashboard's ratio colours use the same rule.
+func requiredRatio(d *Deps, t models.Tracker, merged models.MergedStats) float64 {
+	if own, ok := parseRatioValue(mergedFieldString(merged, "required_ratio")); ok && own > 0 && !math.IsInf(own, 1) {
+		return own
+	}
+	if td, ok := d.Reg.TrackerByURL(t.URL); ok && td.Rules != nil {
+		return td.Rules.MinRatio
+	}
+	return 0
 }
 
 // ratioEtaDays is the ratio_min_eta_days math: days until the current ratio

@@ -91,7 +91,8 @@ const indexOfRank = (groups: GroupDef[], name: string) =>
 /** The ranks to work toward from the one held: those after it on its track.
  *  From a rank the def doesn't know, the whole main ladder, and the same from
  *  a side-track rank with nothing to earn after it (one staff give): it says
- *  nothing about where the account stands on the main ladder. */
+ *  nothing about where the account stands on the main ladder. The server's
+ *  /api/standing picks the same ones (internal/api/goal.go). */
 export function ranksAhead(groups: GroupDef[], held: string): GroupDef[] {
   const at = indexOfRank(groups, held);
   const ahead = groups.filter((g, i) => i > at && trackOf(g) === trackOf(groups[at]) && canBeEarned(g));
@@ -110,7 +111,7 @@ function workLeft(o: RankOutlook): string[] {
   const word = (r: TgtRow) => r.unavailable
     ? `${esc(r.label)} (${esc(r.tgt)}, which Yata can't see here)`
     : r.estimated
-    ? `${esc(r.label)} (${esc(r.tgt)}, which qui's estimate says you have: check the tracker)`
+    ? `${esc(r.label)} (${esc(r.tgt)}, which your torrent client's estimate says you have: check the tracker)`
     : `${esc(r.label)} (${esc(r.cur)} of ${esc(r.tgt)})`;
   const work = (rs: TgtRow[]) => rs.filter(r => unmet(r) && !takesTime(r) && !onCourse(r));
   const out = work(o.rows).map(word);
@@ -126,7 +127,7 @@ function describe(o: RankOutlook): string {
   if (!o.wait) return work.length ? `${name(o)} still needs ${join(work, 'and')}.` : `${name(o)} only needs time.`;
   const wait = esc(fmtEtaDays(o.wait));
   const rest = o.rows.some(r => unmet(r) && !takesTime(r)) || o.anyOf.length > 0;
-  const guess = o.waitEstimated ? " That's by qui's estimate of your seed time, which reads high: check the tracker." : '';
+  const guess = o.waitEstimated ? " That's by an estimate of your seed time from your torrent client, which reads high: check the tracker." : '';
   if (o.waitApprox) {
     const then = work.length ? `. Until then, work on ${join(work, 'and')}` : rest ? ", and you're on course for the rest" : '';
     return `${name(o)} is about ${wait} away if you keep seeding${then}.${guess}`;

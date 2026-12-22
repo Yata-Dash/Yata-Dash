@@ -455,6 +455,9 @@ type TrackerRules struct {
 	// demotion / ban per the tracker's rules). The UI colors the ratio stat
 	// red ONLY below this value when set (otherwise generic thresholds).
 	MinRatio float64 `json:"min_ratio,omitempty"`
+	// Ratioless: the tracker asks for no ratio at all, for apps that would
+	// otherwise read a missing MinRatio as "not known".
+	Ratioless bool `json:"ratioless,omitempty"`
 	// MinSeedDays is the tracker's minimum seed time per torrent, in days
 	// (e.g. seedpool 10, InfinityHD 3). Shown as a reference, and measured
 	// against qui's torrents to count those that still need seeding (see
@@ -844,8 +847,27 @@ type MinCountReq struct {
 	Label string `json:"label,omitempty"`
 }
 
-// GroupPerk is one benefit a group enjoys.
+// GroupPerk is one benefit a group enjoys. Label is for people; Kind and Value
+// say the same thing to other apps, which read these files too, whatever the
+// label's wording or language.
 type GroupPerk struct {
 	Icon  string `json:"icon"`
 	Label string `json:"label"`
+	// Kind is one of the Perk constants. Left out, the perk is only a label.
+	// A rank without a kind doesn't say the rank lacks it: many trackers list
+	// only what each rank adds.
+	Kind string `json:"kind,omitempty"`
+	// Value is the kind's number, for the kinds that have one.
+	Value float64 `json:"value,omitempty"`
 }
+
+// The kinds a perk can have.
+const (
+	// PerkFreeleech: Value percent of every download isn't counted (1-100).
+	PerkFreeleech = "freeleech"
+	// PerkUploadMultiplier: every upload counts Value times (2 = double).
+	PerkUploadMultiplier = "upload_multiplier"
+	// PerkHnRImmune: no automatic hit and run warnings. No value. The tracker's
+	// seeding rule still stands.
+	PerkHnRImmune = "hnr_immune"
+)

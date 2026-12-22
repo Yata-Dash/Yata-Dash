@@ -395,11 +395,12 @@ type Settings struct {
 	// Fine-grained history (sparklines) stays at 14 days regardless.
 	HistoryDailyRetentionDays int `json:"history_daily_retention_days"`
 
-	// ── QUI (qBittorrent UI) integration ────────────────────────────────────
-	QUIURL              string `json:"qui_url"`
-	QUIAPIKey           string `json:"qui_api_key"`
-	QUIEnabledInstances []int  `json:"qui_enabled_instances"`
-	QUIBarsVisible      *bool  `json:"qui_bars_visible"` // nil = true
+	// ── Torrent clients ──────────────────────────────────────────────────────
+	// TorrentClients are the clients Yata reads, in the order they were added.
+	// What they hold is added up. The qui_* settings below cover all of them:
+	// they are named after the first kind there was.
+	TorrentClients []TorrentClient `json:"torrent_clients"`
+	OldClientSettings
 	// QUISeedsizeMode controls whether qui's per-tracker seeding totals feed
 	// the seed_size stat. qui's number is a client-side calculation over the
 	// torrents it can see — the tracker's own figure is the truth for
@@ -426,6 +427,49 @@ type Settings struct {
 	JackettAdminPassword string `json:"jackett_admin_password"`
 }
 
+// The kinds of TorrentClient.
+const (
+	ClientQUI         = "qui"
+	ClientQBittorrent = "qbittorrent"
+	ClientDeluge      = "deluge"
+)
+
+// TorrentClient is one torrent client: a qui, which manages qBittorrents, or a
+// qBittorrent or Deluge read directly. Kept through /api/clients, which logs in
+// before it saves: a few wrong logins lock Yata out of a qBittorrent.
+type TorrentClient struct {
+	ID       string `json:"id"`
+	Kind     string `json:"kind"`
+	Name     string `json:"name"`
+	Enabled  bool   `json:"enabled"` // off: not read at all
+	Bar      bool   `json:"bar"`     // shown on the dashboard
+	URL      string `json:"url"`
+	Username string `json:"username"`
+	Password string `json:"password"` // or an API key, which needs no username; a qui has only that
+	// Instances are those of a qui's that are read, each with a bar of its own.
+	Instances []int `json:"instances"`
+	// BackupFor is the client this one stands in for ("<id>", or "<id>/<n>" for
+	// an instance of a qui): it is read only while that one isn't. "" = it
+	// counts with the others.
+	BackupFor string `json:"backup_for,omitempty"`
+}
+
+// OldClientSettings held one client of each kind, until TorrentClients replaced
+// them (config.convertOldClients).
+type OldClientSettings struct {
+	QUIURL                string `json:"qui_url,omitempty"`
+	QUIAPIKey             string `json:"qui_api_key,omitempty"`
+	QUIEnabledInstances   []int  `json:"qui_enabled_instances,omitempty"`
+	QUIBarsVisible        *bool  `json:"qui_bars_visible,omitempty"`
+	QBittorrentURL        string `json:"qbittorrent_url,omitempty"`
+	QBittorrentUsername   string `json:"qbittorrent_username,omitempty"`
+	QBittorrentPassword   string `json:"qbittorrent_password,omitempty"`
+	QBittorrentBarVisible *bool  `json:"qbittorrent_bar_visible,omitempty"`
+	DelugeURL             string `json:"deluge_url,omitempty"`
+	DelugePassword        string `json:"deluge_password,omitempty"`
+	DelugeBarVisible      *bool  `json:"deluge_bar_visible,omitempty"`
+}
+
 // DefaultSettings returns the defaults for a fresh install.
 func DefaultSettings() Settings {
 	return Settings{
@@ -449,8 +493,7 @@ func DefaultSettings() Settings {
 		// ranges while keeping the database tiny.
 		HistoryDailyRetentionDays: 730,
 		HnRHighlightDays:          7,
-		QUIURL:                    "http://localhost:7476",
-		QUIEnabledInstances:       []int{},
+		TorrentClients:            []TorrentClient{},
 	}
 }
 
@@ -486,6 +529,20 @@ type NotificationConfig struct {
 	SeedVersion int `json:"seed_version,omitempty"`
 	// Digest schedules the weekly summary notification (internal/api/digest.go).
 	Digest DigestConfig `json:"digest"`
+	// ClientDown is the notice that a torrent client stopped answering
+	// (internal/api/clientdown.go).
+	ClientDown ClientDownConfig `json:"client_down"`
+}
+
+// ClientDownConfig is on from the start, for the notification centre alone.
+type ClientDownConfig struct {
+	Enabled      *bool    `json:"enabled"`      // nil: never set (config.normalizeClientDown)
+	Destinations []string `json:"destinations"` // destination IDs; empty = all enabled
+
+	// Down holds the clients a notice is out for, so that a restart neither
+	// repeats it nor forgets to say they are back. Server-maintained, as the
+	// digest's state below is.
+	Down []string `json:"down,omitempty"`
 }
 
 // DigestConfig schedules the weekly summary notification: per-tracker
@@ -606,6 +663,27 @@ type MergedStats map[string]StatField
 // show that a requirement has been met.
 func (m MergedStats) Estimated(field string) bool {
 	return field == "avg_seed_time" && m[field].Source == SourceQUI
+}
+
+// ReadAt is when the account's totals were last read from the tracker, or typed
+// in (unix seconds; 0 = never): the newest of uploaded, downloaded and ratio,
+// or of the other stats when it has none of those. What qui counts is left
+// out: it is written every few minutes, whether the tracker answers or not.
+func (m MergedStats) ReadAt() int64 {
+	var totals, others int64
+	for name, f := range m {
+		switch {
+		case f.Source == SourceQUI:
+		case name == "uploaded" || name == "downloaded" || name == "ratio":
+			totals = max(totals, f.UpdatedAt)
+		default:
+			others = max(others, f.UpdatedAt)
+		}
+	}
+	if totals > 0 {
+		return totals
+	}
+	return others
 }
 
 // TrackerStatsResponse is the per-tracker entry in the /api/stats response.

@@ -41,6 +41,7 @@ func Open(path string) (*Manager, error) {
 		m.cfg = defaultConfig()
 		seedDefaultAlertRules(&m.cfg.Notifications)
 		normalizeDigest(&m.cfg.Notifications.Digest)
+		normalizeClientDown(&m.cfg.Notifications.ClientDown)
 		if err := m.saveLocked(); err != nil {
 			return nil, fmt.Errorf("create config: %w", err)
 		}
@@ -62,8 +63,11 @@ func Open(path string) (*Manager, error) {
 // normalizeLoaded migrates a config read at startup or imported, reporting
 // whether it needs writing back. Shared so an import matches a restart.
 func (m *Manager) normalizeLoaded() bool {
+	migrated := convertOldClients(&m.cfg.Settings)
 	m.applyDefaults()
-	migrated := migrateTrackerTypes(m.cfg.Trackers)
+	if migrateTrackerTypes(m.cfg.Trackers) {
+		migrated = true
+	}
 	// A hostname stored before the check tightened would fail validation on
 	// the way back in, and UpdateSettings validates the WHOLE settings
 	// object — so one bad entry from an older build would block every
@@ -131,7 +135,8 @@ func migrateTrackerTypes(trackers []models.Tracker) bool {
 //	    banners dismissed to sessionStorage, so they never stayed dismissed)
 //	5 — pinned path requirements met
 //	6 — new hit and run
-const seedVersion = 6
+//	7 — Prowlarr stopped using a tracker
+const seedVersion = 7
 
 // countWebhooks counts the destinations that actually send somewhere, i.e.
 // everything except the built-in notification centre.
@@ -315,6 +320,21 @@ func seedDefaultAlertRules(n *models.NotificationConfig) {
 		})
 		n.SeedVersion = 6
 	}
+	if n.SeedVersion < 7 {
+		// Six hours, as Prowlarr's own warning has: a shorter break ends by
+		// itself. Without Prowlarr it never fires. In the notification centre
+		// alone, so that nobody's webhook starts sending something new.
+		n.Rules = append(n.Rules, models.AlertRule{
+			ID:           newRuleID(),
+			Name:         "Prowlarr stopped using a tracker",
+			Enabled:      true,
+			Match:        "all",
+			Conditions:   []models.Condition{{Field: "prowlarr_failing_hours", Op: "gte", Value: "6"}},
+			Destinations: []string{models.InAppDestinationID},
+			CooldownMins: 1440,
+		})
+		n.SeedVersion = 7
+	}
 }
 
 // migrateOldNotificationShapes moves two replaced fields into their
@@ -376,14 +396,25 @@ func (m *Manager) applyDefaults() {
 	if m.cfg.Settings.ScrapeIntervalMinutes < 60 {
 		m.cfg.Settings.ScrapeIntervalMinutes = 60
 	}
-	if m.cfg.Settings.QUIEnabledInstances == nil {
-		m.cfg.Settings.QUIEnabledInstances = []int{}
-	}
 	if m.cfg.Trackers == nil {
 		m.cfg.Trackers = []models.Tracker{}
 	}
+	normalizeClients(&m.cfg.Settings)
 	normalizeBackup(&m.cfg.Settings)
 	normalizeDigest(&m.cfg.Notifications.Digest)
+	normalizeClientDown(&m.cfg.Notifications.ClientDown)
+}
+
+// normalizeClientDown switches the notice on where it was never set, for the
+// notification centre alone: it needs no setting up, and disturbs nobody.
+func normalizeClientDown(c *models.ClientDownConfig) {
+	if c.Enabled == nil {
+		on := true
+		c.Enabled, c.Destinations = &on, []string{models.InAppDestinationID}
+	}
+	if c.Destinations == nil {
+		c.Destinations = []string{}
+	}
 }
 
 // normalizeDigest defaults the weekly digest schedule to Monday 09:00 the
@@ -570,6 +601,7 @@ func fillNotificationDefaults(n *models.NotificationConfig) {
 	}
 	migrateOldNotificationShapes(n)
 	ensureInAppDestination(n)
+	normalizeClientDown(&n.ClientDown)
 }
 
 // PatchNotifications changes the stored notification config in place, under
@@ -598,6 +630,13 @@ func (m *Manager) PatchNotifications(mutate func(*models.NotificationConfig) err
 func (m *Manager) UpdateNotifications(n models.NotificationConfig) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	// An alerts file, or a page from before there was such a notice, doesn't
+	// mention it: that leaves it as it is.
+	stored := copyNotifications(m.cfg.Notifications).ClientDown
+	if n.ClientDown.Enabled == nil {
+		n.ClientDown = stored
+	}
+	n.ClientDown.Down = stored.Down
 	fillNotificationDefaults(&n)
 	// Carried forward so a save can never re-trigger seeding — the editor sends
 	// the whole config back, and a client that omits the counter would
@@ -637,6 +676,21 @@ func (m *Manager) UpdateDigestState(lastSentAt int64, lastReadyTargets []string)
 	return nil
 }
 
+// UpdateClientDown stores which torrent clients a notice is out for, and
+// nothing else (see UpdateDigestState).
+func (m *Manager) UpdateClientDown(down []string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	c := &m.cfg.Notifications.ClientDown
+	old := c.Down
+	c.Down = append([]string(nil), down...)
+	if err := m.saveLocked(); err != nil {
+		c.Down = old
+		return err
+	}
+	return nil
+}
+
 func copyNotifications(n models.NotificationConfig) models.NotificationConfig {
 	// make (not append-to-nil) so empty marshals as [] rather than null.
 	out := models.NotificationConfig{
@@ -644,6 +698,7 @@ func copyNotifications(n models.NotificationConfig) models.NotificationConfig {
 		Rules:        make([]models.AlertRule, len(n.Rules)),
 		SeedVersion:  n.SeedVersion,
 		Digest:       n.Digest,
+		ClientDown:   n.ClientDown,
 	}
 	copy(out.Destinations, n.Destinations)
 	for i, r := range n.Rules {
@@ -654,6 +709,12 @@ func copyNotifications(n models.NotificationConfig) models.NotificationConfig {
 	}
 	out.Digest.Destinations = append([]string(nil), n.Digest.Destinations...)
 	out.Digest.LastReadyTargets = append([]string(nil), n.Digest.LastReadyTargets...)
+	if n.ClientDown.Enabled != nil {
+		on := *n.ClientDown.Enabled
+		out.ClientDown.Enabled = &on
+	}
+	out.ClientDown.Destinations = append([]string{}, n.ClientDown.Destinations...)
+	out.ClientDown.Down = append([]string(nil), n.ClientDown.Down...)
 	return out
 }
 
@@ -716,9 +777,7 @@ func normalizeSettings(s *models.Settings) {
 	if s.ScrapeIntervalMinutes < 60 {
 		s.ScrapeIntervalMinutes = 60
 	}
-	if s.QUIEnabledInstances == nil {
-		s.QUIEnabledInstances = []int{}
-	}
+	normalizeClients(s)
 	if s.QUISeedsizeMode != "missing" && s.QUISeedsizeMode != "prefer" {
 		s.QUISeedsizeMode = "off"
 	}
@@ -873,7 +932,7 @@ func (m *Manager) copyLocked() models.Config {
 // would change the stored settings without the lock.
 func copySettings(s models.Settings) models.Settings {
 	s.AllowedHosts = slices.Clone(s.AllowedHosts)
-	s.QUIEnabledInstances = slices.Clone(s.QUIEnabledInstances)
+	s.TorrentClients = copyClients(s.TorrentClients)
 	s.PathwayFavorites = slices.Clone(s.PathwayFavorites)
 	s.PathwayNotInterested = slices.Clone(s.PathwayNotInterested)
 	if s.PathwayPins != nil {

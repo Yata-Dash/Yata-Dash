@@ -138,7 +138,8 @@ func TestSettingsPatchRejectsBadInputWithoutSaving(t *testing.T) {
 }
 
 // Leaving a secret out of the patch is "keep it", which still follows the
-// origin rule: a patch that only moves qui to another host clears its key.
+// origin rule: a patch that only moves Jackett to another host clears its
+// password.
 func TestSettingsPatchMoveWithoutKeyClearsIt(t *testing.T) {
 	d := testDeps(t)
 	storeIntegrationSecrets(t, d)
@@ -147,18 +148,18 @@ func TestSettingsPatchMoveWithoutKeyClearsIt(t *testing.T) {
 	if rec := patchSettingsRaw(t, router, http.MethodPatch, `{"show_favicons":true}`); rec.Code != http.StatusOK {
 		t.Fatalf("patch: %d", rec.Code)
 	}
-	if got := d.Cfg.Settings(); got.QUIAPIKey != "stored-qui-key-invented" || got.ProwlarrAPIKey == "" {
+	if got := d.Cfg.Settings(); got.JackettAdminPassword != "stored-jackett-pw-invented" || got.ProwlarrAPIKey == "" {
 		t.Fatal("an unrelated patch dropped a stored secret")
 	}
-	if rec := patchSettingsRaw(t, router, http.MethodPatch, `{"qui_url":"http://qui.elsewhere:7476"}`); rec.Code != http.StatusOK {
+	if rec := patchSettingsRaw(t, router, http.MethodPatch, `{"jackett_url":"http://jackett.elsewhere:9117"}`); rec.Code != http.StatusOK {
 		t.Fatalf("move: %d", rec.Code)
 	}
 	got := d.Cfg.Settings()
-	if got.QUIAPIKey != "" {
-		t.Errorf("qui key %q followed the move to another host", got.QUIAPIKey)
+	if got.JackettAdminPassword != "" {
+		t.Errorf("Jackett's password %q followed the move to another host", got.JackettAdminPassword)
 	}
 	if got.ProwlarrAPIKey != "stored-prowlarr-key-invented" {
-		t.Errorf("moving qui touched Prowlarr's key: %q", got.ProwlarrAPIKey)
+		t.Errorf("moving Jackett touched Prowlarr's key: %q", got.ProwlarrAPIKey)
 	}
 	if strings.Contains(patchSettingsRaw(t, router, http.MethodPatch, `{}`).Body.String(), "stored-") {
 		t.Error("a reply carried a stored secret")

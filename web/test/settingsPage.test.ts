@@ -9,7 +9,6 @@ import { openPage, until } from './page.ts';
 /** The stored settings, what saves are refused with, and how slow the next one is. */
 const server = { settings: {} as AppSettings, refuse: '', slow: 0 };
 const page = openPage(async r => {
-  if (r.path === '/api/qui/instances') return { body: [{ id: 1, name: 'Alice', connected: true, host: 'qui.example.com' }, { id: 2, name: 'Bob', connected: true, host: 'qui.example.com' }] };
   if (r.path === '/api/themes') return { body: [{ id: 'default', name: 'Default' }, { id: 'paper', name: 'Paper' }] };
   if (r.method !== 'PATCH' || r.path !== '/api/settings') return undefined;
   const wait = server.slow;
@@ -27,15 +26,13 @@ const { flipSwitch } = await import('../src/utils/controls.ts');
 
 const defaults = structuredClone(state.appSettings);
 const toasts: string[] = [];
-const applied: number[][] = [];
 const nothing = () => {};
 const later = async () => {};
 const deps = {
   loadSettings: async () => state.setAppSettings(structuredClone(server.settings)),
   toast: (msg: string) => { toasts.push(msg); },
-  loadQUIInstances: later, refreshQuiStatsWrapper: later, renderQUIInstanceChecklist: later,
-  renderQuiBarsWrapper: nothing, renderTable: nothing, renderGrid: nothing, applyQuiInstances: (ids: number[]) => { applied.push(ids); },
-  applyFavicon: nothing, applyNameMode: nothing, applyQuiBarsVisible: nothing, applyStatSources: nothing,
+  drawBars: later, renderTable: nothing, renderGrid: nothing,
+  applyFavicon: nothing, applyNameMode: nothing, applyStatSources: nothing,
   rescheduleTimers: nothing,
 };
 
@@ -61,7 +58,7 @@ test('Save with nothing changed sends nothing', async () => {
   open({
     show_favicons: true, private_mode: true, show_target_etas: false, api_only_mode: true, backup_enabled: true,
     backup_keep: 9, size_units: 'binary', tracker_name_mode: 'abbr', refresh_interval_minutes: 45,
-    qui_enabled_instances: [2, 1], qui_api_key: '••••••••', allowed_hosts: ['yata.example.com'],
+    allowed_hosts: ['yata.example.com'],
   });
   await save();
   assert.deepEqual(patches(), []);
@@ -109,36 +106,6 @@ test('every switch shows its stored setting', async () => {
   assert.ok(once.length >= 20, `only ${once.length} switches found`);
   open(server.settings);
   assert.deepEqual(await flipAll(), once.map(([k, v]) => [k, !v]));
-});
-
-test('qui instances drawn after the form opened are not a change until one is ticked', async () => {
-  open({ qui_enabled_instances: [2, 1] });
-  page.document.getElementById('s-qui-instance-list')!.innerHTML = [1, 2, 3]
-    .map(id => `<input type="checkbox" class="qui-inst-toggle" value="${id}" ${id < 3 ? 'checked' : ''}>`).join('');
-  await save();
-  assert.deepEqual(patches(), []);
-  page.document.querySelector<HTMLInputElement>('.qui-inst-toggle[value="3"]')!.checked = true;
-  await save();
-  assert.deepEqual(patches(), [{ qui_enabled_instances: [1, 2, 3] }]);
-  page.document.getElementById('s-qui-instance-list')!.innerHTML = '';
-});
-
-test('ticking a qui instance applies the ticked ones at once', async () => {
-  open({ qui_url: 'http://qui.example.com', qui_api_key: 'stored', qui_enabled_instances: [1] });
-  const { renderQUIInstanceChecklist } = await import('../src/components/qui.ts');
-  await renderQUIInstanceChecklist(state.appSettings);
-  const bob = page.document.querySelector<HTMLInputElement>('.qui-inst-toggle[value="2"]')!;
-  bob.checked = true;
-  bob.dispatchEvent(new Event('change', { bubbles: true }));
-  assert.deepEqual(applied.at(-1), [1, 2]);
-  page.document.getElementById('s-qui-instance-list')!.innerHTML = '';
-});
-
-test('a typed qui key is sent with the address the page showed', async () => {
-  open({ qui_url: 'http://qui.example.com' });
-  field('s-qui-key').value = 'typed';
-  await save();
-  assert.deepEqual(patches(), [{ qui_api_key: 'typed', expected: { qui_url: 'http://qui.example.com' } }]);
 });
 
 // ── Switches and scrape fields ──────────────────────────────────────────────

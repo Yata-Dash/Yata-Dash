@@ -837,7 +837,7 @@ const UNAVAIL_ICON = unavailEyeSvg('target-unavail-icon');
 
 const UNAVAIL_TIP = 'This tracker’s API doesn’t report this stat, so progress can’t be tracked — the requirement still applies.';
 
-const ESTIMATE_TIP = 'Estimated from qui, and likely higher than the tracker’s own figure: check there before counting on it.';
+const ESTIMATE_TIP = 'Estimated from your torrent client, and likely higher than the tracker’s own figure: check there before counting on it.';
 
 /** Compact on-track/behind/overdue/neutral chip after a dated row's ETA
  *  chip — gated by show_goal_chips (default on). "done" rows render nothing

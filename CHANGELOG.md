@@ -4,6 +4,39 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 `Beta-YYYYMMDD[letter]`.
 
 
+## [Beta-20261223]
+
+### Added
+
+- **As many torrent clients as you have**: Settings → Integrations lists them like alerts, each with a name, a switch, Edit and Delete. What they hold is added up, and one reached both through qui and directly counts once. While one is down, only the trackers it has torrents on wait for it. Your qui is carried over; going back to an older Yata means entering it again.
+- **A torrent client can be the backup for another**, such as qBittorrent for the qui that manages it: it is read only while the other can't be, in its place. Yata offers it when it finds that both are the same client.
+- **qBittorrent without qui**: connect it there for the same dashboard bar, seed sizes and torrent alerts qui gives. Which torrents are unregistered or have a tracker down needs qBittorrent 5.1 or later.
+- **Deluge**: connect its Web UI for the same. Works with Deluge 1.3 and later.
+- **A notice when a torrent client goes down**, and another when it is back, for qui, qBittorrent and Deluge. It comes after two missed refreshes and is on from the start, in the notification centre only: Settings → Alerts turns it off or sends it elsewhere too.
+- **An alert when Prowlarr stops using a tracker**: after errors Prowlarr leaves a tracker alone, for up to a day at a time. A ready-made rule tells you in the notification centre once that has gone on for six hours. It needs Prowlarr connected under Settings → Trackers → Import trackers.
+- **`GET /api/standing`, for apps that help you download**: your totals, your rank and what it gives, the rules, and what your goal or next rank still needs on each tracker, in one call. Tick **Standing** under Settings → Integrations → API access to give it to a token you already have.
+- **vultu**: a definition for vultu.org, API only and approved by its staff. Thanks @sa777an
+
+### Changed
+
+- **Rank icons that only Font Awesome Pro has show a similar free icon without it**, instead of all showing the same star. Thanks @Cupped0559
+- **qui's switch under Settings → Integrations now means used or not.** Hiding its bars while still counting its torrents is an option of its own, under Edit.
+- **Other apps can read a rank's freeleech, double upload and hit and run immunity from the definitions**, whatever a perk's wording or language: each has a `kind`, and a tracker that asks for no ratio is marked `ratioless`.
+
+### Fixed
+
+- **The browser's Back button stays in Yata**: each view, tracker page and Settings tab has its own address, so Back returns to what you were looking at, scrolled to where you were, and a reload keeps the page you are on.
+- **DASHBOARD at the top opens your trackers**, in Grid or Detail, whichever you used last: from Pathways or History it did nothing. The Yata logo does the same, for phones, where DASHBOARD is hidden.
+- **Rank icons no longer show as empty boxes without Font Awesome Pro** in Firefox, or in a browser that guards against fingerprinting: they show the free version there too. Thanks @Cupped0559
+- **The "Ratio hits tracker min" alert works on Gazelle trackers**: it uses the required ratio the tracker reports for your account, as the dashboard already does, before the definition's.
+- **The dot on a torrent client's bar follows the client**: it kept its first colour, so it stayed green when the client stopped answering.
+- **`/api/summary` no longer calls old stats fresh**: `updated_at` is when the tracker's own totals were read, and a qui update doesn't change it. The Detail page's time for a tracker without an API follows the same rule.
+
+### Security
+
+- **A stored key or password no longer follows an integration to a new address** when a request changes the address and sends the key as `null`.
+
+
 ## [Beta-20261222]
 
 ### Changed

@@ -846,6 +846,8 @@ func RunRefreshCycle(d *Deps) {
 	// One qui pull feeds every tracker's seedsize fallback for this cycle
 	// (cheap no-op when the mode is off; see quiseed.go).
 	refreshQUI(d)
+	watchClients(d)
+	refreshProwlarr(d)
 	cyc := &refreshCycle{}
 	for _, t := range d.Cfg.Trackers() {
 		if !t.Enabled {

@@ -11,7 +11,7 @@ import { setSwitch } from '../utils/controls';
 import { appSettings, trackers } from '../state';
 import { normalizeInput } from '../utils/units';
 import { WriteGate, writeOutcome } from '../utils/writeGate';
-import type { AlertCondition, AlertRule, DigestConfig, DryRunResult, NotificationsPatch, NotifyDestination } from '../types';
+import type { AlertCondition, AlertRule, ClientDownConfig, DigestConfig, DryRunResult, NotificationsPatch, NotifyDestination } from '../types';
 import type { ToastType } from './toast';
 
 type Toast = (msg: string, type?: ToastType) => void;
@@ -20,6 +20,8 @@ let toast: Toast = () => {};
 let destinations: NotifyDestination[] = [];
 let rules: AlertRule[] = [];
 let digest: DigestConfig = { enabled: false, weekday: 1, hour: 9, destinations: [] };
+let clientDown: ClientDownConfig = { enabled: true, destinations: [] };
+let baseClientDown: ClientDownConfig = { enabled: true, destinations: [] }; // as last loaded or saved
 // What the server holds as far as this tab knows: set by a load, advanced by
 // each save. Item maps are id → itemKey; a save sends what differs from them.
 let baseDests = new Map<string, string>();
@@ -73,6 +75,8 @@ const GROUP_OPS: OpDef[] = [
   { value: 'demoted',  label: 'demotions' },
 ];
 
+const PROWLARR_FIELD = 'prowlarr_failing_hours';
+
 const FIELDS: FieldDef[] = [
   { value: 'ratio',            label: 'Ratio',              type: 'numeric' },
   { value: 'buffer',           label: 'Buffer (size)',      type: 'size' },
@@ -117,16 +121,18 @@ const FIELDS: FieldDef[] = [
   { value: 'cookie_expired',   label: 'Session cookie expired', type: 'bool',
     hint: 'Profile scrapes are being refused. Re-copy the cookie in Settings → Trackers.' },
   { value: 'goal_behind_pace', label: 'Behind goal pace',   type: 'bool' },
-  // qui problem counts, per tracker (QUI_ALERTS_PLAN.md). Labelled rather
-  // than hidden when qui is off: a filtered catalogue would silently rewrite a
+  // Problem counts from qui or a client read directly, per tracker.
+  // Labelled rather than hidden without one: a filtered catalogue would silently rewrite a
   // saved rule that uses one, see fieldDef. Absent — so never matching —
-  // whenever qui alerts are off or qui could not be read.
-  { value: 'qui_unregistered',  label: 'Unregistered torrents (qui only)',        type: 'numeric' },
-  { value: 'qui_tracker_down',  label: 'Torrents with tracker down (qui only)',   type: 'numeric' },
-  { value: 'qui_tracker_error', label: 'Torrents with tracker error (qui only)',  type: 'numeric' },
-  { value: 'qui_errored',       label: 'Errored torrents (qui only)',             type: 'numeric' },
-  { value: 'qui_seed_stopped',  label: 'Torrents stopped too soon (qui only)',    type: 'numeric',
+  // whenever the counts are off or the client could not be read.
+  { value: 'qui_unregistered',  label: 'Unregistered torrents (torrent client)',        type: 'numeric' },
+  { value: 'qui_tracker_down',  label: 'Torrents with tracker down (torrent client)',   type: 'numeric' },
+  { value: 'qui_tracker_error', label: 'Torrents with tracker error (torrent client)',  type: 'numeric' },
+  { value: 'qui_errored',       label: 'Errored torrents (torrent client)',             type: 'numeric' },
+  { value: 'qui_seed_stopped',  label: 'Torrents stopped too soon (torrent client)',    type: 'numeric',
     hint: 'Torrents you downloaded, but stopped seeding before the tracker’s minimum seed time. Only trackers whose rule Yata knows.' },
+  { value: PROWLARR_FIELD, label: 'Stopped by Prowlarr, errors for (hours)', type: 'numeric',
+    hint: 'After errors, Prowlarr leaves a tracker alone for up to a day at a time. True only while it does.' },
   { value: 'group', label: 'Group / class', type: 'string', ops: GROUP_OPS,
     hint: '"changed" is checked on every refresh; promotions and demotions fire once, at the moment they are detected.' },
   // One-shot events (fire at the moment they happen, not polled) — see
@@ -184,10 +190,10 @@ export function isInAppDest(d: { id?: string; type?: string }): boolean {
 }
 
 // ── Reusable searchable multi-select (chips + dropdown) ─────────────────────
-// 'digest-dest' reuses the exact same component as a rule's 'dest' select,
-// but reads/writes the standalone digest.destinations array instead of a
-// rule's — ri is unused for it (callers pass -1).
-type MsKind = 'tracker' | 'dest' | 'digest-dest';
+// 'digest-dest' and 'client-dest' reuse the exact same component as a rule's
+// 'dest' select, but read/write the digest's or the client notice's own
+// destinations instead of a rule's — ri is unused for them (callers pass -1).
+type MsKind = 'tracker' | 'dest' | 'digest-dest' | 'client-dest';
 interface MsOption { id: string; label: string; }
 
 function msOptions(kind: MsKind): MsOption[] {
@@ -200,6 +206,7 @@ function msOptions(kind: MsKind): MsOption[] {
 function msArr(kind: MsKind, ri: number): string[] {
   if (kind === 'tracker') return rules[ri].tracker_ids;
   if (kind === 'digest-dest') return digest.destinations;
+  if (kind === 'client-dest') return clientDown.destinations;
   return rules[ri].destinations;
 }
 
@@ -296,6 +303,8 @@ async function fetchAndInstall(): Promise<void> {
   }));
   digest = data.digest ?? { enabled: false, weekday: 1, hour: 9, destinations: [] };
   digest.destinations = digest.destinations ?? [];
+  clientDown = { enabled: data.client_down?.enabled ?? true, destinations: data.client_down?.destinations ?? [] };
+  baseClientDown = { ...clientDown, destinations: [...clientDown.destinations] };
   baseDests = new Map(destinations.map(d => [d.id, destKey(d)]));
   baseRules = new Map(rules.map(r => [r.id, ruleKey(r)]));
   baseDigest = { enabled: digest.enabled, weekday: digest.weekday, hour: digest.hour, destinations: [...digest.destinations] };
@@ -341,6 +350,7 @@ export async function saveAlerts(): Promise<void> {
     destKeys.forEach((k, id) => baseDests.set(id, k));
     ruleKeys.forEach((k, id) => baseRules.set(id, k));
     if (patch.digest) baseDigest = { ...baseDigest, ...patch.digest };
+    if (patch.client_down) baseClientDown = { ...baseClientDown, ...patch.client_down };
   }
   toast(ok ? 'Alerts saved' : 'Failed to save alerts', ok ? 'success' : 'error');
 }
@@ -392,6 +402,10 @@ function changesSinceLoad(): { patch: NotificationsPatch; destKeys: Map<string, 
   if (digest.hour !== baseDigest.hour) dg.hour = digest.hour;
   if (JSON.stringify(digest.destinations) !== JSON.stringify(baseDigest.destinations)) dg.destinations = [...digest.destinations];
   if (Object.keys(dg).length) patch.digest = dg;
+  const cd: Partial<ClientDownConfig> = {};
+  if (clientDown.enabled !== baseClientDown.enabled) cd.enabled = clientDown.enabled;
+  if (JSON.stringify(clientDown.destinations) !== JSON.stringify(baseClientDown.destinations)) cd.destinations = [...clientDown.destinations];
+  if (Object.keys(cd).length) patch.client_down = cd;
   return { patch, destKeys, ruleKeys };
 }
 
@@ -496,7 +510,10 @@ function render(): void {
       <button type="button" class="btn btn-ghost btn-sm" style="margin-top:8px" data-action="add-dest">+ Add destination</button>
     </div>
 
-    ${renderDigestCard()}
+    <div>
+      ${renderDigestCard()}
+      ${renderClientDownCard()}
+    </div>
   </div>
 
   <div class="set-section">
@@ -548,6 +565,27 @@ function renderDigestCard(): string {
     </div>
     ${digestPreviewText !== null ? resultPanel('digest-preview-panel', 'Digest preview',
         `<pre style="white-space:pre-wrap;margin:0;font:inherit">${esc(digestPreviewText)}</pre>`) : ''}
+  </div>`;
+}
+
+function renderClientDownCard(): string {
+  return `<div class="set-section">
+    <div class="set-section-head">
+      <h2 class="set-section-title">Torrent client down</h2>
+      <p class="set-section-note">Says when a client set up under Integrations has missed two refreshes in a row, and when it is back.</p>
+    </div>
+    <div class="set-card">
+      <div class="set-field">
+        <span class="set-field-label">Send notices</span>
+        <div class="set-field-control">
+          <label class="alerts-inline"><input type="checkbox" id="client-down-enabled" ${clientDown.enabled ? 'checked' : ''}/> Enabled</label>
+        </div>
+      </div>
+      <div class="set-field">
+        <span class="set-field-label">Send to</span>
+        <div class="set-field-control">${msHtml('client-dest', -1, 'All enabled destinations')}</div>
+      </div>
+    </div>
   </div>`;
 }
 
@@ -712,6 +750,7 @@ function renderRule(r: AlertRule, ri: number): string {
       ${r.conditions.map((c, ci) => renderCond(c, ri, ci)).join('')}
       <button type="button" class="btn btn-ghost btn-sm" data-action="add-cond" data-rule="${ri}">+ Add condition</button>
       ${quiNeededNote(r)}
+      ${prowlarrNeededNote(r)}
     </div>
     <div class="alerts-row" style="margin-top:8px;align-items:center;gap:8px">
       <span style="font-size:11px;color:var(--text3);width:60px">Send to</span>
@@ -745,16 +784,24 @@ function renderCond(c: AlertCondition, ri: number, ci: number): string {
   </div>`;
 }
 
-/** A rule on a qui field with no qui to read can never fire. Said once, in
- *  the rule, only when both halves are true — a label says the field needs
- *  qui; this says this rule is currently dead. */
+/** A rule on a torrent client's count with no client to read can never fire.
+ *  Said once, in the rule, only when both halves are true — a label says the
+ *  field needs a client; this says this rule is currently dead. */
+/** Rules on Prowlarr need its connection, which an import saves. */
+function prowlarrNeededNote(r: AlertRule): string {
+  if (!r.conditions.some(c => c.field === PROWLARR_FIELD) || appSettings.prowlarr_url?.trim()) return '';
+  return neededNote('This rule asks Prowlarr, which isn’t connected. It cannot fire until you fetch its indexers once (Settings → Trackers → Import trackers).');
+}
+const neededNote = (text: string): string =>
+  `<div style="font-size:11px;color:var(--amber);margin-top:6px"><i class="fas fa-triangle-exclamation" style="margin-right:5px"></i>${text}</div>`;
+
 function quiNeededNote(r: AlertRule): string {
   if (!r.conditions.some(c => isQuiField(c.field))) return '';
-  const url = (appSettings.qui_url ?? '').trim();
-  const on = !!appSettings.qui_alerts_enabled;
-  if (url && on) return '';
-  const why = !url ? 'qui is not set up' : 'qui\'s counts are switched off';
-  return `<div style="font-size:11px;color:var(--amber);margin-top:6px"><i class="fas fa-triangle-exclamation" style="margin-right:5px"></i>This rule uses a qui field but ${why} — it cannot fire until that changes (Settings → Integrations → qui).</div>`;
+  const clients = appSettings.torrent_clients;
+  const read = clients.some(c => c.enabled);
+  if (read && appSettings.qui_alerts_enabled) return '';
+  const why = !clients.length ? 'none is set up' : !read ? 'none is switched on' : 'those counts are switched off';
+  return neededNote(`This rule uses a count from your torrent client, but ${why} — it cannot fire until that changes (Settings → Integrations).`);
 }
 
 // ── Collect DOM → model (selections live in the model, not the DOM) ──────────
@@ -807,6 +854,9 @@ function collectFromDOM(): void {
       cooldown_minutes: parseInt(q<HTMLInputElement>('.rule-cooldown')?.value ?? '0', 10) || 0,
     };
   });
+
+  const clientDownOn = root.querySelector<HTMLInputElement>('#client-down-enabled');
+  if (clientDownOn) clientDown.enabled = clientDownOn.checked;
 
   // Digest: destinations are managed in place by the multi-select (see
   // msArr's 'digest-dest' case) — only the plain fields need reading here.

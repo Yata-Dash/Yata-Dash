@@ -79,12 +79,8 @@ func evaluateTargetRows(t models.Tracker, merged models.MergedStats, groups []de
 		if mc.Field == "" || mc.Count <= 0 {
 			continue
 		}
-		label := mc.Label
-		if label == "" {
-			label = titleCaseKey(mc.Field)
-		}
 		met := currentNumeric(merged, mc.Field) >= float64(mc.Count)
-		rows = append(rows, notify.TargetRow{Key: "min_counts." + mc.Field, Label: label, Met: met})
+		rows = append(rows, notify.TargetRow{Key: "min_counts." + mc.Field, Label: countLabel(mc), Met: met})
 		logicalTotal++
 		if met {
 			logicalMet++
@@ -190,6 +186,14 @@ func targetLabel(key string) string {
 	return titleCaseKey(key)
 }
 
+// countLabel is a min_counts entry's display label.
+func countLabel(mc defs.MinCountReq) string {
+	if mc.Label != "" {
+		return mc.Label
+	}
+	return titleCaseKey(mc.Field)
+}
+
 // titleCaseKey mirrors web/src/utils/format.ts's fieldLabel: "fl_tokens" →
 // "Fl Tokens".
 func titleCaseKey(key string) string {
@@ -203,45 +207,68 @@ func titleCaseKey(key string) string {
 	return strings.Join(parts, " ")
 }
 
-// baseTargetMet reports whether one base/alt target key is currently met.
-// Missing or unparseable current data is UNMET, never skipped — an omitted
-// stat may be an omitted zero (mirrors grid.ts's "miss" fallback rows).
-func baseTargetMet(key, tgt string, merged models.MergedStats) bool {
+// targetStat is the merged stat a target key is measured against. Unknown and
+// custom keys target the stat of the same name.
+func targetStat(key string) string {
 	switch key {
-	case "uploaded", "downloaded", "total_transfer", "seed_size":
-		return sizeMet(mergedFieldString(merged, key), tgt)
-	case "ratio":
-		return ratioMet(mergedFieldString(merged, "ratio"), tgt)
 	case "total_uploads":
-		return numMet(mergedFieldString(merged, "uploads_approved"), tgt)
+		return "uploads_approved"
 	case "days":
-		return ageDaysMet(mergedFieldString(merged, "join_date"), tgt)
+		return "join_date"
 	case "avg_seed":
-		if merged.Estimated("avg_seed_time") {
-			return false
-		}
-		return seedTimeMet(mergedFieldString(merged, "avg_seed_time"), tgt)
-	case "total_seedtime":
-		return seedTimeMet(mergedFieldString(merged, "total_seedtime"), tgt)
-	case "bonus_points", "adoptions", "snatched":
-		return numMet(mergedFieldString(merged, key), tgt)
-	default:
-		// Unknown/custom key — targets a merged stat field of the same name.
-		return customMet(mergedFieldString(merged, key), tgt)
+		return "avg_seed_time"
 	}
+	return key
 }
 
-// sizeMet compares two size strings in GiB (>=).
-func sizeMet(curRaw, tgtRaw string) bool {
-	tgtV := parse.SizeToGiB(tgtRaw)
-	if tgtV == nil || *tgtV <= 0 {
-		return false
+// measureTarget reads both sides of one base target as numbers of the same
+// unit: GiB for sizes, seconds for seed times, days for account age. Current is
+// nil when the tracker doesn't report the stat, and target when it isn't a
+// number above 0.
+func measureTarget(key, tgt string, merged models.MergedStats) (current, target *float64) {
+	cur := mergedFieldString(merged, targetStat(key))
+	switch key {
+	case "uploaded", "downloaded", "total_transfer", "seed_size":
+		current, target = parse.SizeToGiB(cur), parse.SizeToGiB(tgt)
+	case "ratio":
+		current, target = numberIn(cur, parseRatioValue), numberIn(tgt, parseRatioValue)
+	case "days":
+		current, target = numberIn(cur, daysSince), numberIn(tgt, pathways.ParseDurationDays)
+	case "avg_seed", "total_seedtime":
+		current, target = parse.SeedTimeToSeconds(cur), parse.SeedTimeToSeconds(tgt)
+	case "total_uploads", "bonus_points", "adoptions", "snatched":
+		current, target = numberIn(cur, parseCleanFloat), numberIn(tgt, parseCleanFloat)
+	default:
+		// A size when the target is one, else a plain number: a stat of the
+		// other shape can't be compared, so it reads as not reported (mirrors
+		// grid.ts's generic fallback loop).
+		if target = parse.SizeToGiB(tgt); target != nil {
+			current = parse.SizeToGiB(cur)
+		} else {
+			current, target = numberIn(cur, parseCleanFloat), numberIn(tgt, parseCleanFloat)
+		}
 	}
-	curV := parse.SizeToGiB(curRaw)
-	if curV == nil {
-		return false
+	if target != nil && (*target <= 0 || math.IsNaN(*target)) {
+		target = nil
 	}
-	return *curV >= *tgtV
+	return current, target
+}
+
+// baseTargetMet reports whether one base/alt target key is currently met.
+// Missing or unparseable current data is UNMET, never skipped — an omitted
+// stat may be an omitted zero (mirrors grid.ts's "miss" fallback rows). An
+// estimate reads high, so it never meets a target.
+func baseTargetMet(key, tgt string, merged models.MergedStats) bool {
+	current, target := measureTarget(key, tgt, merged)
+	return current != nil && target != nil && *current >= *target && !merged.Estimated(targetStat(key))
+}
+
+// numberIn is what read makes of raw, nil when it can't.
+func numberIn(raw string, read func(string) (float64, bool)) *float64 {
+	if v, ok := read(raw); ok {
+		return &v
+	}
+	return nil
 }
 
 // parseRatioValue parses a ratio field that may be numeric or an "infinite"
@@ -262,91 +289,18 @@ func parseRatioValue(raw string) (float64, bool) {
 	return v, true
 }
 
-func ratioMet(curRaw, tgtRaw string) bool {
-	tgtV, ok := parseRatioValue(tgtRaw)
-	if !ok || tgtV <= 0 {
-		return false
+// daysSince is the whole days since a date (YYYY-MM-DD, a full timestamp is
+// tolerated as in the rest of the app).
+func daysSince(date string) (float64, bool) {
+	date = strings.TrimSpace(date)
+	if len(date) > 10 {
+		date = date[:10]
 	}
-	curV, ok := parseRatioValue(curRaw)
-	if !ok {
-		return false
-	}
-	return curV >= tgtV
-}
-
-// ageDaysMet compares a join_date (YYYY-MM-DD) against a target expressed as
-// plain days or a pathways-style duration ("1Y 6M", "6 months", …).
-func ageDaysMet(joinDate, tgtRaw string) bool {
-	tgtDays, ok := pathways.ParseDurationDays(tgtRaw)
-	if !ok || tgtDays <= 0 {
-		return false
-	}
-	jd := strings.TrimSpace(joinDate)
-	if jd == "" {
-		return false
-	}
-	if len(jd) > 10 {
-		jd = jd[:10] // tolerate a full timestamp, same as the rest of the app
-	}
-	parsed, err := time.Parse("2006-01-02", jd)
+	parsed, err := time.Parse("2006-01-02", date)
 	if err != nil {
-		return false
+		return 0, false
 	}
-	curDays := math.Floor(time.Since(parsed).Hours() / 24)
-	return curDays >= tgtDays
-}
-
-// seedTimeMet compares two seed-time values (duration string or plain
-// seconds) in seconds.
-func seedTimeMet(curRaw, tgtRaw string) bool {
-	tgtSec := parse.SeedTimeToSeconds(tgtRaw)
-	if tgtSec == nil || *tgtSec <= 0 {
-		return false
-	}
-	curSec := parse.SeedTimeToSeconds(curRaw)
-	if curSec == nil {
-		return false
-	}
-	return *curSec >= *tgtSec
-}
-
-// numMet compares two plain (possibly comma-grouped) numbers.
-func numMet(curRaw, tgtRaw string) bool {
-	tgtV, ok := parseCleanFloat(tgtRaw)
-	if !ok || tgtV <= 0 {
-		return false
-	}
-	curV, ok := parseCleanFloat(curRaw)
-	if !ok {
-		return false
-	}
-	return curV >= tgtV
-}
-
-// customMet handles a tracker-specific target key: compare as a size when
-// BOTH sides parse as one, otherwise fall back to plain numeric comparison
-// for both — mirrors grid.ts's generic fallback loop exactly (it doesn't mix
-// units when only one side looks like a size).
-func customMet(curRaw, tgtRaw string) bool {
-	curV, tgtV := parse.SizeToGiB(curRaw), parse.SizeToGiB(tgtRaw)
-	if curV == nil || tgtV == nil {
-		c, cok := parseCleanFloat(curRaw)
-		g, gok := parseCleanFloat(tgtRaw)
-		curV, tgtV = nil, nil
-		if cok {
-			curV = &c
-		}
-		if gok {
-			tgtV = &g
-		}
-	}
-	if tgtV == nil || *tgtV <= 0 {
-		return false
-	}
-	if curV == nil {
-		return false
-	}
-	return *curV >= *tgtV
+	return math.Floor(time.Since(parsed).Hours() / 24), true
 }
 
 func parseCleanFloat(raw string) (float64, bool) {

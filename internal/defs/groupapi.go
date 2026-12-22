@@ -36,8 +36,10 @@ type apiGroup struct {
 // and the bare string traxary's `premium` ladder uses today. It re-encodes as
 // the object form — one shape in the store, and UnmarshalJSON reads it back.
 type apiPerk struct {
-	Icon  string `json:"icon,omitempty"`
-	Label string `json:"label"`
+	Icon  string  `json:"icon,omitempty"`
+	Label string  `json:"label"`
+	Kind  string  `json:"kind,omitempty"`
+	Value float64 `json:"value,omitempty"`
 }
 
 func (p *apiPerk) UnmarshalJSON(b []byte) error {
@@ -49,11 +51,21 @@ func (p *apiPerk) UnmarshalJSON(b []byte) error {
 	var obj struct {
 		Icon  string `json:"icon"`
 		Label string `json:"label"`
+		// Any type: an error here would lose the whole ladder.
+		Kind  any `json:"kind"`
+		Value any `json:"value"`
 	}
 	if err := json.Unmarshal(b, &obj); err != nil {
 		return err
 	}
-	p.Icon, p.Label = obj.Icon, obj.Label
+	*p = apiPerk{Icon: obj.Icon, Label: obj.Label}
+	// Only a kind Yata knows, with a value that fits it: the site may use the
+	// same names for something else.
+	kind, _ := obj.Kind.(string)
+	value, _ := obj.Value.(float64)
+	if (GroupPerk{Kind: kind, Value: value}).HasFact() {
+		p.Kind, p.Value = kind, value
+	}
 	return nil
 }
 
@@ -117,7 +129,7 @@ func LadderFromAPI(body []byte, spec GroupAPISpec) []GroupDef {
 		gd.Requirements.Description = strings.TrimSpace(g.Description)
 		for _, p := range g.Perks {
 			if label := strings.TrimSpace(p.Label); label != "" {
-				gd.Perks = append(gd.Perks, GroupPerk{Icon: SafeIconClass(p.Icon), Label: label})
+				gd.Perks = append(gd.Perks, GroupPerk{Icon: SafeIconClass(p.Icon), Label: label, Kind: p.Kind, Value: p.Value})
 			}
 		}
 		out = append(out, gd)

@@ -73,8 +73,7 @@ func settleFixture(t *testing.T, seedMode string, alerts bool, stored map[string
 	}
 	q := newHeldQUI(t)
 	s := d.Cfg.Settings()
-	s.QUIURL, s.QUIAPIKey, s.QUISeedsizeMode, s.QUIAlertsEnabled = q.URL, "k1", seedMode, alerts
-	s.QUIEnabledInstances = []int{1}
+	s.TorrentClients, s.QUISeedsizeMode, s.QUIAlertsEnabled = []models.TorrentClient{quiAt(q.URL, "k1")}, seedMode, alerts
 	if err := d.Cfg.UpdateSettings(s); err != nil {
 		t.Fatal(err)
 	}
@@ -137,13 +136,10 @@ func TestQUIPassDoesNotWriteCountsSwitchedOffWhileItRan(t *testing.T) {
 // qui moved to another address while a pass was reading the old one, and the
 // new one doesn't answer: nothing from the old address may be written.
 func TestQUIPassForAnOldAddressWritesNothing(t *testing.T) {
-	d, router, q, done := settleFixture(t, "missing", false, nil)
+	d, _, q, done := settleFixture(t, "missing", false, nil)
 	down := quiFixture(t, true)
 	defer down.Close()
-	body := fmt.Sprintf(`{"qui_url":%q,"qui_api_key":"k2"}`, down.URL)
-	if rec := patchSettingsRaw(t, router, http.MethodPatch, body); rec.Code != http.StatusOK {
-		t.Fatalf("patch: %d %s", rec.Code, rec.Body.String())
-	}
+	switchClients(t, d, quiAt(down.URL, "k2"))
 	finish(t, q, done)
 	if v, ok := quiLayer(t, d)["seed_size"]; ok {
 		t.Errorf("seed_size %v from the old qui address was stored", v)
@@ -158,10 +154,9 @@ func TestRemovingQUIClearsWhatItReported(t *testing.T) {
 	if got := quiLayer(t, d); got["seed_size"] == nil || got["qui_unregistered"] == nil {
 		t.Fatalf("the first pass wrote %v", got)
 	}
-	if rec := patchSettingsRaw(t, router, http.MethodPatch, `{"qui_url":""}`); rec.Code != http.StatusOK {
-		t.Fatalf("patch: %d %s", rec.Code, rec.Body.String())
+	if code, body := sendClient(t, router, http.MethodDelete, "/qui", nil); code != http.StatusOK {
+		t.Fatalf("delete: %d %v", code, body)
 	}
-	quiWork.Wait()
 	if got := quiLayer(t, d); len(got) != 0 {
 		t.Errorf("qui layer after removing qui: %v", got)
 	}
@@ -186,11 +181,10 @@ func TestQUIPassFinishingAsTheAddressChangesLeavesNothing(t *testing.T) {
 	live := newHeldQUI(t)
 	close(live.release) // answers at once
 	s := d.Cfg.Settings()
-	s.QUIURL, s.QUIAPIKey, s.QUISeedsizeMode, s.QUIEnabledInstances = live.URL, "k1", "missing", []int{1}
+	s.TorrentClients, s.QUISeedsizeMode = []models.TorrentClient{quiAt(live.URL, "k1")}, "missing"
 	if err := d.Cfg.UpdateSettings(s); err != nil {
 		t.Fatal(err)
 	}
-	router := NewRouter(d)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -203,10 +197,7 @@ func TestQUIPassFinishingAsTheAddressChangesLeavesNothing(t *testing.T) {
 	}
 	down := quiFixture(t, true)
 	defer down.Close()
-	body := fmt.Sprintf(`{"qui_url":%q,"qui_api_key":"k2"}`, down.URL)
-	if rec := patchSettingsRaw(t, router, http.MethodPatch, body); rec.Code != http.StatusOK {
-		t.Fatalf("patch: %d %s", rec.Code, rec.Body.String())
-	}
+	switchClients(t, d, quiAt(down.URL, "k2"))
 	close(resume)
 	select {
 	case <-done:
@@ -264,7 +255,7 @@ func TestQUIAddressChangeDropsWhatTheOldAddressReported(t *testing.T) {
 	defer downA.Close()
 	defer downB.Close()
 	s := d.Cfg.Settings()
-	s.QUIURL, s.QUIAPIKey, s.QUISeedsizeMode, s.QUIAlertsEnabled, s.QUIEnabledInstances = downA.URL, "k1", "missing", true, []int{1}
+	s.TorrentClients, s.QUISeedsizeMode, s.QUIAlertsEnabled = []models.TorrentClient{quiAt(downA.URL, "k1")}, "missing", true
 	if err := d.Cfg.UpdateSettings(s); err != nil {
 		t.Fatal(err)
 	}
@@ -281,7 +272,12 @@ func TestQUIAddressChangeDropsWhatTheOldAddressReported(t *testing.T) {
 	}
 
 	// Moved to an address that doesn't answer: nothing of the old one stays.
-	patch(router, fmt.Sprintf(`{"qui_url":%q,"qui_api_key":"k2"}`, downB.URL))
+	move := func(to string) {
+		t.Helper()
+		switchClients(t, d, quiAt(to, "k2"))
+		quiWork.Wait()
+	}
+	move(downB.URL)
 	for _, id := range []string{"t1", "t2"} {
 		if got := layerOf(id); len(got) != 0 {
 			t.Errorf("%s kept the old qui address's values after a move to one that's down: %v", id, got)
@@ -293,7 +289,7 @@ func TestQUIAddressChangeDropsWhatTheOldAddressReported(t *testing.T) {
 	storeOld()
 	live := newHeldQUI(t)
 	close(live.release)
-	patch(router, fmt.Sprintf(`{"qui_url":%q,"qui_api_key":"k3"}`, live.URL))
+	move(live.URL)
 	if got := layerOf("t1"); got["seed_size"] == nil || got["seed_size"] == "5 GiB" {
 		t.Errorf("t1 after a move to a qui that answers: %v", got)
 	}
@@ -307,7 +303,9 @@ func TestQUIAddressChangeDropsWhatTheOldAddressReported(t *testing.T) {
 	if err := d.Stats.SaveQUI("t3", map[string]any{"seed_size": "3 GiB", "qui_unregistered": 2}); err != nil {
 		t.Fatal(err)
 	}
-	patch(router, `{"qui_enabled_instances":[1,2]}`)
+	if code, body := sendClient(t, router, http.MethodPatch, "/qui", map[string]any{"instances": []int{1, 2}}); code != http.StatusOK {
+		t.Fatalf("instances: %d %v", code, body)
+	}
 	if got := layerOf("t3"); len(got) != 0 {
 		t.Errorf("t3 kept values from before the instances changed: %v", got)
 	}

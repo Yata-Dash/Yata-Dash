@@ -20,7 +20,7 @@ const { document, sent } = openPage(r => {
     { id: 't2', name: 'Bob', url: 'https://bob.example.com', type: 'unit3d', enabled: true },
     { id: 't3', name: 'Carol', url: '', type: '', enabled: false, targets: null, opted_out: true },
   ] };
-  if (r.path === '/api/settings') return { body: {} };
+  if (r.path === '/api/settings') return { body: { torrent_clients: [] } };
   if (r.path === '/api/auth/status') return { body: { configured: false, authenticated: true } };
   return undefined;
 });

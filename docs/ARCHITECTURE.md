@@ -23,6 +23,9 @@ has learned and recorded).
 | `internal/store` | SQLite: schema, layers, history, logs, auth, alerts. |
 | `internal/config` | Owns `config.json`: in-memory copy behind a mutex, atomic saves, backups. |
 | `internal/notify` | Alert rule engine and notification destinations (generic webhook, Discord, Telegram, Gotify). |
+| `internal/torrentclient` | What the torrent clients Yata reads directly have in common, and what trackers' messages about a torrent mean. |
+| `internal/qbittorrent` | Reads a qBittorrent through its Web API. |
+| `internal/deluge` | Reads a Deluge through its Web UI's JSON API. |
 | `internal/pathways` | Invite-path engine over the community dataset in `defs/pathways/routes.json`. |
 | `internal/models` | Shared structs. No tracker-specific data. |
 | `internal/parse` | Size, duration and number parsing shared by fetch, stats and the API. |
@@ -31,7 +34,7 @@ has learned and recorded).
 | `web/src` | Frontend source (TypeScript, Vite). Built into `static/`. |
 | `static/`, `templates/index.html` | Built frontend, CSS, icons, themes; the single HTML page. |
 | `defs/` | Tracker definitions (`trackers/`), platform types (`types/`), pathways data, opt-outs, templates. |
-| `tools/` | Dev tools: `pathsync` (pathways import; `-audit` lists route text the defs' ranks can't match), `genversions`, `defsdoc`, `demoseed` (a demo instance whose trackers are made up) and `screenshots.mjs` (the README's screenshots, taken from it). |
+| `tools/` | Dev tools: `pathsync` (pathways import; `-audit` lists route text the defs' ranks can't match), `genversions`, `defsdoc`, `demoseed` (a demo instance whose trackers are made up), `screenshots.mjs` (the README's screenshots, taken from it) and `freeicons.mjs` (which icons free Font Awesome has: run it after changing the version in `templates/index.html`, or the look-alikes in `web/src/utils/lookAlikes.ts`). |
 
 ## The big picture
 
@@ -105,7 +108,7 @@ Each tracker's stats are stored as separate **layers** in `stat_layers`:
 |---|---|
 | `api` | The fetcher, on every successful refresh. Replaced whole each time. |
 | `scrape` | The profile scraper. |
-| `qui` | Seed size, average seed time, and problem and still-need-seeding counts from a linked qui (qBittorrent) instance. |
+| `qui` | Seed size, average seed time, and problem and still-need-seeding counts from the torrent clients Yata reads, added up. One reached in two ways, through qui and directly, counts once. |
 | `manual` | Values typed in by the user, seeded from `config.json` at startup. |
 
 `stats.Merged` reads them in priority order, **api → scrape → manual**. The
@@ -177,6 +180,7 @@ A def with its own `api.path` always uses `custom`, whatever its type.
 | `tracker_events`, `connection_daily` | Rank changes and connection timeline; daily uptime rollups. |
 | `tracker_checks` | Last outcome per channel (API, scrape) for the Status column and Test modal. |
 | `group_ladders` | Ladders served by a tracker's own endpoint. |
+| `client_memory` | Where each torrent client had torrents when it was last read, and each qui's last tracker customizations. |
 | `alerts` | Recorded alerts for the in-app panel. |
 | `auth`, `sessions`, `recovery_codes`, `api_tokens` | Login account, sessions, 2FA recovery codes, integration tokens. |
 
@@ -192,15 +196,32 @@ since it opened. The one exception: a `url` on another origin clears a key or co
 omitted or masked, so a credential never follows the tracker to a new host.
 
 The reverse holds too: a typed key or cookie is meant for the address the form showed. The Edit
-form sends that address as `expected_url`, and the settings page sends `expected: {"qui_url": …}`
-with a typed qui key. If the stored address has since moved to another origin, the write is
-refused with 409 and nothing changes (`config.EditTracker` checks under the same lock as the save).
+form sends that address as `expected_url`. If the stored address has since moved to another origin,
+the write is refused with 409 and nothing changes (`config.EditTracker` checks under the same lock
+as the save).
+
+The torrent clients aren't saved with the settings. Each has an id, and `/api/clients` adds, changes
+and removes one at a time, answering with the whole list. An address is stored only once Yata has
+logged in at it, so a login is sent when Connect is pressed and never as it is typed: a few wrong
+ones make qBittorrent block Yata's address.
+
+One read directly can be the backup for another of the same software, or for an instance of a qui
+(`backup_for`; `config.CanBackUp` has the rules). It is left alone while a pass can read that one,
+and read in its place when it can't. When that one is switched off or removed, it counts with the
+others. `GET /api/clients/{id}/same` finds the client it could be the backup for by comparing their
+torrents, which the page does after a connect and under Edit.
+
+A client that can't be read holds up only the trackers it had torrents on: their numbers stay as they
+were, while the others follow the clients that answer. `client_memory` keeps those trackers, so it
+works after a restart too (`api/clientmemory.go`). One that was never read at its address could have
+torrents anywhere, so it holds up every tracker. One that was the same as another client holds up
+none while that one is read.
 
 Alerts work the same way. The editor saves with `PATCH /api/notifications`: the rules and
-destinations it changed (whole items, matched by id), the ids it deleted, and the digest fields
-it changed. `config.PatchNotifications` applies them to the stored config under the lock and keeps
-nothing if the save fails. `PUT /api/notifications` still replaces everything, which is what Import
-means.
+destinations it changed (whole items, matched by id), the ids it deleted, and the fields of the
+digest and the client-down notice it changed. `config.PatchNotifications` applies them to the
+stored config under the lock and keeps nothing if the save fails. `PUT /api/notifications` still
+replaces everything it names, which is what Import means.
 
 Every write to `config.json` works like that: if the save fails, the in-memory config is put back,
 so a 500 is never followed by requests that use a change the disk never got. On the database side, a
@@ -215,11 +236,14 @@ views render HTML strings and re-render on state changes.
 - `main.ts`: boot (settings → trackers → stats → scrape status → render) and
   the 5-minute UI refresh. **Stale-data rule:** cached stats are merged, never
   blanked, so a failed refresh keeps showing the last good values.
+- `utils/nav.ts`: every page's address (`#/grid`, `#/tracker/<id>`,
+  `#/settings/alerts`). Only an address shows a page, so to change page call
+  `go()`; `main.ts` (`showRoute`) draws it.
 - `api.ts`, `types.ts`, `state.ts`: API calls, response types, shared state.
 - `views/`: grid, table, the filter bar they share, tracker detail, history
   charts, pathways, summary cards.
 - `components/`: the tracker panel (add or edit a tracker), the Settings page
-  and its account section, alerts, targets, qui, the Test modal, logs, tokens,
+  and its account section, alerts, targets, the torrent clients, the Test modal, logs, tokens,
   charts.
 - `utils/`: formatting and parsing (keep `units.ts` in step with
   `internal/parse`), group requirements, pacing, history aggregation.
@@ -230,11 +254,13 @@ views render HTML strings and re-render on state changes.
 |---|---|---|
 | Targets and goal pacing | `api/targeteval.go`, `pacing.go`, `trends.go` | `components/targetsPopover.ts`, `utils/pacing.ts` |
 | Rank ladder and capabilities | `defs/capabilities.go`, `api/groupladder.go` | `views/detail.ts`, `components/capabilities.ts` |
+| Next rank (both sides tested with `api/testdata/next_rank.json`) | `api/goal.go` | `views/coach.ts` |
 | Alerts and weekly digest | `internal/notify`, `api/alerts.go`, `digest.go` | `components/alertsPanel.ts`, `alertsTab.ts` |
 | Pathways (invite routes) | `internal/pathways`, `api/pathways.go` | `views/pathways.ts`, `utils/pins.ts` |
 | Dashboard filters | `api/stats.go` (a disabled tracker's stored stats) | `utils/filters.ts`, `views/filterBar.ts` |
-| qui (qBittorrent) integration | `api/qui.go`, `quiseed.go`, `quiproblems.go`, `quineeds.go` | `components/qui.ts` |
+| Torrent clients: qui, or qBittorrent and Deluge directly | `api/torrentsources.go`, `qui.go`, `quiseed.go`, `quiproblems.go`, `quineeds.go`, `clients.go`, `clientdown.go`, `clientmemory.go`, `internal/torrentclient`, `internal/qbittorrent`, `internal/deluge` | `components/clients.ts`, `qui.ts` |
 | Import from Prowlarr or Jackett | `api/prowlarr.go`, `jackett.go` | Add-tracker modal |
+| Alert: Prowlarr stopped using a tracker | `api/prowlarrstatus.go` | `components/alertsTab.ts` |
 | Tracker test and type detection | `api/trackertest.go`, `trackerdetect.go` | `components/trackerTest.ts` |
 | Login, 2FA, API tokens | `api/auth.go`, `auth_2fa.go`, `totp.go`, `tokens.go`, `logins.go` | `components/tokensTab.ts` |
 | Config export, import and backups | `api/config.go`, `internal/config/backup.go` | Settings |
@@ -245,6 +271,7 @@ views render HTML strings and re-render on state changes.
 | Job | Cadence | Where |
 |---|---|---|
 | Refresh and alert evaluation | Refresh interval (default 30 min, floor 15), first run 20 s after start | `api.RunRefreshCycle` |
+| Torrent client down or back | Each refresh cycle | `api.watchClients` |
 | Weekly digest | Checked every 5 min | `api.RunDigestIfDue` |
 | Config backups (opt-in) | Checked hourly | `runScheduledBackup` |
 | Housekeeping (pruning) | Every 6 h | `cmd/yata/main.go` |
@@ -256,8 +283,8 @@ The detail is in [SECURITY.md](SECURITY.md). In the code:
 
 - **Inbound:** `hostGuard` (allowed hostnames), `blockCrossSite` (rejects
   cross-site state changes), `requireAuth` / `requireAuthOrToken`. A token reaches
-  only those of `/summary`, `/highlights`, `/history/series` (read-only) and
-  `/logins` (records a login) that it was given.
+  only those of `/summary`, `/highlights`, `/history/series`, `/standing`
+  (read-only) and `/logins` (records a login) that it was given.
 - **Outbound:** `netguard` limits where server-side requests may go;
   `ident` sets how Yata identifies itself to trackers.
 - **At rest and in logs:** `fsperm` keeps state files owner-only; `redact`

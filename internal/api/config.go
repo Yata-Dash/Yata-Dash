@@ -75,10 +75,11 @@ func exportConfig(d *Deps) http.HandlerFunc {
 func replaceConfig(d *Deps, data []byte) error {
 	removals.Lock()
 	defer removals.Unlock()
-	before := d.Cfg.Trackers()
+	before, settings := d.Cfg.Trackers(), d.Cfg.Settings()
 	if err := d.Cfg.Import(data, keepOptedOutAway(d)); err != nil {
 		return err
 	}
+	settleTorrentStats(d, settings, d.Cfg.Settings())
 	for _, t := range before {
 		if _, kept := d.Cfg.Tracker(t.ID); kept {
 			continue

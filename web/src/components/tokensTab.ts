@@ -15,10 +15,11 @@ const ACCESS = [
   { key: 'summary', label: 'Summary', hint: "Totals and each tracker's stats." },
   { key: 'highlights', label: 'Highlights', hint: 'The targets and pathways you are closest to.' },
   { key: 'history', label: 'History', hint: 'The data behind the charts.' },
+  { key: 'standing', label: 'Standing', hint: 'For apps that help you download: your ratio, rank perks and the rules on each tracker.' },
   { key: 'logins', label: 'Record logins', hint: 'Tell Yata you are logged in to a tracker. Only for a script that checks you really are: a wrong one hides a login warning.' },
 ];
 /** Ticked for a new token: everything that only reads. */
-const NEW_ACCESS = ['summary', 'highlights', 'history'];
+const NEW_ACCESS = ['summary', 'highlights', 'history', 'standing'];
 
 function accessBoxes(ticked: string[]): string {
   return ACCESS.map(a => `<label class="token-access-opt" title="${esc(a.hint)}"><input type="checkbox" value="${a.key}"${ticked.includes(a.key) ? ' checked' : ''}/> ${esc(a.label)}</label>`).join('');

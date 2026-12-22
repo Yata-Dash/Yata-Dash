@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"net/http"
+	"slices"
 	"strings"
 
 	"github.com/go-chi/chi/v5"
@@ -20,9 +21,9 @@ func registerSettings(r chi.Router, d *Deps) {
 	r.Patch("/settings", patchSettings(d))
 }
 
-// getSettings returns the settings with secrets masked. The QUI API key is
-// never sent to the browser — clients see the mask sentinel when a key is
-// stored and send it back unchanged to mean "keep the existing key".
+// getSettings returns the settings with secrets masked: the browser sees the
+// mask sentinel for one that is stored, and sends it back unchanged to mean
+// "keep it".
 func getSettings(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		jsonOK(w, maskSettings(d.Cfg.Settings()))
@@ -30,15 +31,13 @@ func getSettings(d *Deps) http.HandlerFunc {
 }
 
 func maskSettings(s models.Settings) models.Settings {
-	if s.QUIAPIKey != "" {
-		s.QUIAPIKey = maskedKey
-	}
 	if s.ProwlarrAPIKey != "" {
 		s.ProwlarrAPIKey = maskedKey
 	}
 	if s.JackettAdminPassword != "" {
 		s.JackettAdminPassword = maskedKey
 	}
+	s.TorrentClients = maskClients(s.TorrentClients)
 	return s
 }
 
@@ -50,27 +49,6 @@ func putSettings(_ *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
 		jsonError(w, "settings_reload_required: this page is out of date, reload it to save settings", http.StatusConflict)
 	}
-}
-
-// errSettingsOriginMoved refuses a typed key meant for a service address that
-// has since been changed to another origin elsewhere (see errOriginMoved).
-var errSettingsOriginMoved = errors.New("an address on this page was changed elsewhere since it was loaded; nothing was saved — reload the page and enter the key again")
-
-// takeExpectedURLs removes the optional "expected" object from a settings
-// patch: the service addresses the page showed, by setting name ("qui_url"),
-// checked against a typed key but never stored. Returns the body without it.
-func takeExpectedURLs(present map[string]json.RawMessage, body []byte) (map[string]string, []byte, error) {
-	raw, ok := present["expected"]
-	if !ok {
-		return nil, body, nil
-	}
-	var expected map[string]string
-	if err := json.Unmarshal(raw, &expected); err != nil {
-		return nil, nil, errors.New("expected must map setting names to addresses")
-	}
-	delete(present, "expected")
-	body, err := json.Marshal(present)
-	return expected, body, err
 }
 
 // hostEdits are a settings patch's optional allowed_hosts_add and
@@ -121,6 +99,14 @@ func (e hostEdits) apply(hosts []string) []string {
 	return out
 }
 
+// clientSettings are the ones PATCH /api/settings doesn't take: the list, which
+// /api/clients keeps, and those of a page from before it.
+var clientSettings = []string{
+	"torrent_clients", "qui_url", "qui_api_key", "qui_enabled_instances", "qui_bars_visible",
+	"qbittorrent_url", "qbittorrent_username", "qbittorrent_password", "qbittorrent_bar_visible",
+	"deluge_url", "deluge_password", "deluge_bar_visible",
+}
+
 // patchSettings changes only the settings named in the body; everything else
 // keeps its current value, so two tabs editing different settings can't undo
 // each other. Read, change and save happen under one lock (PatchSettings).
@@ -136,15 +122,28 @@ func patchSettings(d *Deps) http.HandlerFunc {
 			jsonError(w, "invalid JSON", http.StatusBadRequest)
 			return
 		}
-		expected, body, err := takeExpectedURLs(present, body)
-		if err != nil {
-			jsonError(w, err.Error(), http.StatusBadRequest)
-			return
-		}
 		hosts, body, err := takeHostEdits(present, body)
 		if err != nil {
 			jsonError(w, err.Error(), http.StatusBadRequest)
 			return
+		}
+		for key := range present {
+			// The decoder would take TORRENT_CLIENTS too, past every check here.
+			if strings.ContainsFunc(key, func(r rune) bool { return r != '_' && (r < 'a' || r > 'z') && (r < '0' || r > '9') }) {
+				jsonError(w, "unknown setting", http.StatusBadRequest)
+				return
+			}
+			if slices.Contains(clientSettings, key) {
+				jsonError(w, "torrent clients aren't saved with the settings any more: reload this page", http.StatusConflict)
+				return
+			}
+		}
+		// null leaves a setting as it is, which is what leaving it out means: a
+		// secret sent as null isn't one that was typed.
+		for key, value := range present {
+			if string(value) == "null" {
+				delete(present, key)
+			}
 		}
 		stored, ns, err := d.Cfg.PatchSettings(func(s *models.Settings) error {
 			prev := *s
@@ -154,37 +153,18 @@ func patchSettings(d *Deps) http.HandlerFunc {
 				return err
 			}
 			s.AllowedHosts = hosts.apply(s.AllowedHosts)
-			// A typed secret belongs to the address the page showed: refused if
-			// that service has since moved to another origin.
-			for _, c := range []struct{ urlKey, secretKey, sent, oldURL string }{
-				{"qui_url", "qui_api_key", s.QUIAPIKey, prev.QUIURL},
-				{"prowlarr_url", "prowlarr_api_key", s.ProwlarrAPIKey, prev.ProwlarrURL},
-				{"jackett_url", "jackett_admin_password", s.JackettAdminPassword, prev.JackettURL},
-			} {
-				_, sent := present[c.secretKey]
-				typed := sent && c.sent != maskedKey && strings.TrimSpace(c.sent) != ""
-				if want, ok := expected[c.urlKey]; ok && typed && !storedSecretFollows(want, c.oldURL) {
-					return errSettingsOriginMoved
-				}
-			}
 			// A secret left out of the patch counts as the mask ("keep it"),
-			// so moving qui/Prowlarr/Jackett to another host still clears it.
+			// so moving one of these to another host still clears it.
 			secret := func(key, sent, kept, newURL, oldURL string) string {
 				if _, ok := present[key]; !ok {
 					sent = maskedKey
 				}
 				return resolveMaskedSecret(sent, kept, newURL, oldURL)
 			}
-			s.QUIAPIKey = secret("qui_api_key", s.QUIAPIKey, prev.QUIAPIKey, s.QUIURL, prev.QUIURL)
 			s.ProwlarrAPIKey = secret("prowlarr_api_key", s.ProwlarrAPIKey, prev.ProwlarrAPIKey, s.ProwlarrURL, prev.ProwlarrURL)
 			s.JackettAdminPassword = secret("jackett_admin_password", s.JackettAdminPassword, prev.JackettAdminPassword, s.JackettURL, prev.JackettURL)
 			return nil
 		})
-		if errors.Is(err, errSettingsOriginMoved) {
-			// Not err: PatchSettings prefixes it as invalid settings.
-			jsonError(w, errSettingsOriginMoved.Error(), http.StatusConflict)
-			return
-		}
 		if errors.Is(err, config.ErrInvalidSettings) {
 			jsonError(w, strings.TrimPrefix(err.Error(), config.ErrInvalidSettings.Error()+": "), http.StatusBadRequest)
 			return
@@ -195,18 +175,27 @@ func patchSettings(d *Deps) http.HandlerFunc {
 		}
 		// Debug, not info — auto-save writes on every toggled setting.
 		d.logDebugf("settings: saved")
-		// Anything qui reads changed: bring the qui layers in line now rather
-		// than at the next refresh cycle. That fills a feature just switched
-		// on, and removes what one switched off (or a qui removed) left behind;
-		// a pass already running drops its results and this runs after it.
-		// Async: a settings save must not wait on a qui round-trip.
-		if from := quiConfOf(stored); quiConfOf(ns) != from {
-			quiWork.Add(1)
-			go func() {
-				defer quiWork.Done()
-				settleQUI(d, from)
-			}()
-		}
+		settleTorrentStats(d, stored, ns)
 		jsonOK(w, maskSettings(ns))
 	}
+}
+
+// settleTorrentStats runs after a settings save. When anything the torrent
+// clients are read with changed, the qui layers are brought in line now rather
+// than at the next refresh cycle. That fills a feature just switched on, and
+// removes what one switched off (or a client removed) left behind; a pass
+// already running drops its results and this runs after it.
+// Async: a settings save must not wait on a round-trip to a client.
+func settleTorrentStats(d *Deps, before, after models.Settings) {
+	if from := quiConfOf(before); quiConfOf(after) != from {
+		startSettle(d, from)
+	}
+}
+
+func startSettle(d *Deps, from quiConf) {
+	quiWork.Add(1)
+	go func() {
+		defer quiWork.Done()
+		settleQUI(d, from)
+	}()
 }

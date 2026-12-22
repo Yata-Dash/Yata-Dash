@@ -5,7 +5,7 @@
   "abbr": "LST",
   "url": "https://lst.gg",
   "type": "unit3d",
-  "last_updated": "2026-12-11",
+  "last_updated": "2026-12-22",
   "approved_by": {
     "name": "kolt343",
     "role": "Owner",
@@ -125,7 +125,9 @@
         },
         {
           "icon": "fas fa-star text-gold",
-          "label": "Personal Freeleech on all torrents"
+          "label": "Personal Freeleech on all torrents",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-forward-fast",
@@ -162,7 +164,9 @@
         },
         {
           "icon": "fas fa-star text-gold",
-          "label": "Personal Freeleech on all torrents"
+          "label": "Personal Freeleech on all torrents",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-paper-plane",
@@ -206,7 +210,9 @@
         },
         {
           "icon": "fas fa-star text-gold",
-          "label": "Personal Freeleech on all torrents"
+          "label": "Personal Freeleech on all torrents",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-forward-fast",
@@ -226,7 +232,8 @@
         },
         {
           "icon": "fas fa-shield",
-          "label": "Immune to Hit & Run warnings"
+          "label": "Immune to Hit & Run warnings",
+          "kind": "hnr_immune"
         }
       ]
     },
@@ -251,7 +258,9 @@
         },
         {
           "icon": "fas fa-star text-gold",
-          "label": "Personal Freeleech on all torrents"
+          "label": "Personal Freeleech on all torrents",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-paper-plane",
@@ -267,7 +276,8 @@
         },
         {
           "icon": "fas fa-shield",
-          "label": "Immune to Hit & Run warnings"
+          "label": "Immune to Hit & Run warnings",
+          "kind": "hnr_immune"
         }
       ]
     },
@@ -299,7 +309,9 @@
         },
         {
           "icon": "fas fa-star text-gold",
-          "label": "Personal Freeleech on all torrents"
+          "label": "Personal Freeleech on all torrents",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-forward-fast",
@@ -319,7 +331,8 @@
         },
         {
           "icon": "fas fa-shield",
-          "label": "Immune to Hit & Run warnings"
+          "label": "Immune to Hit & Run warnings",
+          "kind": "hnr_immune"
         }
       ]
     },
@@ -344,7 +357,9 @@
         },
         {
           "icon": "fas fa-star text-gold",
-          "label": "Personal Freeleech on all torrents"
+          "label": "Personal Freeleech on all torrents",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-paper-plane",
@@ -360,7 +375,8 @@
         },
         {
           "icon": "fas fa-shield",
-          "label": "Immune to Hit & Run warnings"
+          "label": "Immune to Hit & Run warnings",
+          "kind": "hnr_immune"
         }
       ]
     },
@@ -392,7 +408,9 @@
         },
         {
           "icon": "fas fa-star text-gold",
-          "label": "Personal Freeleech on all torrents"
+          "label": "Personal Freeleech on all torrents",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-forward-fast",
@@ -412,7 +430,8 @@
         },
         {
           "icon": "fas fa-shield",
-          "label": "Immune to Hit & Run warnings"
+          "label": "Immune to Hit & Run warnings",
+          "kind": "hnr_immune"
         }
       ]
     }

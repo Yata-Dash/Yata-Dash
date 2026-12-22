@@ -49,11 +49,6 @@ export class SettingsSaves<S extends object> {
     this.baseline = { ...this.base(), ...clone(changes) };
   }
 
-  /** Correct one baseline value after a save (a key the server re-masked). */
-  set<K extends keyof S>(key: K, value: S[K]): void {
-    if (this.baseline) this.baseline[key] = value;
-  }
-
   /** Run a form save in turn. It should read the form and call changes() at
    *  its turn, so it builds on every save queued before it. */
   run<R>(task: () => Promise<R>): Promise<R> {

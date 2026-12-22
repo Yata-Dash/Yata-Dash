@@ -8,7 +8,7 @@
   "api_drop_fields": [
     "can_upload_internal"
   ],
-  "last_updated": "2026-12-11",
+  "last_updated": "2026-12-22",
   "approved_by": {
     "name": "sudo2k16",
     "role": "Systems Engineer",
@@ -233,7 +233,8 @@
         },
         {
           "icon": "fas fa-syringe",
-          "label": "Immune to automated HnR warnings"
+          "label": "Immune to automated HnR warnings",
+          "kind": "hnr_immune"
         },
         {
           "icon": "fas fa-angles-up",
@@ -273,11 +274,14 @@
         },
         {
           "icon": "fas fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-syringe",
-          "label": "Immune to automated HnR warnings"
+          "label": "Immune to automated HnR warnings",
+          "kind": "hnr_immune"
         },
         {
           "icon": "fas fa-angles-up",
@@ -349,7 +353,8 @@
         },
         {
           "icon": "fas fa-syringe",
-          "label": "Immune to automated HnR warnings"
+          "label": "Immune to automated HnR warnings",
+          "kind": "hnr_immune"
         },
         {
           "icon": "fas fa-angles-up",
@@ -390,11 +395,14 @@
         },
         {
           "icon": "fas fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-syringe",
-          "label": "Immune to automated HnR warnings"
+          "label": "Immune to automated HnR warnings",
+          "kind": "hnr_immune"
         },
         {
           "icon": "fas fa-angles-up",
@@ -431,11 +439,14 @@
         },
         {
           "icon": "fas fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-syringe",
-          "label": "Immune to automated HnR warnings"
+          "label": "Immune to automated HnR warnings",
+          "kind": "hnr_immune"
         },
         {
           "icon": "fas fa-angles-up",
@@ -473,11 +484,14 @@
         },
         {
           "icon": "fas fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-syringe",
-          "label": "Immune to automated HnR warnings"
+          "label": "Immune to automated HnR warnings",
+          "kind": "hnr_immune"
         },
         {
           "icon": "fas fa-angles-up",
@@ -514,11 +528,14 @@
         },
         {
           "icon": "fas fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-syringe",
-          "label": "Immune to automated HnR warnings"
+          "label": "Immune to automated HnR warnings",
+          "kind": "hnr_immune"
         },
         {
           "icon": "fas fa-angles-up",
@@ -555,11 +572,14 @@
         },
         {
           "icon": "fas fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-syringe",
-          "label": "Immune to automated HnR warnings"
+          "label": "Immune to automated HnR warnings",
+          "kind": "hnr_immune"
         },
         {
           "icon": "fas fa-angles-up",
@@ -596,11 +616,14 @@
         },
         {
           "icon": "fas fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-syringe",
-          "label": "Immune to automated HnR warnings"
+          "label": "Immune to automated HnR warnings",
+          "kind": "hnr_immune"
         },
         {
           "icon": "fas fa-angles-up",
@@ -637,11 +660,14 @@
         },
         {
           "icon": "fas fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-syringe",
-          "label": "Immune to automated HnR warnings"
+          "label": "Immune to automated HnR warnings",
+          "kind": "hnr_immune"
         },
         {
           "icon": "fas fa-angles-up",
@@ -678,11 +704,14 @@
         },
         {
           "icon": "fas fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-syringe",
-          "label": "Immune to automated HnR warnings"
+          "label": "Immune to automated HnR warnings",
+          "kind": "hnr_immune"
         },
         {
           "icon": "fas fa-angles-up",
@@ -719,11 +748,14 @@
         },
         {
           "icon": "fas fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-syringe",
-          "label": "Immune to automated HnR warnings"
+          "label": "Immune to automated HnR warnings",
+          "kind": "hnr_immune"
         },
         {
           "icon": "fas fa-angles-up",
@@ -760,11 +792,14 @@
         },
         {
           "icon": "fas fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-syringe",
-          "label": "Immune to automated HnR warnings"
+          "label": "Immune to automated HnR warnings",
+          "kind": "hnr_immune"
         },
         {
           "icon": "fas fa-angles-up",
@@ -801,11 +836,14 @@
         },
         {
           "icon": "fas fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-syringe",
-          "label": "Immune to automated HnR warnings"
+          "label": "Immune to automated HnR warnings",
+          "kind": "hnr_immune"
         },
         {
           "icon": "fas fa-angles-up",
@@ -842,11 +880,14 @@
         },
         {
           "icon": "fas fa-star text-gold",
-          "label": "Freeleech"
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
         },
         {
           "icon": "fas fa-syringe",
-          "label": "Immune to automated HnR warnings"
+          "label": "Immune to automated HnR warnings",
+          "kind": "hnr_immune"
         },
         {
           "icon": "fas fa-angles-up",

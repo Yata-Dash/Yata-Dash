@@ -1,9 +1,7 @@
 package api
 
 import (
-	"encoding/json"
 	"fmt"
-	"net/http/httptest"
 	"reflect"
 	"testing"
 
@@ -60,13 +58,7 @@ func wantNeeds(t *testing.T, d *Deps, id, needed, stopped string) {
 // barNeed is what an instance's bar is told, nil being nothing.
 func barNeed(t *testing.T, d *Deps, id int) any {
 	t.Helper()
-	w := httptest.NewRecorder()
-	quiStats(d)(w, httptest.NewRequest("GET", fmt.Sprintf("/api/qui/stats?id=%d", id), nil))
-	var body map[string]any
-	if err := json.Unmarshal(w.Body.Bytes(), &body); err != nil {
-		t.Fatal(err)
-	}
-	return body["need_seeding"]
+	return barOf(t, d, instanceSource("qui", id))["need_seeding"]
 }
 
 func wantBar(t *testing.T, d *Deps, id int, want any) {
@@ -164,12 +156,12 @@ func TestQUISeedNeedIsForgottenWithItsQUI(t *testing.T) {
 	from := quiConfOf(d.Cfg.Settings())
 	other := newTorrentQUI(t)
 	s := d.Cfg.Settings()
-	s.QUIURL = other.URL
+	s.TorrentClients[0].URL = other.URL
 	if err := d.Cfg.UpdateSettings(s); err != nil {
 		t.Fatal(err)
 	}
 	settleQUI(d, from)
-	if n, ok := d.quiNeeds.get(1); ok {
+	if n, ok := d.quiNeeds.get(instanceSource("qui", 1)); ok {
 		t.Errorf("the old qui's count stayed: %+v", n)
 	}
 	layer, err := d.DB.Layer("t1", string(models.SourceQUI))

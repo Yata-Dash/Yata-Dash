@@ -37,6 +37,11 @@ type Deps struct {
 	AllowedHosts []string
 
 	quiNeeds quiNeedCache
+	direct   directHolder
+	// clientsMissed is how many refreshes in a row each torrent client has
+	// missed. The refresh loop's alone.
+	clientsMissed map[string]int
+	blocks        indexerBlocks
 }
 
 // compressible lists the response types worth gzipping; text/plain and
@@ -102,6 +107,7 @@ func NewRouter(d *Deps) http.Handler {
 		api.With(requireAuthOrToken(d, accessSummary)).Get("/summary", getSummary(d))
 		api.With(requireAuthOrToken(d, accessHighlights)).Get("/highlights", getHighlights(d))
 		api.With(requireAuthOrToken(d, accessHistory)).Get("/history/series", getHistorySeries(d))
+		api.With(requireAuthOrToken(d, accessStanding)).Get("/standing", getStanding(d))
 		api.With(requireAuthOrToken(d, accessLogins)).Post("/logins", recordLoginBySite(d))
 
 		// Everything else requires a valid session once an account is
@@ -115,7 +121,7 @@ func NewRouter(d *Deps) http.Handler {
 			registerSettings(pr, d)
 			registerDefs(pr, d)
 			registerThemes(pr, d)
-			registerQUI(pr, d)
+			registerClients(pr, d)
 			registerProwlarr(pr, d)
 			registerJackett(pr, d)
 			registerPathways(pr, d)

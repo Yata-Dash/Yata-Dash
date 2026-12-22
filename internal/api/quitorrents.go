@@ -22,7 +22,8 @@ const quiPageSize = 1000
 const quiMaxPages = 500
 
 // quiTorrent is the part of a torrent Yata reads. The names are qBittorrent's
-// own, which qui passes through, bar the last two, which qui adds.
+// own, which qui passes through, bar the last two, which qui adds. For a
+// qBittorrent read directly, Yata works the health out itself.
 type quiTorrent struct {
 	Hash          string  `json:"hash"`
 	Name          string  `json:"name"`
@@ -35,6 +36,7 @@ type quiTorrent struct {
 	Downloaded    int64   `json:"downloaded"`
 	Ratio         float64 `json:"ratio"`
 	SeedingTime   int64   `json:"seeding_time"` // seconds
+	AddedOn       int64   `json:"added_on"`
 	Health        string  `json:"tracker_health"`
 	Helper        string  `json:"qui_helper"` // set on torrents qui made for itself
 }
@@ -60,9 +62,10 @@ func quiTorrentsPage(base, key string, id, page, limit int) (quiTorrentPage, err
 	return data, json.Unmarshal(body, &data)
 }
 
-// quiAllTorrents returns every torrent of an instance, given its first page.
+// quiAllTorrents returns every torrent of an instance, given its first page:
+// an empty list, not nil, when it has none.
 func quiAllTorrents(base, key string, id int, first quiTorrentPage) ([]quiTorrent, error) {
-	var out []quiTorrent
+	out := []quiTorrent{}
 	seen := map[string]bool{}
 	read := 0
 	for page, data := 0, first; ; {
@@ -191,6 +194,9 @@ func withinQUISeed(stored any, size, unsure int64) bool {
 	return have > float64(size) && have <= float64(size+unsure)*1.01
 }
 
+// errQUIRefused: an older qui, or a key not allowed to read them.
+var errQUIRefused = errors.New("not available to this key")
+
 // quiCustomizations returns the domains qui's tracker customizations put
 // together, one list each.
 func quiCustomizations(base, key string) ([][]string, error) {
@@ -198,7 +204,7 @@ func quiCustomizations(base, key string) ([][]string, error) {
 	if err != nil {
 		switch status {
 		case http.StatusUnauthorized, http.StatusForbidden, http.StatusNotFound:
-			return nil, nil // an older qui, or a key not allowed to read them
+			return nil, errQUIRefused
 		}
 		return nil, err
 	}

@@ -23,6 +23,8 @@ the contributor workflow is in [docs/CONTRIBUTING.md](docs/CONTRIBUTING.md).
   tracker's name or URL in Go; add a generic def field instead, and test it with a made-up def written
   in the test (see `unit3dForkRegistry` in `internal/fetch/fetch_test.go`).
 - Keep `CHANGELOG.md` entries short: one precise sentence usually does.
+- When someone else contributed to a change (a pull request, or an issue it came from), end its
+  `CHANGELOG.md` line with `Thanks @their-github-name`. The release notes are copied from there.
 - Test data and examples use made-up names: alice, bob, `example.com`, `192.0.2.1`.
   Never real usernames, trackers' user data, hosts, IP addresses or local paths.
 - Never commit secrets, `config.json`, databases, logs or `.env`; `.gitignore` lists what stays out.

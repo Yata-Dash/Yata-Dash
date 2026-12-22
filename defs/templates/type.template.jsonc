@@ -46,6 +46,17 @@
     "required_fields": []
   },
 
+  // [OPTIONAL] The ranks and their requirements, for software that serves them
+  // itself: a tracker of this type then needs no "groups".
+  "group_api": {
+    "path": "/api/user/groups",
+    // The response's list of ranks to measure progress against.
+    "ladder": "auto",
+    // The API's requirement names → Yata's (min_uploaded, min_age…), or a stat
+    // field for a count of the tracker's own. One not listed here is dropped.
+    "requirements": { "upload": "min_uploaded", "age": "min_age" }
+  },
+
   // [OPTIONAL] Rename API response fields to canonical Yata names.
   // Applied to every tracker of this type; tracker-level api_field_map
   // entries are merged on top and win on collision.
