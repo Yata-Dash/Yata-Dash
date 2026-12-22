@@ -271,7 +271,7 @@ if Yata leaves your LAN; Yata itself serves plain HTTP.
 Yata honours the standard `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY`
 environment variables for its outbound requests. Tracker API calls and
 profile scrapes follow the proxy; `localhost` and `127.0.0.1` bypass it, so
-Prowlarr, Jackett and qui on the same box keep working. Add LAN addresses to
+Prowlarr, Jackett, qui and qBittorrent on the same box keep working. Add LAN addresses to
 `NO_PROXY` if those run elsewhere on your network.
 
 ```yaml

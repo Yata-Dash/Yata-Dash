@@ -900,9 +900,9 @@ func describeCondition(c models.Condition, merged models.MergedStats, cur, prev 
 		// qBittorrent observation, not something the tracker reported.
 		have := cur[c.Field]
 		if have == "" {
-			return label + ": qui not read"
+			return label + ": torrent client not read"
 		}
-		return fmt.Sprintf("%s %s %s %s (qui)", label, have, opSymbol(c.Op), c.Value)
+		return fmt.Sprintf("%s %s %s %s (torrent client)", label, have, opSymbol(c.Op), c.Value)
 	}
 	if c.Op == "changed" {
 		return fmt.Sprintf("%s changed: %s → %s", c.Field, prev[c.Field], cur[c.Field])

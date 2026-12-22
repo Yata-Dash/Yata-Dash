@@ -19,6 +19,7 @@ import { applyBackupLock, applyScrapeLockouts, wireScrapeFields, wireSettingsSwi
 import { renderAccountSection } from './accountSettings';
 import type { ToastType } from './toast';
 import { appSettings } from '../state';
+import { checkQBittorrent, fillQBittorrentForm } from './qbittorrent';
 
 interface SettingsDeps {
   loadSettings: () => Promise<void>;
@@ -31,7 +32,7 @@ interface SettingsDeps {
   applyQuiInstances: (ids: number[]) => void;
   applyFavicon: (on: boolean) => void;
   applyNameMode: (mode: string) => void;
-  applyQuiBarsVisible: (on: boolean) => void;
+  applyBarVisible: (key: 'qui_bars_visible' | 'qbittorrent_bar_visible', on: boolean) => void;
   applyStatSources: (on: boolean) => void;
   rescheduleTimers: () => void;
   toast: (msg: string, type?: ToastType) => void;
@@ -569,11 +570,15 @@ export function openSettingsPage(settings: AppSettings, deps: SettingsDeps) {
   const faviconTrack = document.getElementById('s-favicon-track');
   const privateTrack = document.getElementById('s-private-track');
   const quiBarsTrack = document.getElementById('s-qui-bars-track');
+  const qbitBarTrack = document.getElementById('s-qbit-bar-track');
   const statSrcTrack = document.getElementById('s-stat-src-track');
   if (faviconTrack) setSwitch(faviconTrack, settings.show_favicons);
   if (privateTrack) setSwitch(privateTrack, settings.private_mode);
   if (quiBarsTrack) setSwitch(quiBarsTrack, settings.qui_bars_visible !== false);
   applyQuiOptionsEnabled(settings.qui_bars_visible !== false);
+  if (qbitBarTrack) setSwitch(qbitBarTrack, settings.qbittorrent_bar_visible !== false);
+  fillQBittorrentForm(settings);
+  void checkQBittorrent(settings);
   if (statSrcTrack) setSwitch(statSrcTrack, settings.show_stat_sources);
   const pwEtaTrack = document.getElementById('s-pw-eta-track');
   if (pwEtaTrack) setSwitch(pwEtaTrack, settings.show_pathway_etas !== false);
@@ -704,8 +709,8 @@ export function openSettingsPage(settings: AppSettings, deps: SettingsDeps) {
   setTimeout(() => deps.renderQUIInstanceChecklist(), 80);
 }
 
-/** Grey out + deactivate the qui connection/instance options while the
- *  integration is toggled off (they'd have no visible effect anyway). */
+/** Grey out + deactivate the qui connection/instance options while its bar
+ *  is switched off. */
 function applyQuiOptionsEnabled(on: boolean) {
   document.getElementById('s-qui-options')?.classList.toggle('qui-options-disabled', !on);
 }
@@ -739,7 +744,8 @@ const SWITCH_EFFECTS: Record<string, (on: boolean) => void> = {
   's-favicon-track':  on => _sd?.applyFavicon(on),
   's-private-track':  on => document.body.classList.toggle('private-mode', on),
   's-stat-src-track': on => _sd?.applyStatSources(on),
-  's-qui-bars-track': on => { applyQuiOptionsEnabled(on); _sd?.applyQuiBarsVisible(on); },
+  's-qui-bars-track': on => { applyQuiOptionsEnabled(on); _sd?.applyBarVisible('qui_bars_visible', on); },
+  's-qbit-bar-track': on => _sd?.applyBarVisible('qbittorrent_bar_visible', on),
   's-backup-track':   () => applyBackupLock(),
   's-api-only-track': () => applyScrapeLockouts(),
 };
@@ -798,6 +804,7 @@ function readSettingsForm(): Partial<AppSettings> {
     qui_url:               (document.getElementById('s-qui-url') as HTMLInputElement).value.trim(),
     qui_api_key:           quiKey,
     qui_bars_visible:      isOn('s-qui-bars-track', true),
+    qbittorrent_bar_visible: isOn('s-qbit-bar-track', true),
     qui_seedsize_mode:     ((document.getElementById('s-qui-seedsize-mode') as HTMLSelectElement)?.value ?? 'off') as AppSettings['qui_seedsize_mode'],
     qui_seed_time_estimate: isOn('s-qui-seed-time-track', false),
     qui_alerts_enabled:    isOn('s-qui-alerts-track', false),

@@ -135,7 +135,7 @@ Field notes:
 | `*_gib` | The same sizes as numbers, in GiB — use these for math and thresholds. Same conversion the history charts use. |
 | `ratio`, `seeding`, `leeching`, `bonus_points`, `hit_and_runs`, `warnings` | Numbers. A field the tracker doesn't report is omitted. `totals.ratio` is omitted when nothing has been downloaded yet. |
 | `unread_mail` / `unread_notifications` | Booleans, updated by API/scrape — at most one refresh interval stale. |
-| `updated_at` | When `uploaded`, `downloaded` or `ratio` was last read from the tracker or typed in, in unix seconds; for a tracker with none of those, its other stats. `0` = never. What qui counts doesn't change it. |
+| `updated_at` | When `uploaded`, `downloaded` or `ratio` was last read from the tracker or typed in, in unix seconds; for a tracker with none of those, its other stats. `0` = never. What your torrent client counts doesn't change it. |
 
 ### `GET /api/highlights` — what needs attention
 
@@ -305,7 +305,7 @@ A requirement:
 | `field`, `label` | The stat, named as in `/api/history/series`, or `account_age`; and its name to show. |
 | `unit` | `GiB`, `ratio`, `seconds`, `days`, `percent` or `count`, for both numbers. |
 | `current` | `null` when there is no number: the tracker doesn't report the stat, or it is a ratio with nothing downloaded. |
-| `met` | Go by this, not by comparing the numbers: a seed time Yata estimates from qui reads high, so it never counts as met. |
+| `met` | Go by this, not by comparing the numbers: a seed time Yata estimates from your torrent client reads high, so it never counts as met. |
 
 How much you can still download before reaching a ratio, only where that ratio is
 above 0:

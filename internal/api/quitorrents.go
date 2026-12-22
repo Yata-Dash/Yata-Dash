@@ -22,7 +22,8 @@ const quiPageSize = 1000
 const quiMaxPages = 500
 
 // quiTorrent is the part of a torrent Yata reads. The names are qBittorrent's
-// own, which qui passes through, bar the last two, which qui adds.
+// own, which qui passes through, bar the last two, which qui adds. For a
+// qBittorrent read directly, Yata works the health out itself.
 type quiTorrent struct {
 	Hash          string  `json:"hash"`
 	Name          string  `json:"name"`
@@ -35,6 +36,7 @@ type quiTorrent struct {
 	Downloaded    int64   `json:"downloaded"`
 	Ratio         float64 `json:"ratio"`
 	SeedingTime   int64   `json:"seeding_time"` // seconds
+	AddedOn       int64   `json:"added_on"`
 	Health        string  `json:"tracker_health"`
 	Helper        string  `json:"qui_helper"` // set on torrents qui made for itself
 }

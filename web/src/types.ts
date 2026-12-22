@@ -417,6 +417,11 @@ export interface AppSettings {
   /** Where qui's per-tracker seeding totals slot into the seed_size merge.
    *  Never beats the tracker's own API in any mode. */
   qui_seedsize_mode: 'off' | 'missing' | 'prefer';
+  /** A qBittorrent read directly. Saved together by connecting to it. */
+  qbittorrent_url?: string;
+  qbittorrent_username?: string;
+  qbittorrent_password?: string; // or an API key; masked
+  qbittorrent_bar_visible?: boolean | null; // null = true
   backup_enabled: boolean;          // automatic config backups (opt-in)
   backup_frequency: 'daily' | 'weekly' | 'monthly' | string;
   backup_keep: number;              // retain last N backups (1–99)

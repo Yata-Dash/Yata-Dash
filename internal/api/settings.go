@@ -39,6 +39,9 @@ func maskSettings(s models.Settings) models.Settings {
 	if s.JackettAdminPassword != "" {
 		s.JackettAdminPassword = maskedKey
 	}
+	if s.QBittorrentPassword != "" {
+		s.QBittorrentPassword = maskedKey
+	}
 	return s
 }
 
@@ -160,6 +163,7 @@ func patchSettings(d *Deps) http.HandlerFunc {
 				{"qui_url", "qui_api_key", s.QUIAPIKey, prev.QUIURL},
 				{"prowlarr_url", "prowlarr_api_key", s.ProwlarrAPIKey, prev.ProwlarrURL},
 				{"jackett_url", "jackett_admin_password", s.JackettAdminPassword, prev.JackettURL},
+				{"qbittorrent_url", "qbittorrent_password", s.QBittorrentPassword, prev.QBittorrentURL},
 			} {
 				_, sent := present[c.secretKey]
 				typed := sent && c.sent != maskedKey && strings.TrimSpace(c.sent) != ""
@@ -168,7 +172,7 @@ func patchSettings(d *Deps) http.HandlerFunc {
 				}
 			}
 			// A secret left out of the patch counts as the mask ("keep it"),
-			// so moving qui/Prowlarr/Jackett to another host still clears it.
+			// so moving one of these to another host still clears it.
 			secret := func(key, sent, kept, newURL, oldURL string) string {
 				if _, ok := present[key]; !ok {
 					sent = maskedKey
@@ -178,6 +182,7 @@ func patchSettings(d *Deps) http.HandlerFunc {
 			s.QUIAPIKey = secret("qui_api_key", s.QUIAPIKey, prev.QUIAPIKey, s.QUIURL, prev.QUIURL)
 			s.ProwlarrAPIKey = secret("prowlarr_api_key", s.ProwlarrAPIKey, prev.ProwlarrAPIKey, s.ProwlarrURL, prev.ProwlarrURL)
 			s.JackettAdminPassword = secret("jackett_admin_password", s.JackettAdminPassword, prev.JackettAdminPassword, s.JackettURL, prev.JackettURL)
+			s.QBittorrentPassword = secret("qbittorrent_password", s.QBittorrentPassword, prev.QBittorrentPassword, s.QBittorrentURL, prev.QBittorrentURL)
 			return nil
 		})
 		if errors.Is(err, errSettingsOriginMoved) {
@@ -195,18 +200,27 @@ func patchSettings(d *Deps) http.HandlerFunc {
 		}
 		// Debug, not info — auto-save writes on every toggled setting.
 		d.logDebugf("settings: saved")
-		// Anything qui reads changed: bring the qui layers in line now rather
-		// than at the next refresh cycle. That fills a feature just switched
-		// on, and removes what one switched off (or a qui removed) left behind;
-		// a pass already running drops its results and this runs after it.
-		// Async: a settings save must not wait on a qui round-trip.
-		if from := quiConfOf(stored); quiConfOf(ns) != from {
-			quiWork.Add(1)
-			go func() {
-				defer quiWork.Done()
-				settleQUI(d, from)
-			}()
-		}
+		settleTorrentStats(d, stored, ns)
 		jsonOK(w, maskSettings(ns))
 	}
+}
+
+// settleTorrentStats runs after a settings save. When anything the torrent
+// clients are read with changed, the qui layers are brought in line now rather
+// than at the next refresh cycle. That fills a feature just switched on, and
+// removes what one switched off (or a client removed) left behind; a pass
+// already running drops its results and this runs after it.
+// Async: a settings save must not wait on a round-trip to a client.
+func settleTorrentStats(d *Deps, before, after models.Settings) {
+	if from := quiConfOf(before); quiConfOf(after) != from {
+		startSettle(d, from)
+	}
+}
+
+func startSettle(d *Deps, from quiConf) {
+	quiWork.Add(1)
+	go func() {
+		defer quiWork.Done()
+		settleQUI(d, from)
+	}()
 }

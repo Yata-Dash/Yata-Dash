@@ -12,11 +12,13 @@ import (
 )
 
 // logNoisePaths are high-frequency polling endpoints whose request lines would
-// flood the log (the Logs tab polls /api/logs; QUI stats polls every few
-// seconds). Their request tracing is skipped; real errors still log elsewhere.
+// flood the log (the Logs tab polls /api/logs; the torrent client bars poll
+// every few seconds). Their request tracing is skipped; real errors still log
+// elsewhere.
 var logNoisePaths = map[string]bool{
-	"/api/logs":      true,
-	"/api/qui/stats": true,
+	"/api/logs":              true,
+	"/api/qui/stats":         true,
+	"/api/qbittorrent/stats": true,
 }
 
 // requestLogger logs each HTTP request (method, path, status, duration) at

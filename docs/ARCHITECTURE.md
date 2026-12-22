@@ -23,6 +23,7 @@ has learned and recorded).
 | `internal/store` | SQLite: schema, layers, history, logs, auth, alerts. |
 | `internal/config` | Owns `config.json`: in-memory copy behind a mutex, atomic saves, backups. |
 | `internal/notify` | Alert rule engine and notification destinations (generic webhook, Discord, Telegram, Gotify). |
+| `internal/qbittorrent` | Reads a qBittorrent through its Web API, and what trackers' messages about its torrents mean. |
 | `internal/pathways` | Invite-path engine over the community dataset in `defs/pathways/routes.json`. |
 | `internal/models` | Shared structs. No tracker-specific data. |
 | `internal/parse` | Size, duration and number parsing shared by fetch, stats and the API. |
@@ -105,7 +106,7 @@ Each tracker's stats are stored as separate **layers** in `stat_layers`:
 |---|---|
 | `api` | The fetcher, on every successful refresh. Replaced whole each time. |
 | `scrape` | The profile scraper. |
-| `qui` | Seed size, average seed time, and problem and still-need-seeding counts from a linked qui (qBittorrent) instance. |
+| `qui` | Seed size, average seed time, and problem and still-need-seeding counts from the torrent clients Yata reads: qui instances, a qBittorrent, or both added up. |
 | `manual` | Values typed in by the user, seeded from `config.json` at startup. |
 
 `stats.Merged` reads them in priority order, **api → scrape → manual**. The
@@ -219,7 +220,7 @@ views render HTML strings and re-render on state changes.
 - `views/`: grid, table, the filter bar they share, tracker detail, history
   charts, pathways, summary cards.
 - `components/`: the tracker panel (add or edit a tracker), the Settings page
-  and its account section, alerts, targets, qui, the Test modal, logs, tokens,
+  and its account section, alerts, targets, qui and qBittorrent, the Test modal, logs, tokens,
   charts.
 - `utils/`: formatting and parsing (keep `units.ts` in step with
   `internal/parse`), group requirements, pacing, history aggregation.
@@ -234,7 +235,7 @@ views render HTML strings and re-render on state changes.
 | Alerts and weekly digest | `internal/notify`, `api/alerts.go`, `digest.go` | `components/alertsPanel.ts`, `alertsTab.ts` |
 | Pathways (invite routes) | `internal/pathways`, `api/pathways.go` | `views/pathways.ts`, `utils/pins.ts` |
 | Dashboard filters | `api/stats.go` (a disabled tracker's stored stats) | `utils/filters.ts`, `views/filterBar.ts` |
-| qui (qBittorrent) integration | `api/qui.go`, `quiseed.go`, `quiproblems.go`, `quineeds.go` | `components/qui.ts` |
+| Torrent clients: qui, or qBittorrent directly | `api/torrentsources.go`, `qui.go`, `quiseed.go`, `quiproblems.go`, `quineeds.go`, `qbittorrent.go`, `internal/qbittorrent` | `components/qui.ts`, `qbittorrent.ts` |
 | Import from Prowlarr or Jackett | `api/prowlarr.go`, `jackett.go` | Add-tracker modal |
 | Tracker test and type detection | `api/trackertest.go`, `trackerdetect.go` | `components/trackerTest.ts` |
 | Login, 2FA, API tokens | `api/auth.go`, `auth_2fa.go`, `totp.go`, `tokens.go`, `logins.go` | `components/tokensTab.ts` |

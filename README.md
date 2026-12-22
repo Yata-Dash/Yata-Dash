@@ -14,7 +14,7 @@ Yata pulls your stats from each tracker's **API** (and, where the operator permi
 
 ## Why Yata
 
-- **Private by design.** Runs entirely on your own machine/server. The only network requests it ever makes are to *your* trackers with *your* credentials, plus any integrations you explicitly configure (webhooks, qui, Prowlarr). No telemetry, no analytics, no phoning home.
+- **Private by design.** Runs entirely on your own machine/server. The only network requests it ever makes are to *your* trackers with *your* credentials, plus any integrations you explicitly configure (webhooks, qui, qBittorrent, Prowlarr). No telemetry, no analytics, no phoning home.
 - **API first, always.** API data is authoritative. Profile scraping only fills stats the API doesn't provide, and both are merged into ONE stats view per tracker (with an optional per-stat origin dot so you can see where each number came from).
 - **Respect the trackers.** Scraping is rate-limited with a hard 60-minute floor that cannot be lowered. Tracker operators can request stricter limits — or forbid scraping entirely — in their definition file, and those requests always win. There's an API-only mode, and an opt-out list for sites that don't want to be supported at all.
 - **Trackers are data, not code.** Every tracker is a JSON file in `defs/trackers/`. Adding or fixing a tracker never touches the app; tracker staff can own their definition.
@@ -61,7 +61,7 @@ Estimated invite routes from the trackers you have to the one you want, powered 
 
 ### Alerts & notifications
 
-Webhook notifications to Discord, Telegram, Gotify, or any generic JSON endpoint — or just the in-app notification centre. Build rules from conditions (ratio below X, hit & run appears, tracker unreachable, a freeleech/event banner goes up — the banner text is passed through, unregistered torrents in qui), scope them to specific trackers, and set cooldowns. Rules are evaluated on the server every few minutes, so alerts fire even with no browser open. Webhook URLs are hidden in the UI once saved, and the alerts export strips secrets so you can share your setup safely.
+Webhook notifications to Discord, Telegram, Gotify, or any generic JSON endpoint — or just the in-app notification centre. Build rules from conditions (ratio below X, hit & run appears, tracker unreachable, a freeleech/event banner goes up — the banner text is passed through, unregistered torrents in your client), scope them to specific trackers, and set cooldowns. Rules are evaluated on the server every few minutes, so alerts fire even with no browser open. Webhook URLs are hidden in the UI once saved, and the alerts export strips secrets so you can share your setup safely.
 
 ![Alerts](docs/screenshots/settings-alerts.png)
 
@@ -166,7 +166,7 @@ Reaching Yata by a **domain or Tailscale name** (rather than an IP or `localhost
 ## Integrations
 
 - **API** — `/api/summary` for Homepage, Homarr, Uptime Kuma or your own scripts, and `/api/history/series` for Grafana. You choose what each token may use; none can change settings or see credentials. See the **[API reference](docs/API.md)**.
-- **qui** — live qBittorrent stats, seed size for trackers that don't report it, torrents that still need seeding for the time a tracker asks, and per-tracker problem counts (unregistered, tracker down/error) for alert rules. It can also estimate average seed time where a tracker doesn't report it.
+- **qui, or qBittorrent directly** — live stats, seed size for trackers that don't report it, torrents that still need seeding for the time a tracker asks, and per-tracker problem counts (unregistered, tracker down/error) for alert rules. It can also estimate average seed time where a tracker doesn't report it.
 - **Prowlarr / Jackett** — import your indexer list, credentials included, so trackers arrive ready to go. (Prowlarr hides the API keys of some trackers: enter those yourself.)
 - **Webhooks** — Discord, Telegram, Gotify or any JSON endpoint, for alerts and the weekly digest.
 
