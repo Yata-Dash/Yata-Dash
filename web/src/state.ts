@@ -81,6 +81,10 @@ export let clientChanges = 0;
 export let scrapeStatus: ScrapeStatusMap = {};
 
 export let currentView: ViewMode = (localStore.get('u3d-view') as ViewMode) || 'grid';
+const isDashboard = (v: string | null): v is 'grid' | 'table' => v === 'grid' || v === 'table';
+/** Where Dashboard goes: Grid or Detail, whichever was up last. */
+export let dashboardView: 'grid' | 'table' =
+  [localStore.get('u3d-dashboard'), currentView].find(isDashboard) ?? 'grid';
 export let expandedRows = new Set<string>();
 // Detail-table sort persists across reloads (same treatment as the view mode).
 export let sortCol = localStore.get('u3d-sort-col') ?? '';
@@ -99,7 +103,12 @@ export function setAppSettingsAsOf(changes: number, v: AppSettings) {
 }
 export function setTorrentClients(v: TorrentClient[]) { clientChanges++; appSettings.torrent_clients = v; }
 export function setScrapeStatus(v: ScrapeStatusMap) { scrapeStatus = v; }
-export function setCurrentView(v: ViewMode) { currentView = v; }
+/** The view on screen; a reload without an address opens it again. */
+export function setCurrentView(v: ViewMode) {
+  currentView = v;
+  localStore.set('u3d-view', v);
+  if (isDashboard(v)) { dashboardView = v; localStore.set('u3d-dashboard', v); }
+}
 export function toggleExpanded(id: string) {
   if (expandedRows.has(id)) expandedRows.delete(id); else expandedRows.add(id);
 }

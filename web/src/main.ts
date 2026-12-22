@@ -17,7 +17,7 @@ import { renderFilterBar, setFilterRerender } from './views/filterBar';
 import { renderAggCards } from './views/aggCards';
 import { renderQuiBars, refreshQuiStats } from './components/qui';
 import { initClients, loadQUIInstances } from './components/clients';
-import { initAlertsPanel, refreshAlertCount } from './components/alertsPanel';
+import { closeAlertsPanel, initAlertsPanel, refreshAlertCount } from './components/alertsPanel';
 import { toast } from './components/toast';
 import { openColCustomizer, toggleColVisible } from './components/cols';
 import { initTargetsPopover, openTargetsPopover, closeTargetsPopover } from './components/targetsPopover';
@@ -34,7 +34,9 @@ import * as detail from './views/detail';
 import * as historyView from './views/history';
 import * as tableView from './views/table';
 import { initPathways, refreshPinned } from './views/pathways';
-import { localStore, sessionStore } from './utils/storage';
+import { go, NEW_TRACKER, startNav } from './utils/nav';
+import type { Route } from './utils/nav';
+import { sessionStore } from './utils/storage';
 import { newestFetchMs, refreshStamp } from './utils/freshness';
 import { idOf, registerActions } from './utils/actions';
 import { clampToLimits } from './utils/elements';
@@ -58,8 +60,7 @@ let quiTimer:     ReturnType<typeof setInterval> | null = null;
 
 // ── Boot ──────────────────────────────────────────────────────────────────
 window.addEventListener('DOMContentLoaded', async () => {
-  applyView(state.currentView, false);
-  applyRoute();
+  startNav({ resolve: resolveRoute, show: showRoute });
   await boot();
 });
 
@@ -72,9 +73,10 @@ async function boot() {
   maybeShowAuthNudge(); // after settings so the persistent opt-out is honoured
   await loadTrackers();
   initAlertsPanel(); // after trackers: the source filter names them
-  // The first applyView ran before the trackers loaded: a page opened on
-  // History draws it again now that they are here.
-  if (state.currentView === 'history' && !isSettingsRoute()) applyView('history', false);
+  // Until now only the page's frame was up. Grid and Detail are drawn by the
+  // loads themselves.
+  booted = true;
+  if (route.page !== 'view' || !isDashboardView(route.view)) fillPage(true);
   void initPathwaysFeature(); // independent of stats — don't block the refresh
   await refreshAllStats();
   void refreshAlertCount();
@@ -466,7 +468,6 @@ function syncGridFilter() {
 // The grid's own controls (order / show / even heights) re-render through this
 // rather than reaching into app state themselves.
 setGridRerender(renderGridFull);
-detail.setDetailShowView(setView);
 // A change of filter redraws both views, which share it.
 setFilterRerender(() => { renderGridFull(); renderTable(); });
 
@@ -779,66 +780,88 @@ function toggleRow(id: string) {
   renderTable();
 }
 
-// ── View switching ────────────────────────────────────────────────────────
-function applyView(v: ViewMode, rerender: boolean) {
-  // Any view switch exits the tracker-detail drill-down.
-  const detailDiv = document.getElementById('view-detail');
-  if (detailDiv) { detailDiv.style.display = 'none'; detailDiv.innerHTML = ''; }
-  const gridDiv  = document.getElementById('view-grid');
-  const tableDiv = document.getElementById('view-table');
-  const pwDiv    = document.getElementById('view-pathways');
-  const histDiv  = document.getElementById('view-history');
-  const btnGrid  = document.getElementById('btn-grid-view');
-  const btnTable = document.getElementById('btn-table-view');
-  const btnPw    = document.getElementById('btn-pathways-view');
-  const btnHist  = document.getElementById('btn-history-view');
-  const onSettings = isSettingsRoute();
-  if (gridDiv)  gridDiv.style.display  = (!onSettings && v === 'grid')  ? 'block' : 'none';
-  if (tableDiv) tableDiv.style.display = (!onSettings && v === 'table') ? 'block' : 'none';
-  if (pwDiv)    pwDiv.style.display    = (!onSettings && v === 'pathways') ? 'block' : 'none';
-  if (histDiv)  histDiv.style.display  = (!onSettings && v === 'history') ? 'block' : 'none';
-  btnGrid?.classList.toggle('active',  v === 'grid');
-  btnTable?.classList.toggle('active', v === 'table');
-  btnPw?.classList.toggle('active',    v === 'pathways');
-  btnHist?.classList.toggle('active',  v === 'history');
-  if (!onSettings && v === 'history') {
-    historyView.renderHistory(state.trackers);
+// ── Pages ─────────────────────────────────────────────────────────────────
+// Every page has an address (utils/nav.ts), and only its address shows it: to
+// change page, call go().
+const VIEWS: ViewMode[] = ['grid', 'table', 'history', 'pathways'];
+const isDashboardView = (v: ViewMode) => v === 'grid' || v === 'table';
+/** The page on screen. */
+let route: Route = { page: 'start' };
+/** Set once the sign-in, settings and trackers a page is filled from are here. */
+let booted = false;
+/** The backend has no route data (its button stays hidden). */
+let pathwaysOff = false;
+let settingsTab = 'general';
+
+/** The Settings tab to open: a tracker form left open there is still open. */
+const settingsAt = (tab: string): Route =>
+  ({ page: 'settings', tab, form: tab === 'trackers' ? panel.openForm() ?? '' : '' });
+
+function resolveRoute(r: Route): Route {
+  if (r.page === 'start') r = { page: 'view', view: state.currentView };
+  // Pathways, remembered or linked, would be an empty page without route data.
+  if (r.page === 'dashboard' || (r.page === 'view' && r.view === 'pathways' && pathwaysOff)) {
+    return { page: 'view', view: state.dashboardView };
   }
-  // Pins are measured against live stats, which move between visits.
-  if (!onSettings && v === 'pathways') void refreshPinned();
-  if (rerender) { renderGridFull(); renderTable(); renderAggCards(state.trackers, state.statsCache, state.historyData); }
-}
-function setView(v: ViewMode) {
-  state.setCurrentView(v);
-  localStore.set('u3d-view', v);
-  if (isSettingsRoute()) location.hash = '#/'; // leave settings, then show the view
-  applyView(v, true);
+  if (r.page === 'settings' && !r.tab) return settingsAt(settingsTab);
+  return r;
 }
 
+function showRoute(r: Route) {
+  const entering = r.page !== route.page;
+  route = r;
+  // What lies over a page belongs to it.
+  closeTargetsPopover();
+  closeAlertsPanel();
+  if (document.getElementById('col-modal')?.classList.contains('open')) closeColModal();
+
+  const view = r.page === 'view' ? r.view : null;
+  for (const v of VIEWS) {
+    const el = document.getElementById(`view-${v}`);
+    if (el) el.style.display = v === view ? 'block' : 'none';
+    document.getElementById(`btn-${v}-view`)?.classList.toggle('active', v === view);
+  }
+  const settings = document.getElementById('settings-page');
+  if (settings) settings.style.display = r.page === 'settings' ? 'block' : 'none';
+  if (r.page !== 'tracker') detail.hideTrackerDetail();
+  if (r.page !== 'settings') logsTab.stopLogsAuto(); // don't poll logs off the settings page
+  if (view) state.setCurrentView(view);
+  if (booted) fillPage(entering);
+}
+
+/** Draws the page on screen from what is loaded. */
+function fillPage(entering: boolean) {
+  if (route.page === 'tracker') detail.openTrackerDetail(route.id);
+  else if (route.page === 'settings') fillSettings(route.tab, route.form, entering);
+  else if (route.page === 'view') {
+    if (route.view === 'history') historyView.renderHistory(state.trackers);
+    // Pins are measured against live stats, which move between visits.
+    else if (route.view === 'pathways') void refreshPinned();
+    else {
+      renderGridFull();
+      renderTable();
+      renderAggCards(state.trackers, state.statsCache, state.historyData);
+    }
+  }
+}
+
+function fillSettings(tab: string, form: string, entering: boolean) {
+  if (entering) void initSettingsPage();
+  switchSettingsTab(tab);
+  if (tab !== 'trackers' || panel.openForm() === (form || null)) return;
+  if (form === NEW_TRACKER || state.trackers.some(t => t.id === form)) drawForm(form);
+  // Since deleted. With no trackers at all they may only have failed to load.
+  else if (form && settingsTrackers.length) go({ page: 'settings', tab, form: '' }, 'replace');
+  else panel.hidePanel();
+}
 
 /** Pathways: show the view button only when the backend has route data. */
 async function initPathwaysFeature() {
-  const available = await initPathways();
-  // A persisted 'pathways' view with the feature off would show an empty
-  // page — fall back to the grid in that case.
-  if (!available && state.currentView === 'pathways') setView('grid');
+  pathwaysOff = !(await initPathways());
+  if (pathwaysOff && route.page === 'view' && route.view === 'pathways') go({ page: 'dashboard' }, 'replace');
 }
 
-// ── Settings page routing (#/settings ↔ dashboard, no router lib) ─────────
-function isSettingsRoute(): boolean {
-  return location.hash.startsWith('#/settings');
-}
-
-function applyRoute() {
-  const onSettings = isSettingsRoute();
-  const sp = document.getElementById('settings-page');
-  if (sp) sp.style.display = onSettings ? 'block' : 'none';
-  applyView(state.currentView, false); // hides both dashboard views on settings
-  if (onSettings) void initSettingsPage();
-  else logsTab.stopLogsAuto(); // don't poll logs off the settings page
-}
-window.addEventListener('hashchange', applyRoute);
-
+// ── Settings page ─────────────────────────────────────────────────────────
 /** Populate the settings page form + trackers tab from fresh settings. */
 async function initSettingsPage() {
   await loadSettings();
@@ -863,6 +886,7 @@ const SETTINGS_TAB_INFO: Record<string, { title: string; lede: string }> = {
 
 /** Switch the active settings tab (sidebar) and panel. */
 function switchSettingsTab(tab: string) {
+  settingsTab = tab;
   document.querySelectorAll<HTMLElement>('.settings-tab').forEach(b =>
     b.classList.toggle('active', b.dataset['tab'] === tab));
   const info = SETTINGS_TAB_INFO[tab];
@@ -905,17 +929,11 @@ async function importConfigFile(input: HTMLInputElement) {
     void drawBars();
     renderGridFull();
     renderTable();
-    if (isSettingsRoute()) await initSettingsPage();
+    if (route.page === 'settings') await initSettingsPage();
   } else {
     const entry = data?.opt_out;
     toast(entry ? importOptOutMessage(entry) : `Import failed: ${errLabel((data as any)?.error ?? 'invalid config')}`, 'error');
   }
-}
-
-/** Navigate to Settings → Trackers (used by dashboard Edit / Add buttons). */
-function gotoSettingsTrackers() {
-  if (!isSettingsRoute()) { location.hash = '#/settings'; applyRoute(); }
-  switchSettingsTab('trackers');
 }
 
 // ── Refresh scheduling ────────────────────────────────────────────────────
@@ -1006,10 +1024,9 @@ const isEnter = (e: Event) => (e as KeyboardEvent).key === 'Enter';
 const panelDeps = () => ({ loadTrackers, refreshSingle, loadScrapeStatus, loadTestStatus: trackersTab.loadTestStatus, toast });
 registerActions('click', {
   // The dashboard
-  setView: el => setView(idOf(el) as ViewMode),
+  setView: el => go({ page: 'view', view: idOf(el) as ViewMode }),
   dismissAuthNudge: () => dismissAuthNudge(),
   dontWarnLogin: () => dontWarnLogin(),
-  switchSettingsTab: el => { setTimeout(() => switchSettingsTab(idOf(el)), 50); },
   openAddModal: () => openAddModal(),
   openColCustomizer: () => openColCustomizer(colPrefs),
   toggleColVisible: el => toggleColVisible(idOf(el), el, colPrefs),
@@ -1017,7 +1034,7 @@ registerActions('click', {
   closeColModal: () => closeColModal(),
   openEditModal: el => openEditModal(idOf(el)),
   openTargetsPopover: el => openTargetsPopover(idOf(el), el),
-  openTrackerDetail: el => detail.openTrackerDetail(idOf(el)),
+  openTrackerDetail: el => go({ page: 'tracker', id: idOf(el) }),
   refreshSingle: el => { void refreshSingle(idOf(el)); },
   recordTrackerLogin: el => { void recordTrackerLogin(idOf(el), { clear: el.hasAttribute('data-clear') }); },
   scrapeProfile: el => { void scrapeProfile(idOf(el)); },
@@ -1055,9 +1072,8 @@ registerActions('click', {
   openDetailFromPanel: () => {
     const id = (document.getElementById('modal-tracker-id') as HTMLInputElement | null)?.value;
     if (!id) return;
-    panel.closeModal();
-    location.hash = '#/';
-    setTimeout(() => detail.openTrackerDetail(id), 80);
+    go({ page: 'tracker', id });
+    panel.hidePanel();
   },
   // Settings → Integrations, Alerts, Logs and Account
   createApiTokenFromSettings: () => { void tokensTab.createApiToken(); },
@@ -1104,16 +1120,16 @@ document.addEventListener('DOMContentLoaded', () => {
     scheduleRefresh();
     await fullRefreshCycle(true); // the Refresh button: contact every tracker now
   });
-  // Gear button → full settings page (hash route, not a modal)
+  // Gear button → full settings page, on the tab last open
   document.getElementById('settings-btn')?.addEventListener('click', () => {
-    if (!isSettingsRoute()) { location.hash = '#/settings'; applyRoute(); }
+    if (route.page !== 'settings') go({ page: 'settings', tab: '', form: '' });
   });
   // Eye button → quick privacy (username blur) toggle, persisted
   document.getElementById('privacy-btn')?.addEventListener('click', () => { void togglePrivacyQuick(); });
 
   // Settings sidebar tabs
   document.querySelectorAll<HTMLElement>('.settings-tab').forEach(b =>
-    b.addEventListener('click', () => switchSettingsTab(b.dataset['tab'] ?? 'general')));
+    b.addEventListener('click', () => go(settingsAt(b.dataset['tab'] ?? 'general'))));
 
   // Main settings tabs save automatically on modify (qui-style) — only
   // editor-style tabs (Trackers, Alerts) keep explicit actions.
@@ -1132,7 +1148,7 @@ document.addEventListener('DOMContentLoaded', () => {
   wireOverlayClose(document.getElementById('col-modal'), closeColModal);
 
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { panel.closeModal(); closeColModal(); closeTargetsPopover(); }
+    if (e.key === 'Escape') { panel.escapeForm(); closeColModal(); closeTargetsPopover(); }
   });
 
   // Re-render sparklines whenever a theme is applied so they pick up the new CSS variable values
@@ -1254,16 +1270,18 @@ const editDeps = () => ({
   renderAggCards: () => renderAggCards(state.trackers, state.statsCache, state.historyData),
 });
 
-// Edit/Add open the inline panel on the Settings → Trackers tab; navigate
-// there first when invoked from the dashboard.
-function openEditModal(id: string) {
-  gotoSettingsTrackers();
-  panel.openEditModal(id, state.trackers, state.statsCache, state.appSettings, editDeps());
+// Edit/Add open the inline panel on the Settings → Trackers tab.
+function drawForm(form: string) {
+  if (form === NEW_TRACKER) void panel.openAddModal(panelDeps());
+  else panel.openEditModal(form, state.trackers, state.statsCache, state.appSettings, editDeps());
 }
-function openAddModal() {
-  gotoSettingsTrackers();
-  void panel.openAddModal(panelDeps());
+function openForm(form: string) {
+  const left = panel.openForm() === form;
+  go({ page: 'settings', tab: 'trackers', form });
+  if (left) drawForm(form); // asked for again: start it afresh
 }
+const openEditModal = (id: string) => openForm(id);
+const openAddModal = () => openForm(NEW_TRACKER);
 // Reload Definitions is a FULL refresh: fresh def_approval (settings table),
 // a fresh import-picker opt-out cache and list of definition problems, and
 // fresh group defs — all derive from the def files that were just reloaded,

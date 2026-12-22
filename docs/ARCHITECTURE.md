@@ -236,6 +236,9 @@ views render HTML strings and re-render on state changes.
 - `main.ts`: boot (settings → trackers → stats → scrape status → render) and
   the 5-minute UI refresh. **Stale-data rule:** cached stats are merged, never
   blanked, so a failed refresh keeps showing the last good values.
+- `utils/nav.ts`: every page's address (`#/grid`, `#/tracker/<id>`,
+  `#/settings/alerts`). Only an address shows a page, so to change page call
+  `go()`; `main.ts` (`showRoute`) draws it.
 - `api.ts`, `types.ts`, `state.ts`: API calls, response types, shared state.
 - `views/`: grid, table, the filter bar they share, tracker detail, history
   charts, pathways, summary cards.

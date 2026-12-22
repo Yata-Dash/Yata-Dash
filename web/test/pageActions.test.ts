@@ -105,6 +105,7 @@ test("a column's switch in Customize columns shows or hides it", async () => {
 
 test("Detail's buttons refresh, record a login, and go back", async () => {
   const detail = () => document.getElementById('view-detail')!;
+  click(document.querySelector('[data-click="setView"][data-id="grid"]'));
   await until(() => document.querySelector('[data-click="openTrackerDetail"][data-id="t1"]') !== null, 'the tracker name');
   click(document.querySelector('[data-click="openTrackerDetail"][data-id="t1"]'));
   await until(() => detail().querySelector('[data-click="closeTrackerDetail"]') !== null, 'the Detail page');
@@ -114,9 +115,8 @@ test("Detail's buttons refresh, record a login, and go back", async () => {
   click(detail().querySelector('[data-click="recordTrackerLogin"]:not([data-clear])'));
   await until(() => posts().includes('/api/trackers/t1/logged-in'), 'the recorded login');
   click(detail().querySelector('[data-click="closeTrackerDetail"]'));
-  assert.equal(detail().style.display, 'none');
-  const shown = ['view-grid', 'view-table'].filter(id => document.getElementById(id)!.style.display !== 'none');
-  assert.equal(shown.length, 1, 'Back shows the dashboard view last chosen');
+  await until(() => detail().style.display === 'none', 'the page to close');
+  assert.notEqual(document.getElementById('view-grid')!.style.display, 'none', 'Back shows the view it was opened from');
 });
 
 test("a Detail chart's button opens it in History", async () => {
