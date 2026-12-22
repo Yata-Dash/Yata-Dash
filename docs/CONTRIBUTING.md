@@ -101,7 +101,8 @@ feature → dev, one focused change per PR, squash-merged.
 dev → main is a promotion of code that has already been reviewed. Releases are
 date-stamped (`Beta-YYYYMMDD`), cut from main by the release workflow, and
 their notes come from `CHANGELOG.md` — so add a line under *Unreleased* with
-your change. Keep it to what a user would notice. A release needs its own
+your change. Keep it to what a user would notice, and end it with
+`Thanks @your-github-name`, so the release notes credit you. A release needs its own
 `## [Beta-YYYYMMDD]` section (rename *Unreleased* when bumping the version);
 packaging fails without one.
 
