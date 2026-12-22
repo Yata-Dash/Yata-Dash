@@ -1,10 +1,8 @@
 package api
 
 import (
-	"encoding/json"
 	"fmt"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/Yata-Dash/Yata-Dash/internal/models"
@@ -86,20 +84,20 @@ func watchClients(d *Deps) {
 	}
 }
 
-// clientStates asks each torrent client that is set up whether it can be read.
+// clientStates asks each torrent client that is switched on whether it can be
+// read.
 func clientStates(d *Deps, set models.Settings) []clientState {
 	var out []clientState
-	// Its address is filled in from the start, so that alone says nothing.
-	if set.QUIURL != "" && (set.QUIAPIKey != "" || len(set.QUIEnabledInstances) > 0) {
-		out = quiStates(set)
-	}
-	for _, k := range directKinds {
-		client := d.direct.client(k, set)
-		if client == nil {
+	for _, c := range set.TorrentClients {
+		if !c.Enabled {
 			continue
 		}
-		s := clientState{id: k.id, name: k.name}
-		if _, err := client.Bar(); err != nil {
+		if c.Kind == models.ClientQUI {
+			out = append(out, quiStates(c)...)
+			continue
+		}
+		s := clientState{id: c.ID, name: c.Name}
+		if _, err := d.direct.client(c).Bar(); err != nil {
 			s.problem, s.refused = clientProblem(torrentclient.Code(err))
 		}
 		out = append(out, s)
@@ -107,28 +105,21 @@ func clientStates(d *Deps, set models.Settings) []clientState {
 	return out
 }
 
-func quiStates(set models.Settings) []clientState {
-	qui := clientState{id: "qui", name: "qui"}
-	var instances []struct {
-		ID        int    `json:"id"`
-		Name      string `json:"name"`
-		Connected bool   `json:"connected"`
-		Active    *bool  `json:"isActive"` // false: switched off in qui
-	}
-	body, _, err := quiFetch(strings.TrimRight(set.QUIURL, "/")+"/api/instances", set.QUIAPIKey)
+// quiStates are those of a qui and of each of its instances that is read.
+func quiStates(c models.TorrentClient) []clientState {
+	qui := clientState{id: c.ID, name: c.Name}
+	instances, err := quiInstances(c.URL, c.Password)
 	if err != nil {
-		qui.problem, qui.refused = clientProblem(err.Error())
-	} else if json.Unmarshal(body, &instances) != nil {
-		qui.problem, qui.refused = clientProblem("bad_reply")
+		qui.problem, qui.refused = clientProblem(torrentclient.Code(err))
 	}
 	out := []clientState{qui}
-	for _, id := range set.QUIEnabledInstances {
-		s := clientState{id: quiSourceID(id), unknown: qui.problem != ""}
+	for _, id := range c.Instances {
+		s := clientState{id: instanceSource(c.ID, id), unknown: qui.problem != ""}
 		for _, in := range instances {
 			if in.ID != id {
 				continue
 			}
-			s.name = in.Name + " (in qui)"
+			s.name = fmt.Sprintf("%s (in %s)", in.Name, c.Name)
 			if !in.Connected {
 				s.problem = "qui can\u2019t connect to it. Is qBittorrent running?"
 			}

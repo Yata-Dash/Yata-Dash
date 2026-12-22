@@ -15,8 +15,8 @@ import { modalFocusFor } from './utils/dialog';
 import { gridFilterStale, renderGrid, renderCard, setGridRerender } from './views/grid';
 import { renderFilterBar, setFilterRerender } from './views/filterBar';
 import { renderAggCards } from './views/aggCards';
-import { renderQuiBars, refreshQuiStats, renderQUIInstanceChecklist } from './components/qui';
-import { initDirectClients } from './components/directClients';
+import { renderQuiBars, refreshQuiStats } from './components/qui';
+import { initClients, loadQUIInstances } from './components/clients';
 import { initAlertsPanel, refreshAlertCount } from './components/alertsPanel';
 import { toast } from './components/toast';
 import { openColCustomizer, toggleColVisible } from './components/cols';
@@ -38,7 +38,7 @@ import { localStore, sessionStore } from './utils/storage';
 import { newestFetchMs, refreshStamp } from './utils/freshness';
 import { idOf, registerActions } from './utils/actions';
 import { clampToLimits } from './utils/elements';
-import type { BarSwitch, ColPref, HistoryPoint, ScrapeBlocked, Tracker, TrackerStatsResponse, ViewMode } from './types';
+import type { ColPref, HistoryPoint, ScrapeBlocked, Tracker, TrackerStatsResponse, ViewMode } from './types';
 
 // ── Column prefs (persisted) ──────────────────────────────────────────────
 let colPrefs: ColPref[] = loadColPrefs();
@@ -84,8 +84,7 @@ async function boot() {
   // booted straight into that view, redraw now that the groups have arrived.
   historyView.redrawHistory();
   await loadQUIInstances();
-  renderQuiBars(state.appSettings, state.quiInstancesMeta);
-  await refreshQui();
+  await drawBars();
   scheduleRefresh();
   scheduleQuiRefresh();
   scrapeWhatIsAllowed();
@@ -257,11 +256,11 @@ let settingsAsked = 0, settingsShown = 0;
 /** False when they couldn't be read. An answer that a later one has overtaken
  *  is dropped: it may lack what was saved in between. */
 async function loadSettings(): Promise<boolean> {
-  const turn = ++settingsAsked;
+  const turn = ++settingsAsked, changes = state.clientChanges;
   const { ok, data } = await api.fetchSettings();
   if (ok && turn > settingsShown) {
     settingsShown = turn;
-    state.setAppSettings(data);
+    state.setAppSettingsAsOf(changes, data);
     applyPrivateMode(data.private_mode ?? false);
     api.applyTheme(data.theme ?? '');
     updateScrapeAlert();
@@ -902,6 +901,8 @@ async function importConfigFile(input: HTMLInputElement) {
     await loadTrackers();
     // The whole cycle: a superseded poll skips its follow-ups, so this one must do them.
     await fullRefreshCycle(true); // fresh config: contact every tracker now
+    await loadQUIInstances();
+    void drawBars();
     renderGridFull();
     renderTable();
     if (isSettingsRoute()) await initSettingsPage();
@@ -915,32 +916,6 @@ async function importConfigFile(input: HTMLInputElement) {
 function gotoSettingsTrackers() {
   if (!isSettingsRoute()) { location.hash = '#/settings'; applyRoute(); }
   switchSettingsTab('trackers');
-}
-
-// ── QUI settings form helpers ─────────────────────────────────────────────
-/** Read the url/key currently TYPED in the QUI form (may be unsaved). */
-function quiFormOverride(): { url?: string; key?: string } {
-  const url = (document.getElementById('s-qui-url') as HTMLInputElement | null)?.value.trim();
-  const key = (document.getElementById('s-qui-key') as HTMLInputElement | null)?.value.trim();
-  return { ...(url ? { url } : {}), ...(key ? { key } : {}) };
-}
-
-/** "Reload" button — tests the credentials currently in the form. */
-async function loadQuiInstancesForSettings() {
-  const btn = document.getElementById('s-qui-refresh-btn') as HTMLButtonElement | null;
-  if (btn) btn.disabled = true;
-  const res = await renderQUIInstanceChecklist(state.appSettings, quiFormOverride());
-  if (btn) btn.disabled = false;
-  if (!res.ok) toast(`Could not reach QUI — ${errLabel(res.error ?? 'connection_error')}`, 'error');
-}
-
-/** Debounced silent reload while typing in the QUI url/key fields. */
-let quiInstLoadTimer: ReturnType<typeof setTimeout> | null = null;
-function scheduleQuiInstanceLoad() {
-  if (quiInstLoadTimer) clearTimeout(quiInstLoadTimer);
-  quiInstLoadTimer = setTimeout(() => {
-    void renderQUIInstanceChecklist(state.appSettings, quiFormOverride());
-  }, 700);
 }
 
 // ── Refresh scheduling ────────────────────────────────────────────────────
@@ -1017,10 +992,10 @@ function rescheduleTimers() {
   scheduleQuiRefresh();
 }
 
-async function loadQUIInstances() {
-  if (!state.appSettings.qui_url?.trim()) return;
-  const { ok, data } = await api.fetchQUIInstances();
-  if (ok && Array.isArray(data)) state.setQUIInstancesMeta(data);
+/** Redraw the torrent clients' bars, and read them. */
+function drawBars(): Promise<void> {
+  renderQuiBars(state.appSettings, state.quiInstances);
+  return refreshQui();
 }
 
 // ── Actions (utils/actions.ts) ────────────────────────────────────────────────
@@ -1085,7 +1060,6 @@ registerActions('click', {
     setTimeout(() => detail.openTrackerDetail(id), 80);
   },
   // Settings → Integrations, Alerts, Logs and Account
-  loadQuiInstancesForSettings: () => { void loadQuiInstancesForSettings(); },
   createApiTokenFromSettings: () => { void tokensTab.createApiToken(); },
   exportAlerts: () => alertsTab.exportAlerts(),
   toggleLogPause: () => logsTab.toggleLogPause(),
@@ -1100,7 +1074,6 @@ registerActions('input', {
   onAddTrackerFilter: () => panel.onAddTrackerFilter(),
   modalValidateInterval: () => { panel.modalValidateInterval(); },
   modalOnMaxScrapesChange: () => panel.modalOnMaxScrapesChange(),
-  scheduleQuiInstanceLoad: () => scheduleQuiInstanceLoad(),
   filterLogs: () => logsTab.filterLogs(),
 });
 registerActions('change', {
@@ -1113,11 +1086,7 @@ registerActions('change', {
   modalOnAutoIntervalChange: () => panel.modalOnAutoIntervalChange(),
   setLoginWarnVisible: el => { void setLoginWarnVisible((el as HTMLInputElement).checked); },
 });
-initDirectClients({
-  toast, loadSettings,
-  patchSettings: changes => settingsPage.patchSettingsNow(changes),
-  refreshBars: () => { renderQuiBars(state.appSettings, state.quiInstancesMeta); void refreshQui(); },
-});
+initClients({ toast, loadSettings, refreshBars: () => { void drawBars(); } });
 registerActions('keydown', {
   createApiTokenOnEnter: (_el, e) => { if (isEnter(e)) { e.preventDefault(); void tokensTab.createApiToken(); } },
   addAllowedHostOnEnter: (_el, e) => { if (isEnter(e)) { e.preventDefault(); void settingsPage.addAllowedHost(); } },
@@ -1267,16 +1236,11 @@ function drawCard(t: Tracker) {
 
 // ── Settings / tracker-panel dependency bundles ───────────────────────────
 const settingsDeps = () => ({
-  loadSettings, loadQUIInstances,
-  renderQuiBarsWrapper: () => { renderQuiBars(state.appSettings, state.quiInstancesMeta); },
-  refreshQuiStatsWrapper: () => refreshQui(),
-  renderQUIInstanceChecklist: async () => { await renderQUIInstanceChecklist(state.appSettings, quiFormOverride()); },
+  loadSettings, drawBars,
   renderTable,
   renderGrid: () => renderGridFull(),
-  applyQuiInstances: (ids: number[]) => { state.appSettings.qui_enabled_instances = ids; renderQuiBars(state.appSettings, state.quiInstancesMeta); void refreshQui(); },
   applyFavicon: (on: boolean) => { state.appSettings.show_favicons = on; renderTable(); renderGridFull(); },
   applyNameMode: (mode: string) => { state.appSettings.tracker_name_mode = mode; renderTable(); renderGridFull(); },
-  applyBarVisible: (key: BarSwitch, on: boolean) => { state.appSettings[key] = on; renderQuiBars(state.appSettings, state.quiInstancesMeta); void refreshQui(); },
   applyStatSources: (on: boolean) => { state.appSettings.show_stat_sources = on; renderTable(); renderGridFull(); },
   rescheduleTimers,
   toast,

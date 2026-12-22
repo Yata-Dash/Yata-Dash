@@ -2227,6 +2227,7 @@ button.ms-option{font-family:inherit;line-height:inherit;width:100%;text-align:l
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 .set-card-meta { font-size: 11px; color: var(--text3); white-space: nowrap; }
+.set-card-meta:empty { display: none; }
 /* The scope line is the first thing to give up room when a card gets narrow —
    the name and the actions both matter more. */
 .set-card-head { flex-wrap: wrap; row-gap: 4px; }

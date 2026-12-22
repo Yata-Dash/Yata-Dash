@@ -210,7 +210,8 @@ func main() {
 	// demo has no reachable qui, so the bar shows its "not reachable" state at
 	// runtime; the screenshot harness injects synthetic healthy values for the
 	// capture (like the rest of the credential-less demo). Harmless otherwise.
-	cfg.Settings.QUIEnabledInstances = []int{1}
+	cfg.Settings.TorrentClients = []models.TorrentClient{{ID: "demoqui", Kind: models.ClientQUI, Name: "qui",
+		URL: "http://localhost:7476", Instances: []int{1}, Enabled: true, Bar: true}}
 	for _, dm := range demos {
 		cfg.Trackers = append(cfg.Trackers, dm.t)
 	}

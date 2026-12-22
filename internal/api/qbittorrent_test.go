@@ -1,7 +1,6 @@
 package api
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -21,9 +20,7 @@ func directDeps(t *testing.T, qb *qbittest.Server) *Deps {
 	t.Helper()
 	d := needDeps(t, newTorrentQUI(t))
 	setStored(t, d, func(s *models.Settings) {
-		def := models.DefaultSettings()
-		s.QUIURL, s.QUIEnabledInstances = def.QUIURL, def.QUIEnabledInstances // as they are for someone without qui
-		s.QBittorrentURL, s.QBittorrentUsername, s.QBittorrentPassword = qb.URL, qb.User, qb.Pass
+		s.TorrentClients = []models.TorrentClient{qbAt(qb.URL, qb.User, qb.Pass)}
 		s.QUISeedTimeEstimate = true
 	})
 	return d
@@ -115,7 +112,7 @@ func TestQBittorrentThatCannotListTrackers(t *testing.T) {
 	d := directDeps(t, qb)
 	wantLayer(t, d, "t1", map[string]string{"qui_errored": "1", "seed_size": "2.00 GiB",
 		"avg_seed_time": fmt.Sprint(10 * daySeconds), "qui_seed_needed": "0", "qui_seed_stopped": "0"})
-	if bar := directBar(t, d); bar["unregistered"] != nil {
+	if bar := barOf(t, d, "qbittorrent"); bar["unregistered"] != nil {
 		t.Errorf("bar: unregistered = %v, want nothing", bar["unregistered"])
 	}
 }
@@ -138,7 +135,7 @@ func TestQBittorrentBesideQUI(t *testing.T) {
 	q.instances["1"] = []seedTorrent{{Hash: "a", Added: 1_600_000_000, Tracker: "https://tracker.alpha.example/announce", State: "uploading", Progress: 1, Size: 4 * gib}}
 	qb.Torrents = manyTorrents()[:5] // "a" too, added at another time: the same torrent, in two clients
 	d := directDeps(t, qb)
-	setStored(t, d, func(s *models.Settings) { s.QUIURL, s.QUIEnabledInstances = q.URL, []int{1} })
+	setStored(t, d, withClient(quiAt(q.URL, "", 1)))
 	wantSeedSizes(t, d, map[string]string{"t1": "7.00 GiB"})
 	if n := storedCount(t, d, "qui_unregistered"); n != "1" {
 		t.Errorf("unregistered = %s, want 1", n)
@@ -161,7 +158,7 @@ func TestQBittorrentThatQUIManagesCountsOnce(t *testing.T) {
 		q.instances["1"] = append(q.instances["1"], st)
 	}
 	d := directDeps(t, qb)
-	setStored(t, d, func(s *models.Settings) { s.QUIURL, s.QUIEnabledInstances = q.URL, []int{1} })
+	setStored(t, d, withClient(quiAt(q.URL, "", 1)))
 	wantSeedSizes(t, d, map[string]string{"t1": "3.00 GiB"})
 	// One added and one removed between the two reads changes nothing.
 	qb.Set(func(s *qbittest.Server) {
@@ -182,10 +179,12 @@ func TestQBittorrentBesideAnUnreadQUI(t *testing.T) {
 	qb.Torrents = manyTorrents()[4:5] // unregistered
 	q.instances["1"] = []seedTorrent{{Hash: "e", Added: 1_700_000_000, Tracker: "https://tracker.alpha.example/announce", State: "uploading", Progress: 1, Size: gib}}
 	for i := range quiPageSize {
-		q.instances["1"] = append(q.instances["1"], seedTorrent{Hash: fmt.Sprint("more", i), Tracker: "https://tracker.beta.example/announce", State: "uploading", Progress: 1})
+		more := seeded(fmt.Sprint("more", i), "beta", "uploading", "")
+		qb.Torrents = append(qb.Torrents, more)
+		q.instances["1"] = append(q.instances["1"], seedTorrent{Hash: fmt.Sprint("more", i), Added: 1_700_000_000, Tracker: "https://tracker.beta.example/announce", State: "uploading", Progress: 1})
 	}
 	d := directDeps(t, qb)
-	setStored(t, d, func(s *models.Settings) { s.QUIURL, s.QUIEnabledInstances = q.URL, []int{1} })
+	setStored(t, d, withClient(quiAt(q.URL, "", 1)))
 	for _, failPage := range []string{"", "1"} {
 		q.failPage = failPage
 		refreshQUI(d)
@@ -211,6 +210,8 @@ func TestSameClient(t *testing.T) {
 		{"some added or removed in between", at(1, "abcd"), at(1, "bcdefg"), true},
 		{"the same torrents, added at other times", at(1, "abc"), at(2, "abc"), false},
 		{"a few moved over with their times", at(1, "abcde"), at(1, "abxyz"), false},
+		{"a copy that went its own way", at(1, "abx"), at(1, "abcde"), false},
+		{"and the other way round", at(1, "abcde"), at(1, "abx"), false},
 		{"nothing in one", at(1, "abc"), nil, false},
 		{"nothing in either", nil, nil, false},
 	} {
@@ -229,24 +230,22 @@ func storedCount(t *testing.T, d *Deps, field string) string {
 	return fmt.Sprint(layer[field].Value)
 }
 
-// An address is filled in for qui from the start. Where qBittorrent is read
-// directly, that alone doesn't make a qui: one that isn't there would leave
-// every count unread.
 func TestWhichClientsAreRead(t *testing.T) {
 	d := testDeps(t)
+	qui, qb, dl := quiAt("http://qui.invalid", "k", 2, 5), qbAt("http://qb.invalid", "", ""), delugeAt("http://dl.invalid", "")
+	off, noBar, second := qb, dl, quiAt("http://vps.invalid", "k2")
+	off.Enabled, noBar.Bar, second.ID = false, false, "vps"
 	for _, tc := range []struct {
 		name string
 		set  models.Settings
 		want string
 	}{
-		{"nothing set up", models.Settings{}, ""},
-		{"a fresh install", models.DefaultSettings(), "qui/1"},
-		{"qui", models.Settings{QUIURL: "http://qui.invalid", QUIAPIKey: "k", QUIEnabledInstances: []int{2, 5}}, "qui/2 qui/5"},
-		{"qBittorrent", models.Settings{QUIURL: "http://localhost:7476", QBittorrentURL: "http://qb.invalid"}, "qbittorrent"},
-		{"Deluge", models.Settings{QUIURL: "http://localhost:7476", DelugeURL: "http://dl.invalid"}, "deluge"},
-		{"qBittorrent and Deluge", models.Settings{QBittorrentURL: "http://qb.invalid", DelugeURL: "http://dl.invalid"}, "qbittorrent deluge"},
-		{"both, with a key", models.Settings{QUIURL: "http://qui.invalid", QUIAPIKey: "k", QBittorrentURL: "http://qb.invalid"}, "qui/1 qbittorrent"},
-		{"both, with an instance", models.Settings{QUIURL: "http://qui.invalid", QUIEnabledInstances: []int{3}, QBittorrentURL: "http://qb.invalid"}, "qui/3 qbittorrent"},
+		{"a fresh install", models.DefaultSettings(), ""},
+		{"qui", models.Settings{TorrentClients: []models.TorrentClient{qui}}, "qui/2 qui/5"},
+		{"one of each", models.Settings{TorrentClients: []models.TorrentClient{qb, qui, dl}}, "qbittorrent qui/2 qui/5 deluge"},
+		{"two quis", models.Settings{TorrentClients: []models.TorrentClient{qui, second}}, "qui/2 qui/5 vps/1"},
+		{"one switched off", models.Settings{TorrentClients: []models.TorrentClient{off, dl}}, "deluge"},
+		{"one without its bar", models.Settings{TorrentClients: []models.TorrentClient{noBar}}, "deluge"},
 	} {
 		var got []string
 		for _, s := range torrentSources(d, tc.set) {
@@ -260,26 +259,6 @@ func TestWhichClientsAreRead(t *testing.T) {
 
 // ── The bar ─────────────────────────────────────────────────────────────────
 
-func directBar(t *testing.T, d *Deps) map[string]any { t.Helper(); return barOf(t, d, "qbittorrent") }
-
-func barOf(t *testing.T, d *Deps, id string) map[string]any {
-	t.Helper()
-	w := httptest.NewRecorder()
-	for _, k := range directKinds {
-		if k.id == id {
-			directStats(d, k)(w, httptest.NewRequest("GET", "/api/"+id+"/stats", nil))
-		}
-	}
-	if w.Code != http.StatusOK {
-		t.Fatalf("status %d", w.Code)
-	}
-	var out map[string]any
-	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
-		t.Fatal(err)
-	}
-	return out
-}
-
 func TestQBittorrentBar(t *testing.T) {
 	qb := qbittest.New(t)
 	qb.Torrents = manyTorrents()
@@ -289,20 +268,20 @@ func TestQBittorrentBar(t *testing.T) {
 		"up_rate_limit": 0.0, "use_alt_speed_limits": false, "free_space_on_disk": float64(7 * gib), "global_ratio": "2.50",
 		"seeding": 7.0, "downloading": 1.0, "paused": 1.0, "errors": 1.0, "checking": 0.0, "queued": 0.0, "total_torrents": 10.0,
 		"total_size": float64(9 * gib), "unregistered": nil, "need_seeding": nil}
-	if got := directBar(t, d); !reflect.DeepEqual(got, want) {
+	if got := barOf(t, d, "qbittorrent"); !reflect.DeepEqual(got, want) {
 		t.Errorf("before a refresh:\ngot  %v\nwant %v", got, want)
 	}
 
 	refreshQUI(d)
 	want["unregistered"] = 2.0 // the one on a tracker that isn't here too
 	want["need_seeding"] = bar(2, 1, map[string]any{"name": "alpha", "total": 2.0, "stopped": 1.0})
-	if got := directBar(t, d); !reflect.DeepEqual(got, want) {
+	if got := barOf(t, d, "qbittorrent"); !reflect.DeepEqual(got, want) {
 		t.Errorf("after one:\ngot  %v\nwant %v", got, want)
 	}
 
 	setStored(t, d, func(s *models.Settings) { s.QUIAlertsEnabled = false })
 	want["unregistered"], want["need_seeding"] = nil, nil
-	if got := directBar(t, d); !reflect.DeepEqual(got, want) {
+	if got := barOf(t, d, "qbittorrent"); !reflect.DeepEqual(got, want) {
 		t.Errorf("with the counts off:\ngot  %v\nwant %v", got, want)
 	}
 }
@@ -320,7 +299,7 @@ func TestQBittorrentsRefusalIsRemembered(t *testing.T) {
 	qb.Set(func(s *qbittest.Server) { s.Pass = "another-made-up-one" })
 	qb.Restart()
 	for range 10 {
-		if e := directBar(t, d)["error"]; e != "login_refused" {
+		if e := barOf(t, d, "qbittorrent")["error"]; e != "login_refused" {
 			t.Fatalf("error = %v, want login_refused", e)
 		}
 		refreshQUI(d)
@@ -328,15 +307,15 @@ func TestQBittorrentsRefusalIsRemembered(t *testing.T) {
 	if n := qb.Logins(); n != 2 {
 		t.Errorf("%d logins, want 2: the first, and one refused", n)
 	}
-	setStored(t, d, func(s *models.Settings) { s.QBittorrentPassword = "another-made-up-one" })
-	if e := directBar(t, d)["error"]; e != nil {
+	setStored(t, d, func(s *models.Settings) { s.TorrentClients[0].Password = "another-made-up-one" })
+	if e := barOf(t, d, "qbittorrent")["error"]; e != nil {
 		t.Errorf("with the new password: %v", e)
 	}
 }
 
 func TestQBittorrentBarWithoutOne(t *testing.T) {
 	d := testDeps(t)
-	if e := directBar(t, d)["error"]; e != "not_connected" {
+	if e := barOf(t, d, "qbittorrent")["error"]; e != "not_connected" {
 		t.Errorf("error = %v, want not_connected", e)
 	}
 }
@@ -345,7 +324,7 @@ func TestQBittorrentBarWithoutOne(t *testing.T) {
 func TestQBittorrentStatsRefusesCrossSite(t *testing.T) {
 	qb := qbittest.New(t)
 	d := directDeps(t, qb)
-	req := httptest.NewRequest(http.MethodGet, "/api/qbittorrent/stats", nil)
+	req := httptest.NewRequest(http.MethodGet, "/api/clients/qbittorrent/stats", nil)
 	req.Header.Set("Sec-Fetch-Site", "cross-site")
 	rec := httptest.NewRecorder()
 	NewRouter(d).ServeHTTP(rec, req)
@@ -356,31 +335,36 @@ func TestQBittorrentStatsRefusesCrossSite(t *testing.T) {
 
 // ── Connecting ──────────────────────────────────────────────────────────────
 
-func connect(t *testing.T, router http.Handler, url, user, pass string) (int, map[string]any) {
+// connectQB connects to a qBittorrent: the one there is, or a new one.
+func connectQB(t *testing.T, d *Deps, router http.Handler, url, user, pass string) (int, map[string]any) {
 	t.Helper()
-	code, body := postIntegration(t, router, "/api/qbittorrent/connect", map[string]string{"url": url, "username": user, "password": pass})
-	quiWork.Wait()
-	return code, body
+	req := map[string]any{"url": url, "username": user, "password": pass}
+	for _, c := range d.Cfg.Settings().TorrentClients {
+		if c.Kind == models.ClientQBittorrent {
+			return sendClient(t, router, http.MethodPatch, "/"+c.ID, req)
+		}
+	}
+	req["kind"] = "qbittorrent"
+	return sendClient(t, router, http.MethodPost, "", req)
 }
 
 func TestConnectingSavesOnlyWhatWorked(t *testing.T) {
 	qb := qbittest.New(t)
 	qb.Torrents = manyTorrents()[:3]
 	d := needDeps(t, newTorrentQUI(t))
-	setStored(t, d, func(s *models.Settings) { s.QUIURL, s.QUIEnabledInstances = "", nil })
+	setStored(t, d, clientsAre())
 	router := NewRouter(d)
 
-	code, body := connect(t, router, qb.URL, "alice", "wrong")
-	if s := d.Cfg.Settings(); code != http.StatusBadGateway || body["error"] != "login_refused" || s.QBittorrentURL != "" || s.QBittorrentPassword != "" {
-		t.Errorf("wrong password: %d %v, stored %q", code, body, s.QBittorrentURL)
+	code, body := connectQB(t, d, router, qb.URL, "alice", "wrong")
+	if n := len(d.Cfg.Settings().TorrentClients); code != http.StatusBadGateway || body["error"] != "login_refused" || n != 0 {
+		t.Errorf("wrong password: %d %v, %d stored", code, body, n)
 	}
-	code, body = connect(t, router, qb.URL+"/#/torrents", " alice ", qb.Pass)
+	code, body = connectQB(t, d, router, qb.URL+"/#/torrents", " alice ", qb.Pass)
 	if code != http.StatusOK || body["version"] != "v5.1.4" {
 		t.Fatalf("%d %v", code, body)
 	}
-	s := d.Cfg.Settings()
-	if s.QBittorrentURL != qb.URL || s.QBittorrentUsername != "alice" || s.QBittorrentPassword != qb.Pass {
-		t.Errorf("stored %q %q", s.QBittorrentURL, s.QBittorrentUsername)
+	if c := onlyClient(t, d); c.URL != qb.URL || c.Username != "alice" || c.Password != qb.Pass || body["id"] != c.ID {
+		t.Errorf("stored %q %q as %q, told %v", c.URL, c.Username, c.ID, body["id"])
 	}
 	// Its torrents were read at once, over the login that was just tried.
 	if got := quiLayer(t, d)["seed_size"]; got != "3.00 GiB" {
@@ -391,20 +375,23 @@ func TestConnectingSavesOnlyWhatWorked(t *testing.T) {
 	}
 
 	// The page shows the mask, and sends it back for "the one you have".
-	if code, body := connect(t, router, qb.URL+"/", "alice", maskedKey); code != http.StatusOK {
+	if code, body := connectQB(t, d, router, qb.URL+"/", "alice", maskedKey); code != http.StatusOK {
 		t.Errorf("again, with the mask: %d %v", code, body)
 	}
-	if got := d.Cfg.Settings().QBittorrentPassword; got != qb.Pass {
+	if got := onlyClient(t, d).Password; got != qb.Pass {
 		t.Error("the mask was stored as the password")
 	}
 
-	// Disconnecting takes what it reported with it.
-	if rec := patchSettingsRaw(t, router, http.MethodPatch, `{"qbittorrent_url":"","qbittorrent_username":""}`); rec.Code != http.StatusOK {
-		t.Fatal(rec.Code)
+	// Switched off or deleted, it takes what it reported with it.
+	path := "/" + onlyClient(t, d).ID
+	if code, _ := sendClient(t, router, http.MethodPatch, path, map[string]any{"enabled": false}); code != http.StatusOK || len(quiLayer(t, d)) != 0 {
+		t.Errorf("switched off: %d, left behind %v", code, quiLayer(t, d))
 	}
-	quiWork.Wait()
-	if s := d.Cfg.Settings(); s.QBittorrentPassword != "" {
-		t.Error("the password outlived the address it was for")
+	if code, _ := sendClient(t, router, http.MethodPatch, path, map[string]any{"enabled": true}); code != http.StatusOK || quiLayer(t, d)["seed_size"] != "3.00 GiB" {
+		t.Errorf("switched on again: %d, %v", code, quiLayer(t, d))
+	}
+	if code, _ := sendClient(t, router, http.MethodDelete, path, nil); code != http.StatusOK || len(d.Cfg.Settings().TorrentClients) != 0 {
+		t.Fatal(code)
 	}
 	if got := quiLayer(t, d); len(got) != 0 {
 		t.Errorf("left behind: %v", got)
@@ -419,17 +406,17 @@ func TestConnectingAgainAfterARefusal(t *testing.T) {
 	d := directDeps(t, qb)
 	right := qb.Pass
 	qb.Set(func(s *qbittest.Server) { s.Pass = "another-made-up-one" })
-	if e := directBar(t, d)["error"]; e != "login_refused" {
+	if e := barOf(t, d, "qbittorrent")["error"]; e != "login_refused" {
 		t.Fatal(e)
 	}
 	qb.Set(func(s *qbittest.Server) { s.Pass = right })
-	if e := directBar(t, d)["error"]; e != "login_refused" {
+	if e := barOf(t, d, "qbittorrent")["error"]; e != "login_refused" {
 		t.Fatalf("tried again by itself: %v", e)
 	}
-	if code, body := connect(t, NewRouter(d), qb.URL, qb.User, maskedKey); code != http.StatusOK {
+	if code, body := connectQB(t, d, NewRouter(d), qb.URL, qb.User, maskedKey); code != http.StatusOK {
 		t.Fatalf("%d %v", code, body)
 	}
-	if e := directBar(t, d)["error"]; e != nil {
+	if e := barOf(t, d, "qbittorrent")["error"]; e != nil {
 		t.Errorf("after connecting: %v", e)
 	}
 	// Nothing in the settings changed, but its torrents are read at once.
@@ -445,21 +432,21 @@ func TestConnectingElsewhereNeedsThePassword(t *testing.T) {
 	router := NewRouter(d)
 	other := newCollector(t)
 	for _, pass := range []string{maskedKey, ""} {
-		connect(t, router, other.srv.URL, "alice", pass)
+		connectQB(t, d, router, other.srv.URL, "alice", pass)
 		if other.gotForm != "" || other.gotAuth != "" {
 			t.Errorf("password %q: sent %q %q to another address", pass, other.gotForm, other.gotAuth)
 		}
 	}
-	code, body := connect(t, router, other.srv.URL, "alice", maskedKey)
+	code, body := connectQB(t, d, router, other.srv.URL, "alice", maskedKey)
 	if code != http.StatusBadRequest || body["error"] != "password_needed" {
 		t.Errorf("%d %v, want password_needed", code, body)
 	}
-	if got := d.Cfg.Settings().QBittorrentURL; got != "http://qbittorrent.internal:8080" {
+	if got := storedClient(t, d, "qbittorrent").URL; got != "http://qbittorrent.internal:8080" {
 		t.Errorf("address is now %q", got)
 	}
 }
 
-func TestDirectAddress(t *testing.T) {
+func TestClientAddress(t *testing.T) {
 	for in, want := range map[string]string{
 		"http://localhost:8080":                       "http://localhost:8080",
 		" localhost:8080 ":                            "http://localhost:8080",
@@ -468,12 +455,12 @@ func TestDirectAddress(t *testing.T) {
 		"http://alice:pw@localhost:8080/?x=1":         "http://localhost:8080",
 		"http://[2001:db8::1]:8080/":                  "http://[2001:db8::1]:8080",
 	} {
-		if got, err := directAddress(in); err != nil || got != want {
+		if got, err := clientAddress(in); err != nil || got != want {
 			t.Errorf("%q → %q, %v; want %q", in, got, err, want)
 		}
 	}
 	for _, in := range []string{"", "  ", "file:///etc/passwd", "ftp://localhost", "http://"} {
-		if got, err := directAddress(in); err == nil {
+		if got, err := clientAddress(in); err == nil {
 			t.Errorf("%q → %q, want it refused", in, got)
 		}
 	}

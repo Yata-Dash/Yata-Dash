@@ -62,9 +62,10 @@ func quiTorrentsPage(base, key string, id, page, limit int) (quiTorrentPage, err
 	return data, json.Unmarshal(body, &data)
 }
 
-// quiAllTorrents returns every torrent of an instance, given its first page.
+// quiAllTorrents returns every torrent of an instance, given its first page:
+// an empty list, not nil, when it has none.
 func quiAllTorrents(base, key string, id int, first quiTorrentPage) ([]quiTorrent, error) {
-	var out []quiTorrent
+	out := []quiTorrent{}
 	seen := map[string]bool{}
 	read := 0
 	for page, data := 0, first; ; {

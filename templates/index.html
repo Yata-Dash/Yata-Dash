@@ -1196,7 +1196,7 @@
 
           <!-- ── Tab: Integrations (internal id/tab key kept as "qui") ───
                Two sections, and the split is the direction data flows:
-               "Connected services" is what Yata reads FROM, "API access" is
+               "Torrent clients" is what Yata reads FROM, "API access" is
                what other tools read OUT of Yata. That is what makes room for
                autobrr and anything after it — a new service is one more card,
                not a new page shape. Prowlarr and Jackett are deliberately NOT
@@ -1204,126 +1204,15 @@
           <div class="settings-panel" id="settings-tab-qui" style="display:none">
             <div class="set-section">
               <div class="set-section-head">
-                <h2 class="set-section-title">Connected services</h2>
-                <p class="set-section-note">Apps Yata reads data from.</p>
+                <h2 class="set-section-title">Torrent clients</h2>
+                <p class="set-section-note">Yata adds up what these hold. One that it reaches in two ways counts once.</p>
               </div>
 
-              <div class="set-card">
-                <div class="set-card-head">
-                  <button type="button" class="toggle-track" id="s-qui-bars-track" data-switch role="switch" title="Show the qui bar on the dashboard" aria-label="Show the qui bar on the dashboard" aria-checked="false"><span class="toggle-thumb"></span></button>
-                  <span class="set-card-name">qui</span>
-                  <span class="set-card-meta" id="s-qui-about">qBittorrent stats along the top of the dashboard</span>
-                  <span class="set-card-meta" id="s-qui-hidden" style="display:none">Its bar is hidden; its torrents still count</span>
-                  <div class="set-card-actions">
-                    <a class="set-card-meta link-accent" href="https://github.com/autobrr/qui" target="_blank" rel="noopener noreferrer">What is qui?</a>
-                  </div>
-                </div>
-
-                <!-- Folded away while the switch is off, like the two below. -->
-                <div class="set-card-body" id="s-qui-options">
-                  <!-- Connection and instances sit side by side because they
-                       are cause and effect: the list fills in as the address
-                       and key become valid. -->
-                  <div class="set-card-cols">
-                    <div class="set-stack">
-                      <div class="form-group">
-                        <label class="form-label" for="s-qui-url">Address</label>
-                        <input class="form-input" type="url" id="s-qui-url" placeholder="http://localhost:7476" data-input="scheduleQuiInstanceLoad"/>
-                        <span class="form-hint">No trailing slash</span>
-                      </div>
-                      <div class="form-group" style="margin-bottom:0">
-                        <label class="form-label" for="s-qui-key">API key
-                          <i class="set-info" role="img" title="Clear the field to remove a stored key." aria-label="Clear the field to remove a stored key."></i>
-                        </label>
-                        <input class="form-input" type="password" id="s-qui-key" placeholder="Your qui API key" data-input="scheduleQuiInstanceLoad"/>
-                        <span class="form-hint">qui &rarr; Settings &rarr; API keys. It needs Instances and Torrents at read; Settings at read adds qui's tracker customizations.</span>
-                      </div>
-                    </div>
-
-                    <div class="set-stack" id="s-qui-instances-section">
-                      <div class="set-subhead">
-                        <span class="set-subhead-title">Instances</span>
-                        <button class="btn-autofill" id="s-qui-refresh-btn" type="button" data-click="loadQuiInstancesForSettings" title="Reload instances using the address and key typed above — works before saving">
-                          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
-                          Reload
-                        </button>
-                      </div>
-                      <div id="s-qui-instance-list" class="qui-inst-list">
-                        <span class="qui-inst-note">Loading instances&hellip;</span>
-                      </div>
-                    </div>
-                  </div>
-                </div><!-- /s-qui-options -->
-              </div>
-
-              <div class="set-card">
-                <div class="set-card-head">
-                  <button type="button" class="toggle-track" id="s-qbittorrent-bar-track" data-switch role="switch" title="Show the qBittorrent bar on the dashboard" aria-label="Show the qBittorrent bar on the dashboard" aria-checked="false"><span class="toggle-thumb"></span></button>
-                  <span class="set-card-name">qBittorrent</span>
-                  <span class="set-card-meta" id="s-qbittorrent-about">Read directly, if you don&rsquo;t use qui</span>
-                  <span class="set-card-meta" id="s-qbittorrent-hidden" style="display:none">Its bar is hidden; its torrents still count</span>
-                </div>
-                <!-- Saved by Connect, never while typing: a few wrong logins
-                     make qBittorrent block Yata's address. -->
-                <div class="set-card-body" id="s-qbittorrent-options" data-no-autosave>
-                  <div class="set-card-cols">
-                    <div class="set-stack">
-                      <div class="form-group">
-                        <label class="form-label" for="s-qbittorrent-url">Web UI address</label>
-                        <input class="form-input" type="url" id="s-qbittorrent-url" placeholder="http://localhost:8080" data-keydown="connectClientOnEnter" data-client="qbittorrent"/>
-                        <span class="form-hint">qBittorrent &rarr; Options &rarr; Web UI. Works with VueTorrent and other web UIs too.</span>
-                      </div>
-                      <div class="form-group" style="margin-bottom:0">
-                        <label class="form-label" for="s-qbittorrent-username">Username</label>
-                        <input class="form-input" type="text" id="s-qbittorrent-username" autocomplete="off" data-lpignore="true" data-1p-ignore data-form-type="other" data-keydown="connectClientOnEnter" data-client="qbittorrent"/>
-                      </div>
-                    </div>
-                    <div class="set-stack">
-                      <div class="form-group">
-                        <label class="form-label" for="s-qbittorrent-password">Password or API key</label>
-                        <input class="form-input" type="password" id="s-qbittorrent-password" autocomplete="new-password" data-lpignore="true" data-1p-ignore data-form-type="other" data-keydown="connectClientOnEnter" data-client="qbittorrent"/>
-                        <span class="form-hint">An API key (qBittorrent 5.2 and later) needs no username.</span>
-                      </div>
-                      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-                        <button type="button" class="btn btn-primary btn-sm" id="s-qbittorrent-connect" data-click="connectClient" data-client="qbittorrent">Connect</button>
-                        <button type="button" class="btn btn-ghost btn-sm" id="s-qbittorrent-disconnect" data-click="disconnectClient" data-client="qbittorrent" style="display:none">Disconnect</button>
-                      </div>
-                      <div class="form-hint" id="s-qbittorrent-status" role="status" style="margin-top:8px"></div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              <div class="set-card">
-                <div class="set-card-head">
-                  <button type="button" class="toggle-track" id="s-deluge-bar-track" data-switch role="switch" title="Show the Deluge bar on the dashboard" aria-label="Show the Deluge bar on the dashboard" aria-checked="false"><span class="toggle-thumb"></span></button>
-                  <span class="set-card-name">Deluge</span>
-                  <span class="set-card-meta" id="s-deluge-about">Read directly, through its Web UI</span>
-                  <span class="set-card-meta" id="s-deluge-hidden" style="display:none">Its bar is hidden; its torrents still count</span>
-                </div>
-                <!-- Saved by Connect, like qBittorrent's. -->
-                <div class="set-card-body" id="s-deluge-options" data-no-autosave>
-                  <div class="set-card-cols">
-                    <div class="set-stack">
-                      <div class="form-group" style="margin-bottom:0">
-                        <label class="form-label" for="s-deluge-url">Web UI address</label>
-                        <input class="form-input" type="url" id="s-deluge-url" placeholder="http://localhost:8112" data-keydown="connectClientOnEnter" data-client="deluge"/>
-                        <span class="form-hint">Not the daemon&rsquo;s, which is on port 58846. If its Web UI has lost its only daemon, Yata connects it again.</span>
-                      </div>
-                    </div>
-                    <div class="set-stack">
-                      <div class="form-group">
-                        <label class="form-label" for="s-deluge-password">Web UI password</label>
-                        <input class="form-input" type="password" id="s-deluge-password" autocomplete="new-password" data-lpignore="true" data-1p-ignore data-form-type="other" data-keydown="connectClientOnEnter" data-client="deluge"/>
-                      </div>
-                      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
-                        <button type="button" class="btn btn-primary btn-sm" id="s-deluge-connect" data-click="connectClient" data-client="deluge">Connect</button>
-                        <button type="button" class="btn btn-ghost btn-sm" id="s-deluge-disconnect" data-click="disconnectClient" data-client="deluge" style="display:none">Disconnect</button>
-                      </div>
-                      <div class="form-hint" id="s-deluge-status" role="status" style="margin-top:8px"></div>
-                    </div>
-                  </div>
-                </div>
+              <!-- Drawn and saved by components/clients.ts, not with the settings. -->
+              <div data-no-autosave style="margin-bottom:14px">
+                <p class="qui-inst-note" id="s-clients-none" style="display:none;margin:0 0 10px">None yet. Yata works without one, but can&rsquo;t show what your torrents are doing.</p>
+                <div id="s-clients-list"></div>
+                <button type="button" class="btn btn-ghost btn-sm" id="s-clients-add" data-click="addTorrentClient" style="margin-top:8px">+ Add torrent client</button>
               </div>
 
               <div class="set-card">

@@ -125,7 +125,7 @@ func TestTokenAuthGating(t *testing.T) {
 	}
 
 	// READ-ONLY GUARANTEE: session-only endpoints reject the token.
-	for _, path := range []string{"/api/trackers", "/api/settings", "/api/stats", "/api/tokens", "/api/qbittorrent/stats", "/api/deluge/stats"} {
+	for _, path := range []string{"/api/trackers", "/api/settings", "/api/stats", "/api/tokens", "/api/clients/qui/stats", "/api/clients/qui/instances"} {
 		if c := get(path, bearer); c != 401 {
 			t.Errorf("token accepted on session-only %s: %d, want 401", path, c)
 		}

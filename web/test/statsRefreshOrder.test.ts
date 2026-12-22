@@ -26,7 +26,7 @@ const { document, sent } = openPage((r: Sent) => {
   const h = held[`${r.method} ${r.path}`]?.shift();
   if (h) return h.answered;
   if (r.path === '/api/trackers') return { body: [{ id: 't1', name: 'Alice', url: 'https://example.com', type: 'unit3d', enabled: true }] };
-  if (r.path === '/api/settings') return { body: {} };
+  if (r.path === '/api/settings') return { body: { torrent_clients: [] } };
   if (r.path === '/api/auth/status') return { body: { configured: false, authenticated: true } };
   if (r.path === '/api/stats') return { body: stored };
   return undefined;

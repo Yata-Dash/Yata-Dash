@@ -2,8 +2,7 @@
 // its live preview, config export and backups, the update check, allowed
 // hosts, and saving the settings as they change. The tracker panel is in
 // trackerPanel.ts and the account section in accountSettings.ts.
-import type { AppSettings, DirectClientID, GroupDef, UpdateStatus, BarSwitch } from '../types';
-import { MASKED_KEY } from '../types';
+import type { AppSettings, GroupDef, UpdateStatus } from '../types';
 import * as api from '../api';
 import { eventGlobeSvg } from '../utils/icons';
 import { esc, fmtBytes, fmtEtaDays, fmtTrackerName, safeColor } from '../utils/format';
@@ -14,25 +13,21 @@ import { parseHosts } from '../utils/hostList';
 import type { HostEdits } from '../utils/hostList';
 import { SettingsSaves } from '../utils/saveQueue';
 import { setSwitch } from '../utils/controls';
-import { setEl, setPlaceholder, setVal } from '../utils/elements';
+import { setEl } from '../utils/elements';
 import { applyBackupLock, applyScrapeLockouts, wireScrapeFields, wireSettingsSwitches } from './settingsSwitches';
 import { renderAccountSection } from './accountSettings';
 import type { ToastType } from './toast';
 import { appSettings } from '../state';
-import { checkClient, DIRECT_CLIENTS, fillClientForm } from './directClients';
+import { renderClients } from './clients';
 
 interface SettingsDeps {
   loadSettings: () => Promise<unknown>;
-  loadQUIInstances: () => Promise<void>;
-  renderQuiBarsWrapper: () => void;
-  refreshQuiStatsWrapper: () => Promise<void>;
-  renderQUIInstanceChecklist: () => Promise<void>;
+  /** Redraw the torrent clients' bars, and read them. */
+  drawBars: () => Promise<void>;
   renderTable: () => void;
   renderGrid: () => void;
-  applyQuiInstances: (ids: number[]) => void;
   applyFavicon: (on: boolean) => void;
   applyNameMode: (mode: string) => void;
-  applyBarVisible: (key: BarSwitch, on: boolean) => void;
   applyStatSources: (on: boolean) => void;
   rescheduleTimers: () => void;
   toast: (msg: string, type?: ToastType) => void;
@@ -556,11 +551,7 @@ export async function toggleTrustProxy(): Promise<void> {
 
 export function openSettingsPage(settings: AppSettings, deps: SettingsDeps) {
   _sd = deps;
-  (document.getElementById('s-qui-url') as HTMLInputElement).value = settings.qui_url ?? 'http://localhost:7476';
-  // Mask round-trip: show the mask sentinel (NOT a blank field) when a key is
-  // stored — saving sends it back unchanged; typing replaces; clearing clears.
-  (document.getElementById('s-qui-key') as HTMLInputElement).value = settings.qui_api_key ?? '';
-  setPlaceholder('s-qui-key', settings.qui_api_key ? `${MASKED_KEY} = keep current key` : 'Your qui API key');
+  renderClients();
   (document.getElementById('s-qui-seedsize-mode') as HTMLSelectElement).value = settings.qui_seedsize_mode ?? 'off';
   const quiSeedTimeTrack = document.getElementById('s-qui-seed-time-track');
   if (quiSeedTimeTrack) setSwitch(quiSeedTimeTrack, settings.qui_seed_time_estimate);
@@ -572,16 +563,6 @@ export function openSettingsPage(settings: AppSettings, deps: SettingsDeps) {
   const statSrcTrack = document.getElementById('s-stat-src-track');
   if (faviconTrack) setSwitch(faviconTrack, settings.show_favicons);
   if (privateTrack) setSwitch(privateTrack, settings.private_mode);
-  const quiOn = settings.qui_bars_visible !== false;
-  setSwitch(document.getElementById('s-qui-bars-track'), quiOn);
-  foldClientCard('qui', quiOn, settings);
-  for (const { id } of DIRECT_CLIENTS) {
-    const on = settings[`${id}_bar_visible`] !== false && !!settings[`${id}_url`];
-    setSwitch(document.getElementById(`s-${id}-bar-track`), on);
-    foldClientCard(id, on, settings);
-    fillClientForm(id, settings);
-    void checkClient(id, settings);
-  }
   if (statSrcTrack) setSwitch(statSrcTrack, settings.show_stat_sources);
   const pwEtaTrack = document.getElementById('s-pw-eta-track');
   if (pwEtaTrack) setSwitch(pwEtaTrack, settings.show_pathway_etas !== false);
@@ -707,30 +688,7 @@ export function openSettingsPage(settings: AppSettings, deps: SettingsDeps) {
   applyScrapeLockouts();
 
   // What the form showed when it opened: saves send only what differs.
-  _settings.opened({ ...readSettingsForm(), qui_enabled_instances: [...(settings.qui_enabled_instances ?? [])].sort((a, b) => a - b) });
-
-  setTimeout(() => deps.renderQUIInstanceChecklist(), 80);
-}
-
-/** Fold a torrent client's card down to its heading while its switch is off.
- *  The switch is only its bar's: a connected client is still read, so say so. */
-function foldClientCard(id: 'qui' | DirectClientID, on: boolean, settings: AppSettings): void {
-  const show = (part: string, visible: boolean) => {
-    const el = document.getElementById(`s-${id}-${part}`);
-    if (el) el.style.display = visible ? '' : 'none';
-  };
-  const connected = id === 'qui' ? settings.qui_enabled_instances?.length : settings[`${id}_url`];
-  show('options', on);
-  show('about', on || !connected);
-  show('hidden', !on && !!connected);
-}
-
-export function onQuiInstanceToggle() {
-  if (!_sd) return;
-  const enabledIds: number[] = [];
-  document.querySelectorAll<HTMLInputElement>('.qui-inst-toggle:checked')
-    .forEach(cb => enabledIds.push(parseInt(cb.value)));
-  _sd.applyQuiInstances(enabledIds);
+  _settings.opened(readSettingsForm());
 }
 
 // ── Auto-save (qui-style): main settings persist on modify ──────────────────
@@ -754,9 +712,6 @@ const SWITCH_EFFECTS: Record<string, (on: boolean) => void> = {
   's-favicon-track':  on => _sd?.applyFavicon(on),
   's-private-track':  on => document.body.classList.toggle('private-mode', on),
   's-stat-src-track': on => _sd?.applyStatSources(on),
-  's-qui-bars-track': on => { foldClientCard('qui', on, appSettings); _sd?.applyBarVisible('qui_bars_visible', on); },
-  's-qbittorrent-bar-track': on => { foldClientCard('qbittorrent', on, appSettings); _sd?.applyBarVisible('qbittorrent_bar_visible', on); },
-  's-deluge-bar-track': on => { foldClientCard('deluge', on, appSettings); _sd?.applyBarVisible('deluge_bar_visible', on); },
   's-backup-track':   () => applyBackupLock(),
   's-api-only-track': () => applyScrapeLockouts(),
 };
@@ -797,26 +752,12 @@ export function wireSettingsAutoSave(): void {
 
 /** Every setting the form controls, as currently shown. */
 function readSettingsForm(): Partial<AppSettings> {
-  const enabledIds: number[] = [];
-  document.querySelectorAll<HTMLInputElement>('.qui-inst-toggle:checked')
-    .forEach(cb => enabledIds.push(parseInt(cb.value)));
-
   const isOn = (id: string, fallback: boolean) => {
     const t = document.getElementById(id);
     return t ? t.classList.contains('on') : fallback;
   };
 
-  // QUI key mask semantics: the field shows the mask sentinel when a key is
-  // stored — sending it back unchanged keeps the stored key, a typed value
-  // replaces it, and an EMPTY field clears it. Send the field value as-is.
-  const quiKey = (document.getElementById('s-qui-key') as HTMLInputElement).value.trim();
-
-  const form: Partial<AppSettings> = {
-    qui_url:               (document.getElementById('s-qui-url') as HTMLInputElement).value.trim(),
-    qui_api_key:           quiKey,
-    qui_bars_visible:      isOn('s-qui-bars-track', true),
-    qbittorrent_bar_visible: isOn('s-qbittorrent-bar-track', true),
-    deluge_bar_visible:    isOn('s-deluge-bar-track', true),
+  return {
     qui_seedsize_mode:     ((document.getElementById('s-qui-seedsize-mode') as HTMLSelectElement)?.value ?? 'off') as AppSettings['qui_seedsize_mode'],
     qui_seed_time_estimate: isOn('s-qui-seed-time-track', false),
     qui_alerts_enabled:    isOn('s-qui-alerts-track', false),
@@ -855,10 +796,6 @@ function readSettingsForm(): Partial<AppSettings> {
     refresh_interval_minutes: Math.max(15, parseInt((document.getElementById('s-refresh-interval') as HTMLInputElement | null)?.value ?? '30', 10) || 30),
     qui_refresh_seconds:      Math.max(1,  parseInt((document.getElementById('s-qui-refresh') as HTMLInputElement | null)?.value ?? '10', 10) || 10),
   };
-  // The instance list is drawn after a qui round trip; until it is on screen
-  // there is nothing to read, and reading [] would switch every instance off.
-  if (document.querySelector('.qui-inst-toggle')) form.qui_enabled_instances = enabledIds.sort((a, b) => a - b);
-  return form;
 }
 
 
@@ -882,50 +819,28 @@ export function patchSettingsNow(changes: Partial<AppSettings>): ReturnType<type
 
 async function saveSettingsNow(deps: SettingsDeps) {
   const btn = document.getElementById('s-save-btn') as HTMLButtonElement | null;
-  const form = readSettingsForm();
-  const base = _settings.base();
-  const changes = _settings.changes(form);
+  const changes = _settings.changes(readSettingsForm());
   if (!Object.keys(changes).length) return;
-  const quiKey = form.qui_api_key ?? '';
   if (btn) { btn.disabled = true; btn.textContent = 'Saving…'; }
 
-  // A typed key is meant for the address this page showed; the server
-  // refuses it if another tab has since moved qui elsewhere.
-  const typedKey = changes.qui_api_key !== undefined && quiKey !== '' && quiKey !== MASKED_KEY;
-  const { ok, data } = await api.patchSettings(typedKey && base.qui_url !== undefined
-    ? { ...changes, expected: { qui_url: base.qui_url } } : changes);
+  const { ok, data } = await api.patchSettings(changes);
   if (btn) { btn.disabled = false; btn.textContent = 'Save Settings'; }
   if (ok) {
     _settings.landed(changes);
     deps.toast('Settings saved', 'success');
     await deps.loadSettings();
-    // Re-sync the key field with the (re)masked value so a second save
-    // round-trips safely instead of wiping the stored key.
-    setVal('s-qui-key', appSettings.qui_api_key ?? '');
-    _settings.set('qui_api_key', appSettings.qui_api_key ?? '');
-    setPlaceholder('s-qui-key', appSettings.qui_api_key ? `${MASKED_KEY} = keep current key` : 'Your qui API key');
-    // A move to another host cleared the masked key; say so, it's easy to miss.
-    if (quiKey === MASKED_KEY && !appSettings.qui_api_key) {
-      deps.toast('The qui address is a different host, so its saved API key was cleared — re-enter it', 'warning');
-      setPlaceholder('s-qui-key', 'Enter the API key for this address');
-    }
-    await deps.loadQUIInstances();
-    deps.renderQuiBarsWrapper();
     deps.renderTable();
     deps.renderGrid();
     // Re-arm the auto-refresh + qui timers so a changed cadence applies now.
     deps.rescheduleTimers();
     // Full-page settings: stay on the page — the toast is the confirmation.
-    await deps.refreshQuiStatsWrapper();
+    await deps.drawBars();
   } else {
     deps.toast((data as { error?: string } | null)?.error ?? 'Failed to save settings', 'error');
   }
 }
 
-// The actions this page's markup names, qui's instance list included (utils/actions.ts).
+// The actions this page's markup names (utils/actions.ts).
 registerActions('click', {
   selectTheme: el => selectTheme(idOf(el)),
-});
-registerActions('change', {
-  onQuiInstanceToggle: () => onQuiInstanceToggle(),
 });

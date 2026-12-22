@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -218,6 +219,12 @@ func TestTrackerCreateKeepsItsCredentials(t *testing.T) {
 func putSettingsJSON(t *testing.T, router http.Handler, s models.Settings) models.Settings {
 	t.Helper()
 	b, _ := json.Marshal(s)
+	var body map[string]any
+	if err := json.Unmarshal(b, &body); err != nil {
+		t.Fatal(err)
+	}
+	delete(body, "torrent_clients") // kept by /api/clients
+	b, _ = json.Marshal(body)
 	req := httptest.NewRequest(http.MethodPatch, "/api/settings", bytes.NewReader(b))
 	rec := httptest.NewRecorder()
 	router.ServeHTTP(rec, req)
@@ -234,11 +241,13 @@ func putSettingsJSON(t *testing.T, router http.Handler, s models.Settings) model
 func storeIntegrationSecrets(t *testing.T, d *Deps) {
 	t.Helper()
 	setStored(t, d, func(s *models.Settings) {
-		s.QUIURL, s.QUIAPIKey = "http://qui.internal:7476", "stored-qui-key-invented"
 		s.ProwlarrURL, s.ProwlarrAPIKey = "http://prowlarr.internal:9696", "stored-prowlarr-key-invented"
 		s.JackettURL, s.JackettAdminPassword = "http://jackett.internal:9117", "stored-jackett-pw-invented"
-		s.QBittorrentURL, s.QBittorrentPassword = "http://qbittorrent.internal:8080", "stored-qbittorrent-pw-invented"
-		s.DelugeURL, s.DelugePassword = "http://deluge.internal:8112", "stored-deluge-pw-invented"
+		s.TorrentClients = []models.TorrentClient{
+			quiAt("http://qui.internal:7476", "stored-qui-key-invented"),
+			qbAt("http://qbittorrent.internal:8080", "alice", "stored-qbittorrent-pw-invented"),
+			delugeAt("http://deluge.internal:8112", "stored-deluge-pw-invented"),
+		}
 	})
 }
 
@@ -248,21 +257,16 @@ func TestSettingsSaveClearsSecretsWhenTheOriginChanges(t *testing.T) {
 	router := NewRouter(d)
 
 	s := maskSettings(d.Cfg.Settings())
-	s.QUIURL = "http://attacker.invalid:7476"
 	s.ProwlarrURL = "http://prowlarr.internal:9697" // another port is another origin
 	s.JackettURL = "https://jackett.internal:9117"  // and so is another scheme
-	s.QBittorrentURL = "http://qbittorrent.invalid:8080"
-	s.DelugeURL = "http://deluge.invalid:8112"
 	reply := putSettingsJSON(t, router, s)
 
 	got := d.Cfg.Settings()
-	if got.QUIAPIKey != "" || got.ProwlarrAPIKey != "" || got.JackettAdminPassword != "" || got.QBittorrentPassword != "" || got.DelugePassword != "" {
-		t.Errorf("secrets survived the move: qui=%q prowlarr=%q jackett=%q qbittorrent=%q deluge=%q",
-			got.QUIAPIKey, got.ProwlarrAPIKey, got.JackettAdminPassword, got.QBittorrentPassword, got.DelugePassword)
+	if got.ProwlarrAPIKey != "" || got.JackettAdminPassword != "" {
+		t.Errorf("secrets survived the move: prowlarr=%q jackett=%q", got.ProwlarrAPIKey, got.JackettAdminPassword)
 	}
-	if reply.QUIAPIKey != "" || reply.ProwlarrAPIKey != "" || reply.JackettAdminPassword != "" || reply.QBittorrentPassword != "" || reply.DelugePassword != "" {
-		t.Errorf("reply still shows stored secrets: qui=%q prowlarr=%q jackett=%q qbittorrent=%q deluge=%q",
-			reply.QUIAPIKey, reply.ProwlarrAPIKey, reply.JackettAdminPassword, reply.QBittorrentPassword, reply.DelugePassword)
+	if reply.ProwlarrAPIKey != "" || reply.JackettAdminPassword != "" {
+		t.Errorf("reply still shows stored secrets: prowlarr=%q jackett=%q", reply.ProwlarrAPIKey, reply.JackettAdminPassword)
 	}
 }
 
@@ -272,19 +276,21 @@ func TestSettingsSaveKeepsSecretsOnTheSameOrigin(t *testing.T) {
 	router := NewRouter(d)
 
 	s := maskSettings(d.Cfg.Settings())
-	s.QUIURL = "http://qui.internal:7476/" // a trailing slash is the same place
+	s.JackettURL = "http://jackett.internal:9117/" // a trailing slash is the same place
 	s.ProwlarrURL = "http://PROWLARR.internal:9696/prowlarr"
-	reply := putSettingsJSON(t, router, s) // Jackett untouched
+	reply := putSettingsJSON(t, router, s)
 
 	got := d.Cfg.Settings()
-	if got.QUIAPIKey != "stored-qui-key-invented" || got.ProwlarrAPIKey != "stored-prowlarr-key-invented" ||
-		got.JackettAdminPassword != "stored-jackett-pw-invented" || got.QBittorrentPassword != "stored-qbittorrent-pw-invented" ||
-		got.DelugePassword != "stored-deluge-pw-invented" {
-		t.Errorf("a same-origin save lost a secret: qui=%q prowlarr=%q jackett=%q qbittorrent=%q deluge=%q",
-			got.QUIAPIKey, got.ProwlarrAPIKey, got.JackettAdminPassword, got.QBittorrentPassword, got.DelugePassword)
+	if got.ProwlarrAPIKey != "stored-prowlarr-key-invented" || got.JackettAdminPassword != "stored-jackett-pw-invented" {
+		t.Errorf("a same-origin save lost a secret: prowlarr=%q jackett=%q", got.ProwlarrAPIKey, got.JackettAdminPassword)
 	}
-	if reply.QUIAPIKey != maskedKey || reply.QBittorrentPassword != maskedKey || reply.DelugePassword != maskedKey {
-		t.Errorf("reply qui key = %q, qBittorrent password = %q, Deluge's = %q; want the mask", reply.QUIAPIKey, reply.QBittorrentPassword, reply.DelugePassword)
+	if reply.ProwlarrAPIKey != maskedKey || reply.JackettAdminPassword != maskedKey {
+		t.Errorf("reply Prowlarr key = %q, Jackett password = %q; want the mask", reply.ProwlarrAPIKey, reply.JackettAdminPassword)
+	}
+	for i, c := range got.TorrentClients {
+		if !strings.HasPrefix(c.Password, "stored-") || reply.TorrentClients[i].Password != maskedKey {
+			t.Errorf("%s: stored %q, shown as %q", c.ID, c.Password, reply.TorrentClients[i].Password)
+		}
 	}
 }
 
@@ -294,11 +300,11 @@ func TestSettingsSaveTakesAFreshSecretWithTheMove(t *testing.T) {
 	router := NewRouter(d)
 
 	s := maskSettings(d.Cfg.Settings())
-	s.QUIURL, s.QUIAPIKey = "http://qui.elsewhere:7476", "new-qui-key"
+	s.JackettURL, s.JackettAdminPassword = "http://jackett.elsewhere:9117", "new-jackett-pw"
 	putSettingsJSON(t, router, s)
 
-	if got := d.Cfg.Settings().QUIAPIKey; got != "new-qui-key" {
-		t.Errorf("qui key = %q, want the one sent with the move", got)
+	if got := d.Cfg.Settings().JackettAdminPassword; got != "new-jackett-pw" {
+		t.Errorf("Jackett password = %q, want the one sent with the move", got)
 	}
 }
 
@@ -382,53 +388,29 @@ func TestTrackerSaveWithoutANewSecretIgnoresAMoveElsewhere(t *testing.T) {
 	}
 }
 
-// The same for a key typed on the settings page: refused once that service's
-// address has moved elsewhere, and nothing else in the patch is applied.
-func TestSettingsSaveRefusesATypedKeyAfterAMoveElsewhere(t *testing.T) {
+// The torrent clients aren't settings to patch: /api/clients logs in before it
+// saves one. A page from before it still sends the old names.
+func TestSettingsSaveRefusesTorrentClients(t *testing.T) {
 	d := testDeps(t)
 	storeIntegrationSecrets(t, d)
 	router := NewRouter(d)
-	if code := sendJSON(t, router, http.MethodPatch, "/api/settings", `{"qui_url":"http://qui.elsewhere:7476"}`); code != http.StatusOK {
-		t.Fatalf("move = %d", code)
+	before := d.Cfg.Settings().TorrentClients
+	for _, body := range []string{
+		`{"torrent_clients":[]}`, `{"torrent_clients":null}`, `{"qui_url":"http://attacker.invalid","show_favicons":true}`, `{"qui_enabled_instances":[2]}`,
+		`{"qbittorrent_url":"http://attacker.invalid","qbittorrent_password":null}`, `{"deluge_password":"typed"}`, `{"deluge_bar_visible":false}`,
+	} {
+		if code := sendJSON(t, router, http.MethodPatch, "/api/settings", body); code != http.StatusConflict {
+			t.Errorf("%s: status %d, want 409", body, code)
+		}
 	}
-
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, httptest.NewRequest(http.MethodPatch, "/api/settings", strings.NewReader(
-		`{"qui_api_key":"typed-for-the-old-host","show_favicons":true,"expected":{"qui_url":"http://qui.internal:7476"}}`)))
-	if rec.Code != http.StatusConflict {
-		t.Fatalf("stale-address key = %d, want 409", rec.Code)
+	// JSON names match whatever their case, and so would these.
+	for _, body := range []string{`{"TORRENT_CLIENTS":[]}`, `{"Qui_url":"http://attacker.invalid"}`, `{"qbittorrent_paſſword":"typed"}`} {
+		if code := sendJSON(t, router, http.MethodPatch, "/api/settings", body); code != http.StatusBadRequest {
+			t.Errorf("%s: status %d, want 400", body, code)
+		}
 	}
-	var reply struct{ Error string }
-	_ = json.Unmarshal(rec.Body.Bytes(), &reply)
-	if reply.Error != errSettingsOriginMoved.Error() {
-		t.Errorf("message = %q, want the conflict on its own", reply.Error)
-	}
-	got := d.Cfg.Settings()
-	if got.QUIAPIKey != "" || got.ShowFavicons {
-		t.Errorf("after the refusal: qui key=%q show_favicons=%v", got.QUIAPIKey, got.ShowFavicons)
-	}
-
-	// Same origin as shown: accepted, and "expected" is not a stored setting.
-	code := sendJSON(t, router, http.MethodPatch, "/api/settings",
-		`{"qui_api_key":"typed","expected":{"qui_url":"http://qui.elsewhere:7476/"}}`)
-	if code != http.StatusOK || d.Cfg.Settings().QUIAPIKey != "typed" {
-		t.Errorf("same-origin key: status %d, key %q", code, d.Cfg.Settings().QUIAPIKey)
-	}
-	// Other settings from a stale page are unaffected by the shown address.
-	code = sendJSON(t, router, http.MethodPatch, "/api/settings",
-		`{"show_favicons":true,"expected":{"qui_url":"http://qui.internal:7476"}}`)
-	if code != http.StatusOK || !d.Cfg.Settings().ShowFavicons {
-		t.Errorf("unrelated setting: status %d", code)
-	}
-	code = sendJSON(t, router, http.MethodPatch, "/api/settings",
-		`{"qbittorrent_password":"typed","expected":{"qbittorrent_url":"http://qbittorrent.old:8080"}}`)
-	if code != http.StatusConflict || d.Cfg.Settings().QBittorrentPassword != "stored-qbittorrent-pw-invented" {
-		t.Errorf("stale-address qBittorrent password: status %d, want 409 and the stored one kept", code)
-	}
-	code = sendJSON(t, router, http.MethodPatch, "/api/settings",
-		`{"deluge_password":"typed","expected":{"deluge_url":"http://deluge.old:8112"}}`)
-	if code != http.StatusConflict || d.Cfg.Settings().DelugePassword != "stored-deluge-pw-invented" {
-		t.Errorf("stale-address Deluge password: status %d, want 409 and the stored one kept", code)
+	if got := d.Cfg.Settings(); !reflect.DeepEqual(got.TorrentClients, before) || got.ShowFavicons || !reflect.DeepEqual(got.OldClientSettings, models.OldClientSettings{}) {
+		t.Errorf("something of it was saved: %+v", got.TorrentClients)
 	}
 }
 
@@ -441,11 +423,8 @@ func TestANullSecretDoesNotMoveTheStoredOne(t *testing.T) {
 		body string
 		left func(models.Settings) string
 	}{
-		{`{"qui_url":"http://attacker.invalid","qui_api_key":null}`, func(s models.Settings) string { return s.QUIAPIKey }},
 		{`{"prowlarr_url":"http://attacker.invalid","prowlarr_api_key":null}`, func(s models.Settings) string { return s.ProwlarrAPIKey }},
 		{`{"jackett_url":"http://attacker.invalid","jackett_admin_password": null }`, func(s models.Settings) string { return s.JackettAdminPassword }},
-		{`{"qbittorrent_url":"http://attacker.invalid","qbittorrent_password":null}`, func(s models.Settings) string { return s.QBittorrentPassword }},
-		{`{"deluge_url":"http://attacker.invalid","deluge_password":null}`, func(s models.Settings) string { return s.DelugePassword }},
 	} {
 		storeIntegrationSecrets(t, d)
 		if code := sendJSON(t, router, http.MethodPatch, "/api/settings", c.body); code != http.StatusOK {
@@ -457,7 +436,7 @@ func TestANullSecretDoesNotMoveTheStoredOne(t *testing.T) {
 	}
 	// With the address left alone it changes nothing.
 	storeIntegrationSecrets(t, d)
-	if code := sendJSON(t, router, http.MethodPatch, "/api/settings", `{"deluge_password":null}`); code != http.StatusOK || d.Cfg.Settings().DelugePassword == "" {
-		t.Errorf("null alone: status %d, password kept %v", code, d.Cfg.Settings().DelugePassword != "")
+	if code := sendJSON(t, router, http.MethodPatch, "/api/settings", `{"jackett_admin_password":null}`); code != http.StatusOK || d.Cfg.Settings().JackettAdminPassword == "" {
+		t.Errorf("null alone: status %d, password kept %v", code, d.Cfg.Settings().JackettAdminPassword != "")
 	}
 }

@@ -3,6 +3,7 @@ package api
 import (
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -11,28 +12,25 @@ import (
 	"github.com/Yata-Dash/Yata-Dash/internal/logging"
 )
 
-// logNoisePaths are high-frequency polling endpoints whose request lines would
+// logNoise reports the high-frequency polling endpoints whose request lines would
 // flood the log (the Logs tab polls /api/logs; the torrent client bars poll
 // every few seconds). Their request tracing is skipped; real errors still log
 // elsewhere.
-var logNoisePaths = map[string]bool{
-	"/api/logs":              true,
-	"/api/qui/stats":         true,
-	"/api/qbittorrent/stats": true,
-	"/api/deluge/stats":      true,
+func logNoise(path string) bool {
+	return path == "/api/logs" || strings.HasPrefix(path, "/api/clients/") && strings.HasSuffix(path, "/stats")
 }
 
 // requestLogger logs each HTTP request (method, path, status, duration) at
 // TRACE level — trace is the request firehose, keeping Debug readable for
 // app-internal diagnostics. Query strings are intentionally omitted — some
-// carry credentials (e.g. QUI url/key) that must never reach the log file.
+// carry credentials (an API token) that must never reach the log file.
 func requestLogger(lg *logging.Logger) func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			ww := middleware.NewWrapResponseWriter(w, r.ProtoMajor)
 			start := time.Now()
 			next.ServeHTTP(ww, r)
-			if logNoisePaths[r.URL.Path] {
+			if logNoise(r.URL.Path) {
 				return
 			}
 			lg.Tracef("http %d %s %s (%s)", ww.Status(), r.Method, r.URL.Path,

@@ -361,10 +361,19 @@ export interface HistorySeriesResponse {
 
 // ── Settings ──────────────────────────────────────────────────────────────
 
-/** A torrent client Yata reads directly (internal/api/directclients.go). */
-export type DirectClientID = 'qbittorrent' | 'deluge';
-/** The settings that show or hide a torrent client's bar. */
-export type BarSwitch = 'qui_bars_visible' | `${DirectClientID}_bar_visible`;
+export type ClientKind = 'qui' | 'qbittorrent' | 'deluge';
+/** A torrent client Yata reads (models.TorrentClient). */
+export interface TorrentClient {
+  id: string;
+  kind: ClientKind;
+  name: string;
+  enabled: boolean;    // read, and counted with the others
+  bar: boolean;        // has a bar on the dashboard
+  url: string;
+  username: string;
+  password: string;    // or an API key; masked
+  instances: number[]; // of a qui: those that are read
+}
 
 export interface AppSettings {
   theme: string;                    // theme id; "" or "default" = Colorful default
@@ -411,10 +420,8 @@ export interface AppSettings {
    *  Names only; the server re-resolves them on every read. */
   pathway_pins?: PathwayPin[];
   pathways_include_disabled?: boolean;         // disabled trackers can start paths (stats always unknown)
-  qui_url: string;
-  qui_api_key: string;
-  qui_enabled_instances: number[];
-  qui_bars_visible: boolean | null; // null = true
+  /** Changed through /api/clients, not with the settings. */
+  torrent_clients: TorrentClient[];
   /** Fill avg_seed_time in from qui where nothing else has it. */
   qui_seed_time_estimate?: boolean;
   /** Poll qui for per-tracker problem counts that alert rules can use. */
@@ -422,20 +429,11 @@ export interface AppSettings {
   /** Where qui's per-tracker seeding totals slot into the seed_size merge.
    *  Never beats the tracker's own API in any mode. */
   qui_seedsize_mode: 'off' | 'missing' | 'prefer';
-  /** A qBittorrent read directly. Saved together by connecting to it. */
-  qbittorrent_url?: string;
-  qbittorrent_username?: string;
-  qbittorrent_password?: string; // or an API key; masked
-  qbittorrent_bar_visible?: boolean | null; // null = true
-  /** A Deluge read directly, likewise. */
-  deluge_url?: string;
-  deluge_password?: string; // masked
-  deluge_bar_visible?: boolean | null; // null = true
   backup_enabled: boolean;          // automatic config backups (opt-in)
   backup_frequency: 'daily' | 'weekly' | 'monthly' | string;
   backup_keep: number;              // retain last N backups (1–99)
   // Indexer-manager imports — saved server-side on first successful fetch;
-  // secrets round-trip as the mask sentinel like qui_api_key.
+  // secrets round-trip as the mask sentinel.
   prowlarr_url: string;
   prowlarr_api_key: string;
   jackett_url: string;
@@ -946,11 +944,13 @@ export interface ThemeInfo {
   swatches?: string[]; // [bg, surface, accent, highlight] — declared in CSS via /* swatches: */
 }
 
-export interface QUIInstanceMeta {
+/** One qBittorrent a qui manages. */
+export interface QUIInstance {
   id: number;
   name: string;
   connected: boolean;
   host: string;
+  isActive?: boolean; // false: switched off in qui
 }
 
 export interface ColDef {

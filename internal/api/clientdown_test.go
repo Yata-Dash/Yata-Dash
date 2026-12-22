@@ -103,9 +103,7 @@ func quiWith(t *testing.T, d *Deps) (answer *string) {
 		fmt.Fprint(w, *answer)
 	}))
 	t.Cleanup(s.Close)
-	setStored(t, d, func(set *models.Settings) {
-		set.QUIURL, set.QUIAPIKey, set.QUIEnabledInstances = s.URL, "made-up-key", []int{1, 2}
-	})
+	setStored(t, d, clientsAre(quiAt(s.URL, "made-up-key", 1, 2)))
 	return answer
 }
 
@@ -147,11 +145,17 @@ func TestClientDownThroughQUI(t *testing.T) {
 	wantNotices(t, d, "a refused key", "Yata can\u2019t read qui*")
 }
 
-// qui's address is filled in from the start: that alone is no client.
-func TestClientDownNeedsAClientSetUp(t *testing.T) {
+// A client that is switched off is nobody's to report on, nor asked.
+func TestClientDownWatchesOnlyWhatIsOn(t *testing.T) {
 	d := testDeps(t)
 	if got := clientStates(d, d.Cfg.Settings()); len(got) != 0 {
 		t.Errorf("a fresh install watches %+v", got)
+	}
+	answer := quiWith(t, d)
+	*answer = "502"
+	setStored(t, d, func(s *models.Settings) { s.TorrentClients[0].Enabled = false })
+	if got := clientStates(d, d.Cfg.Settings()); len(got) != 0 {
+		t.Errorf("a qui switched off is watched: %+v", got)
 	}
 }
 
@@ -166,7 +170,7 @@ func TestClientDownSaysWhatIsWrong(t *testing.T) {
 	}
 	qb := qbittest.New(t)
 	d := directDeps(t, qb)
-	setStored(t, d, func(s *models.Settings) { s.QBittorrentPassword = "no longer it" })
+	setStored(t, d, func(s *models.Settings) { s.TorrentClients[0].Password = "no longer it" })
 	watchClients(d)
 	watchClients(d)
 	wantNotices(t, d, "a login that stopped working", "Yata can\u2019t read qBittorrent*")

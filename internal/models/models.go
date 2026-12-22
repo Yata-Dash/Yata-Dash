@@ -395,11 +395,12 @@ type Settings struct {
 	// Fine-grained history (sparklines) stays at 14 days regardless.
 	HistoryDailyRetentionDays int `json:"history_daily_retention_days"`
 
-	// ── QUI (qBittorrent UI) integration ────────────────────────────────────
-	QUIURL              string `json:"qui_url"`
-	QUIAPIKey           string `json:"qui_api_key"`
-	QUIEnabledInstances []int  `json:"qui_enabled_instances"`
-	QUIBarsVisible      *bool  `json:"qui_bars_visible"` // nil = true
+	// ── Torrent clients ──────────────────────────────────────────────────────
+	// TorrentClients are the clients Yata reads, in the order they were added.
+	// What they hold is added up. The qui_* settings below cover all of them:
+	// they are named after the first kind there was.
+	TorrentClients []TorrentClient `json:"torrent_clients"`
+	OldClientSettings
 	// QUISeedsizeMode controls whether qui's per-tracker seeding totals feed
 	// the seed_size stat. qui's number is a client-side calculation over the
 	// torrents it can see — the tracker's own figure is the truth for
@@ -418,27 +419,51 @@ type Settings struct {
 	// Off by default: a few extra requests per refresh.
 	QUIAlertsEnabled bool `json:"qui_alerts_enabled"`
 
-	// ── qBittorrent, read directly instead of through qui ──────────────────
-	// Saved together, and only once they have worked (POST
-	// /api/qbittorrent/connect): a few wrong logins lock Yata out of it. The
-	// qui_* settings above that aren't about reaching qui cover it too.
-	QBittorrentURL      string `json:"qbittorrent_url"`
-	QBittorrentUsername string `json:"qbittorrent_username"`
-	QBittorrentPassword string `json:"qbittorrent_password"` // or an API key, which needs no username
-	// QBittorrentBarVisible shows its bar on the dashboard; nil = true.
-	QBittorrentBarVisible *bool `json:"qbittorrent_bar_visible"`
-
-	// ── Deluge, read directly, on the same terms ───────────────────────────
-	DelugeURL        string `json:"deluge_url"` // of its Web UI
-	DelugePassword   string `json:"deluge_password"`
-	DelugeBarVisible *bool  `json:"deluge_bar_visible"` // nil = true
-
 	// ── Indexer-manager imports (saved on first successful fetch so the
 	//    import sections come prefilled; secrets are masked like QUIAPIKey) ──
 	ProwlarrURL          string `json:"prowlarr_url"`
 	ProwlarrAPIKey       string `json:"prowlarr_api_key"`
 	JackettURL           string `json:"jackett_url"`
 	JackettAdminPassword string `json:"jackett_admin_password"`
+}
+
+// The kinds of TorrentClient.
+const (
+	ClientQUI         = "qui"
+	ClientQBittorrent = "qbittorrent"
+	ClientDeluge      = "deluge"
+)
+
+// TorrentClient is one torrent client: a qui, which manages qBittorrents, or a
+// qBittorrent or Deluge read directly. Kept through /api/clients, which logs in
+// before it saves: a few wrong logins lock Yata out of a qBittorrent.
+type TorrentClient struct {
+	ID       string `json:"id"`
+	Kind     string `json:"kind"`
+	Name     string `json:"name"`
+	Enabled  bool   `json:"enabled"` // off: not read at all
+	Bar      bool   `json:"bar"`     // shown on the dashboard
+	URL      string `json:"url"`
+	Username string `json:"username"`
+	Password string `json:"password"` // or an API key, which needs no username; a qui has only that
+	// Instances are those of a qui's that are read, each with a bar of its own.
+	Instances []int `json:"instances"`
+}
+
+// OldClientSettings held one client of each kind, until TorrentClients replaced
+// them (config.convertOldClients).
+type OldClientSettings struct {
+	QUIURL                string `json:"qui_url,omitempty"`
+	QUIAPIKey             string `json:"qui_api_key,omitempty"`
+	QUIEnabledInstances   []int  `json:"qui_enabled_instances,omitempty"`
+	QUIBarsVisible        *bool  `json:"qui_bars_visible,omitempty"`
+	QBittorrentURL        string `json:"qbittorrent_url,omitempty"`
+	QBittorrentUsername   string `json:"qbittorrent_username,omitempty"`
+	QBittorrentPassword   string `json:"qbittorrent_password,omitempty"`
+	QBittorrentBarVisible *bool  `json:"qbittorrent_bar_visible,omitempty"`
+	DelugeURL             string `json:"deluge_url,omitempty"`
+	DelugePassword        string `json:"deluge_password,omitempty"`
+	DelugeBarVisible      *bool  `json:"deluge_bar_visible,omitempty"`
 }
 
 // DefaultSettings returns the defaults for a fresh install.
@@ -464,8 +489,7 @@ func DefaultSettings() Settings {
 		// ranges while keeping the database tiny.
 		HistoryDailyRetentionDays: 730,
 		HnRHighlightDays:          7,
-		QUIURL:                    "http://localhost:7476",
-		QUIEnabledInstances:       []int{},
+		TorrentClients:            []TorrentClient{},
 	}
 }
 

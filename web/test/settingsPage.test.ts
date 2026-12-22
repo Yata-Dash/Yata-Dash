@@ -9,7 +9,6 @@ import { openPage, until } from './page.ts';
 /** The stored settings, what saves are refused with, and how slow the next one is. */
 const server = { settings: {} as AppSettings, refuse: '', slow: 0 };
 const page = openPage(async r => {
-  if (r.path === '/api/qui/instances') return { body: [{ id: 1, name: 'Alice', connected: true, host: 'qui.example.com' }, { id: 2, name: 'Bob', connected: true, host: 'qui.example.com' }] };
   if (r.path === '/api/themes') return { body: [{ id: 'default', name: 'Default' }, { id: 'paper', name: 'Paper' }] };
   if (r.method !== 'PATCH' || r.path !== '/api/settings') return undefined;
   const wait = server.slow;
@@ -27,15 +26,13 @@ const { flipSwitch } = await import('../src/utils/controls.ts');
 
 const defaults = structuredClone(state.appSettings);
 const toasts: string[] = [];
-const applied: number[][] = [];
 const nothing = () => {};
 const later = async () => {};
 const deps = {
   loadSettings: async () => state.setAppSettings(structuredClone(server.settings)),
   toast: (msg: string) => { toasts.push(msg); },
-  loadQUIInstances: later, refreshQuiStatsWrapper: later, renderQUIInstanceChecklist: later,
-  renderQuiBarsWrapper: nothing, renderTable: nothing, renderGrid: nothing, applyQuiInstances: (ids: number[]) => { applied.push(ids); },
-  applyFavicon: nothing, applyNameMode: nothing, applyQuiBarsVisible: nothing, applyStatSources: nothing,
+  drawBars: later, renderTable: nothing, renderGrid: nothing,
+  applyFavicon: nothing, applyNameMode: nothing, applyStatSources: nothing,
   rescheduleTimers: nothing,
 };
 
@@ -61,7 +58,7 @@ test('Save with nothing changed sends nothing', async () => {
   open({
     show_favicons: true, private_mode: true, show_target_etas: false, api_only_mode: true, backup_enabled: true,
     backup_keep: 9, size_units: 'binary', tracker_name_mode: 'abbr', refresh_interval_minutes: 45,
-    qui_enabled_instances: [2, 1], qui_api_key: '••••••••', allowed_hosts: ['yata.example.com'],
+    allowed_hosts: ['yata.example.com'],
   });
   await save();
   assert.deepEqual(patches(), []);
@@ -104,42 +101,11 @@ test('every switch shows its stored setting', async () => {
     await save();
     return Object.entries(patches().at(-1)).filter(([, v]) => typeof v === 'boolean');
   };
-  // Connected: a client that isn't shows as off, whatever is stored.
-  open({ qbittorrent_url: 'http://192.0.2.1:8080', deluge_url: 'http://192.0.2.1:8112' });
+  open();
   const once = await flipAll();
   assert.ok(once.length >= 20, `only ${once.length} switches found`);
   open(server.settings);
   assert.deepEqual(await flipAll(), once.map(([k, v]) => [k, !v]));
-});
-
-test('qui instances drawn after the form opened are not a change until one is ticked', async () => {
-  open({ qui_enabled_instances: [2, 1] });
-  page.document.getElementById('s-qui-instance-list')!.innerHTML = [1, 2, 3]
-    .map(id => `<input type="checkbox" class="qui-inst-toggle" value="${id}" ${id < 3 ? 'checked' : ''}>`).join('');
-  await save();
-  assert.deepEqual(patches(), []);
-  page.document.querySelector<HTMLInputElement>('.qui-inst-toggle[value="3"]')!.checked = true;
-  await save();
-  assert.deepEqual(patches(), [{ qui_enabled_instances: [1, 2, 3] }]);
-  page.document.getElementById('s-qui-instance-list')!.innerHTML = '';
-});
-
-test('ticking a qui instance applies the ticked ones at once', async () => {
-  open({ qui_url: 'http://qui.example.com', qui_api_key: 'stored', qui_enabled_instances: [1] });
-  const { renderQUIInstanceChecklist } = await import('../src/components/qui.ts');
-  await renderQUIInstanceChecklist(state.appSettings);
-  const bob = page.document.querySelector<HTMLInputElement>('.qui-inst-toggle[value="2"]')!;
-  bob.checked = true;
-  bob.dispatchEvent(new Event('change', { bubbles: true }));
-  assert.deepEqual(applied.at(-1), [1, 2]);
-  page.document.getElementById('s-qui-instance-list')!.innerHTML = '';
-});
-
-test('a typed qui key is sent with the address the page showed', async () => {
-  open({ qui_url: 'http://qui.example.com' });
-  field('s-qui-key').value = 'typed';
-  await save();
-  assert.deepEqual(patches(), [{ qui_api_key: 'typed', expected: { qui_url: 'http://qui.example.com' } }]);
 });
 
 // ── Switches and scrape fields ──────────────────────────────────────────────
@@ -259,19 +225,4 @@ test('a theme is picked by clicking it, and Save sends it', async () => {
   assert.equal(paper()!.getAttribute('aria-pressed'), 'true');
   await save();
   assert.equal(patches().at(-1)?.theme, 'paper');
-});
-
-test('a torrent client that is switched off is folded away', () => {
-  const shown = (id: string) => field(id).style.display !== 'none';
-  const state3 = (id: string) => [field(`s-${id === 'qui' ? 'qui-bars' : `${id}-bar`}-track`).classList.contains('on'), shown(`s-${id}-options`), shown(`s-${id}-hidden`)];
-
-  open({ qui_bars_visible: false, qui_enabled_instances: [1], qbittorrent_url: 'http://192.0.2.1:8080', deluge_url: '' });
-  assert.deepEqual(state3('qui'), [false, false, true], 'qui is off, but still read');
-  assert.deepEqual(state3('qbittorrent'), [true, true, false]);
-  assert.deepEqual(state3('deluge'), [false, false, false], 'never connected: off, whatever is stored');
-
-  field('s-deluge-bar-track').click();
-  assert.deepEqual(state3('deluge'), [true, true, false], 'switching it on opens its form');
-  field('s-qbittorrent-bar-track').click();
-  assert.deepEqual(state3('qbittorrent'), [false, false, true]);
 });

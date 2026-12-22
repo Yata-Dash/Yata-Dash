@@ -2,11 +2,11 @@
 // To add a new endpoint: add a typed function here. Nothing else needs changing.
 import type {
   AlertRule, AlertsResponse, ApiTokenInfo, AppSettings, AuthStatus, BackupsResponse, DefsPayload, DefsReloadResult,
-  DetectTypeResponse, DirectClientID, DryRunResult,
+  ClientKind, DetectTypeResponse, DryRunResult,
   HistorySeriesResponse,
   LogsResponse, NotificationConfig, NotificationsPatch, NotifyDestination, OptOutEntry, PathwayFromResponse, PathwayPathsResponse, PathwayPinnedResponse,
-  PathwayTargetsResponse, ProwlarrIndexer,
-  ScrapeStatusMap, StatsMap, TestStatusMap, ThemeInfo, Tracker, TrackerGroupMap,
+  PathwayTargetsResponse, ProwlarrIndexer, QUIInstance,
+  ScrapeStatusMap, StatsMap, TestStatusMap, ThemeInfo, TorrentClient, Tracker, TrackerGroupMap,
   TrackerPayload, TrackerStatsResponse, TrackerTestOverrides, TrackerTestResult, UpdateStatus,
 } from './types';
 import type { HostEdits } from './utils/hostList';
@@ -301,11 +301,7 @@ export const runUpdateCheck = () => call<UpdateStatus>('/api/updates/check', { m
  *  masked settings. Send just what this action changed: a whole object built
  *  from a copy loaded earlier would put back anything another tab changed
  *  since (#94). Leaving out a secret means "keep it" (same origin only). */
-export const patchSettings = (changes: Partial<AppSettings> & {
-  /** The service addresses the page showed (e.g. qui_url): a typed key is
-   *  refused (409) if that address has since moved to another origin. */
-  expected?: Partial<Record<'qui_url' | 'prowlarr_url' | 'jackett_url', string>>;
-} & HostEdits) =>
+export const patchSettings = (changes: Partial<AppSettings> & HostEdits) =>
   call<AppSettings>('/api/settings', { method: 'PATCH', body: JSON.stringify(changes) });
 
 // ── Tracker definitions ───────────────────────────────────────────────────
@@ -357,34 +353,29 @@ export const fetchPathwayPinned = () =>
 
 export const fetchMockScenarios = () => call<string[]>('/api/mock/scenarios');
 
-// ── QUI ───────────────────────────────────────────────────────────────────
+// ── Torrent clients ───────────────────────────────────────────────────────
 
-/**
- * POST /api/qui/instances — the optional url/key override the STORED settings
- * so the settings form can test credentials that haven't been saved yet.
- * An omitted key means "use the stored one", which the backend allows only
- * for the stored address; testing a different one requires its key.
- *
- * A POST rather than a GET because it sends a stored credential to a
- * caller-named destination: safe methods skip the cross-site check, and a
- * top-level navigation still carries the session cookie, so as a GET any page
- * the user visited could aim it at a host of its choosing.
- */
-export const fetchQUIInstances = (url?: string, key?: string) =>
-  call<{ id: number; name: string; connected: boolean; host: string }[]>(
-    '/api/qui/instances', { method: 'POST', body: JSON.stringify({ url: url ?? '', key: key ?? '' }) });
+/** What a change names; the rest stays. Naming url logs in with it first, and
+ *  nothing is saved unless that worked. */
+export type ClientChange = Partial<Omit<TorrentClient, 'id' | 'kind'>>;
+/** Every change answers with the whole list. */
+type ClientReply = { id?: string; torrent_clients?: TorrentClient[]; version?: string; error?: string };
 
-export const fetchQUIStats = (instanceId: number) =>
-  call<Record<string, unknown>>(`/api/qui/stats?id=${instanceId}`, { timeoutMs: POLL_TIMEOUT_MS });
+export const addClient = (kind: ClientKind, login: ClientChange) =>
+  call<ClientReply>('/api/clients', { method: 'POST', body: JSON.stringify({ kind, ...login }) });
 
-// ── Torrent clients read directly ─────────────────────────────────────────
+export const changeClient = (id: string, change: ClientChange) =>
+  call<ClientReply>(`/api/clients/${id}`, { method: 'PATCH', body: JSON.stringify(change) });
 
-/** Logs in once, and saves the three when that worked. */
-export const connectClient = (id: DirectClientID, url: string, username: string, password: string) =>
-  call<{ version?: string; error?: string }>(`/api/${id}/connect`, { method: 'POST', body: JSON.stringify({ url, username, password }) });
+export const removeClient = (id: string) =>
+  call<ClientReply>(`/api/clients/${id}`, { method: 'DELETE' });
 
-export const fetchClientStats = (id: DirectClientID) =>
-  call<Record<string, unknown>>(`/api/${id}/stats`, { timeoutMs: POLL_TIMEOUT_MS });
+/** The numbers for a client's bar, or for that of one of a qui's instances. */
+export const fetchClientStats = (id: string, instance?: number) =>
+  call<Record<string, unknown>>(`/api/clients/${id}/stats${instance === undefined ? '' : `?instance=${instance}`}`, { timeoutMs: POLL_TIMEOUT_MS });
+
+export const fetchQUIInstances = (id: string) =>
+  call<QUIInstance[]>(`/api/clients/${id}/instances`, { timeoutMs: POLL_TIMEOUT_MS });
 
 // ── Prowlarr / Jackett imports ────────────────────────────────────────────
 // Both proxy the manager's indexer list; the backend saves the connection

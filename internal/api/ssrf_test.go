@@ -81,13 +81,10 @@ func newCollector(t *testing.T) *collector {
 func TestQUIWillNotSendTheStoredKeyToAnotherHost(t *testing.T) {
 	d := testDeps(t)
 	attacker := newCollector(t)
-	setStored(t, d, func(s *models.Settings) {
-		s.QUIURL = "http://qui.internal:7476"
-		s.QUIAPIKey = "stored-qui-key-invented"
-	})
+	setStored(t, d, clientsAre(quiAt("http://qui.internal:7476", "stored-qui-key-invented")))
 	router := NewRouter(d)
 
-	code, body := postIntegration(t, router, "/api/qui/instances", map[string]string{"url": attacker.srv.URL})
+	code, body := sendClient(t, router, http.MethodPatch, "/qui", map[string]any{"url": attacker.srv.URL, "password": maskedKey})
 
 	if attacker.hits > 0 {
 		t.Errorf("Yata contacted the caller's host at all (%d hits)", attacker.hits)
@@ -105,17 +102,14 @@ func TestQUIWillNotSendTheStoredKeyToAnotherHost(t *testing.T) {
 func TestQUIAcceptsAnExplicitKeyForAnotherHost(t *testing.T) {
 	d := testDeps(t)
 	other := newCollector(t)
-	setStored(t, d, func(s *models.Settings) {
-		s.QUIURL = "http://qui.internal:7476"
-		s.QUIAPIKey = "stored-qui-key-invented"
-	})
+	setStored(t, d, clientsAre(quiAt("http://qui.internal:7476", "stored-qui-key-invented")))
 	router := NewRouter(d)
 
-	code, _ := postIntegration(t, router, "/api/qui/instances",
-		map[string]string{"url": other.srv.URL, "key": "caller-supplied-key"})
+	// It has no instances, so nothing is saved.
+	code, body := sendClient(t, router, http.MethodPatch, "/qui", map[string]any{"url": other.srv.URL, "password": "caller-supplied-key"})
 
-	if code != http.StatusOK {
-		t.Errorf("status = %d, want 200", code)
+	if code != http.StatusBadGateway || body["error"] != "no_instances" || storedClient(t, d, "qui").URL != "http://qui.internal:7476" {
+		t.Errorf("%d %v, want no_instances and the stored address kept", code, body)
 	}
 	if other.gotKey != "caller-supplied-key" {
 		t.Errorf("key sent = %q, want the caller's own", other.gotKey)
@@ -126,7 +120,6 @@ func TestQUIAcceptsAnExplicitKeyForAnotherHost(t *testing.T) {
 }
 
 func TestQUIInstancesKeepsOnlyIntegerIDs(t *testing.T) {
-	d := testDeps(t)
 	qui := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`[
@@ -138,40 +131,27 @@ func TestQUIInstancesKeepsOnlyIntegerIDs(t *testing.T) {
 		]`))
 	}))
 	t.Cleanup(qui.Close)
-	router := NewRouter(d)
-
-	b, _ := json.Marshal(map[string]string{"url": qui.URL, "key": "caller-supplied-key"})
-	req := httptest.NewRequest(http.MethodPost, "/api/qui/instances", bytes.NewReader(b))
-	req.Header.Set("Content-Type", "application/json")
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status = %d, want 200 (body %s)", rec.Code, rec.Body.String())
+	out, err := quiInstances(qui.URL, "caller-supplied-key")
+	if err != nil {
+		t.Fatal(err)
 	}
-	var out []map[string]any
-	if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
-		t.Fatalf("decode: %v (body %s)", err, rec.Body.String())
-	}
-	if len(out) != 1 || out[0]["id"] != float64(1) || out[0]["name"] != "main" {
+	if len(out) != 1 || out[0].ID != 1 || out[0].Name != "main" {
 		t.Errorf("instances = %v, want only the integer-id instance", out)
 	}
 }
 
 // The CSRF shape of the original bug: a safe method skips the cross-site
 // check, and a top-level navigation still carries the session cookie.
-func TestQUIInstancesRejectsGET(t *testing.T) {
+func TestConnectingAClientRejectsGET(t *testing.T) {
 	d := testDeps(t)
+	storeIntegrationSecrets(t, d)
 	router := NewRouter(d)
-
-	req := httptest.NewRequest(http.MethodGet, "/api/qui/instances?url=http://attacker.invalid/", nil)
-	rec := httptest.NewRecorder()
-	router.ServeHTTP(rec, req)
-
-	if rec.Code == http.StatusOK {
-		t.Fatal("the instance lookup is still reachable by GET")
-	}
-	if rec.Code != http.StatusMethodNotAllowed {
-		t.Errorf("status = %d, want 405", rec.Code)
+	for _, path := range []string{"/api/clients?kind=qui&url=http://attacker.invalid/", "/api/clients/qui?url=http://attacker.invalid/"} {
+		rec := httptest.NewRecorder()
+		router.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusMethodNotAllowed {
+			t.Errorf("GET %s = %d, want 405", path, rec.Code)
+		}
 	}
 }
 
@@ -238,10 +218,11 @@ func TestIntegrationEndpointsRejectNonHTTPSchemes(t *testing.T) {
 	d := testDeps(t)
 	router := NewRouter(d)
 
-	for _, path := range []string{"/api/prowlarr/indexers", "/api/jackett/indexers", "/api/qui/instances", "/api/qbittorrent/connect", "/api/deluge/connect"} {
-		code, body := postIntegration(t, router, path, map[string]string{
-			"url": "file:///etc/passwd", "api_key": "x", "admin_password": "x", "key": "x",
-		})
+	for path, req := range map[string]map[string]string{
+		"/api/prowlarr/indexers": {"api_key": "x"}, "/api/jackett/indexers": {"admin_password": "x"}, "/api/clients": {"kind": "qui", "password": "x"},
+	} {
+		req["url"] = "file:///etc/passwd"
+		code, body := postIntegration(t, router, path, req)
 		if code != http.StatusBadRequest {
 			t.Errorf("%s: status = %d, want 400", path, code)
 			continue

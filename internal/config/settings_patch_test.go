@@ -28,7 +28,7 @@ func TestSettingsCopySharesNoMemory(t *testing.T) {
 		s.PathwayFavorites = []string{"A"}
 		s.PathwayNotInterested = []string{"B"}
 		s.PathwayPins = []models.PathwayPin{{Hops: []string{"A", "B"}}}
-		s.QUIEnabledInstances = []int{1}
+		s.TorrentClients = []models.TorrentClient{{ID: "a", Kind: models.ClientQUI, URL: "http://qui.invalid", Instances: []int{1}}}
 		s.HighlightHnR = &on
 		return nil
 	}); err != nil {
@@ -40,7 +40,8 @@ func TestSettingsCopySharesNoMemory(t *testing.T) {
 	c.PathwayFavorites[0] = "X"
 	c.PathwayNotInterested[0] = "X"
 	c.PathwayPins[0].Hops[0] = "X"
-	c.QUIEnabledInstances[0] = 9
+	c.TorrentClients[0].Instances[0] = 9
+	c.TorrentClients[0].URL = "http://changed.invalid"
 	*c.HighlightHnR = false
 	snap := m.Snapshot()
 	snap.Settings.AllowedHosts[0] = "changed.example"
@@ -48,7 +49,7 @@ func TestSettingsCopySharesNoMemory(t *testing.T) {
 	got := m.Settings()
 	if got.AllowedHosts[0] != "yata.example" || got.PathwayFavorites[0] != "A" ||
 		got.PathwayNotInterested[0] != "B" || got.PathwayPins[0].Hops[0] != "A" ||
-		got.QUIEnabledInstances[0] != 1 || !*got.HighlightHnR {
+		got.TorrentClients[0].Instances[0] != 1 || got.TorrentClients[0].URL != "http://qui.invalid" || !*got.HighlightHnR {
 		t.Errorf("editing a copy changed the live settings: %+v", got)
 	}
 }

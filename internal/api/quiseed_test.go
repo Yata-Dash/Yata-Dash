@@ -105,9 +105,8 @@ func TestRefreshQUISeedsizePreservesLayerOnPartialInstanceFailure(t *testing.T) 
 	defer ts.Close()
 
 	settings := d.Cfg.Settings()
-	settings.QUIURL = ts.URL
+	settings.TorrentClients = []models.TorrentClient{quiAt(ts.URL, "", 1, 2)}
 	settings.QUISeedsizeMode = "missing"
-	settings.QUIEnabledInstances = []int{1, 2}
 	if err := d.Cfg.UpdateSettings(settings); err != nil {
 		t.Fatal(err)
 	}
@@ -196,7 +195,7 @@ func seedDeps(t *testing.T, q *torrentQUI, instances ...int) *Deps {
 		}
 	}
 	s := d.Cfg.Settings()
-	s.QUIURL, s.QUISeedsizeMode, s.QUIEnabledInstances = q.URL, "missing", instances
+	s.QUISeedsizeMode, s.TorrentClients = "missing", []models.TorrentClient{quiAt(q.URL, "", instances...)}
 	if err := d.Cfg.UpdateSettings(s); err != nil {
 		t.Fatal(err)
 	}

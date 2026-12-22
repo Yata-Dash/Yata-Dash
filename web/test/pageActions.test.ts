@@ -16,7 +16,7 @@ const { document, sent } = openPage(r => {
   if (r.path === '/api/trackers/t1/logged-in') return { body: alice };
   if (r.path === '/api/scrape/t1') return { body: entry };
   if (r.path === '/api/scrape-status') return { body: { t1: { allowed: true } } };
-  if (r.path === '/api/settings') return { body: {} };
+  if (r.path === '/api/settings') return { body: { torrent_clients: [] } };
   if (r.path === '/api/auth/status') return { body: { configured: server.configured, authenticated: true, username: 'alice', min_password_len: 12 } };
   if (r.path === '/api/auth/logout') return { body: { ok: true } };
   if (r.path === '/api/auth/login') return { body: { ok: true } };

@@ -1,9 +1,8 @@
-// components/qui.ts — the torrent client bars: one per qui instance, and one
-// for each client read directly
-import type { AppSettings, DirectClientID, QUIInstanceMeta } from '../types';
+// components/qui.ts — the torrent client bars: one for each client read
+// directly, and one per instance of a qui
+import type { AppSettings, QUIInstance } from '../types';
 import { esc, fmtBytes, fmtSpeed, ratioColor } from '../utils/format';
 import * as api from '../api';
-import { DIRECT_CLIENTS } from './directClients';
 
 // qui answers 401 to a key it doesn't know, and 403 to one without the
 // permission a route needs (Settings → API keys, qui 1.36 on).
@@ -11,6 +10,7 @@ const BAR_PROBLEM: Record<string, string> = {
   connection_error: 'Not reachable',
   http_401: 'API key not accepted',
   http_403: 'API key lacks a permission',
+  not_qui: 'Not a qui',
   // The clients read directly (internal/torrentclient).
   redirected: 'Address redirects',
   bad_certificate: 'Certificate not trusted',
@@ -24,16 +24,14 @@ const BAR_PROBLEM: Record<string, string> = {
   daemon_not_chosen: 'No daemon chosen in its Web UI',
   bad_reply: 'Unreadable answer',
 };
-const LIST_PROBLEM: Record<string, string> = {
-  http_401: "qui didn't accept this API key",
-  http_403: 'qui refused this API key the instance list: give it Instances and Torrents at read',
-};
+/** What is wrong with a client, short enough for its bar. */
+export const barProblem = (code: string): string => BAR_PROBLEM[code] ?? code.replace(/^http_/, 'Answers HTTP ');
 
-/** Build the scaffold HTML for one torrent client's bar: a qui instance's, or
- *  that of a client read directly */
-export function buildQuiBarHTML(instId: number | DirectClientID, instName: string): string {
-  const n = esc(instName || `Instance ${instId}`);
-  return `<div class="qui-bar qui-inst-bar" data-inst-id="${instId}">
+/** Build the scaffold HTML for one bar. source is what it shows: a client's id,
+ *  or `<id>/<instance>` for a qui's. */
+export function buildQuiBarHTML(source: string, name: string): string {
+  const n = esc(name);
+  return `<div class="qui-bar qui-inst-bar" data-inst-id="${esc(source)}">
     <div class="qui-section">
       <div class="qui-bar-label">
         <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
@@ -108,24 +106,22 @@ export function buildQuiBarHTML(instId: number | DirectClientID, instName: strin
   </div>`;
 }
 
-/** The clients read directly whose bars are wanted. */
-const directBars = (s: AppSettings) => DIRECT_CLIENTS.filter(({ id }) => s[`${id}_url`] && s[`${id}_bar_visible`] !== false);
+interface Bar { source: string; client: string; instance?: number; name: string }
 
-/** The bars the dashboard shows, '' for none. */
-export function quiBarsHTML(settings: AppSettings, meta: QUIInstanceMeta[]): string {
-  const direct = directBars(settings).map(c => buildQuiBarHTML(c.id, c.name)).join('');
-  if (settings.qui_bars_visible === false) return direct; // null = true
-  const enabled = settings.qui_enabled_instances ?? [];
-  // Someone who reads a client directly has no qui to configure.
-  if (!enabled.length && !DIRECT_CLIENTS.some(({ id }) => settings[`${id}_url`])) {
-    return `<div class="qui-bar" style="margin-bottom:16px"><span style="font-size:12px;color:var(--text3);font-style:italic">No torrent client connected — Settings → Integrations</span></div>`;
-  }
-  return enabled.map(id => buildQuiBarHTML(id, meta.find(x => x.id === id)?.name ?? `Instance ${id}`)).join('') + direct;
+/** The bars the dashboard shows, in the order of the clients. */
+export function barsOf(settings: AppSettings, instances: Map<string, QUIInstance[]>): Bar[] {
+  const shown = settings.torrent_clients.filter(c => c.enabled && c.bar);
+  const severalQUIs = shown.filter(c => c.kind === 'qui').length > 1;
+  return shown.flatMap((c): Bar[] => c.kind !== 'qui' ? [{ source: c.id, client: c.id, name: c.name }]
+    : c.instances.map(n => {
+      const name = instances.get(c.id)?.find(i => i.id === n)?.name || `Instance ${n}`;
+      return { source: `${c.id}/${n}`, client: c.id, instance: n, name: severalQUIs ? `${c.name} · ${name}` : name };
+    }));
 }
 
 /** Render the bars into both view containers */
-export function renderQuiBars(settings: AppSettings, meta: QUIInstanceMeta[]): void {
-  const html = quiBarsHTML(settings, meta);
+export function renderQuiBars(settings: AppSettings, instances: Map<string, QUIInstance[]>): void {
+  const html = barsOf(settings, instances).map(b => buildQuiBarHTML(b.source, b.name)).join('');
   for (const cid of ['qui-bars-grid', 'qui-bars-table']) {
     const el = document.getElementById(cid);
     if (!el) continue;
@@ -158,7 +154,7 @@ export function updateQuiBar(bar: Element, data: Record<string, unknown>): void 
     const dot = bar.querySelector('.qi-dot');
     if (dot) dot.className = 'sdot qi-dot red';
     const err = String(data?.['error'] ?? '');
-    set('.qi-conn-label', BAR_PROBLEM[err] ?? (err || '—'));
+    set('.qi-conn-label', barProblem(err) || '—');
     ['.qi-dl-speed', '.qi-ul-speed', '.qi-free-space', '.qi-global-ratio',
      '.qi-seeding', '.qi-downloading', '.qi-checking', '.qi-paused', '.qi-error',
      '.qi-unregistered', '.qi-need', '.qi-total-torrents', '.qi-total-size'].forEach(c => set(c, '—'));
@@ -213,84 +209,9 @@ export function updateQuiBar(bar: Element, data: Record<string, unknown>): void 
 
 /** Fetch and update stats for every client with a bar */
 export async function refreshQuiStats(settings: AppSettings): Promise<void> {
-  const update = async (id: number | DirectClientID, read: ReturnType<typeof api.fetchQUIStats>) => {
-    const { ok, data } = await read;
-    document.querySelectorAll(`.qui-inst-bar[data-inst-id="${id}"]`)
-      .forEach(bar => updateQuiBar(bar, ok ? data as Record<string, unknown> : { error: (data as {error?:string})?.error ?? 'failed' }));
-  };
-  const reads = (settings.qui_enabled_instances ?? []).map(id => update(id, api.fetchQUIStats(id)));
-  reads.push(...directBars(settings).map(({ id }) => update(id, api.fetchClientStats(id))));
-  await Promise.all(reads);
-}
-
-/** Same origin, tolerating the half-typed URLs this runs against on every
- *  keystroke — an unparseable value is not the stored one. */
-export function sameOrigin(a: string, b: string): boolean {
-  if (!a || !b) return false;
-  try { return new URL(a).origin === new URL(b).origin; } catch { return a === b; }
-}
-
-/**
- * Render the QUI instance checklist in the settings page.
- * `override` passes the url/key currently TYPED in the form (unsaved) so the
- * "Reload instances" button can test credentials before Save. A key equal to
- * the mask sentinel makes the backend use the stored key.
- * Returns ok/error so the caller can toast a clean failure message.
- */
-export async function renderQUIInstanceChecklist(
-  settings: AppSettings,
-  override?: { url?: string; key?: string },
-): Promise<{ ok: boolean; error?: string }> {
-  const listEl = document.getElementById('s-qui-instance-list');
-  if (!listEl) return { ok: false, error: 'no list element' };
-
-  // Nothing to reach yet is not a failure. Before this the blank-address case
-  // rendered the same red "could not reach" as a wrong key, so a fresh install
-  // opened the tab already looking broken.
-  const storedUrl = (settings.qui_url ?? '').trim();
-  const typedUrl = (override?.url ?? '').trim() || storedUrl;
-  // The stored key only counts for the stored address. The backend refuses to
-  // send it anywhere else — testing an unsaved URL would otherwise double as a
-  // way to POST the saved key to a host of the caller's choosing — so treating
-  // it as "configured" here produced a red "could not reach qui" when the real
-  // answer is that a new address needs its own key.
-  const storedKeyApplies = sameOrigin(typedUrl, storedUrl);
-  const typedKey = (override?.key ?? '').trim()
-    || (storedKeyApplies ? (settings.qui_api_key ?? '').trim() : '');
-  if (!typedUrl || !typedKey) {
-    listEl.innerHTML = typedUrl && !storedKeyApplies
-      ? '<span class="qui-inst-note">Enter the API key for this address to list its instances.</span>'
-      : '<span class="qui-inst-note">Add an address and API key to list instances.</span>';
-    return { ok: true };
-  }
-
-  listEl.innerHTML = '<span class="qui-inst-note">Loading…</span>';
-  const { ok, data } = await api.fetchQUIInstances(override?.url, override?.key);
-
-  if (!ok || !Array.isArray(data)) {
-    const err = (data as unknown as { error?: string })?.error ?? 'connection_error';
-    const problem = LIST_PROBLEM[err] ?? 'Could not reach qui — check the address and API key';
-    listEl.innerHTML = `<span style="font-size:12px;color:var(--red)">${esc(problem)}</span>`;
-    return { ok: false, error: err };
-  }
-
-  const enabled = settings.qui_enabled_instances ?? [];
-  if (!data.length) {
-    listEl.innerHTML = '<span class="qui-inst-note">Connected, but qui has no instances configured.</span>';
-    return { ok: true };
-  }
-
-  listEl.innerHTML = data.map(inst => {
-    const checked = enabled.includes(inst.id) ? 'checked' : '';
-    const dot = inst.connected
-      ? '<span class="sdot green" style="width:6px;height:6px;flex-shrink:0"></span>'
-      : '<span class="sdot red" style="width:6px;height:6px;flex-shrink:0"></span>';
-    return `<label class="qui-inst-row">
-      <input type="checkbox" class="qui-inst-toggle" value="${esc(String(inst.id))}" ${checked} data-change="onQuiInstanceToggle">
-      ${dot}
-      <span class="qui-inst-label">${esc(inst.name || 'Instance ' + inst.id)}</span>
-      <span class="qui-inst-host">${esc(inst.host || 'id:' + inst.id)}</span>
-    </label>`;
-  }).join('');
-  return { ok: true };
+  await Promise.all(barsOf(settings, new Map()).map(async ({ source, client, instance }) => {
+    const { ok, data } = await api.fetchClientStats(client, instance);
+    document.querySelectorAll(`.qui-inst-bar[data-inst-id="${source}"]`)
+      .forEach(bar => updateQuiBar(bar, ok ? data : { error: (data as { error?: string })?.error ?? 'failed' }));
+  }));
 }
