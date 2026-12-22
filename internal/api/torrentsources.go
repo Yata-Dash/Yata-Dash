@@ -3,15 +3,16 @@ package api
 import (
 	"errors"
 	"fmt"
-	"time"
+	"slices"
+	"strings"
 
 	"github.com/Yata-Dash/Yata-Dash/internal/models"
-	"github.com/Yata-Dash/Yata-Dash/internal/qbittorrent"
+	"github.com/Yata-Dash/Yata-Dash/internal/torrentclient"
 )
 
 // torrentSource is one torrent client a pass reads (see refreshQUI): each qui
-// instance is one, and so is a qBittorrent read directly. What the clients
-// hold is added up.
+// instance is one, and so is each client read directly. What the clients hold
+// is added up.
 type torrentSource struct {
 	id string
 	// read returns nil when the client didn't answer. alerts: the per-tracker
@@ -32,9 +33,9 @@ type clientSnapshot struct {
 	unregistered *int // see quiInstanceNeed
 }
 
-func quiSourceID(instance int) string { return fmt.Sprintf("qui/%d", instance) }
+const quiSourcePrefix = "qui/"
 
-const qbittorrentSourceID = "qbittorrent"
+func quiSourceID(instance int) string { return fmt.Sprint(quiSourcePrefix, instance) }
 
 // torrentSources returns the torrent clients that are set up.
 func torrentSources(d *Deps, set models.Settings) []torrentSource {
@@ -50,19 +51,21 @@ func torrentSources(d *Deps, set models.Settings) []torrentSource {
 			}})
 		}
 	}
-	if set.QBittorrentURL != "" {
-		out = append(out, torrentSource{qbittorrentSourceID, func(alerts bool) *clientSnapshot {
-			return readQBittorrent(d, set, alerts)
-		}})
+	for _, k := range directKinds {
+		if k.conf(set).URL != "" {
+			out = append(out, torrentSource{k.id, func(alerts bool) *clientSnapshot {
+				return readDirect(d, k, set, alerts)
+			}})
+		}
 	}
 	return out
 }
 
 // readsQUI reports whether qui is one of the clients. Its address is filled in
-// from the start, so where qBittorrent is read directly it takes more than an
+// from the start, so where a client is read directly it takes more than an
 // address: a qui that isn't there would leave every count unread.
 func readsQUI(set models.Settings) bool {
-	return set.QUIURL != "" && (set.QBittorrentURL == "" || set.QUIAPIKey != "" || len(set.QUIEnabledInstances) > 0)
+	return set.QUIURL != "" && (directConfsOf(set) == directConfs{} || set.QUIAPIKey != "" || len(set.QUIEnabledInstances) > 0)
 }
 
 func readQUIInstance(d *Deps, set models.Settings, id int, alerts bool) *clientSnapshot {
@@ -93,30 +96,26 @@ func readQUIInstance(d *Deps, set models.Settings, id int, alerts bool) *clientS
 	return snap
 }
 
-func readQBittorrent(d *Deps, set models.Settings, alerts bool) *clientSnapshot {
-	list, err := d.qbit.client(set).Torrents()
+func readDirect(d *Deps, k directKind, set models.Settings, alerts bool) *clientSnapshot {
+	list, err := d.direct.client(k, set).Torrents()
 	if err != nil {
 		log := d.logWarnf
-		if errors.Is(err, qbittorrent.ErrUnreachable) {
+		if errors.Is(err, torrentclient.ErrUnreachable) {
 			log = d.logDebugf // switched off: nothing to do about it
 		}
-		log("qbittorrent: torrents unavailable: %v", err)
+		log("%s: torrents unavailable: %v", k.id, err)
 		return nil
 	}
-	snap := &clientSnapshot{id: qbittorrentSourceID, torrents: make([]quiTorrent, 0, len(list))}
-	now, unregistered := time.Now(), 0
-	for _, t := range list {
-		health := t.Health(now)
-		if health == qbittorrent.Unregistered {
+	snap := &clientSnapshot{id: k.id, torrents: make([]quiTorrent, 0, len(list.Torrents)), noHealth: list.NoHealth}
+	unregistered := 0
+	for _, t := range list.Torrents {
+		if t.Health == torrentclient.Unregistered {
 			unregistered++
-		}
-		if t.Trackers == nil {
-			snap.noHealth = true // before 5.1
 		}
 		snap.torrents = append(snap.torrents, quiTorrent{
 			Hash: t.Hash, Name: t.Name, Tracker: t.Tracker, TrackersCount: t.TrackersCount, State: t.State,
 			Progress: t.Progress, Size: t.Size, TotalSize: t.TotalSize, Downloaded: t.Downloaded, Ratio: t.Ratio,
-			SeedingTime: t.SeedingTime, AddedOn: t.AddedOn, Health: health,
+			SeedingTime: t.SeedingTime, AddedOn: t.AddedOn, Health: t.Health,
 		})
 	}
 	snap.seed = quiSeededBy(snap.torrents)
@@ -140,11 +139,11 @@ func problemsOf(torrents []quiTorrent) map[string]quiProblemCounts {
 		}
 		c := out[h]
 		switch t.Health {
-		case qbittorrent.Unregistered:
+		case torrentclient.Unregistered:
 			c.Unregistered++
-		case qbittorrent.TrackerDown:
+		case torrentclient.TrackerDown:
 			c.TrackerDown++
-		case qbittorrent.TrackerError:
+		case torrentclient.TrackerError:
 			c.TrackerError++
 		}
 		if t.State == "error" || t.State == "missingFiles" {
@@ -155,30 +154,28 @@ func problemsOf(torrents []quiTorrent) map[string]quiProblemCounts {
 	return out
 }
 
-// withoutRepeats leaves the qBittorrent read directly out where qui manages
-// the same one, or everything in it would count twice. unsure: a qui instance's
-// torrents weren't read, so it can't be told.
+// withoutRepeats leaves a client read directly out where qui manages the same
+// one, or everything in it would count twice. unsure: a qui instance's torrents
+// weren't read, so it can't be told.
 func withoutRepeats(d *Deps, snaps []*clientSnapshot) (kept []*clientSnapshot, unsure bool) {
-	var direct *clientSnapshot
+	var direct []*clientSnapshot
 	for _, s := range snaps {
-		if s.id == qbittorrentSourceID {
-			direct = s
-		} else {
+		if strings.HasPrefix(s.id, quiSourcePrefix) {
 			kept = append(kept, s)
+		} else {
+			direct = append(direct, s)
 		}
 	}
-	if direct == nil {
-		return snaps, false
-	}
-	for _, s := range kept {
-		if s.torrents == nil {
-			unsure = true
-		} else if sameClient(direct.torrents, s.torrents) {
-			d.logDebugf("qbittorrent: %s is the same client: counted once", s.id)
-			return kept, false
+	instances := kept
+	for _, s := range direct {
+		if slices.ContainsFunc(instances, func(qui *clientSnapshot) bool { return sameClient(s.torrents, qui.torrents) }) {
+			d.logDebugf("%s: qui has the same client: counted once", s.id)
+			continue
 		}
+		unsure = unsure || slices.ContainsFunc(instances, func(qui *clientSnapshot) bool { return qui.torrents == nil })
+		kept = append(kept, s)
 	}
-	return append(kept, direct), unsure
+	return kept, unsure
 }
 
 // sameClient: both lists come from one client, read moments apart. The same

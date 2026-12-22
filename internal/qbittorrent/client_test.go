@@ -12,20 +12,21 @@ import (
 	"time"
 
 	"github.com/Yata-Dash/Yata-Dash/internal/qbittorrent/qbittest"
+	tc "github.com/Yata-Dash/Yata-Dash/internal/torrentclient"
 )
 
 const testKey = "qbt_madeupmadeupmadeupmadeup1234"
 
 // clientOf logs in to s as its own user.
 func clientOf(s *qbittest.Server) *Client {
-	return New(Config{URL: s.URL, Username: s.User, Password: s.Pass})
+	return New(tc.Config{URL: s.URL, Username: s.User, Password: s.Pass})
 }
 
 func TestVersionSignsInOnce(t *testing.T) {
 	for _, version := range []string{"v4.6.7", "v5.1.4", "v5.3.1"} {
 		s := qbittest.New(t)
 		s.Version = version
-		c := New(Config{URL: s.URL + "/", Username: s.User, Password: s.Pass})
+		c := New(tc.Config{URL: s.URL + "/", Username: s.User, Password: s.Pass})
 		for range 3 {
 			if v, err := c.Version(); err != nil || v != version {
 				t.Fatalf("Version() = %q, %v; want %q", v, err, version)
@@ -43,15 +44,15 @@ func TestAWrongLoginIsTriedOnce(t *testing.T) {
 	for _, version := range []string{"v5.1.4", "v5.3.1"} {
 		s := qbittest.New(t)
 		s.Version = version
-		c := New(Config{URL: s.URL, Username: s.User, Password: "wrong"})
+		c := New(tc.Config{URL: s.URL, Username: s.User, Password: "wrong"})
 		var wg sync.WaitGroup
 		for range 20 {
 			wg.Go(func() {
-				if _, err := c.Version(); !errors.Is(err, ErrLogin) {
-					t.Errorf("%s: err = %v, want ErrLogin", version, err)
+				if _, err := c.Version(); !errors.Is(err, tc.ErrLogin) {
+					t.Errorf("%s: err = %v, want tc.ErrLogin", version, err)
 				}
-				if _, err := c.Bar(); !errors.Is(err, ErrLogin) {
-					t.Errorf("%s: bar err = %v, want ErrLogin", version, err)
+				if _, err := c.Bar(); !errors.Is(err, tc.ErrLogin) {
+					t.Errorf("%s: bar err = %v, want tc.ErrLogin", version, err)
 				}
 			})
 		}
@@ -73,8 +74,8 @@ func TestAPasswordChangedLaterIsTriedOnce(t *testing.T) {
 	s.Set(func(s *qbittest.Server) { s.Pass = "another-made-up-one" })
 	s.Restart()
 	for range 5 {
-		if _, err := c.Version(); !errors.Is(err, ErrLogin) {
-			t.Fatalf("err = %v, want ErrLogin", err)
+		if _, err := c.Version(); !errors.Is(err, tc.ErrLogin) {
+			t.Fatalf("err = %v, want tc.ErrLogin", err)
 		}
 	}
 	if n := s.Logins(); n != 2 {
@@ -150,8 +151,8 @@ func TestUnreachableIsTriedAgain(t *testing.T) {
 		return false
 	}
 	c := clientOf(s)
-	if _, err := c.Version(); !errors.Is(err, ErrUnreachable) {
-		t.Fatalf("err = %v, want ErrUnreachable", err)
+	if _, err := c.Version(); !errors.Is(err, tc.ErrUnreachable) {
+		t.Fatalf("err = %v, want tc.ErrUnreachable", err)
 	}
 	s.Set(func(*qbittest.Server) { down = false })
 	if _, err := c.Version(); err != nil {
@@ -164,17 +165,17 @@ func TestAPIKey(t *testing.T) {
 	s.Version, s.Key = "v5.3.1", testKey
 	// With a username typed as well, which it doesn't need.
 	for _, user := range []string{"", "alice"} {
-		c := New(Config{URL: s.URL, Username: user, Password: testKey})
+		c := New(tc.Config{URL: s.URL, Username: user, Password: testKey})
 		if v, err := c.Version(); err != nil || v != "v5.3.1" {
 			t.Errorf("username %q: %q, %v", user, v, err)
 		}
 	}
-	other := New(Config{URL: s.URL, Password: testKey[:len(testKey)-1] + "5"})
+	other := New(tc.Config{URL: s.URL, Password: testKey[:len(testKey)-1] + "5"})
 	if _, err := other.Version(); !errors.Is(err, ErrKey) {
 		t.Errorf("another key: err = %v, want ErrKey", err)
 	}
 	s.Set(func(s *qbittest.Server) { s.Version = "v5.1.4" }) // takes no keys
-	if _, err := New(Config{URL: s.URL, Password: testKey}).Version(); !errors.Is(err, ErrKey) {
+	if _, err := New(tc.Config{URL: s.URL, Password: testKey}).Version(); !errors.Is(err, ErrKey) {
 		t.Errorf("5.1: err = %v, want ErrKey", err)
 	}
 	if n := s.Logins(); n != 0 {
@@ -184,7 +185,7 @@ func TestAPIKey(t *testing.T) {
 
 func TestWithoutALogin(t *testing.T) {
 	s := qbittest.New(t)
-	c := New(Config{URL: s.URL})
+	c := New(tc.Config{URL: s.URL})
 	if _, err := c.Version(); !errors.Is(err, ErrLoginNeeded) {
 		t.Errorf("closed: err = %v, want ErrLoginNeeded", err)
 	}
@@ -194,7 +195,7 @@ func TestWithoutALogin(t *testing.T) {
 	}
 	// A password with no username can't work, so it isn't sent.
 	before := len(s.Requests())
-	if _, err := New(Config{URL: s.URL, Password: "made-up-password"}).Version(); !errors.Is(err, ErrLoginNeeded) {
+	if _, err := New(tc.Config{URL: s.URL, Password: "made-up-password"}).Version(); !errors.Is(err, ErrLoginNeeded) {
 		t.Errorf("no username: err = %v, want ErrLoginNeeded", err)
 	}
 	if n := len(s.Requests()); n != before {
@@ -216,7 +217,7 @@ func TestWhatIsWrongWithAnAddress(t *testing.T) {
 	defer broken.Close()
 	gone := httptest.NewServer(http.NotFoundHandler())
 	gone.Close()
-	for _, tc := range []struct{ name, url, want string }{
+	for _, is := range []struct{ name, url, want string }{
 		{"a sign-in page in front", page.URL, "not_qbittorrent"},
 		{"a redirect", moved.URL, "redirected"},
 		{"some other server", missing.URL, "not_qbittorrent"},
@@ -224,9 +225,9 @@ func TestWhatIsWrongWithAnAddress(t *testing.T) {
 		{"a proxy with nothing behind it", broken.URL, "http_502"},
 		{"nothing there", gone.URL, "connection_error"},
 	} {
-		_, err := New(Config{URL: tc.url, Username: "alice", Password: "x"}).Version()
-		if err == nil || Code(err) != tc.want {
-			t.Errorf("%s: %v, want %s", tc.name, err, tc.want)
+		_, err := New(tc.Config{URL: is.url, Username: "alice", Password: "x"}).Version()
+		if err == nil || tc.Code(err) != is.want {
+			t.Errorf("%s: %v, want %s", is.name, err, is.want)
 		}
 	}
 }
@@ -236,32 +237,27 @@ func TestTorrents(t *testing.T) {
 	s.Torrents = []qbittest.Torrent{
 		{"hash": "a", "name": "Some.Linux.ISO", "tracker": "https://tracker.alpha.example/announce/x", "trackers_count": 1,
 			"state": "stalledUP", "progress": 1, "size": 5, "total_size": 6, "downloaded": 4, "ratio": 1.5, "seeding_time": 90,
-			"added_on": 1_700_000_000, "category": "not read", "trackers": []any{map[string]any{"url": "https://tracker.alpha.example/announce/x", "status": 2, "tier": 0, "msg": ""}}},
+			"added_on": 1_700_000_000, "category": "not read", "trackers": []any{map[string]any{"url": "https://tracker.alpha.example/announce/x", "status": 4, "tier": 0, "msg": "Torrent not found"}}},
 		{"hash": "b", "state": "metaDL", "size": -1},
 	}
 	got, err := clientOf(s).Torrents()
-	if err != nil || len(got) != 2 {
-		t.Fatalf("%d torrents, %v", len(got), err)
+	if err != nil || len(got.Torrents) != 2 {
+		t.Fatalf("%d torrents, %v", len(got.Torrents), err)
 	}
-	a := got[0]
-	a.Trackers = nil
-	want := Torrent{Hash: "a", Name: "Some.Linux.ISO", Tracker: "https://tracker.alpha.example/announce/x", TrackersCount: 1,
-		State: "stalledUP", Progress: 1, Size: 5, TotalSize: 6, Downloaded: 4, Ratio: 1.5, SeedingTime: 90, AddedOn: 1_700_000_000}
-	if fmt.Sprint(a) != fmt.Sprint(want) {
+	want := tc.Torrent{Hash: "a", Name: "Some.Linux.ISO", Tracker: "https://tracker.alpha.example/announce/x", TrackersCount: 1,
+		State: "stalledUP", Progress: 1, Size: 5, TotalSize: 6, Downloaded: 4, Ratio: 1.5, SeedingTime: 90, AddedOn: 1_700_000_000, Health: tc.Unregistered}
+	if a := got.Torrents[0]; a != want {
 		t.Errorf("got  %+v\nwant %+v", a, want)
 	}
-	if tr := got[0].Trackers; len(tr) != 1 || tr[0].Status != 2 {
-		t.Errorf("trackers = %+v", tr)
-	}
-	if got[1].Trackers == nil {
+	if got.NoHealth {
 		t.Error("a torrent with no trackers reads as a version that can't list them")
 	}
 	s.Set(func(s *qbittest.Server) { s.Version = "v5.0.5" })
-	if old, err := clientOf(s).Torrents(); err != nil || old[0].Trackers != nil {
-		t.Errorf("before 5.1: trackers = %+v, %v; want nil", old[0].Trackers, err)
+	if old, err := clientOf(s).Torrents(); err != nil || !old.NoHealth || old.Torrents[0].Health != "" {
+		t.Errorf("before 5.1: %+v, %v; want no health", old, err)
 	}
 	s.Set(func(s *qbittest.Server) { s.Torrents = nil })
-	if none, err := clientOf(s).Torrents(); err != nil || none == nil || len(none) != 0 {
+	if none, err := clientOf(s).Torrents(); err != nil || none.NoHealth || len(none.Torrents) != 0 {
 		t.Errorf("no torrents: %v, %v", none, err)
 	}
 }
@@ -288,7 +284,7 @@ func TestAListCutShortIsAnError(t *testing.T) {
 				return true
 			}
 		})
-		if got, err := clientOf(s).Torrents(); got != nil || err == nil || Code(err) != want {
+		if got, err := clientOf(s).Torrents(); got.Torrents != nil || err == nil || tc.Code(err) != want {
 			t.Errorf("%s: %v, %v; want %s", body, got, err, want)
 		}
 	}
@@ -304,7 +300,7 @@ func TestAListCutShortIsAnError(t *testing.T) {
 			panic(http.ErrAbortHandler)
 		}
 	})
-	if got, err := clientOf(s).Torrents(); got != nil || err == nil {
+	if got, err := clientOf(s).Torrents(); got.Torrents != nil || err == nil {
 		t.Errorf("a dropped connection: %v, %v", got, err)
 	}
 }

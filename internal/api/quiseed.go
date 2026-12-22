@@ -9,7 +9,6 @@ import (
 
 	"github.com/Yata-Dash/Yata-Dash/internal/models"
 	"github.com/Yata-Dash/Yata-Dash/internal/parse"
-	"github.com/Yata-Dash/Yata-Dash/internal/qbittorrent"
 	"github.com/Yata-Dash/Yata-Dash/internal/store"
 )
 
@@ -42,19 +41,19 @@ var quiWork sync.WaitGroup
 // counts that were just switched off, and nothing after it would correct them.
 type quiConf struct {
 	url, key, instances string
-	qbittorrent         qbittorrent.Config
+	direct              directConfs
 	seedMode            string
 	seedTime, alerts    bool
 }
 
 func quiConfOf(s models.Settings) quiConf {
 	return quiConf{url: s.QUIURL, key: s.QUIAPIKey, instances: fmt.Sprint(s.QUIEnabledInstances),
-		qbittorrent: qbittorrentConf(s), seedMode: s.QUISeedsizeMode, seedTime: s.QUISeedTimeEstimate, alerts: s.QUIAlertsEnabled}
+		direct: directConfsOf(s), seedMode: s.QUISeedsizeMode, seedTime: s.QUISeedTimeEstimate, alerts: s.QUIAlertsEnabled}
 }
 
 // sameSource: both read the same clients, so what one stored the other may keep.
 func (c quiConf) sameSource(o quiConf) bool {
-	return c.url == o.url && c.key == o.key && c.instances == o.instances && c.qbittorrent == o.qbittorrent
+	return c.url == o.url && c.key == o.key && c.instances == o.instances && c.direct == o.direct
 }
 
 func quiSeedOn(s models.Settings) bool {

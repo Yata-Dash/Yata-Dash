@@ -37,7 +37,7 @@ type Deps struct {
 	AllowedHosts []string
 
 	quiNeeds quiNeedCache
-	qbit     qbittorrentHolder
+	direct   directHolder
 }
 
 // compressible lists the response types worth gzipping; text/plain and
@@ -118,7 +118,7 @@ func NewRouter(d *Deps) http.Handler {
 			registerDefs(pr, d)
 			registerThemes(pr, d)
 			registerQUI(pr, d)
-			registerQBittorrent(pr, d)
+			registerDirectClients(pr, d)
 			registerProwlarr(pr, d)
 			registerJackett(pr, d)
 			registerPathways(pr, d)

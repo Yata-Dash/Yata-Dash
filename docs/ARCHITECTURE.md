@@ -23,7 +23,8 @@ has learned and recorded).
 | `internal/store` | SQLite: schema, layers, history, logs, auth, alerts. |
 | `internal/config` | Owns `config.json`: in-memory copy behind a mutex, atomic saves, backups. |
 | `internal/notify` | Alert rule engine and notification destinations (generic webhook, Discord, Telegram, Gotify). |
-| `internal/qbittorrent` | Reads a qBittorrent through its Web API, and what trackers' messages about its torrents mean. |
+| `internal/torrentclient` | What the torrent clients Yata reads directly have in common, and what trackers' messages about a torrent mean. |
+| `internal/qbittorrent` | Reads a qBittorrent through its Web API. |
 | `internal/pathways` | Invite-path engine over the community dataset in `defs/pathways/routes.json`. |
 | `internal/models` | Shared structs. No tracker-specific data. |
 | `internal/parse` | Size, duration and number parsing shared by fetch, stats and the API. |
@@ -235,7 +236,7 @@ views render HTML strings and re-render on state changes.
 | Alerts and weekly digest | `internal/notify`, `api/alerts.go`, `digest.go` | `components/alertsPanel.ts`, `alertsTab.ts` |
 | Pathways (invite routes) | `internal/pathways`, `api/pathways.go` | `views/pathways.ts`, `utils/pins.ts` |
 | Dashboard filters | `api/stats.go` (a disabled tracker's stored stats) | `utils/filters.ts`, `views/filterBar.ts` |
-| Torrent clients: qui, or qBittorrent directly | `api/torrentsources.go`, `qui.go`, `quiseed.go`, `quiproblems.go`, `quineeds.go`, `qbittorrent.go`, `internal/qbittorrent` | `components/qui.ts`, `qbittorrent.ts` |
+| Torrent clients: qui, or qBittorrent directly | `api/torrentsources.go`, `qui.go`, `quiseed.go`, `quiproblems.go`, `quineeds.go`, `directclients.go`, `internal/torrentclient`, `internal/qbittorrent` | `components/qui.ts`, `qbittorrent.ts` |
 | Import from Prowlarr or Jackett | `api/prowlarr.go`, `jackett.go` | Add-tracker modal |
 | Tracker test and type detection | `api/trackertest.go`, `trackerdetect.go` | `components/trackerTest.ts` |
 | Login, 2FA, API tokens | `api/auth.go`, `auth_2fa.go`, `totp.go`, `tokens.go`, `logins.go` | `components/tokensTab.ts` |

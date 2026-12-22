@@ -6,22 +6,9 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	tc "github.com/Yata-Dash/Yata-Dash/internal/torrentclient"
 )
-
-// Bar is what the dashboard's bar shows.
-type Bar struct {
-	Connection    string // connected, firewalled or disconnected
-	DownloadSpeed int64  // bytes a second, as the limits
-	UploadSpeed   int64
-	DownloadLimit int64 // 0 = none
-	UploadLimit   int64
-	AltLimits     bool   // the alternative limits are on
-	FreeSpace     *int64 // nil = not known yet
-	Ratio         string // all-time, "-" when there is none
-
-	Total, Seeding, Downloading, Paused, Checking, Errored int
-	Size                                                   int64
-}
 
 // barState is a copy of what qBittorrent's own page would be showing. After
 // the first answer qBittorrent sends only what changed since the last.
@@ -49,17 +36,14 @@ type barServer struct {
 	Ratio         string `json:"global_ratio"`
 }
 
-// barFresh is how long an answer serves: several open pages ask at once.
-const barFresh = 900 * time.Millisecond
-
 // Bar returns the bar's numbers as of now.
-func (c *Client) Bar() (Bar, error) {
+func (c *Client) Bar() (tc.Bar, error) {
 	b := &c.bar
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	if b.readAt.IsZero() || c.now().Sub(b.readAt) >= barFresh {
+	if b.readAt.IsZero() || c.now().Sub(b.readAt) >= tc.BarFresh {
 		if err := c.syncBar(b); err != nil {
-			return Bar{}, err
+			return tc.Bar{}, err
 		}
 		b.readAt = c.now()
 	}
@@ -80,16 +64,11 @@ func (c *Client) syncBar(b *barState) error {
 		removed []string
 		server  barServer
 	)
-	err := c.get("sync/maindata?rid="+strconv.Itoa(b.rid), listTimeout, func(r io.Reader) error {
+	err := c.get("sync/maindata?rid="+strconv.Itoa(b.rid), tc.ListTimeout, func(r io.Reader) error {
 		rid, full, changed, removed, server = 0, false, map[string]change{}, nil, b.server
-		dec := json.NewDecoder(io.LimitReader(r, maxListBytes))
-		value := func(v any) error {
-			if err := dec.Decode(v); err != nil {
-				return replyError(err)
-			}
-			return nil
-		}
-		return object(dec, func(key string) error {
+		dec := json.NewDecoder(io.LimitReader(r, tc.MaxListBytes))
+		value := func(v any) error { return tc.Value(dec, v) }
+		return tc.Object(dec, func(key string) error {
 			switch key {
 			case "rid":
 				return value(&rid)
@@ -100,13 +79,13 @@ func (c *Client) syncBar(b *barState) error {
 			case "torrents_removed":
 				return value(&removed)
 			case "torrents":
-				return object(dec, func(hash string) error {
+				return tc.Object(dec, func(hash string) error {
 					var t change
 					if err := value(&t); err != nil {
 						return err
 					}
-					if changed[hash] = t; len(changed) > maxTorrents {
-						return errTooMany
+					if changed[hash] = t; len(changed) > tc.MaxTorrents {
+						return tc.ErrTooMany
 					}
 					return nil
 				})
@@ -142,30 +121,17 @@ func (c *Client) syncBar(b *barState) error {
 	return nil
 }
 
-func (b *barState) sum() Bar {
+func (b *barState) sum() tc.Bar {
 	s := b.server
-	out := Bar{Connection: s.Connection, DownloadSpeed: s.DownloadSpeed, UploadSpeed: s.UploadSpeed,
-		DownloadLimit: s.DownloadLimit, UploadLimit: s.UploadLimit, AltLimits: s.AltLimits, Ratio: s.Ratio,
-		Total: len(b.torrents)}
+	out := tc.Bar{Connection: s.Connection, DownloadSpeed: s.DownloadSpeed, UploadSpeed: s.UploadSpeed,
+		DownloadLimit: s.DownloadLimit, UploadLimit: s.UploadLimit, AltLimits: s.AltLimits, Ratio: s.Ratio}
 	// It works the free space out in the background, and says 0 or less until
 	// it has.
 	if s.FreeSpace > 0 {
 		out.FreeSpace = &s.FreeSpace
 	}
 	for _, t := range b.torrents {
-		out.Size += max(t.Size, 0)
-		switch t.State {
-		case "uploading", "stalledUP", "forcedUP", "queuedUP":
-			out.Seeding++
-		case "downloading", "stalledDL", "forcedDL", "queuedDL", "metaDL", "forcedMetaDL":
-			out.Downloading++
-		case "stoppedUP", "stoppedDL", "pausedUP", "pausedDL": // "paused" before 5.0
-			out.Paused++
-		case "checkingUP", "checkingDL", "checkingResumeData":
-			out.Checking++
-		case "error", "missingFiles":
-			out.Errored++
-		}
+		out.Count(t.State, t.Size)
 	}
 	return out
 }

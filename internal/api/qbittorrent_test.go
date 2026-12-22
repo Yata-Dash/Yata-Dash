@@ -261,7 +261,7 @@ func TestWhichClientsAreRead(t *testing.T) {
 func directBar(t *testing.T, d *Deps) map[string]any {
 	t.Helper()
 	w := httptest.NewRecorder()
-	qbittorrentStats(d)(w, httptest.NewRequest("GET", "/api/qbittorrent/stats", nil))
+	directStats(d, directKinds[0])(w, httptest.NewRequest("GET", "/api/qbittorrent/stats", nil))
 	if w.Code != http.StatusOK {
 		t.Fatalf("status %d", w.Code)
 	}
@@ -451,7 +451,7 @@ func TestConnectingElsewhereNeedsThePassword(t *testing.T) {
 	}
 }
 
-func TestQBittorrentAddress(t *testing.T) {
+func TestDirectAddress(t *testing.T) {
 	for in, want := range map[string]string{
 		"http://localhost:8080":                       "http://localhost:8080",
 		" localhost:8080 ":                            "http://localhost:8080",
@@ -460,12 +460,12 @@ func TestQBittorrentAddress(t *testing.T) {
 		"http://alice:pw@localhost:8080/?x=1":         "http://localhost:8080",
 		"http://[2001:db8::1]:8080/":                  "http://[2001:db8::1]:8080",
 	} {
-		if got, err := qbittorrentAddress(in); err != nil || got != want {
+		if got, err := directAddress(in); err != nil || got != want {
 			t.Errorf("%q → %q, %v; want %q", in, got, err, want)
 		}
 	}
 	for _, in := range []string{"", "  ", "file:///etc/passwd", "ftp://localhost", "http://"} {
-		if got, err := qbittorrentAddress(in); err == nil {
+		if got, err := directAddress(in); err == nil {
 			t.Errorf("%q → %q, want it refused", in, got)
 		}
 	}

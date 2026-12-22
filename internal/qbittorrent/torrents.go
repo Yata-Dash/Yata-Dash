@@ -2,13 +2,13 @@ package qbittorrent
 
 import (
 	"encoding/json"
-	"errors"
-	"fmt"
 	"io"
+
+	tc "github.com/Yata-Dash/Yata-Dash/internal/torrentclient"
 )
 
-// Torrent is the part of a torrent Yata reads, under qBittorrent's own names.
-type Torrent struct {
+// entry is the part of a torrent Yata reads, under qBittorrent's own names.
+type entry struct {
 	Hash          string    `json:"hash"`
 	Name          string    `json:"name"`
 	Tracker       string    `json:"tracker"` // the announce URL in use
@@ -21,92 +21,45 @@ type Torrent struct {
 	Ratio         float64   `json:"ratio"`
 	SeedingTime   int64     `json:"seeding_time"` // seconds
 	AddedOn       int64     `json:"added_on"`
-	Trackers      []Tracker `json:"trackers"` // nil before 5.1, which can't list them
+	Trackers      []tracker `json:"trackers"` // nil before 5.1, which can't list them
 }
 
-// Tracker is one of a torrent's trackers and how its last announce went.
-type Tracker struct {
-	URL     string `json:"url"`
+// tracker is one of a torrent's trackers and how its last announce went.
+type tracker struct {
 	Status  int    `json:"status"`
 	Message string `json:"msg"`
 }
-
-// What a list may hold, so an endless one can't exhaust memory. A torrent runs
-// to 2 KB or so with its trackers, and only a fraction of that is kept.
-const (
-	maxListBytes = 512 << 20
-	maxTorrents  = 500_000
-)
-
-var errTooMany = errors.New("more torrents than Yata reads")
 
 // Torrents returns every torrent.
 //
 // In one request: before 5.3 an offset past the end starts over from the
 // first torrent, and a page costs qBittorrent as much as the whole list.
-func (c *Client) Torrents() ([]Torrent, error) {
-	var out []Torrent
-	err := c.get("torrents/info?includeTrackers=true", listTimeout, func(r io.Reader) error {
-		out = []Torrent{}
-		dec := json.NewDecoder(io.LimitReader(r, maxListBytes))
-		if err := expect(dec, '['); err != nil {
+func (c *Client) Torrents() (tc.List, error) {
+	var out tc.List
+	now := c.now()
+	err := c.get("torrents/info?includeTrackers=true", tc.ListTimeout, func(r io.Reader) error {
+		out = tc.List{}
+		dec := json.NewDecoder(io.LimitReader(r, tc.MaxListBytes))
+		if err := tc.Expect(dec, '['); err != nil {
 			return err
 		}
 		for dec.More() {
-			var t Torrent
-			if err := dec.Decode(&t); err != nil {
-				return replyError(err)
+			var t entry
+			if err := tc.Value(dec, &t); err != nil {
+				return err
 			}
-			if out = append(out, t); len(out) > maxTorrents {
-				return errTooMany
+			out.NoHealth = out.NoHealth || t.Trackers == nil
+			out.Torrents = append(out.Torrents, tc.Torrent{Hash: t.Hash, Name: t.Name, Tracker: t.Tracker,
+				TrackersCount: t.TrackersCount, State: t.State, Progress: t.Progress, Size: t.Size, TotalSize: t.TotalSize,
+				Downloaded: t.Downloaded, Ratio: t.Ratio, SeedingTime: t.SeedingTime, AddedOn: t.AddedOn, Health: t.health(now)})
+			if len(out.Torrents) > tc.MaxTorrents {
+				return tc.ErrTooMany
 			}
 		}
-		return expect(dec, ']')
+		return tc.Expect(dec, ']')
 	})
 	if err != nil {
-		return nil, err
+		return tc.List{}, err
 	}
 	return out, nil
-}
-
-// expect reads the next token, which must be want. A reply cut short fails
-// here rather than passing for a shorter list.
-func expect(dec *json.Decoder, want json.Delim) error {
-	tok, err := dec.Token()
-	if err != nil {
-		return replyError(err)
-	}
-	if tok != want {
-		return fmt.Errorf("%w: %v where %v belongs", ErrReply, tok, want)
-	}
-	return nil
-}
-
-// replyError tells a reply that is wrong from a connection that broke while it
-// was being read.
-func replyError(err error) error {
-	var syntax *json.SyntaxError
-	var shape *json.UnmarshalTypeError
-	if errors.As(err, &syntax) || errors.As(err, &shape) || errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
-		return fmt.Errorf("%w: %w", ErrReply, err)
-	}
-	return ErrUnreachable
-}
-
-// object reads a JSON object, calling each with every key; each decodes the
-// value that follows it.
-func object(dec *json.Decoder, each func(key string) error) error {
-	if err := expect(dec, '{'); err != nil {
-		return err
-	}
-	for dec.More() {
-		tok, err := dec.Token()
-		if err != nil {
-			return replyError(err)
-		}
-		if err := each(tok.(string)); err != nil { // an object's keys are strings
-			return err
-		}
-	}
-	return expect(dec, '}')
 }

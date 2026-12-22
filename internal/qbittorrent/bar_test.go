@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/Yata-Dash/Yata-Dash/internal/qbittorrent/qbittest"
+	tc "github.com/Yata-Dash/Yata-Dash/internal/torrentclient"
 )
 
 // barClient reads s afresh on every call.
@@ -18,7 +19,7 @@ func barClient(s *qbittest.Server) *Client {
 	return c
 }
 
-func wantBar(t *testing.T, c *Client, when string, want Bar) {
+func wantBar(t *testing.T, c *Client, when string, want tc.Bar) {
 	t.Helper()
 	got, err := c.Bar()
 	if err != nil {
@@ -56,7 +57,7 @@ func TestBarCountsEveryState(t *testing.T) {
 		s.Torrents = append(s.Torrents, torrent(fmt.Sprint(i), state, 10))
 	}
 	s.Torrents[8]["size"] = -1 // a magnet link's
-	wantBar(t, barClient(s), "every state", Bar{Connection: "connected", Ratio: "-",
+	wantBar(t, barClient(s), "every state", tc.Bar{Connection: "connected", Ratio: "-",
 		Total: 21, Seeding: 4, Downloading: 6, Paused: 4, Checking: 3, Errored: 2, Size: 200})
 }
 
@@ -66,7 +67,7 @@ func TestBarFollowsChanges(t *testing.T) {
 	s.Torrents = []qbittest.Torrent{torrent("a", "uploading", 1), torrent("b", "downloading", 2), torrent("c", "stoppedUP", 4)}
 	s.State["up_info_speed"] = 100
 	c := barClient(s)
-	want := Bar{Connection: "connected", Ratio: "-", UploadSpeed: 100, Total: 3, Seeding: 1, Downloading: 1, Paused: 1, Size: 7}
+	want := tc.Bar{Connection: "connected", Ratio: "-", UploadSpeed: 100, Total: 3, Seeding: 1, Downloading: 1, Paused: 1, Size: 7}
 	wantBar(t, c, "at first", want)
 	wantBar(t, c, "nothing changed", want)
 
@@ -75,7 +76,7 @@ func TestBarFollowsChanges(t *testing.T) {
 		s.Torrents = []qbittest.Torrent{torrent("a", "uploading", 1), torrent("b", "stalledUP", 2), torrent("d", "error", 8)}
 		s.State["free_space_on_disk"], s.State["global_ratio"], s.State["use_alt_speed_limits"] = free, "2.50", true
 	})
-	want = Bar{Connection: "connected", Ratio: "2.50", UploadSpeed: 100, AltLimits: true, FreeSpace: &free,
+	want = tc.Bar{Connection: "connected", Ratio: "2.50", UploadSpeed: 100, AltLimits: true, FreeSpace: &free,
 		Total: 3, Seeding: 2, Errored: 1, Size: 11}
 	wantBar(t, c, "b finished, c went, d came", want)
 
@@ -92,7 +93,7 @@ func TestBarSharesAnAPIKeysSession(t *testing.T) {
 	s := qbittest.New(t)
 	s.Version, s.Key = "v5.3.1", testKey
 	s.Torrents = []qbittest.Torrent{torrent("a", "uploading", 1), torrent("b", "uploading", 2)}
-	c, other := barClient(s), New(Config{URL: s.URL, Password: testKey})
+	c, other := barClient(s), New(tc.Config{URL: s.URL, Password: testKey})
 	other.now = c.now
 	c.conf = other.conf
 	for i := range 3 {
@@ -100,7 +101,7 @@ func TestBarSharesAnAPIKeysSession(t *testing.T) {
 		if _, err := other.Bar(); err != nil {
 			t.Fatal(err)
 		}
-		want := Bar{Connection: "connected", Ratio: "-", Total: 1 + i%2, Seeding: 1 + i%2, Size: int64(1 + 2*(i%2))}
+		want := tc.Bar{Connection: "connected", Ratio: "-", Total: 1 + i%2, Seeding: 1 + i%2, Size: int64(1 + 2*(i%2))}
 		wantBar(t, c, fmt.Sprint("turn ", i), want)
 	}
 }
@@ -110,7 +111,7 @@ func TestBarKeepsWhatItHadWhenAnAnswerBreaksOff(t *testing.T) {
 	s := qbittest.New(t)
 	s.Torrents = []qbittest.Torrent{torrent("a", "uploading", 1)}
 	c := barClient(s)
-	want := Bar{Connection: "connected", Ratio: "-", Total: 1, Seeding: 1, Size: 1}
+	want := tc.Bar{Connection: "connected", Ratio: "-", Total: 1, Seeding: 1, Size: 1}
 	wantBar(t, c, "at first", want)
 	s.Set(func(s *qbittest.Server) {
 		s.Reply = func(w http.ResponseWriter, r *http.Request) bool {
@@ -139,7 +140,7 @@ func TestBarStartsOverWhenItHasDrifted(t *testing.T) {
 	if _, err := c.Bar(); err != nil {
 		t.Fatal(err)
 	}
-	wantBar(t, c, "the time after", Bar{Connection: "connected", Ratio: "-", Total: 2, Seeding: 2, Size: 3})
+	wantBar(t, c, "the time after", tc.Bar{Connection: "connected", Ratio: "-", Total: 2, Seeding: 2, Size: 3})
 }
 
 // Several pages open at once cost one request between them.
@@ -164,7 +165,7 @@ func TestBarIsReadOnceForSeveralPages(t *testing.T) {
 	if n := count(); n != 1 {
 		t.Errorf("%d reads within a moment, want 1", n)
 	}
-	now = now.Add(barFresh)
+	now = now.Add(tc.BarFresh)
 	if _, err := c.Bar(); err != nil {
 		t.Fatal(err)
 	}
