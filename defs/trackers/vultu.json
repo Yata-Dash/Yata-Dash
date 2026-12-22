@@ -50,7 +50,8 @@
     "api_key_hint": "Your stats key (Chave de estatísticas), from Configurações › API; not the API token"
   },
   "rules": {
-    "min_ratio": 0.4
+    "min_ratio": 0.4,
+    "hit_and_runs_are_current": true
   },
   "groups": [
     {
@@ -115,7 +116,13 @@
         "min_real_uploaded": "75 TiB",
         "min_total_seedtime": "3650D",
         "min_ratio": 1.0
-      }
+      },
+      "perks": [
+        {
+          "icon": "fas fa-ticket",
+          "label": "Invite balance topped up to 1 each month"
+        }
+      ]
     },
     {
       "name": "Immortal",
@@ -128,7 +135,13 @@
         "min_real_uploaded": "150 TiB",
         "min_total_seedtime": "7300D",
         "min_ratio": 1.0
-      }
+      },
+      "perks": [
+        {
+          "icon": "fas fa-ticket",
+          "label": "Invite balance topped up to 1 each month"
+        }
+      ]
     }
   ],
   "scrape": {
