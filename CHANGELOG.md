@@ -17,6 +17,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 ### Changed
 
 - **Other apps can read a rank's freeleech, double upload and hit and run immunity from the definitions**, whatever a perk's wording or language: each has a `kind`, and a tracker that asks for no ratio is marked `ratioless`.
+- **A torrent client that is switched off takes one line** under Settings → Integrations. If it is connected, the line says its torrents still count: the switch only hides its bar.
 
 ### Fixed
 
