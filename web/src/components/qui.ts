@@ -169,7 +169,7 @@ export function updateQuiBar(bar: Element, data: Record<string, unknown>): void 
     return;
   }
 
-  const connected = String(data['connection_status'] ?? '').toLowerCase().includes('connect');
+  const connected = String(data['connection_status'] ?? '').toLowerCase() === 'connected';
   const dot = bar.querySelector('.qi-dot');
   if (dot) dot.className = `sdot qi-dot ${connected ? 'green pulse' : 'amber'}`;
   set('.qi-conn-label', data['connection_status'] ?? '—');

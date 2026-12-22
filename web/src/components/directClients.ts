@@ -78,29 +78,43 @@ export function fillClientForm(id: DirectClientID, settings: AppSettings): void 
   status(id, '', '');
 }
 
-const connecting = new Set<DirectClientID>();
+/** Clients being connected or disconnected. One at a time: whichever finished
+ *  last would win, and a slow Connect save again what Disconnect removed. */
+const busy = new Set<DirectClientID>();
+/** Counts those, so an answer about an earlier connection can be told. */
+const changes: Partial<Record<DirectClientID, number>> = {};
+
+async function changing(id: DirectClientID, change: () => Promise<void>): Promise<void> {
+  if (busy.has(id)) return;
+  const buttons = ['connect', 'disconnect'].map(b => document.getElementById(`s-${id}-${b}`) as HTMLButtonElement | null);
+  busy.add(id);
+  changes[id] = (changes[id] ?? 0) + 1;
+  buttons.forEach(b => { if (b) b.disabled = true; });
+  try { await change(); } finally {
+    busy.delete(id);
+    buttons.forEach(b => { if (b) b.disabled = false; });
+  }
+}
 
 /** Say whether the stored connection works. A login that was refused isn't
  *  tried again for this: the server remembers it. */
 export async function checkClient(id: DirectClientID, settings: AppSettings): Promise<void> {
   if (!settings[`${id}_url`]) return;
+  const before = changes[id];
   const { ok, data } = await api.fetchClientStats(id);
-  if (connecting.has(id) || !ok) return; // Connect has the later word
+  if (changes[id] !== before || busy.has(id) || !ok) return; // Connect has the later word
   const err = data?.['error'];
   status(id, err ? connectProblem(id, String(err)) : 'Connected', err ? 'red' : 'green');
 }
 
 /** One login per press: a second try while the first is out would count too. */
 export async function connectClient(id: DirectClientID): Promise<void> {
-  if (connecting.has(id)) return;
+  if (busy.has(id)) return;
   const typed = (f: Field) => input(id, f)?.value ?? '';
   const url = typed('url').trim();
   if (!url) { status(id, 'Enter its address first.', 'amber'); return; }
-  const btn = document.getElementById(`s-${id}-connect`) as HTMLButtonElement | null;
-  connecting.add(id);
-  if (btn) btn.disabled = true;
-  status(id, 'Connecting…', '');
-  try {
+  await changing(id, async () => {
+    status(id, 'Connecting…', '');
     const { ok, data } = await api.connectClient(id, url, typed('username'), typed('password'));
     if (!ok) { status(id, connectProblem(id, data?.error ?? 'connection_error'), 'red'); return; }
     if (!await _deps.loadSettings()) {
@@ -110,18 +124,17 @@ export async function connectClient(id: DirectClientID): Promise<void> {
     fillClientForm(id, appSettings);
     status(id, `Connected to ${nameOf(id)} ${data.version ?? ''}`.trim(), 'green');
     _deps.refreshBars();
-  } finally {
-    connecting.delete(id);
-    if (btn) btn.disabled = false;
-  }
+  });
 }
 
 export async function disconnectClient(id: DirectClientID): Promise<void> {
-  const cleared = FIELDS.filter(f => input(id, f)).map(f => [`${id}_${f}`, '']);
-  const { ok } = await _deps.patchSettings(Object.fromEntries(cleared));
-  if (!ok) { _deps.toast(`Could not disconnect ${nameOf(id)}`, 'error'); return; }
-  fillClientForm(id, appSettings);
-  _deps.refreshBars();
+  await changing(id, async () => {
+    const cleared = FIELDS.filter(f => input(id, f)).map(f => [`${id}_${f}`, '']);
+    const { ok } = await _deps.patchSettings(Object.fromEntries(cleared));
+    if (!ok) { _deps.toast(`Could not disconnect ${nameOf(id)}`, 'error'); return; }
+    fillClientForm(id, appSettings);
+    _deps.refreshBars();
+  });
 }
 
 export function initDirectClients(deps: DirectClientDeps): void {

@@ -15,6 +15,7 @@ let wired = false;
 const calls: string[] = [];
 let patched: Partial<AppSettings> | undefined;
 let reloads = true;
+let saving: Promise<void> | undefined;
 async function component(): Promise<Component> {
   const qb = await import('../src/components/directClients.ts');
   calls.length = 0;
@@ -22,7 +23,7 @@ async function component(): Promise<Component> {
     qb.initDirectClients({
       toast: m => { calls.push(`toast ${m}`); },
       loadSettings: async () => { calls.push('loadSettings'); return reloads; },
-      patchSettings: async c => { patched = c; return { ok: true }; },
+      patchSettings: async c => { patched = c; await saving; return { ok: true }; },
       refreshBars: () => { calls.push('refreshBars'); },
     });
     wired = true;
@@ -213,9 +214,9 @@ test('the bar’s dot follows every change, not only the first', async () => {
   box.innerHTML = buildQuiBarHTML('deluge', 'Deluge');
   const bar = box.querySelector('.qui-inst-bar')!;
   const dot = box.querySelector('.sdot')!;
-  const seen = [{ connection_status: 'connected' }, { error: 'daemon_offline' }, { connection_status: 'connected' }, { connection_status: 'firewalled' }]
+  const seen = [{ connection_status: 'connected' }, { error: 'daemon_offline' }, { connection_status: 'connected' }, { connection_status: 'firewalled' }, { connection_status: 'disconnected' }]
     .map(data => { updateQuiBar(bar, data); return ['green', 'red', 'amber'].filter(c => dot.classList.contains(c)).join(); });
-  assert.deepEqual(seen, ['green', 'red', 'green', 'amber']);
+  assert.deepEqual(seen, ['green', 'red', 'green', 'amber', 'amber']);
 });
 
 test('queued torrents have a number of their own where there are any', async () => {
@@ -246,4 +247,53 @@ test('settings that can’t be reloaded leave the form as it was', async () => {
     assert.equal(el('s-deluge-password').value, 'made up');
     assert.match(el('s-deluge-status').textContent!, /Connected.*reload the page/i);
   } finally { reloads = true; }
+});
+
+test('an answer about the old connection doesn’t overwrite the new one', async () => {
+  let let_go = () => {};
+  const held = new Promise<void>(r => { let_go = r; });
+  openPage(async r => {
+    if (r.path.endsWith('/stats')) { await held; return { body: { error: 'connection_error' } }; }
+    return { body: { version: '2.2.0' } };
+  });
+  const page = await component();
+  const check = page.checkClient('deluge', { deluge_url: 'http://192.0.2.1:8112' } as AppSettings);
+  el('s-deluge-url').value = 'http://192.0.2.9:8112';
+  await page.connectClient('deluge');
+  let_go();
+  await check;
+  assert.match(el('s-deluge-status').textContent!, /Connected to Deluge 2\.2\.0/);
+});
+
+// Whichever finished last would win: a Connect still out would save again what
+// Disconnect had just removed.
+test('Connect and Disconnect wait for each other', async () => {
+  let let_go = () => {};
+  const held = new Promise<void>(r => { let_go = r; });
+  const { sent } = openPage(async () => { await held; return { body: { version: '2.2.0' } }; });
+  const page = await component();
+  const off = () => ['connect', 'disconnect'].map(b => el<HTMLButtonElement>(`s-deluge-${b}`).disabled);
+  el('s-deluge-url').value = 'http://192.0.2.1:8112';
+  const connecting = page.connectClient('deluge');
+  patched = undefined;
+  await page.disconnectClient('deluge');
+  assert.equal(patched, undefined);
+  assert.deepEqual(off(), [true, true]);
+  let_go();
+  await connecting;
+  assert.deepEqual(off(), [false, false]);
+
+  let saved = () => {};
+  saving = new Promise<void>(r => { saved = r; });
+  try {
+    sent.length = 0;
+    const leaving = page.disconnectClient('deluge');
+    el('s-deluge-url').value = 'http://192.0.2.1:8112';
+    await page.connectClient('deluge');
+    assert.deepEqual(sent, []);
+    assert.deepEqual(off(), [true, true]);
+    saved();
+    await leaving;
+    assert.deepEqual(off(), [false, false]);
+  } finally { saving = undefined; }
 });
