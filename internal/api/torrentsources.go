@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/Yata-Dash/Yata-Dash/internal/config"
 	"github.com/Yata-Dash/Yata-Dash/internal/models"
 	"github.com/Yata-Dash/Yata-Dash/internal/torrentclient"
 )
@@ -18,6 +19,26 @@ type torrentSource struct {
 	// read returns nil when the client didn't answer. alerts: the per-tracker
 	// problem counts are wanted too.
 	read func(alerts bool) *clientSnapshot
+	// backup is read in its place while its torrents can't be; nil = none.
+	backup *torrentSource
+}
+
+// snapshot reads a source, or its backup where that one can and it can't.
+func (s torrentSource) snapshot(d *Deps, alerts bool) *clientSnapshot {
+	snap := s.read(alerts)
+	if s.backup == nil {
+		return snap
+	}
+	if snap != nil && snap.torrents != nil {
+		d.quiNeeds.drop(s.backup.id) // or its bar would begin with those of last time
+		return snap
+	}
+	b := s.backup.read(alerts)
+	if b == nil {
+		return snap
+	}
+	d.logDebugf("clients: %s can't be read: %s stands in for it", s.id, s.backup.client.Name)
+	return b
 }
 
 // clientSnapshot is one torrent client's answer for this refresh.
@@ -39,22 +60,65 @@ func instanceSource(client string, instance int) string {
 	return fmt.Sprintf("%s/%d", client, instance)
 }
 
-// torrentSources returns the sources of the clients that are switched on.
-func torrentSources(d *Deps, set models.Settings) []torrentSource {
-	var out []torrentSource
+// sourcesOf returns the ids of what a client is read as.
+func sourcesOf(c models.TorrentClient) []string {
+	if c.Kind != models.ClientQUI {
+		return []string{c.ID}
+	}
+	var out []string
+	for _, n := range c.Instances {
+		out = append(out, instanceSource(c.ID, n))
+	}
+	return out
+}
+
+// clientRoles splits the clients that are switched on into those that are read,
+// and the backups by the source each stands in for. The backup of one that is
+// switched off, or of an instance that isn't chosen, is read like any other.
+func clientRoles(set models.Settings) (read []models.TorrentClient, backups map[string]models.TorrentClient) {
+	sources := map[string]bool{}
+	for _, c := range set.TorrentClients {
+		if c.Enabled && c.BackupFor == "" {
+			for _, id := range sourcesOf(c) {
+				sources[id] = true
+			}
+		}
+	}
+	backups = map[string]models.TorrentClient{}
 	for _, c := range set.TorrentClients {
 		switch {
 		case !c.Enabled:
-		case c.Kind == models.ClientQUI:
-			for _, n := range c.Instances {
-				out = append(out, torrentSource{instanceSource(c.ID, n), c, func(alerts bool) *clientSnapshot {
-					return readQUIInstance(d, c, n, alerts)
-				}})
-			}
+		case sources[c.BackupFor]:
+			backups[c.BackupFor] = c
 		default:
-			out = append(out, torrentSource{c.ID, c, func(alerts bool) *clientSnapshot {
-				return readDirect(d, c, alerts)
+			read = append(read, c)
+		}
+	}
+	return read, backups
+}
+
+// torrentSources returns the sources a pass reads.
+func torrentSources(d *Deps, set models.Settings) []torrentSource {
+	direct := func(c models.TorrentClient) torrentSource {
+		return torrentSource{id: c.ID, client: c, read: func(alerts bool) *clientSnapshot { return readDirect(d, c, alerts) }}
+	}
+	var out []torrentSource
+	clients, backups := clientRoles(set)
+	for _, c := range clients {
+		if c.Kind != models.ClientQUI {
+			out = append(out, direct(c))
+			continue
+		}
+		for _, n := range c.Instances {
+			out = append(out, torrentSource{id: instanceSource(c.ID, n), client: c, read: func(alerts bool) *clientSnapshot {
+				return readQUIInstance(d, c, n, alerts)
 			}})
+		}
+	}
+	for i := range out {
+		if b, ok := backups[out[i].id]; ok {
+			src := direct(b)
+			out[i].backup = &src
 		}
 	}
 	return out
@@ -167,6 +231,41 @@ func withoutRepeats(d *Deps, snaps []*clientSnapshot) (kept []*clientSnapshot, u
 		kept = append(kept, s)
 	}
 	return kept, unsure
+}
+
+// sameSource returns the source a client read directly turns out to be the same
+// as, "" for none: what it could be the backup for.
+func sameSource(d *Deps, set models.Settings, c models.TorrentClient) string {
+	var mine []quiTorrent
+	for _, o := range set.TorrentClients {
+		if !o.Enabled || o.ID == c.ID {
+			continue
+		}
+		for i, source := range sourcesOf(o) {
+			if !config.CanBackUp(set.TorrentClients, c, source) {
+				continue
+			}
+			if mine == nil {
+				snap := readDirect(d, c, false)
+				if snap == nil {
+					return ""
+				}
+				mine = snap.torrents
+			}
+			var theirs []quiTorrent
+			if o.Kind == models.ClientQUI {
+				if first, err := quiTorrentsPage(o.URL, o.Password, o.Instances[i], 0, quiPageSize); err == nil {
+					theirs, _ = quiAllTorrents(o.URL, o.Password, o.Instances[i], first)
+				}
+			} else if snap := readDirect(d, o, false); snap != nil {
+				theirs = snap.torrents
+			}
+			if sameClient(theirs, mine) {
+				return source
+			}
+		}
+	}
+	return ""
 }
 
 // direct is 1 for a client read directly and 0 for a qui's instance.

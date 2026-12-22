@@ -69,6 +69,7 @@ func registerClients(r chi.Router, d *Deps) {
 	// refresh (see sameSiteOnly).
 	r.With(sameSiteOnly(d)).Get("/clients/{id}/stats", clientStats(d))
 	r.With(sameSiteOnly(d)).Get("/clients/{id}/instances", clientInstances(d))
+	r.With(sameSiteOnly(d)).Get("/clients/{id}/same", clientSame(d))
 }
 
 // directHolder keeps the connection to each client read directly, and with it
@@ -129,6 +130,7 @@ type clientRequest struct {
 	Enabled   *bool   `json:"enabled"`
 	Bar       *bool   `json:"bar"`
 	Instances *[]int  `json:"instances"`
+	BackupFor *string `json:"backup_for"`
 	// The connection. Naming the address logs in with it first, and nothing is
 	// saved unless that worked.
 	URL      *string `json:"url"`
@@ -204,9 +206,9 @@ func connect(d *Deps, w http.ResponseWriter, kind clientKind, req clientRequest,
 	return got, true
 }
 
-// apply puts what a request names on a client. got is nil when it didn't
-// connect.
-func (req clientRequest) apply(c *models.TorrentClient, got *connected) error {
+// apply puts what a request names on a client, one of clients or about to be.
+// got is nil when it didn't connect.
+func (req clientRequest) apply(clients []models.TorrentClient, c *models.TorrentClient, got *connected) error {
 	if got != nil {
 		before, _ := clientAddress(c.URL)
 		moved := before != got.conf.URL
@@ -230,6 +232,12 @@ func (req clientRequest) apply(c *models.TorrentClient, got *connected) error {
 	if req.Bar != nil {
 		c.Bar = *req.Bar
 	}
+	if req.BackupFor != nil {
+		if *req.BackupFor != "" && !config.CanBackUp(clients, *c, *req.BackupFor) {
+			return errNoBackup
+		}
+		c.BackupFor = *req.BackupFor
+	}
 	return nil
 }
 
@@ -239,6 +247,7 @@ const errEmptyQUI torrentclient.Error = "no_instances"
 var (
 	errNoClient    = errors.New("this torrent client was removed elsewhere; reload the page")
 	errNoInstances = errors.New("choose at least one instance, or switch the client off")
+	errNoBackup    = errors.New("this torrent client can't be the backup for that one")
 )
 
 // POST /api/clients {kind, url, username, password, …} → logs in once, and adds
@@ -261,7 +270,7 @@ func addClient(d *Deps) http.HandlerFunc {
 		}
 		c := models.TorrentClient{ID: newID(), Kind: kind.id, Enabled: true, Bar: true}
 		saveClients(d, w, &got, c.ID, func(s *models.Settings) error {
-			if err := req.apply(&c, &got); err != nil {
+			if err := req.apply(s.TorrentClients, &c, &got); err != nil {
 				return err
 			}
 			if strings.TrimSpace(c.Name) == "" {
@@ -300,7 +309,7 @@ func changeClient(d *Deps) http.HandlerFunc {
 			if i < 0 || s.TorrentClients[i].Kind != stored.Kind {
 				return errNoClient
 			}
-			return req.apply(&s.TorrentClients[i], got)
+			return req.apply(s.TorrentClients, &s.TorrentClients[i], got)
 		})
 	}
 }
@@ -469,5 +478,24 @@ func clientInstances(d *Deps) http.HandlerFunc {
 			return
 		}
 		jsonOK(w, list)
+	}
+}
+
+// GET /api/clients/{id}/same → {"same_as": "qui/1"}: which of the others this
+// one turns out to be, "" for none, so that the page can offer to make it the
+// backup. It reads the torrents of both.
+func clientSame(d *Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		set := d.Cfg.Settings()
+		c, ok := clientByID(set, chi.URLParam(r, "id"))
+		if !ok {
+			jsonError(w, "not_found", http.StatusNotFound)
+			return
+		}
+		same := ""
+		if c.Enabled {
+			same = sameSource(d, set, c)
+		}
+		jsonOK(w, map[string]string{"same_as": same})
 	}
 }

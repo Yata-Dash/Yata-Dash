@@ -1,6 +1,6 @@
 // components/qui.ts — the torrent client bars: one for each client read
 // directly, and one per instance of a qui
-import type { AppSettings, QUIInstance } from '../types';
+import type { AppSettings, QUIInstance, TorrentClient } from '../types';
 import { esc, fmtBytes, fmtSpeed, ratioColor } from '../utils/format';
 import * as api from '../api';
 
@@ -106,28 +106,75 @@ export function buildQuiBarHTML(source: string, name: string): string {
   </div>`;
 }
 
-interface Bar { source: string; client: string; instance?: number; name: string }
+interface Bar { source: string; client: string; instance?: number; name: string; /** A backup's: the source it is for. */ insteadOf?: string }
 
-/** The bars the dashboard shows, in the order of the clients. */
+/** What a source is of: a client, or an instance of a qui. */
+function sourceOf(source: string, clients: TorrentClient[]): { client?: TorrentClient; instance?: number } {
+  const [id, n] = source.split('/');
+  return { client: clients.find(c => c.id === id), instance: n === undefined ? undefined : Number(n) };
+}
+
+/** Whether Yata reads it: a backup has nothing to stand in for otherwise. */
+export function isRead(source: string, clients: TorrentClient[]): boolean {
+  const { client, instance } = sourceOf(source, clients);
+  return !!client?.enabled && (instance === undefined || client.instances.includes(instance));
+}
+
+/** Its name beside others, "Home (in qui)". */
+export function sourceName(source: string, clients: TorrentClient[], instances: Map<string, QUIInstance[]>): string {
+  const { client, instance } = sourceOf(source, clients);
+  if (!client) return '';
+  return instance === undefined ? client.name : `${instanceName(client.id, instance, instances)} (in ${client.name})`;
+}
+
+const knownName = (id: string, n: number, instances: Map<string, QUIInstance[]>) => instances.get(id)?.find(i => i.id === n)?.name;
+const instanceName = (id: string, n: number, instances: Map<string, QUIInstance[]>): string => knownName(id, n, instances) || `Instance ${n}`;
+
+/** The same, short enough for a bar: "Home", or "qui" while that is down and its names aren't known. */
+function shortName(source: string, clients: TorrentClient[], instances: Map<string, QUIInstance[]>): string {
+  const { client, instance } = sourceOf(source, clients);
+  return client ? instance !== undefined && knownName(client.id, instance, instances) || client.name : '';
+}
+
+/** The bars the dashboard shows, in the order of the clients. That of a backup
+ *  only while it stands in: see refreshQuiStats. */
 export function barsOf(settings: AppSettings, instances: Map<string, QUIInstance[]>): Bar[] {
   const shown = settings.torrent_clients.filter(c => c.enabled && c.bar);
   const severalQUIs = shown.filter(c => c.kind === 'qui').length > 1;
-  return shown.flatMap((c): Bar[] => c.kind !== 'qui' ? [{ source: c.id, client: c.id, name: c.name }]
+  const all = settings.torrent_clients;
+  return shown.flatMap((c): Bar[] => c.kind !== 'qui'
+    ? [c.backup_for && isRead(c.backup_for, all)
+      ? { source: c.id, client: c.id, name: `${c.name} · in place of ${shortName(c.backup_for, all, instances)}`, insteadOf: c.backup_for }
+      : { source: c.id, client: c.id, name: c.name }]
     : c.instances.map(n => {
-      const name = instances.get(c.id)?.find(i => i.id === n)?.name || `Instance ${n}`;
+      const name = instanceName(c.id, n, instances);
       return { source: `${c.id}/${n}`, client: c.id, instance: n, name: severalQUIs ? `${c.name} · ${name}` : name };
     }));
 }
 
-/** Render the bars into both view containers */
-export function renderQuiBars(settings: AppSettings, instances: Map<string, QUIInstance[]>): void {
-  const html = barsOf(settings, instances).map(b => buildQuiBarHTML(b.source, b.name)).join('');
+/** The backups that stand in just now. */
+const standingIn = new Set<string>();
+
+/** Show the bars there is something to show on. */
+function showBars(bars: Bar[]): void {
+  const hidden = new Set(bars.filter(b => b.insteadOf && !standingIn.has(b.source)).map(b => b.source));
   for (const cid of ['qui-bars-grid', 'qui-bars-table']) {
     const el = document.getElementById(cid);
     if (!el) continue;
-    el.innerHTML = html;
-    el.style.display = html ? '' : 'none';
+    el.querySelectorAll<HTMLElement>('.qui-inst-bar').forEach(bar => { bar.style.display = hidden.has(bar.dataset['instId']!) ? 'none' : ''; });
+    el.style.display = bars.length > hidden.size ? '' : 'none';
   }
+}
+
+/** Render the bars into both view containers */
+export function renderQuiBars(settings: AppSettings, instances: Map<string, QUIInstance[]>): void {
+  const bars = barsOf(settings, instances);
+  const html = bars.map(b => buildQuiBarHTML(b.source, b.name)).join('');
+  for (const cid of ['qui-bars-grid', 'qui-bars-table']) {
+    const el = document.getElementById(cid);
+    if (el) el.innerHTML = html;
+  }
+  showBars(bars);
 }
 
 interface SeedNeed { total: number; stopped: number; trackers?: (SeedNeed & { name: string })[] }
@@ -207,10 +254,26 @@ export function updateQuiBar(bar: Element, data: Record<string, unknown>): void 
   set('.qi-total-size',     fmtBytes(Number(data['total_size']) || 0));
 }
 
-/** Fetch and update stats for every client with a bar */
+/** Fetch and update stats for every client with a bar. A backup has one while
+ *  the client it is for can't be read, and isn't asked anything otherwise. */
 export async function refreshQuiStats(settings: AppSettings): Promise<void> {
-  await Promise.all(barsOf(settings, new Map()).map(async ({ source, client, instance }) => {
-    const { ok, data } = await api.fetchClientStats(client, instance);
+  const bars = barsOf(settings, new Map());
+  const asked = new Map<string, ReturnType<typeof api.fetchClientStats>>();
+  const stats = (source: string) => {
+    const [client, n] = source.split('/');
+    if (!asked.has(source)) asked.set(source, api.fetchClientStats(client, n === undefined ? undefined : Number(n)));
+    return asked.get(source)!;
+  };
+  await Promise.all(bars.map(async ({ source, insteadOf }) => {
+    if (insteadOf) {
+      const { ok, data } = await stats(insteadOf);
+      if (ok) {
+        if (data?.['error']) standingIn.add(source); else standingIn.delete(source);
+        showBars(bars);
+      }
+      if (!standingIn.has(source)) return;
+    }
+    const { ok, data } = await stats(source);
     document.querySelectorAll(`.qui-inst-bar[data-inst-id="${source}"]`)
       .forEach(bar => updateQuiBar(bar, ok ? data : { error: (data as { error?: string })?.error ?? 'failed' }));
   }));

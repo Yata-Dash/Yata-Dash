@@ -118,3 +118,63 @@ func TestClientsAreTidied(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 }
+
+func TestCanBackUp(t *testing.T) {
+	list := func(change func([]models.TorrentClient)) []models.TorrentClient {
+		out := []models.TorrentClient{
+			{ID: "q", Kind: models.ClientQUI, Instances: []int{1}}, {ID: "a", Kind: models.ClientQBittorrent},
+			{ID: "b", Kind: models.ClientQBittorrent}, {ID: "d", Kind: models.ClientDeluge}, {ID: "e", Kind: models.ClientDeluge},
+		}
+		if change != nil {
+			change(out)
+		}
+		return out
+	}
+	plain := list(nil)
+	for _, tc := range []struct {
+		clients []models.TorrentClient
+		client  int
+		source  string
+		want    bool
+	}{
+		{plain, 1, "q/1", true},
+		{plain, 1, "q/2", true}, // one that isn't chosen just now
+		{plain, 1, "b", true},
+		{plain, 3, "e", true},
+		{plain, 1, "a", false},   // itself
+		{plain, 1, "q", false},   // which of its instances?
+		{plain, 1, "q/0", false}, // no such number
+		{plain, 1, "q/01", false},
+		{plain, 1, "q/x", false},
+		{plain, 1, "b/1", false}, // not a qui
+		{plain, 1, "d", false},   // other software
+		{plain, 3, "q/1", false},
+		{plain, 0, "a", false}, // a qui stands in for nobody
+		{plain, 1, "gone", false},
+		{plain, 1, "", false},
+		{list(func(l []models.TorrentClient) { l[1].BackupFor = "q/1" }), 1, "q/1", true},  // what it has
+		{list(func(l []models.TorrentClient) { l[2].BackupFor = "q/1" }), 1, "q/1", false}, // taken
+		{list(func(l []models.TorrentClient) { l[2].BackupFor = "q/1" }), 1, "b", false},   // a backup itself
+		{list(func(l []models.TorrentClient) { l[2].BackupFor = "a" }), 1, "q/1", false},   // has one itself
+	} {
+		if got := CanBackUp(tc.clients, tc.clients[tc.client], tc.source); got != tc.want {
+			t.Errorf("%s for %q: %v, want %v", tc.clients[tc.client].ID, tc.source, got, tc.want)
+		}
+	}
+
+	// A file can hold what the page can't choose. What is wrong is dropped.
+	m, _ := openWith(t, `{"torrent_clients":[
+		{"id":"q","kind":"qui","url":"http://qui.invalid","instances":[1],"backup_for":"a"},
+		{"id":"a","kind":"qbittorrent","url":"http://a.invalid","backup_for":"b"},
+		{"id":"b","kind":"qbittorrent","url":"http://b.invalid","backup_for":"a"},
+		{"id":"c","kind":"qbittorrent","url":"http://c.invalid","backup_for":"q/1"},
+		{"id":"d","kind":"deluge","url":"http://d.invalid","backup_for":"gone"}
+	]}`)
+	got := map[string]string{}
+	for _, c := range m.Settings().TorrentClients {
+		got[c.ID] = c.BackupFor
+	}
+	if want := map[string]string{"q": "", "a": "", "b": "a", "c": "q/1", "d": ""}; !reflect.DeepEqual(got, want) {
+		t.Errorf("kept %v, want %v", got, want)
+	}
+}

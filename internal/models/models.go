@@ -448,6 +448,10 @@ type TorrentClient struct {
 	Password string `json:"password"` // or an API key, which needs no username; a qui has only that
 	// Instances are those of a qui's that are read, each with a bar of its own.
 	Instances []int `json:"instances"`
+	// BackupFor is the client this one stands in for ("<id>", or "<id>/<n>" for
+	// an instance of a qui): it is read only while that one isn't. "" = it
+	// counts with the others.
+	BackupFor string `json:"backup_for,omitempty"`
 }
 
 // OldClientSettings held one client of each kind, until TorrentClients replaced

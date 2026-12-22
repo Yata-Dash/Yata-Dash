@@ -373,6 +373,9 @@ export interface TorrentClient {
   username: string;
   password: string;    // or an API key; masked
   instances: number[]; // of a qui: those that are read
+  /** The client this one is read in place of while that can't be: its id, or
+   *  `<id>/<instance>` for a qui's. */
+  backup_for?: string;
 }
 
 export interface AppSettings {

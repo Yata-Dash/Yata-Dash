@@ -9,7 +9,7 @@ import { appSettings, quiInstances, setTorrentClients } from '../state';
 import { registerActions } from '../utils/actions';
 import { keepFocus, setSwitch } from '../utils/controls';
 import { esc } from '../utils/format';
-import { barProblem } from './qui';
+import { barProblem, isRead, sourceName } from './qui';
 import type { ToastType } from './toast';
 
 /** What the kinds differ in on the page. */
@@ -105,6 +105,40 @@ const list = () => document.getElementById('s-clients-list');
 const cardOf = (id: string) => list()?.querySelector<HTMLElement>(`[data-client-card="${id}"]`) ?? null;
 const clientOf = (id: string) => appSettings.torrent_clients.find(c => c.id === id);
 const fieldOf = (id: string, name: string) => document.getElementById(`client-${id}-${name}`) as HTMLInputElement | null;
+
+/** What a client read directly can be the backup for, as config.CanBackUp has
+ *  it: one of the same software, where neither is part of such a pair already. */
+function backupChoices(c: TorrentClient): string[] {
+  const others = appSettings.torrent_clients.filter(o => o.id !== c.id);
+  if (c.kind === 'qui' || others.some(o => o.backup_for === c.id)) return [];
+  const taken = new Set(others.map(o => o.backup_for));
+  return others.filter(o => !o.backup_for && (o.kind === 'deluge') === (c.kind === 'deluge'))
+    .flatMap(o => {
+      if (o.kind !== 'qui') return [o.id];
+      const [id, n] = (c.backup_for ?? '').split('/');
+      const its = id === o.id && n && !o.instances.includes(Number(n)) ? [...o.instances, Number(n)] : o.instances;
+      return its.map(i => `${o.id}/${i}`);
+    })
+    .filter(source => !taken.has(source));
+}
+
+const nameOf = (source: string) => sourceName(source, appSettings.torrent_clients, quiInstances);
+
+/** The client each turned out to be the same as, where it isn't its backup. */
+const same = new Map<string, string>();
+
+/** See whether a client is one that Yata reads already, to offer to make it the
+ *  backup. That reads the torrents of both, so only where it may have changed. */
+async function lookForSame(id: string): Promise<void> {
+  const c = clientOf(id);
+  if (!c?.enabled || c.backup_for || !backupChoices(c).length) return;
+  const before = tries.get(id);
+  const { ok, data } = await api.fetchClientSame(id);
+  if (!ok || tries.get(id) !== before) return;
+  same.set(id, data?.same_as ?? '');
+  const now = clientOf(id);
+  if (now) sync(now);
+}
 
 /** Changes go out one at a time, so that the list the last one answers with is
  *  the latest there is. */
@@ -225,9 +259,34 @@ function bodyHTML(k: Kind, c?: TorrentClient): string {
     isQUI ? 'Used in notices, and on its bars beside those of another qui.' : 'Shown on its bar and in notices.');
   const instances = `<div class="set-subhead"><span class="set-subhead-title">Instances</span>${button('reloadInstances', id, 'Reload', 'ghost', 'reload')}</div>
     <div class="qui-inst-list"><span class="qui-inst-note">Loading&hellip;</span></div>`;
-  return (isQUI ? cols(name + address + login, instances) : cols(name + address, login))
+  return (isQUI ? cols(name + address + login, instances) : cols(name + address + '<div class="form-group client-role"></div>', login))
     + `<div class="set-card-row"><label class="set-toggle" style="margin-bottom:0"><button type="button" class="toggle-track client-bar" role="switch" aria-checked="false"
       data-click="toggleClientBar" data-client="${esc(id)}"><span class="toggle-thumb"></span></button><span class="set-toggle-label">Show ${isQUI ? 'a bar for each instance' : 'its bar'} on the dashboard</span></label></div>`;
+}
+
+/** What to do with a client's torrents: only where there is a choice. */
+function roleHTML(c: TorrentClient): string {
+  const choices = backupChoices(c);
+  if (!choices.length) return '';
+  const at = esc(`client-${c.id}-role`);
+  const option = (source: string, label: string) =>
+    `<option value="${esc(source)}"${source === (c.backup_for ?? '') ? ' selected' : ''}>${esc(label)}</option>`;
+  return `<label class="form-label" for="${at}">Its torrents</label>
+    <select class="form-input" id="${at}" data-client="${esc(c.id)}" data-change="chooseRole" data-focus-key="role-${esc(c.id)}">
+      ${option('', 'Count with the others')}${choices.map(s => option(s, `Backup for ${nameOf(s)}`)).join('')}</select>
+    <span class="form-hint">A backup is read only while the other can&rsquo;t be, in its place.</span>`;
+}
+
+/** What a card says of a client that is a backup, or could be one. */
+function pairHTML(c: TorrentClient): string {
+  if (c.backup_for) {
+    const what = `Backup for ${esc(nameOf(c.backup_for))}`;
+    return isRead(c.backup_for, appSettings.torrent_clients) ? what : `${what}, which isn&rsquo;t read, so this one counts with the others`;
+  }
+  const other = same.get(c.id);
+  if (!other || !c.enabled || !backupChoices(c).includes(other)) return '';
+  return `<span>This is the same ${kindOf(c.kind).name} as ${esc(nameOf(other))}, so it counts once.</span> `
+    + button('makeBackup', c.id, 'Make it the backup', 'ghost', 'backup', 'edit');
 }
 
 function instanceHTML(id: string, i: QUIInstance, read: boolean): string {
@@ -278,7 +337,7 @@ function addCard(id: string): void {
       <span class="set-card-meta client-kind"></span>
       <span class="set-card-meta client-short"></span>
       <span class="set-card-meta rule-row-scope client-url"></span>`}
-    <div class="set-card-actions"></div></div><div class="set-card-body"></div>`;
+    <div class="set-card-actions"></div></div><div class="client-pair" style="display:none"></div><div class="set-card-body"></div>`;
   list()?.append(el);
   drawActions(id);
   drawBody(id);
@@ -301,6 +360,17 @@ function sync(c: TorrentClient): void {
   put('.client-url', c.url);
   const name = fieldOf(c.id, 'name');
   if (name && document.activeElement !== name) name.value = c.name;
+  const fill = (part: string, html: string) => {
+    const el = card.querySelector<HTMLElement>(part);
+    if (!el) return;
+    if (el.dataset['shows'] !== html) keepFocus(() => { el.innerHTML = html; });
+    el.dataset['shows'] = html;
+    el.style.display = html ? '' : 'none';
+  };
+  fill('.client-pair', pairHTML(c));
+  fill('.client-role', roleHTML(c));
+  const role = document.getElementById(`client-${c.id}-role`) as HTMLSelectElement | null;
+  if (role) role.value = c.backup_for ?? ''; // a choice that was refused
   card.querySelectorAll<HTMLInputElement>('.qui-inst-toggle').forEach(box => { box.checked = c.instances.includes(Number(box.value)); });
 }
 
@@ -321,6 +391,7 @@ function syncAll(): void {
 export function renderClients(): void {
   adding = open = asking = null;
   statuses.clear();
+  same.clear();
   list()?.replaceChildren();
   syncAll();
   for (const c of appSettings.torrent_clients) void checkClient(c.id);
@@ -346,6 +417,13 @@ async function save(change: () => ReturnType<typeof api.changeClient>): Promise<
   return ok;
 }
 
+/** Delete a client. Its backup is one like the others from then on. */
+async function remove(id: string): Promise<void> {
+  const backups = appSettings.torrent_clients.filter(c => c.backup_for?.split('/')[0] === id);
+  if (!await save(() => api.removeClient(id))) return;
+  for (const c of backups) if (clientOf(c.id)?.enabled) _deps.toast(`${c.name} was its backup, and counts with the others now`, 'success');
+}
+
 async function toggle(id: string): Promise<void> {
   if (!await save(() => api.changeClient(id, { enabled: !clientOf(id)?.enabled }))) return;
   setStatus(id, NO_STATUS);
@@ -363,6 +441,7 @@ export async function connect(id: string): Promise<void> {
   const buttons = [...cardOf(id)?.querySelectorAll<HTMLButtonElement>('[data-click="connectClient"], [data-click="cancelNewClient"], [data-click="chooseClientKind"]') ?? []];
   connecting.add(id);
   tries.set(id, (tries.get(id) ?? 0) + 1);
+  same.delete(id);
   buttons.forEach(b => { b.disabled = true; });
   say(id, 'Connecting…', '');
   try {
@@ -378,8 +457,13 @@ export async function connect(id: string): Promise<void> {
     for (const name of ['url', 'username', 'password'] as const) { const el = fieldOf(c.id, name); if (el) el.value = c[name]; }
     syncAll();
     setStatus(c.id, { short: 'Connected', text: `Connected to ${kindOf(kind).name} ${data.version ?? ''}`.trim(), colour: 'green' });
-    if (kind === 'qui') showInstances(c.id, await readInstances(c.id) && UNREAD);
+    if (kind === 'qui') {
+      showInstances(c.id, await readInstances(c.id) && UNREAD);
+      syncAll(); // a backup is named after one
+    }
     _deps.refreshBars();
+    // A qui can turn out to manage any of those read directly.
+    for (const x of kind === 'qui' ? appSettings.torrent_clients : [c]) void lookForSame(x.id);
   } finally {
     connecting.delete(id);
     buttons.forEach(b => { b.disabled = false; });
@@ -420,15 +504,17 @@ export function initClients(deps: ClientsDeps): void {
     connectClient: el => { void connect(idOf(el)); },
     toggleClient: el => { void toggle(idOf(el)); },
     toggleClientBar: el => { const id = idOf(el); void save(() => api.changeClient(id, { bar: !clientOf(id)?.bar })); },
-    editClient: el => { const id = idOf(el); show(id); void checkClient(id); },
+    editClient: el => { const id = idOf(el); show(id); void checkClient(id); void lookForSame(id); },
     closeClient: () => show(null),
     askDeleteClient: el => ask(idOf(el)),
     keepClient: () => ask(null),
-    deleteClient: el => { const id = idOf(el); ask(null); void save(() => api.removeClient(id)); },
+    deleteClient: el => { const id = idOf(el); ask(null); void remove(id); },
+    makeBackup: el => { const id = idOf(el); void save(() => api.changeClient(id, { backup_for: same.get(id) })); },
     reloadInstances: el => { void checkClient(idOf(el)); },
   });
   registerActions('change', {
     renameClient: el => { const id = idOf(el); void save(() => api.changeClient(id, { name: (el as HTMLInputElement).value })); },
+    chooseRole: el => { const id = idOf(el); void save(() => api.changeClient(id, { backup_for: (el as HTMLSelectElement).value })); },
     chooseInstances: el => {
       const id = idOf(el);
       const ticked = cardOf(id)!.querySelectorAll<HTMLInputElement>('.qui-inst-toggle:checked');

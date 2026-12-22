@@ -204,6 +204,12 @@ and removes one at a time, answering with the whole list. An address is stored o
 logged in at it, so a login is sent when Connect is pressed and never as it is typed: a few wrong
 ones make qBittorrent block Yata's address.
 
+One read directly can be the backup for another of the same software, or for an instance of a qui
+(`backup_for`; `config.CanBackUp` has the rules). It is left alone while a pass can read that one,
+and read in its place when it can't. When that one is switched off or removed, it counts with the
+others. `GET /api/clients/{id}/same` finds the client it could be the backup for by comparing their
+torrents, which the page does after a connect and under Edit.
+
 Alerts work the same way. The editor saves with `PATCH /api/notifications`: the rules and
 destinations it changed (whole items, matched by id), the ids it deleted, and the fields of the
 digest and the client-down notice it changed. `config.PatchNotifications` applies them to the
