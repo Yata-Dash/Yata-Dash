@@ -1,0 +1,135 @@
+{
+  "schema_version": 1,
+  "key": "vultu",
+  "name": "vultu",
+  "abbr": "VLT",
+  "url": "https://vultu.org",
+  "type": "custom",
+  "last_updated": "2026-12-21",
+  "approved_by": {
+    "name": "vultu",
+    "role": "Staff",
+    "date": "2026-12-21",
+    "note": "API only."
+  },
+  "notes": "API only: one GET /api/v1/me, with a stats key that can't upload or download. The rank changes once a day. Ratio is worked out from the bytes; real upload leaves out upload bought in the store.",
+  "api": {
+    "path": "/api/v1/me",
+    "auth_method": "api_key_header",
+    "field_map": {
+      "username": "username",
+      "joinedAt": "join_date",
+      "gold": "bonus_points",
+      "seeding": "seeding",
+      "leeching": "leeching",
+      "seedtimeSeconds": "total_seedtime",
+      "hitAndRuns": "hit_and_runs",
+      "warnings": "warnings",
+      "invites": "invites",
+      "uploads": "uploads_approved",
+      "requestsFilled": "requests_filled"
+    },
+    "byte_fields": {
+      "uploaded": "uploaded",
+      "downloaded": "downloaded",
+      "uploadedEarned": "real_uploaded",
+      "seedSize": "seed_size"
+    },
+    "buffer_from_bytes": true,
+    "ratio_from_bytes": true,
+    "class_field": "class",
+    "class_map": {
+      "Leech": "Leech",
+      "User": "User",
+      "PowerUser": "Member",
+      "Elite": "Elite",
+      "Veteran": "Veteran",
+      "Legend": "Legend",
+      "Immortal": "Immortal"
+    },
+    "api_key_hint": "Your stats key (Chave de estatísticas), from Configurações › API; not the API token"
+  },
+  "groups": [
+    {
+      "name": "Leech",
+      "style": {
+        "color": "#d13438"
+      },
+      "requirements": {
+        "description": "Demotion rank: ratio below 0.4 with 10 GiB downloaded, for 14 days in a row. Back to User once the ratio recovers."
+      }
+    },
+    {
+      "name": "User",
+      "style": {
+        "color": "#8b9bb4"
+      },
+      "requirements": {}
+    },
+    {
+      "name": "Member",
+      "style": {
+        "color": "#2f8fe0"
+      },
+      "requirements": {
+        "min_age": "28D",
+        "min_real_uploaded": "1 TiB",
+        "min_total_seedtime": "30D",
+        "min_ratio": 1.0
+      }
+    },
+    {
+      "name": "Elite",
+      "style": {
+        "color": "#84cc16"
+      },
+      "requirements": {
+        "min_age": "84D",
+        "min_real_uploaded": "5 TiB",
+        "min_total_seedtime": "365D",
+        "min_ratio": 1.0
+      }
+    },
+    {
+      "name": "Veteran",
+      "style": {
+        "color": "#e0a100"
+      },
+      "requirements": {
+        "min_age": "182D",
+        "min_real_uploaded": "25 TiB",
+        "min_total_seedtime": "1825D",
+        "min_ratio": 1.0
+      }
+    },
+    {
+      "name": "Legend",
+      "style": {
+        "color": "#d98c7a"
+      },
+      "requirements": {
+        "min_age": "273D",
+        "min_real_uploaded": "75 TiB",
+        "min_total_seedtime": "3650D",
+        "min_ratio": 1.0
+      }
+    },
+    {
+      "name": "Immortal",
+      "style": {
+        "color": "#b05ce6",
+        "sparkle": true
+      },
+      "requirements": {
+        "min_age": "365D",
+        "min_real_uploaded": "150 TiB",
+        "min_total_seedtime": "7300D",
+        "min_ratio": 1.0
+      }
+    }
+  ],
+  "scrape": {
+    "disable_scraping": true,
+    "profile_path": "/users/{username}"
+  }
+}

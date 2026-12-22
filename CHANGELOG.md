@@ -10,6 +10,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 - **qBittorrent without qui**: connect it under Settings → Integrations for the same dashboard bar, seed sizes and torrent alerts qui gives. Which torrents are unregistered or have a tracker down needs qBittorrent 5.1 or later.
 - **`GET /api/standing`, for apps that help you download**: your totals, your rank and what it gives, the rules, and what your goal or next rank still needs on each tracker, in one call. Tick **Standing** under Settings → Integrations → API access to give it to a token you already have.
+- **vultu**: a definition for vultu.org, API only and approved by its staff.
 
 ### Changed
 
