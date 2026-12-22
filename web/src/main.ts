@@ -850,7 +850,8 @@ function fillSettings(tab: string, form: string, entering: boolean) {
   switchSettingsTab(tab);
   if (tab !== 'trackers' || panel.openForm() === (form || null)) return;
   if (form === NEW_TRACKER || state.trackers.some(t => t.id === form)) drawForm(form);
-  else if (form) go({ page: 'settings', tab, form: '' }, 'replace'); // a tracker since deleted
+  // Since deleted. With no trackers at all they may only have failed to load.
+  else if (form && settingsTrackers.length) go({ page: 'settings', tab, form: '' }, 'replace');
   else panel.hidePanel();
 }
 
@@ -1147,7 +1148,7 @@ document.addEventListener('DOMContentLoaded', () => {
   wireOverlayClose(document.getElementById('col-modal'), closeColModal);
 
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { panel.closeModal(); closeColModal(); closeTargetsPopover(); }
+    if (e.key === 'Escape') { panel.escapeForm(); closeColModal(); closeTargetsPopover(); }
   });
 
   // Re-render sparklines whenever a theme is applied so they pick up the new CSS variable values

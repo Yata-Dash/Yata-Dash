@@ -7,15 +7,20 @@ import assert from 'node:assert/strict';
 import { openPage, until } from './page.ts';
 
 const server = { authenticated: false };
-const trackers = [
+const deleting = { done: () => {} };
+let trackers = [
   { id: 't1', name: 'Alice', url: 'https://example.com', type: 'unit3d', enabled: true },
   { id: 'b/2', name: 'Bob', url: 'https://bob.example.com', type: 'unit3d', enabled: true },
+  { id: 't3', name: 'Carol', url: 'https://carol.example.com', type: 'unit3d', enabled: true },
 ];
 const { document } = openPage(r => {
   if (r.path === '/api/auth/status') return { body: { configured: true, authenticated: server.authenticated, username: 'alice', min_password_len: 12 } };
   if (r.path === '/api/auth/login') { server.authenticated = true; return { body: { ok: true } }; }
   if (!server.authenticated) return { status: 401 };
   if (r.path === '/api/trackers') return { body: trackers };
+  if (r.path === '/api/trackers/t3' && r.method === 'DELETE') {
+    return new Promise(done => { deleting.done = () => { trackers = trackers.filter(t => t.id !== 't3'); done({ body: { ok: true } }); }; });
+  }
   if (r.path === '/api/stats') return { body: {} };
   if (r.path === '/api/settings') return { body: { torrent_clients: [] } };
   if (r.path === '/api/scrape-status') return { body: {} };
@@ -130,6 +135,7 @@ test('a form left for another tab keeps what was typed, and Edit starts afresh',
   click('#view-grid [data-click="openEditModal"][data-id="t1"]');
   nameField().value = 'Typed';
   click('.settings-tab[data-tab="display"]');
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); // for whatever is on this tab
   click('.settings-tab[data-tab="trackers"]');
   assert.deepEqual([location.hash, formOpen(), nameField().value], ['#/settings/trackers/t1', true, 'Typed']);
   click('[data-click="setView"][data-id="grid"]');
@@ -141,6 +147,21 @@ test('Cancel in a form opened from the dashboard shows the list, in its place', 
   const entries = history.length;
   click('[data-click="closeModal"]');
   assert.deepEqual([location.hash, formOpen(), history.length], ['#/settings/trackers', false, entries]);
+  await back('#/grid');
+});
+
+test('a delete that finishes late leaves the form opened since alone', async () => {
+  click('#view-grid [data-click="openEditModal"][data-id="t3"]');
+  click('[data-click="showDeleteConfirm"]');
+  click('[data-click="confirmDeletePopup"]');
+  await back('#/grid');
+  click('#view-grid [data-click="openEditModal"][data-id="t1"]');
+  nameField().value = 'Typed';
+  deleting.done();
+  await until(() => document.getElementById('card-t3') === null, "Carol's card gone");
+  assert.deepEqual([location.hash, formOpen(), nameField().value], ['#/settings/trackers/t1', true, 'Typed']);
+  document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  assert.deepEqual([location.hash, formOpen()], ['#/settings/trackers', false]);
   await back('#/grid');
 });
 

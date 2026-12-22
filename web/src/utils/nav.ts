@@ -139,7 +139,7 @@ export function onFormPage(form: string): boolean {
 }
 
 /** Leaves a finished page for the one it belongs to: back to it if it came from
- *  there, or in its place, so Back never returns to a form that is done. */
+ *  there, or in its place, so the next Back doesn't open it again. */
 export function leaveFor(parent: Route): void {
   if (from() === addressOf(deps.resolve(parent))) back();
   else go(parent, 'replace');

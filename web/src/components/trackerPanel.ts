@@ -646,7 +646,8 @@ export async function openAddModal(deps: ModalDeps) {
 
   if (!onFormPage(NEW_TRACKER)) return; // the user went elsewhere while it loaded
   openTrackerPanel();
-  setTimeout(() => sel?.focus(), 80);
+  // preventScroll: Back and Forward come here too, at a scroll position of their own.
+  setTimeout(() => sel?.focus({ preventScroll: true }), 80);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -1302,7 +1303,7 @@ export function openEditModal(
   if (_editBaseline.mock_scenario !== undefined) _editBaseline.mock_scenario = t.mock_scenario || 'healthy';
 
   openTrackerPanel();
-  setTimeout(() => (document.getElementById('modal-name') as HTMLInputElement)?.focus(), 80);
+  setTimeout(() => (document.getElementById('modal-name') as HTMLInputElement)?.focus({ preventScroll: true }), 80);
 }
 
 /** Configure the per-tracker scraping section for the tracker being edited. */
@@ -1780,13 +1781,14 @@ export async function saveTracker(deps: ModalDeps) {
     }
     else    { deps.toast(status === 400 && serverError(data) ? serverError(data) : 'Failed to update tracker', 'error'); }
   } else {
+    const ticket = _panel.ticket();
     _trackerSaving = true;
     let res: Awaited<ReturnType<typeof api.addTracker>>;
     try { res = await api.addTracker(payload); } finally { _trackerSaving = false; }
     const { ok, status, data } = res;
     if (ok) {
       deps.toast(`${name} added`, 'success');
-      closeModal();
+      if (_panel.current(ticket)) closeModal(); // not a form opened since
       await deps.loadTrackers();
       if (data?.id && (payload.api_key || isDemo)) await deps.refreshSingle(data.id);
       await deps.loadScrapeStatus();
@@ -1829,6 +1831,7 @@ export async function confirmDeletePopup(
 ) {
   if (!_pendingDeleteId) return;
   const deletedId = _pendingDeleteId;
+  const ticket = _panel.ticket();
   const t = trackers.find(x => x.id === deletedId);
   const { ok, data } = await api.deleteTracker(deletedId);
   if (ok) {
@@ -1836,8 +1839,7 @@ export async function confirmDeletePopup(
     else deps.toast(`${t?.name ?? 'Tracker'} removed`, 'success');
     delete statsMap[deletedId];
     expandedRows.delete(deletedId);
-    closeDeletePopup();
-    closeModal();
+    if (_panel.current(ticket)) closeModal(); // not a form opened since
     await deps.loadTrackers();
     await deps.loadScrapeStatus();
     // Redraw an open detail page for this tracker — closing it rather than
@@ -1865,6 +1867,12 @@ function openTrackerPanel() {
 export function openForm(): string | null {
   if (document.getElementById('tracker-panel')?.style.display === 'none') return null;
   return getVal('modal-tracker-id') || NEW_TRACKER;
+}
+
+/** Escape: closes the form on screen, not one left open behind another page. */
+export function escapeForm() {
+  const form = openForm();
+  if (form !== null && onFormPage(form)) closeModal();
 }
 
 /** Close the inline tracker form panel and return to the trackers table. */
