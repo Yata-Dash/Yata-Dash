@@ -15,7 +15,7 @@ const (
 )
 
 // health returns what is wrong with the torrent on its trackers, "" when one
-// of them works or it isn't known yet.
+// of them works.
 //
 // qBittorrent doesn't say which torrents a tracker has dropped. It passes on
 // what the tracker answered, and trackers word that each in their own way.
@@ -48,8 +48,10 @@ func (t entry) health(now time.Time) string {
 	switch {
 	case gone && now.Sub(time.Unix(t.AddedOn, 0)) >= tc.NewTorrent:
 		return tc.Unregistered
-	case gone || waiting:
+	case gone:
 		return ""
+	case waiting:
+		return tc.Unsure
 	case down:
 		return tc.TrackerDown
 	case refused:

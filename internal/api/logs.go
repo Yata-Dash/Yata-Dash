@@ -19,6 +19,7 @@ var logNoisePaths = map[string]bool{
 	"/api/logs":              true,
 	"/api/qui/stats":         true,
 	"/api/qbittorrent/stats": true,
+	"/api/deluge/stats":      true,
 }
 
 // requestLogger logs each HTTP request (method, path, status, duration) at

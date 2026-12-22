@@ -51,7 +51,7 @@ type Bar struct {
 	UploadLimit   int64
 	AltLimits     bool   // the alternative limits are on
 	FreeSpace     *int64 // nil = not known yet
-	Ratio         string // all-time, "-" when there is none
+	Ratio         string // all-time; "" or "-" when there is none
 
 	Total, Seeding, Downloading, Paused, Checking, Errored int
 	Size                                                   int64

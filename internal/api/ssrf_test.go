@@ -238,7 +238,7 @@ func TestIntegrationEndpointsRejectNonHTTPSchemes(t *testing.T) {
 	d := testDeps(t)
 	router := NewRouter(d)
 
-	for _, path := range []string{"/api/prowlarr/indexers", "/api/jackett/indexers", "/api/qui/instances", "/api/qbittorrent/connect"} {
+	for _, path := range []string{"/api/prowlarr/indexers", "/api/jackett/indexers", "/api/qui/instances", "/api/qbittorrent/connect", "/api/deluge/connect"} {
 		code, body := postIntegration(t, router, path, map[string]string{
 			"url": "file:///etc/passwd", "api_key": "x", "admin_password": "x", "key": "x",
 		})

@@ -3,6 +3,7 @@ package torrentclient
 import (
 	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -11,7 +12,37 @@ const (
 	Unregistered = "unregistered"  // the tracker no longer has it
 	TrackerDown  = "tracker_down"  // no answer from the tracker
 	TrackerError = "tracker_error" // the tracker refused the announce
+
+	// Unsure: the client can't tell just now. For Recall, which replaces it.
+	Unsure = "unsure"
 )
+
+// Recall remembers what was wrong with a client's torrents. While it asks a
+// tracker again, or after a restart, a client may not know how the last time
+// went. That is no recovery: the count would drop, and rise and alert again
+// with the next answer.
+type Recall struct {
+	mu    sync.Mutex
+	wrong map[string]string // by hash
+}
+
+// Fill puts what is known of each Unsure torrent in a full list, "" when
+// nothing was wrong.
+func (r *Recall) Fill(torrents []Torrent) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	wrong := map[string]string{}
+	for i := range torrents {
+		t := &torrents[i]
+		if t.Health == Unsure {
+			t.Health = r.wrong[t.Hash]
+		}
+		if t.Health != "" {
+			wrong[t.Hash] = t.Health
+		}
+	}
+	r.wrong = wrong
+}
 
 // NewTorrent is how long a torrent may be unknown to its tracker: some take a
 // while to list a new upload.

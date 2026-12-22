@@ -50,7 +50,8 @@ type Client struct {
 	refused   error // tc.ErrLogin or ErrBlocked
 	refusedAt time.Time
 
-	bar barState
+	health tc.Recall
+	bar    barState
 }
 
 // New returns a client for conf. Nothing is contacted yet. The password may be

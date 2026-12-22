@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/Yata-Dash/Yata-Dash/internal/qbittorrent/qbittest"
 	tc "github.com/Yata-Dash/Yata-Dash/internal/torrentclient"
 )
 
@@ -21,7 +22,7 @@ func TestHealth(t *testing.T) {
 		{"working", "", 48 * time.Hour, []tracker{{Status: trackerWorking}}},
 		{"working, with an old message", "", 48 * time.Hour, []tracker{{Status: trackerWorking, Message: gone}}},
 		{"one of two works", "", 48 * time.Hour, []tracker{{Status: trackerNotWorking, Message: gone}, {Status: trackerWorking}}},
-		{"not contacted yet", "", 48 * time.Hour, []tracker{{Status: notYet}}},
+		{"not contacted yet", tc.Unsure, 48 * time.Hour, []tracker{{Status: notYet}}},
 		{"gone", tc.Unregistered, 48 * time.Hour, []tracker{{Status: trackerNotWorking, Message: gone}}},
 		{"gone, being asked again", tc.Unregistered, 48 * time.Hour, []tracker{{Status: updating, Message: gone}}},
 		{"gone from one, the other not asked", tc.Unregistered, 48 * time.Hour, []tracker{{Status: trackerRefused, Message: gone}, {Status: notYet}}},
@@ -33,15 +34,32 @@ func TestHealth(t *testing.T) {
 		// It retries every few minutes, and one that doesn't answer takes twenty
 		// seconds of that: a count that dropped meanwhile would alert again.
 		{"down, being asked again", tc.TrackerDown, 0, []tracker{{Status: updating, Message: down}}},
-		{"down, the other being asked", "", 0, []tracker{{Status: trackerNotWorking, Message: down}, {Status: updating}}},
-		{"asked again, after a word from a working tracker", "", 0, []tracker{{Status: updating, Message: no}}},
+		{"down, the other being asked", tc.Unsure, 0, []tracker{{Status: trackerNotWorking, Message: down}, {Status: updating}}},
+		{"asked again, after a word from a working tracker", tc.Unsure, 0, []tracker{{Status: updating, Message: no}}},
 		{"refused", tc.TrackerError, 0, []tracker{{Status: trackerRefused, Message: no}}},
 		{"one down, one refused", tc.TrackerDown, 0, []tracker{{Status: trackerRefused, Message: no}, {Status: trackerUnreachable}}},
-		{"one refused, one not asked", "", 0, []tracker{{Status: trackerRefused, Message: no}, {Status: notYet}}},
+		{"one refused, one not asked", tc.Unsure, 0, []tracker{{Status: trackerRefused, Message: no}, {Status: notYet}}},
 	} {
 		tor := entry{AddedOn: now.Add(-is.age).Unix(), Trackers: is.trackers}
 		if got := tor.health(now); got != is.want {
 			t.Errorf("%s: %q, want %q", is.name, got, is.want)
+		}
+	}
+}
+
+// After a restart it has asked no tracker yet, and may take minutes to.
+func TestTroubleOutlivesARestart(t *testing.T) {
+	s := qbittest.New(t)
+	c := clientOf(s)
+	for _, is := range []struct {
+		status    int
+		msg, want string
+	}{{trackerRefused, "Unregistered torrent", tc.Unregistered}, {1, "", tc.Unregistered}, {trackerWorking, "", ""}, {1, "", ""}} {
+		s.Set(func(s *qbittest.Server) {
+			s.Torrents = []qbittest.Torrent{{"hash": "a", "trackers": []any{map[string]any{"status": is.status, "msg": is.msg}}}}
+		})
+		if l, err := c.Torrents(); err != nil || l.Torrents[0].Health != is.want {
+			t.Errorf("status %d: %+v, %v; want %q", is.status, l.Torrents, err, is.want)
 		}
 	}
 }

@@ -12,7 +12,7 @@ import (
 	"github.com/Yata-Dash/Yata-Dash/internal/store"
 )
 
-// What the torrent clients know of each tracker: qui, and a qBittorrent read
+// What the torrent clients know of each tracker: qui, and those read
 // directly (torrentsources.go). The names say qui, which came first: they are
 // stored, and alert rules use them.
 //

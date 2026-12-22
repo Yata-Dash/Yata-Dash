@@ -49,3 +49,35 @@ func TestWhatAnAnswerMeans(t *testing.T) {
 		}
 	}
 }
+
+func TestRecall(t *testing.T) {
+	var r Recall
+	pass := func(health ...string) string {
+		var list []Torrent
+		for i, h := range health {
+			if h != "gone" {
+				list = append(list, Torrent{Hash: string(rune('a' + i)), Health: h})
+			}
+		}
+		r.Fill(list)
+		out := ""
+		for _, t := range list {
+			out += t.Hash + "=" + t.Health + " "
+		}
+		return out
+	}
+	for _, step := range []struct {
+		health []string
+		want   string
+	}{
+		{[]string{Unsure, Unregistered, TrackerDown}, "a= b=unregistered c=tracker_down "},
+		{[]string{Unsure, Unsure, Unsure}, "a= b=unregistered c=tracker_down "},
+		{[]string{Unsure, Unsure, ""}, "a= b=unregistered c= "},
+		{[]string{Unsure, "gone", Unsure}, "a= c= "},
+		{[]string{Unsure, Unsure, Unsure}, "a= b= c= "}, // added again
+	} {
+		if got := pass(step.health...); got != step.want {
+			t.Errorf("%v: %s, want %s", step.health, got, step.want)
+		}
+	}
+}

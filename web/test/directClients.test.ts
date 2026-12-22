@@ -1,5 +1,5 @@
 // Run with `npm test` in web/.
-// A qBittorrent read directly: when it is contacted, and its bar.
+// The clients read directly: when they are contacted, and their bars.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { openPage, until } from './page.ts';
@@ -9,16 +9,16 @@ const el = <T extends HTMLElement = HTMLInputElement>(id: string) => document.ge
 const pause = (ms: number) => new Promise(r => setTimeout(r, ms));
 const stored = { qbittorrent_url: 'http://192.0.2.1:8080', qbittorrent_username: 'alice', qbittorrent_password: '••••••••' } as AppSettings;
 
-type Component = typeof import('../src/components/qbittorrent.ts');
+type Component = typeof import('../src/components/directClients.ts');
 /** The component with stand-ins for the page around it; calls lists what it asked for. */
 let wired = false;
 const calls: string[] = [];
 let patched: Partial<AppSettings> | undefined;
 async function component(): Promise<Component> {
-  const qb = await import('../src/components/qbittorrent.ts');
+  const qb = await import('../src/components/directClients.ts');
   calls.length = 0;
   if (!wired) {
-    qb.initQBittorrent({
+    qb.initDirectClients({
       toast: m => { calls.push(`toast ${m}`); },
       loadSettings: async () => { calls.push('loadSettings'); },
       patchSettings: async c => { patched = c; return { ok: true }; },
@@ -42,9 +42,11 @@ test('typing a login saves nothing and contacts nothing', async () => {
     el(id).value = value;
     for (const kind of ['input', 'change']) el(id).dispatchEvent(new Event(kind, { bubbles: true }));
   };
-  type('s-qbit-url', 'http://192.0.2.1:8080');
-  type('s-qbit-user', 'alice');
-  type('s-qbit-pass', 'hal');
+  type('s-qbittorrent-url', 'http://192.0.2.1:8080');
+  type('s-qbittorrent-username', 'alice');
+  type('s-qbittorrent-password', 'hal');
+  type('s-deluge-url', 'http://192.0.2.1:8112');
+  type('s-deluge-password', 'hal');
   await pause(900);
   assert.deepEqual(sent, []);
   type('s-qui-url', 'http://192.0.2.1:7476');
@@ -57,18 +59,18 @@ test('Connect sends one login, however often it is pressed', async () => {
   const held = new Promise<void>(r => { let_go = r; });
   const { sent } = openPage(async () => { await held; return { body: { version: 'v5.1.4' } }; });
   const qb = await component();
-  el('s-qbit-url').value = ' http://192.0.2.1:8080 ';
-  el('s-qbit-user').value = 'alice';
-  el('s-qbit-pass').value = ' made up ';
-  const first = qb.connectQBittorrent();
-  await Promise.all([qb.connectQBittorrent(), qb.connectQBittorrent()]);
-  assert.equal(el<HTMLButtonElement>('s-qbit-connect').disabled, true);
+  el('s-qbittorrent-url').value = ' http://192.0.2.1:8080 ';
+  el('s-qbittorrent-username').value = 'alice';
+  el('s-qbittorrent-password').value = ' made up ';
+  const first = qb.connectClient('qbittorrent');
+  await Promise.all([qb.connectClient('qbittorrent'), qb.connectClient('qbittorrent')]);
+  assert.equal(el<HTMLButtonElement>('s-qbittorrent-connect').disabled, true);
   let_go();
   await first;
   assert.deepEqual(sent, [{ method: 'POST', path: '/api/qbittorrent/connect',
     body: { url: 'http://192.0.2.1:8080', username: 'alice', password: ' made up ' } }]);
-  assert.match(el('s-qbit-status').textContent!, /Connected to qBittorrent v5\.1\.4/);
-  assert.equal(el<HTMLButtonElement>('s-qbit-connect').disabled, false);
+  assert.match(el('s-qbittorrent-status').textContent!, /Connected to qBittorrent v5\.1\.4/);
+  assert.equal(el<HTMLButtonElement>('s-qbittorrent-connect').disabled, false);
   assert.deepEqual(calls, ['loadSettings', 'refreshBars']);
 });
 
@@ -83,11 +85,11 @@ test('a refusal says what to do, and keeps what was typed', async () => {
   ] as const) {
     openPage(() => ({ status: 502, body: { error } }));
     const qb = await component();
-    el('s-qbit-url').value = 'http://192.0.2.1:8080';
-    el('s-qbit-pass').value = 'typed';
-    await qb.connectQBittorrent();
-    assert.match(el('s-qbit-status').textContent!, says);
-    assert.equal(el('s-qbit-pass').value, 'typed');
+    el('s-qbittorrent-url').value = 'http://192.0.2.1:8080';
+    el('s-qbittorrent-password').value = 'typed';
+    await qb.connectClient('qbittorrent');
+    assert.match(el('s-qbittorrent-status').textContent!, says);
+    assert.equal(el('s-qbittorrent-password').value, 'typed');
     assert.deepEqual(calls, []);
   }
 });
@@ -95,38 +97,70 @@ test('a refusal says what to do, and keeps what was typed', async () => {
 test('nothing is sent without an address', async () => {
   const { sent } = openPage();
   const qb = await component();
-  await qb.connectQBittorrent();
+  await qb.connectClient('qbittorrent');
   assert.deepEqual(sent, []);
-  assert.match(el('s-qbit-status').textContent!, /address first/);
+  assert.match(el('s-qbittorrent-status').textContent!, /address first/);
 });
 
 test('the form shows the stored connection and whether it works', async () => {
   let error: string | undefined;
   const { sent } = openPage(() => ({ body: error ? { error } : { connection_status: 'connected' } }));
   const qb = await component();
-  qb.fillQBittorrentForm(stored);
-  assert.equal(el('s-qbit-pass').value, stored.qbittorrent_password);
-  assert.notEqual(el('s-qbit-disconnect').style.display, 'none');
-  await qb.checkQBittorrent(stored);
-  assert.equal(el('s-qbit-status').textContent, 'Connected');
+  qb.fillClientForm('qbittorrent', stored);
+  assert.equal(el('s-qbittorrent-password').value, stored.qbittorrent_password);
+  assert.notEqual(el('s-qbittorrent-disconnect').style.display, 'none');
+  await qb.checkClient('qbittorrent', stored);
+  assert.equal(el('s-qbittorrent-status').textContent, 'Connected');
   error = 'login_refused';
-  await qb.checkQBittorrent(stored);
-  assert.match(el('s-qbit-status').textContent!, /didn’t accept/);
+  await qb.checkClient('qbittorrent', stored);
+  assert.match(el('s-qbittorrent-status').textContent!, /didn’t accept/);
   // None set up: nothing to say, nothing asked.
   sent.length = 0;
-  qb.fillQBittorrentForm({} as AppSettings);
-  await qb.checkQBittorrent({} as AppSettings);
-  assert.equal(el('s-qbit-status').textContent, '');
-  assert.equal(el('s-qbit-disconnect').style.display, 'none');
+  qb.fillClientForm('qbittorrent', {} as AppSettings);
+  await qb.checkClient('qbittorrent', {} as AppSettings);
+  assert.equal(el('s-qbittorrent-status').textContent, '');
+  assert.equal(el('s-qbittorrent-disconnect').style.display, 'none');
   assert.deepEqual(sent, []);
 });
 
 test('Disconnect clears all three', async () => {
   openPage();
   const qb = await component();
-  await qb.disconnectQBittorrent();
+  await qb.disconnectClient('qbittorrent');
   assert.deepEqual(calls, ['refreshBars']);
   assert.deepEqual(patched, { qbittorrent_url: '', qbittorrent_username: '', qbittorrent_password: '' });
+});
+
+// Deluge has no username, and its problems are its own.
+test('Deluge beside qBittorrent', async () => {
+  let answer: { status?: number; body: unknown } = { body: { version: '2.2.0' } };
+  const { sent } = openPage(() => answer);
+  const page = await component();
+  page.fillClientForm('qbittorrent', stored);
+  page.fillClientForm('deluge', {} as AppSettings);
+  assert.equal(el('s-deluge-disconnect').style.display, 'none');
+  el('s-deluge-url').value = 'http://192.0.2.1:8112';
+  el('s-deluge-password').value = 'made up';
+  await page.connectClient('deluge');
+  assert.deepEqual(sent, [{ method: 'POST', path: '/api/deluge/connect',
+    body: { url: 'http://192.0.2.1:8112', username: '', password: 'made up' } }]);
+  assert.match(el('s-deluge-status').textContent!, /Connected to Deluge 2\.2\.0/);
+  assert.equal(el('s-qbittorrent-status').textContent, '');
+  assert.equal(el('s-qbittorrent-url').value, stored.qbittorrent_url);
+  for (const [error, says] of [
+    ['login_refused', /Deluge didn’t accept this password/],
+    ['daemon_offline', /daemon.*Is deluged running/],
+    ['daemon_not_chosen', /Connection Manager/],
+    ['connection_error', /Deluge’s Web UI running/],
+    ['redirected', /another one/],
+  ] as const) {
+    answer = { status: 502, body: { error } };
+    el('s-deluge-url').value = 'http://192.0.2.1:8112';
+    await page.connectClient('deluge');
+    assert.match(el('s-deluge-status').textContent!, says);
+  }
+  await page.disconnectClient('deluge');
+  assert.deepEqual(patched, { deluge_url: '', deluge_password: '' });
 });
 
 test('which bars show', async () => {
@@ -147,6 +181,9 @@ test('which bars show', async () => {
   assert.equal(names({ ...direct, qbittorrent_bar_visible: null }), 'qbittorrent');
   assert.equal(names({ ...direct, qbittorrent_bar_visible: false }), '');
   assert.equal(names({ ...direct, qui_enabled_instances: [3] }), '3 qbittorrent');
+  assert.equal(names({ deluge_url: 'http://192.0.2.1:8112' }), 'deluge');
+  assert.equal(names({ ...direct, deluge_url: 'http://192.0.2.1:8112' }), 'qbittorrent deluge');
+  assert.equal(names({ ...direct, deluge_url: 'http://192.0.2.1:8112', deluge_bar_visible: false }), 'qbittorrent');
   assert.equal(names({ ...direct, qui_enabled_instances: [3], qbittorrent_bar_visible: false }), '3');
 });
 

@@ -10,6 +10,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/Yata-Dash/Yata-Dash/internal/deluge"
 	"github.com/Yata-Dash/Yata-Dash/internal/models"
 	"github.com/Yata-Dash/Yata-Dash/internal/netguard"
 	"github.com/Yata-Dash/Yata-Dash/internal/qbittorrent"
@@ -38,6 +39,14 @@ var directKinds = [...]directKind{
 			s.QBittorrentURL, s.QBittorrentUsername, s.QBittorrentPassword = c.URL, c.Username, c.Password
 		},
 		dial: func(c torrentclient.Config) torrentclient.Client { return qbittorrent.New(c) },
+	},
+	{
+		id: "deluge",
+		conf: func(s models.Settings) torrentclient.Config {
+			return torrentclient.Config{URL: s.DelugeURL, Password: s.DelugePassword}
+		},
+		save: func(s *models.Settings, c torrentclient.Config) { s.DelugeURL, s.DelugePassword = c.URL, c.Password },
+		dial: func(c torrentclient.Config) torrentclient.Client { return deluge.New(c) },
 	},
 }
 
@@ -142,7 +151,7 @@ func connectDirect(d *Deps, k directKind) http.HandlerFunc {
 			jsonError(w, torrentclient.Code(err), http.StatusBadGateway)
 			return
 		}
-		before, _, err := d.Cfg.PatchSettings(func(s *models.Settings) error {
+		before, stored, err := d.Cfg.PatchSettings(func(s *models.Settings) error {
 			k.save(s, conf)
 			return nil
 		})
@@ -150,7 +159,7 @@ func connectDirect(d *Deps, k directKind) http.HandlerFunc {
 			jsonError(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		d.direct.keep(k, conf, client)
+		d.direct.keep(k, k.conf(stored), client)
 		d.logInfof("%s: connected (%s)", k.id, version)
 		startSettle(d, quiConfOf(before)) // also when nothing changed: it may not have been read for a while
 		jsonOK(w, map[string]any{"version": version})

@@ -2,7 +2,7 @@
 // To add a new endpoint: add a typed function here. Nothing else needs changing.
 import type {
   AlertRule, AlertsResponse, ApiTokenInfo, AppSettings, AuthStatus, BackupsResponse, DefsPayload, DefsReloadResult,
-  DetectTypeResponse, DryRunResult,
+  DetectTypeResponse, DirectClientID, DryRunResult,
   HistorySeriesResponse,
   LogsResponse, NotificationConfig, NotificationsPatch, NotifyDestination, OptOutEntry, PathwayFromResponse, PathwayPathsResponse, PathwayPinnedResponse,
   PathwayTargetsResponse, ProwlarrIndexer,
@@ -377,14 +377,14 @@ export const fetchQUIInstances = (url?: string, key?: string) =>
 export const fetchQUIStats = (instanceId: number) =>
   call<Record<string, unknown>>(`/api/qui/stats?id=${instanceId}`, { timeoutMs: POLL_TIMEOUT_MS });
 
-// ── qBittorrent, read directly ────────────────────────────────────────────
+// ── Torrent clients read directly ─────────────────────────────────────────
 
 /** Logs in once, and saves the three when that worked. */
-export const connectQBittorrent = (url: string, username: string, password: string) =>
-  call<{ version?: string; error?: string }>('/api/qbittorrent/connect', { method: 'POST', body: JSON.stringify({ url, username, password }) });
+export const connectClient = (id: DirectClientID, url: string, username: string, password: string) =>
+  call<{ version?: string; error?: string }>(`/api/${id}/connect`, { method: 'POST', body: JSON.stringify({ url, username, password }) });
 
-export const fetchQBittorrentStats = () =>
-  call<Record<string, unknown>>('/api/qbittorrent/stats', { timeoutMs: POLL_TIMEOUT_MS });
+export const fetchClientStats = (id: DirectClientID) =>
+  call<Record<string, unknown>>(`/api/${id}/stats`, { timeoutMs: POLL_TIMEOUT_MS });
 
 // ── Prowlarr / Jackett imports ────────────────────────────────────────────
 // Both proxy the manager's indexer list; the backend saves the connection
