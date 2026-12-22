@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"reflect"
 	"strings"
 	"testing"
@@ -11,6 +12,7 @@ import (
 	"github.com/Yata-Dash/Yata-Dash/internal/deluge/delugetest"
 	"github.com/Yata-Dash/Yata-Dash/internal/models"
 	"github.com/Yata-Dash/Yata-Dash/internal/qbittorrent/qbittest"
+	"github.com/Yata-Dash/Yata-Dash/internal/store"
 )
 
 // filmsAndMusic is a qBittorrent with a torrent on Alpha, and another with one
@@ -320,6 +322,62 @@ func TestTheSameAsABackupIsNotTheSameAsTheMainOne(t *testing.T) {
 	}
 }
 
+// Nor does the backup answer for one that was the same as the main one.
+func TestABackupDoesNotCoverTheMainOnesTwin(t *testing.T) {
+	d, q, qb := quiAndBackup(t)
+	twin := qbittest.New(t)
+	twin.Torrents = []qbittest.Torrent{seeded("a", "alpha", "uploading", ""), seeded("b", "alpha", "uploading", "")}
+	second := qbAt(twin.URL, twin.User, twin.Pass)
+	second.ID = "twin"
+	setStored(t, d, withClient(second))
+	wantSeedSizes(t, d, map[string]string{"t1": "2.00 GiB"})
+	if same := recallClients(d, d.Cfg.Settings())["twin"].Same; same != "qui/1" {
+		t.Fatalf("same as %q", same)
+	}
+	delete(q.instances, "1")
+	twin.Close()
+	qb.Set(func(s *qbittest.Server) { s.Torrents = []qbittest.Torrent{seeded("x", "gamma", "uploading", "")} })
+	wantSeedSizes(t, d, map[string]string{"t1": "2.00 GiB", "t3": "1.00 GiB"})
+}
+
+// A client whose list can't be read has torrents where it reports problems, on
+// a tracker it had none on before too.
+func TestProblemsShowWhereAClientHasTorrents(t *testing.T) {
+	qui := quiCutShort(t)
+	qb := qbittest.New(t)
+	qb.Torrents = []qbittest.Torrent{seeded("m", "alpha", "uploading", "")}
+	d := needDeps(t, newTorrentQUI(t))
+	client := quiAt(qui.URL, "")
+	setStored(t, d, clientsAre(client, qbAt(qb.URL, qb.User, qb.Pass)))
+	if err := d.DB.SetClientMemory(map[string]string{"qui/1": fmt.Sprintf(`{"of":%q,"hosts":["tracker.beta.example"]}`, clientKey(client))}); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.Stats.SaveQUI("t1", map[string]any{"seed_size": "5.00 GiB"}); err != nil {
+		t.Fatal(err)
+	}
+	wantSeedSizes(t, d, map[string]string{"t1": "5.00 GiB"})
+}
+
+// Numbers that what is kept doesn't cover aren't stored.
+func TestNothingIsStoredWhenWhatIsKeptCannotBe(t *testing.T) {
+	q := newTorrentQUI(t)
+	q.instances["1"] = []seedTorrent{{Hash: "a", Tracker: "https://tracker.alpha.example/a", State: "stalledUP", Progress: 1, Size: gib}}
+	d := seedDeps(t, q, 1)
+	works := d.DB
+	broken, err := store.Open(filepath.Join(t.TempDir(), "broken.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	broken.Close()
+	d.DB = broken
+	refreshQUI(d)
+	d.DB = works
+	if layer, _ := d.DB.Layer("t1", string(models.SourceQUI)); len(layer) != 0 {
+		t.Errorf("stored %v", layer)
+	}
+	wantSeedSizes(t, d, map[string]string{"t1": "1.00 GiB"})
+}
+
 // A proxy answers for a qui that is down, in its own way.
 func TestCustomizationsRefusedForAQUIThatIsDown(t *testing.T) {
 	d, q, qb := quiAndBackup(t)
@@ -331,6 +389,9 @@ func TestCustomizationsRefusedForAQUIThatIsDown(t *testing.T) {
 	q.customs = func(w http.ResponseWriter) { http.Error(w, "no such service", http.StatusNotFound) }
 	addTo(qb, seeded("c", "alpha-mirror", "uploading", ""))
 	wantSeedSizes(t, d, map[string]string{"t1": "3.00 GiB"})
+	qb.Set(func(s *qbittest.Server) { s.Torrents = s.Torrents[2:] }) // only the mirror's
+	wantSeedSizes(t, d, map[string]string{"t1": "1.00 GiB"})
+	addTo(qb, seeded("a", "alpha", "uploading", ""), seeded("b", "alpha", "uploading", ""))
 
 	// With another of its instances up, it is qui itself that refuses.
 	q.instances["2"] = []seedTorrent{{Hash: "z", Tracker: "https://tracker.beta.example/a", State: "uploading", Progress: 1}}

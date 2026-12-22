@@ -174,7 +174,11 @@ func refreshQUILocked(d *Deps, fresh bool) (written map[string]bool) {
 		groups = append(groups, g...)
 	}
 	seedHosts := quiSeedHosts(d, groups)
-	got.memory.remember(d) // first: were it older than the layers, a client's newest trackers would be missing
+	// First: were it older than the layers, a client's newest trackers would be
+	// missing from it.
+	if !got.memory.remember(d) {
+		return nil
+	}
 
 	needs := map[string]*quiInstanceNeed{}
 	loading := map[string]bool{} // clients whose needs aren't all known yet
