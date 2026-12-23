@@ -52,6 +52,8 @@ func TestOldClientSettingsBecomeClients(t *testing.T) {
 		// Its first instance was read, and there was no bar.
 		{"qui with no instance chosen", `{"qui_url":"http://qui.invalid:7476","qui_api_key":"k","qui_enabled_instances":[]}`,
 			[]models.TorrentClient{with(qui, func(c *models.TorrentClient) { c.Instances, c.Bar = []int{1}, false })}},
+		{"qui with neither, at an address of its own", `{"qui_url":"http://qui.invalid:7476"}`,
+			[]models.TorrentClient{with(qui, func(c *models.TorrentClient) { c.Password, c.Instances, c.Bar = "", []int{1}, false })}},
 		// A file from an older version put over one from this.
 		{"both", `{"torrent_clients":[{"id":"qui","kind":"qui","name":"Home","enabled":true,"bar":true,"url":"http://qui.invalid:7476","password":"k","instances":[1,3]}],
 			"qui_url":"http://old.invalid:7476","qui_api_key":"old","qui_enabled_instances":[2]}`,
