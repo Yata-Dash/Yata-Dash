@@ -33,19 +33,26 @@ const publishedDefsURL = "https://raw.githubusercontent.com/Yata-Dash/Yata-Dash/
 // this off.
 var definitionKeys = defbundle.Trusted()
 
-// foundDefs is what the last check found.
+// foundDefs is what the checks found.
 type foundDefs struct {
 	mu     sync.Mutex
 	file   []byte
 	bundle *defbundle.Bundle // nil = nothing this Yata can use
-	err    string
+	err    string            // why the last check failed; what one before it found stays
 }
 
 func (f *foundDefs) set(file []byte, b *defbundle.Bundle, err string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if err != "" && f.bundle != nil {
+		f.err = err
+		return
+	}
 	if b != nil && f.bundle != nil && b.Published.Before(f.bundle.Published) {
 		return // from a check that began earlier, or a cache on the way
+	}
+	if b != nil && b.App < version.Version { // it would go back to before this Yata
+		file, b = nil, nil
 	}
 	f.file, f.bundle, f.err = file, b, err
 }
@@ -141,14 +148,10 @@ func fetchPublishedDefs(d *Deps, url string) {
 		d.found.set(nil, nil, err.Error())
 		return
 	}
-	if b.App < version.Version { // it would go back to before this Yata
-		d.found.set(nil, nil, "")
-		return
-	}
 	d.found.set(file, b, "")
 }
 
-// candidate is what the last check found, unless that is older than what is in
+// candidate is what the checks found, unless that is older than what is in
 // use: asked each time, as a check can end after an update.
 func candidate(d *Deps) (file []byte, b *defbundle.Bundle, errMsg string) {
 	file, b, errMsg = d.found.get()
@@ -174,7 +177,7 @@ func addDefinitions(d *Deps, s *updateStatus) {
 		return
 	}
 	s.Definitions = &definitionsStatus{
-		Available: changes.Any(), Published: b.Published.Unix(), Changes: changes, MovedKeys: movedKeys(d, next)}
+		Available: changes.Any(), Published: b.Published.Unix(), Changes: changes, MovedKeys: movedKeys(d, next), Error: errMsg}
 	s.Defs.Latest, s.Defs.Available = max(s.Defs.Current, changes.Updated), changes.Any() && !changes.OnlyPathways()
 	s.Pathways.Latest, s.Pathways.Available = s.Pathways.Current, changes.Pathways
 	if changes.Pathways {
@@ -216,6 +219,7 @@ func applyDefinitions(d *Deps) http.HandlerFunc {
 			jsonError(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
+		d.found.set(file, b, "") // an error from a check before this is of no use now
 		definitionsChanged(d)
 		d.logInfof("defs: updated to those published %s — %s", b.Published.Format(time.RFC3339), describeChanges(changes))
 		var last store.Alert

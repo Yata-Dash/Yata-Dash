@@ -246,6 +246,43 @@ func TestDefinitionsFoundSinceAreNotUsed(t *testing.T) {
 	}
 }
 
+// A check that fails, or gets an old copy from a cache, doesn't take away what
+// one before it found.
+func TestDefinitionsFoundOutlastAFailedCheck(t *testing.T) {
+	p := newPublished(t)
+	name := "/" + defbundle.FileName
+	p.publish(bundle("2019-01-05"))
+	good := p.files[name]
+	expect := func(when string, offered bool, wantErr string) {
+		t.Helper()
+		s := p.check().Definitions
+		if s == nil {
+			s = &definitionsStatus{}
+		}
+		if s.Available != offered || s.Error != "" != (wantErr != "") || !strings.Contains(s.Error, wantErr) {
+			t.Errorf("%s: offered %v with error %q, want %v with %q", when, s.Available, s.Error, offered, wantErr)
+		}
+	}
+	expect("published", true, "")
+	delete(p.files, name)
+	expect("withdrawn", false, "")
+	p.files[name] = good
+	expect("published again", true, "")
+
+	old := bundle("2019-01-04")
+	old.App = "Beta-20000101"
+	p.publish(old)
+	expect("an old copy, for an older Yata", true, "")
+	p.files[name] = "<html>"
+	expect("a failed check", true, "isn't a definitions file")
+
+	p.apply(http.StatusOK)
+	if s := buildStatus(p.d).Definitions; !p.has("b") || s.Available || s.Error != "" {
+		t.Errorf("after the update: %+v", s)
+	}
+	expect("a failed check after the update", false, "isn't a definitions file")
+}
+
 // Every way an update can send a key or cookie of the user's to another site is
 // told by the name of their tracker, and nothing else is.
 func TestDefinitionsNameNewAddresses(t *testing.T) {
