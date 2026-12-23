@@ -1,12 +1,14 @@
 // components/updateDialog.ts — what a newer version brings, and how to update
-// this install. Opened from Settings → General → About and from the update
-// alert. It contacts GitHub only when its own Check button is clicked.
+// this install; and what newer definitions change, with the button that uses
+// them. Opened from Settings → General → About and from the update alerts. It
+// contacts GitHub only when its own Check button is clicked.
 import * as api from '../api';
-import type { UpdateStatus } from '../types';
+import type { DefinitionChanges, UpdateStatus } from '../types';
 import { esc, safeUrl } from '../utils/format';
 import { registerActions } from '../utils/actions';
 import { modalFocusFor } from '../utils/dialog';
 import { REPO_FILE, renderNotes } from '../utils/releaseNotes';
+import { toast } from './toast';
 
 const RELEASES = 'https://github.com/Yata-Dash/Yata-Dash/releases';
 
@@ -50,10 +52,32 @@ function whatsNew(s: UpdateStatus): string {
     `<details class="update-release"${i ? '' : ' open'}><summary>${esc(r.version)}</summary>${renderNotes(r.notes)}</details>`).join('');
 }
 
+/** What newer definitions change here, and the button. */
+export function definitionChanges(c: DefinitionChanges): string {
+  const item = (label: string, names: string[] = []) => names.length ? `<li><strong>${label}:</strong> ${esc(names.join(', '))}</li>` : '';
+  const trackers = (change: string) => (c.trackers ?? []).filter(t => t.change === change).map(t => t.name);
+  const moved = (c.trackers ?? []).filter(t => t.address)
+    .map(t => `<p class="update-warn">From now on, your key for ${esc(t.name)} is sent to <code>${esc(t.address)}</code>.</p>`).join('');
+  const kept = c.kept?.length ? `<p>You have your own version of ${esc(c.kept.join(', '))}, so that stays as it is.</p>` : '';
+  const held = c.held?.length ? `<p>These need a newer Yata, so they stay as they are: ${esc(c.held.join(', '))}.</p>` : '';
+  return `<ul>
+    ${item('New', trackers('added'))}
+    ${item('Changed', trackers('changed'))}
+    ${item('Removed', trackers('removed'))}
+    ${item('Asked not to be supported', c.opt_outs)}
+    ${item('Supported again', c.opted_in)}
+    ${item('Platforms changed', c.types)}
+    ${c.pathways ? '<li>Newer invite pathways</li>' : ''}
+  </ul>
+  ${moved}${kept}${held}
+  <div><button type="button" class="btn btn-primary btn-sm" data-click="updateDefinitions">Update definitions</button></div>`;
+}
+
 function render(s: UpdateStatus | null): void {
   const title = document.getElementById('update-modal-title');
   const body = document.getElementById('update-modal-body');
   if (!title || !body) return;
+  const newer = s?.definitions?.update_available ? definitionChanges(s.definitions.changes) : '';
   if (s?.app.update_available) {
     title.textContent = `Yata ${s.app.latest} is available`;
     body.innerHTML = `
@@ -61,8 +85,14 @@ function render(s: UpdateStatus | null): void {
       <h3>How to update</h3>
       ${updateSteps(s)}
       <p>When it first starts, the new version copies your settings and history to <code>backups/before-${esc(s.app.latest)}</code>, so you can ${link(REPO_FILE + 'docs/SETUP.md#going-back', 'go back')}.</p>
+      ${newer && `<h3>Tracker definitions</h3><p>These you can have now, without updating Yata:</p>${newer}`}
       <h3>What's new</h3>
       ${whatsNew(s)}`;
+    return;
+  }
+  if (newer) {
+    title.textContent = 'New tracker definitions';
+    body.innerHTML = `<p>These work with the Yata you have, and are used at once: no restart. Nothing in your <code>defs</code> folder is changed.</p>${newer}`;
     return;
   }
   // From an alert: raised before Yata was updated, or before it restarted,
@@ -93,6 +123,27 @@ async function checkInUpdateDialog(btn: HTMLButtonElement): Promise<void> {
   document.querySelector<HTMLElement>('#update-modal .modal')?.focus();
 }
 
+// What to do on the page once other definitions are in use (see main.ts).
+let onDefinitions: (s: UpdateStatus) => void = () => {};
+export function whenDefinitionsUpdate(fn: (s: UpdateStatus) => void): void { onDefinitions = fn; }
+
+async function updateDefinitions(btn: HTMLButtonElement): Promise<void> {
+  btn.disabled = true;
+  btn.textContent = 'Updating…';
+  const { ok, data } = await api.updateDefinitions();
+  if (!ok) {
+    btn.disabled = false;
+    btn.textContent = 'Update definitions';
+    const why = (data as unknown as { error?: string })?.error;
+    toast(why === 'check_first' ? 'Check for updates again first' : `The definitions were not updated${why ? `: ${why}` : ''}`, 'error');
+    return;
+  }
+  toast('Definitions updated', 'success');
+  onDefinitions(data);
+  if (data.app.update_available) render(data); // the rest is still news
+  else closeUpdateDialog();
+}
+
 export function closeUpdateDialog(): void {
   const modal = document.getElementById('update-modal');
   if (!modal?.classList.contains('open')) return;
@@ -103,5 +154,6 @@ export function closeUpdateDialog(): void {
 registerActions('click', {
   openUpdateDialog: () => { void openUpdateDialog(); },
   checkInUpdateDialog: el => { void checkInUpdateDialog(el as HTMLButtonElement); },
+  updateDefinitions: el => { void updateDefinitions(el as HTMLButtonElement); },
   closeUpdateDialog: () => closeUpdateDialog(),
 });

@@ -296,6 +296,8 @@ export const fetchSettings = () => call<AppSettings>('/api/settings');
 // ── Update check (versions.json on the repo; contacts GitHub only on demand) ──
 export const fetchUpdateStatus = () => call<UpdateStatus>('/api/updates');
 export const runUpdateCheck = () => call<UpdateStatus>('/api/updates/check', { method: 'POST' });
+/** Use the definitions the last check found. */
+export const updateDefinitions = () => call<UpdateStatus>('/api/updates/definitions', { method: 'POST' });
 
 /** PATCH /api/settings changes only the fields sent and returns the full,
  *  masked settings. Send just what this action changed: a whole object built

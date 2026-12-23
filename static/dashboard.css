@@ -633,6 +633,7 @@ th.sort-desc .sort-icon .up{opacity:.2}
 .update-body ol,.update-body ul{margin:0 0 8px;padding-left:20px}
 .update-body li{margin-bottom:6px}
 .update-body pre{margin:6px 0 0;padding:8px 10px;background:var(--surface3);border:1px solid var(--border2);border-radius:6px;overflow-x:auto;user-select:all}
+.update-body .update-warn{color:var(--amber)}
 .update-release{border-top:1px solid var(--border);padding:8px 0}
 .update-release summary{cursor:pointer;font-weight:600;color:var(--text)}
 .modal-divider{display:flex;align-items:center;gap:10px;margin:2px 0}

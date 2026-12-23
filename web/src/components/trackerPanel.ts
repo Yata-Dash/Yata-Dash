@@ -1927,6 +1927,9 @@ function applyCustomCredentialLabels(def: DefInfo, fallbackHint?: string) {
     : `Session token or API key required by ${def.name} — check tracker preferences/security settings`;
 }
 
+/** Other definitions are in use: read them again when the form next opens. */
+export function forgetDefs(): void { _defsCache = null; }
+
 /** POST /api/defs/reload — re-read tracker definition files at runtime.
  *  Returns whether the reload succeeded, so the caller (main.ts) knows
  *  whether it's safe to chain the follow-up full refresh. */
@@ -1937,7 +1940,6 @@ export async function reloadDefs(): Promise<boolean> {
   if (btn) btn.disabled = false;
   const success = ok && data.ok;
   if (success) {
-    _defsCache = null; // force re-fetch next time the add modal opens
     toast(`Definitions reloaded — ${data.trackers} trackers, ${data.types} types`, 'success');
   } else {
     toast('Failed to reload definitions', 'error');

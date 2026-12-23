@@ -300,8 +300,20 @@ Yata can check for new versions for you: Settings → General → *Check for
 updates*, with an optional daily check (off by default — it contacts GitHub,
 and Yata contacts nothing you haven't asked it to). When there is a newer
 version, a button there and an alert show what's new and the steps for your
-install. Tracker definitions and the
-pathways dataset have their own versions on the same screen.
+install.
+
+### Definitions without a new Yata
+
+Tracker definitions, pathways data and opt-outs can be newer than your Yata.
+The same check finds them, and shows what would change. *Update definitions*
+then uses them at once, in Docker too.
+
+- They are kept in one file, `definitions-v1.json`, beside `yata.db`. Your
+  `defs` folder isn't changed. The file is signed, and Yata uses no other.
+- A definition you edited or added yourself stays as it is.
+- One that needs a newer Yata waits until you have it.
+- To go back to the definitions your Yata came with, delete the file and
+  restart Yata.
 
 ### Going back
 
