@@ -57,7 +57,7 @@ function definitionChanges({ changes: c, published, moved_keys }: NonNullable<Up
   const item = (label: string, names: string[] = []) => names.length ? `<li><strong>${label}:</strong> ${esc(names.join(', '))}</li>` : '';
   const trackers = (change: string) => (c.trackers ?? []).filter(t => t.change === change).map(t => t.name);
   const moved = (moved_keys ?? [])
-    .map(k => `<p class="update-warn">From then on, your key or cookie for ${esc(k.tracker)} is sent to <code>${esc(k.address)}</code>.</p>`).join('');
+    .map(k => `<p class="update-warn">After this update, your key or cookie for ${esc(k.tracker)} is sent to <code>${esc(k.address)}</code>.</p>`).join('');
   const kept = c.kept?.length ? `<p>You have your own version of ${esc(c.kept.join(', '))}, so that stays as it is.</p>` : '';
   const held = c.held?.length ? `<p>These need a newer Yata, so they stay as they are: ${esc(c.held.join(', '))}.</p>` : '';
   const needed = c.needed?.length ? `<p>One of your own definitions only works with these as they are, so they stay: ${esc(c.needed.join(', '))}.</p>` : '';
