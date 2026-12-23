@@ -48,7 +48,7 @@
       <div style="font-size:11px;color:var(--text3);margin-top:6px">From your authenticator app — or enter one of your recovery codes.</div>
     </div>
     <div id="login-error" class="login-error" style="display:none"></div>
-    <button type="submit" class="btn btn-primary" id="login-submit" style="width:100%">Sign in</button>
+    <button type="submit" class="btn btn-primary" id="login-submit" style="width:100%;justify-content:center">Sign in</button>
     <!-- Lockout (shown after too many failed attempts) -->
     <div id="login-locked" class="login-locked" style="display:none">
       <div id="login-locked-msg"></div>
@@ -304,7 +304,12 @@
       <!-- Pinned paths — the user's chosen routes, measured live. Hidden
            until something is pinned (PINNED_PATHWAYS_PLAN.md). -->
       <div id="pw-pinned" style="display:none"></div>
-      <div id="pw-body"></div>
+      <div id="pw-body">
+        <div class="pw-notice">
+          <p class="pw-notice-title">Which tracker would you like to join?</p>
+          <p class="pw-notice-sub">Choose it above to see the routes there from the trackers you have, and how far along each one you are.</p>
+        </div>
+      </div>
       <div class="pw-disclosure" id="pw-disclosure"></div>
     </div><!-- /view-pathways -->
 
@@ -748,7 +753,7 @@
 
             <div id="trackers-list-section">
               <div class="set-section-head trk-head">
-                <div class="set-head-text" style="flex:1;min-width:0">
+                <div class="set-head-text" style="flex:1 0 auto">
                   <h2 class="set-section-title">Configured trackers</h2>
                 </div>
                 <!-- Reload definitions used to sit below the imports, past the

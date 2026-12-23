@@ -896,6 +896,10 @@ function switchSettingsTab(tab: string) {
   settingsTab = tab;
   document.querySelectorAll<HTMLElement>('.settings-tab').forEach(b =>
     b.classList.toggle('active', b.dataset['tab'] === tab));
+  // On a narrow screen the tabs are one row that scrolls: keep this one in it.
+  const tabs = document.getElementById('settings-tabs');
+  const at = tabs?.querySelector('.active')?.getBoundingClientRect();
+  if (tabs && at) tabs.scrollLeft += at.left + at.width / 2 - tabs.getBoundingClientRect().left - tabs.clientWidth / 2;
   const info = SETTINGS_TAB_INFO[tab];
   const titleEl = document.getElementById('settings-title');
   const ledeEl = document.getElementById('settings-lede');

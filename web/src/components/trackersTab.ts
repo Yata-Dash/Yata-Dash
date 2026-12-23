@@ -163,7 +163,7 @@ export function renderTrackersTable(trackers: Tracker[], deps: TabDeps): void {
   paintSortHeaders();
 
   if (!trackers.length) {
-    tbody.innerHTML = `<tr><td colspan="7" class="trk-empty">No trackers configured yet — click “Add Tracker” above or import from Prowlarr below.</td></tr>`;
+    tbody.innerHTML = `<tr><td colspan="7" class="trk-empty"><div class="table-note">No trackers configured yet — click “Add Tracker” above or import from Prowlarr below.</div></td></tr>`;
     return;
   }
 

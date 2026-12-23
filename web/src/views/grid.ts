@@ -122,14 +122,14 @@ export function renderGrid(
   gridSet = filteredKey(trackers, statsCache);
 
   if (!trackers.length) {
-    grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:70px 20px;color:var(--text3)">
+    grid.innerHTML = `<div class="grid-empty" style="padding:70px 20px">
       <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1" style="margin-bottom:16px;opacity:.3">
         <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
       </svg>
       <p style="font-size:16px;font-weight:600;color:var(--text)">Welcome to Yata</p>
       <p style="font-size:13px;margin:6px auto 18px;max-width:420px">Track your ratio, buffer, seed size and promotion paths across all your private trackers — with alerts when something needs attention.</p>
       <button class="btn btn-primary" data-click="openAddModal" data-focus-key="add-first">+ Add your first tracker</button>
-      <p style="font-size:12px;margin-top:14px">…or import everything at once from <strong>Prowlarr / Jackett</strong> in Settings → Trackers.<br>
+      <p style="font-size:12px;margin-top:14px">…or import everything at once from <strong>Prowlarr / Jackett</strong> in <a class="link-accent" href="#/settings/trackers" data-focus-key="add-import">Settings → Trackers</a>.<br>
       Just exploring? Add the credential-free <strong>Test Tracker</strong> to see the whole UI with demo data.</p>
     </div>`;
     return;
@@ -141,8 +141,7 @@ export function renderGrid(
   const enabled = filterTrackers(trackers, statsCache, dashFilter(), scrapeStatus);
   if (!enabled.length) {
     renderGridControls([], statsCache);
-    grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:50px 20px;color:var(--text3);font-size:13px">
-      ${emptyMessage()}</div>`;
+    grid.innerHTML = `<div class="grid-empty">${emptyMessage()}</div>`;
     return;
   }
 
@@ -158,7 +157,7 @@ export function renderGrid(
   grid.classList.toggle('grid--even', gridUI.evenHeights);
 
   if (!shown.length) {
-    grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;padding:50px 20px;color:var(--text3);font-size:13px">
+    grid.innerHTML = `<div class="grid-empty">
       Every tracker is hidden from this view — use the Show menu above to bring some back.
       <br>They're all still tracked, and still in the table and detail pages.</div>`;
     return;
