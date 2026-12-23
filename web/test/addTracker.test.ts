@@ -10,7 +10,12 @@ const defs = {
   types: [{ key: 'unit3d', label: 'UNIT3D' }], issues: [],
   trackers: [def('al', 'Alder'), def('ash', 'Ash'), def('bir', 'Birch'), def('old', 'Oldwood', { retired: true })],
 };
-openPage(r => r.path === '/api/defs' ? { body: defs } : undefined);
+let answerTest = () => {};
+const { sent } = openPage(r => {
+  if (r.path === '/api/defs') return { body: defs };
+  if (r.path === '/api/trackers/test-adhoc') return new Promise(done => { answerTest = () => done({ body: { ok: true } }); });
+  return undefined;
+});
 const panel = await import('../src/components/trackerPanel.ts');
 
 const $ = <T extends HTMLElement = HTMLInputElement>(id: string) => document.getElementById(id) as T;
@@ -40,6 +45,27 @@ test('typing on keeps what was chosen and typed, while it is listed', () => {
     search(q);
     assert.deepEqual(chosen(), ['ash', 'My Ash', 'Add Ash'], `"${q}"`);
   }
+});
+
+test("one tracker's key, cookie and test never reach the next", async () => {
+  search('ald');
+  for (const id of ['modal-key', 'modal-session-cookie', 'modal-username']) $(id).value = 'made-up';
+  const testing = panel.modalTestTracker();
+  search('birch');
+  for (const id of ['modal-key', 'modal-session-cookie', 'modal-username']) assert.equal($(id).value, '', id);
+  answerTest();
+  await testing;
+  assert.equal($('modal-test-result').style.display, 'none');
+  assert.equal($<HTMLButtonElement>('modal-test-btn').disabled, false);
+});
+
+test('with nothing chosen any more, nothing can be added', async () => {
+  search('ald');
+  search('zzz');
+  const said: string[] = [];
+  await panel.saveTracker({ toast: (msg: string) => said.push(msg) } as never);
+  assert.deepEqual(said, ['Name is required']);
+  assert.ok(!sent.some(r => r.path === '/api/trackers' && r.method === 'POST'));
 });
 
 test('no match, a tracker that shut down included, chooses nothing', () => {

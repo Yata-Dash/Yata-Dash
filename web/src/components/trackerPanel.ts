@@ -391,6 +391,9 @@ export function checkUrlCredentialHint(): void {
 export function onAddTrackerSelect() {
   const val = (document.getElementById('modal-add-select') as HTMLSelectElement)?.value ?? '';
 
+  // A key, cookie or test result is one tracker's: never the next one's.
+  clearModal();
+  hide('modal-test-result');
   _selectedDef     = null;
   _selectedTypeKey = '';
   hide('modal-add-type-group');
