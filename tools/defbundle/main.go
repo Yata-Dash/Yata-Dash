@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"io/fs"
 	"log"
+	"maps"
 	"os"
 	"os/exec"
 	"reflect"
@@ -131,9 +132,8 @@ func run(repo, out, previous, keys string, trusted []ed25519.PublicKey, now time
 		if b.App == old.App && reflect.DeepEqual(b.Files, old.Files) && reflect.DeepEqual(b.Older, old.Older) && signedByAll(oldFile, signWith) {
 			return "nothing new since " + old.Commit, nil
 		}
-		// Else definitions that people have would go back to older ones.
-		if _, err := git(repo, "merge-base", "--is-ancestor", old.Commit, b.Commit); err != nil {
-			return "", fmt.Errorf("not published: %s, the commit published now, isn't part of %s", old.Commit, b.Commit)
+		if path := missing(old, b); path != "" {
+			return "", fmt.Errorf("not published: people would go back to an older %s: the one published now, of %s, isn't part of %s", path, old.Commit, b.Commit)
 		}
 	}
 	file, err := defbundle.Seal(*b, signWith...)
@@ -150,6 +150,20 @@ func run(repo, out, previous, keys string, trusted []ed25519.PublicKey, now time
 		return "", err
 	}
 	return fmt.Sprintf("%d files of %s, %d bytes", len(b.Files), b.Commit, len(file)), nil
+}
+
+// missing names a file published now that is neither in b nor in its history;
+// "" if there is none. Commits can't tell: a release's merge commit on main
+// never becomes part of dev.
+func missing(old, b *defbundle.Bundle) string {
+	for _, path := range slices.Sorted(maps.Keys(old.Files)) {
+		id := defbundle.ID([]byte(old.Files[path]))
+		if now, there := b.Files[path]; there && defbundle.ID([]byte(now)) == id || slices.Contains(b.Older[path], id) {
+			continue
+		}
+		return path
+	}
+	return ""
 }
 
 func signedByAll(file []byte, keys []ed25519.PrivateKey) bool {

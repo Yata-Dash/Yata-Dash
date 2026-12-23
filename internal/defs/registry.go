@@ -235,25 +235,35 @@ func (l *loaded) readTrackers(dir string, b *defbundle.Bundle, heldTypes, needed
 	if err != nil {
 		return "", err
 	}
+	// The installed ones first: no published one takes the place of the user's.
+	var installed, published []defFile
 	for _, f := range files {
+		if f.published {
+			published = append(published, f)
+		} else {
+			installed = append(installed, f)
+		}
+	}
+	for _, f := range append(installed, published...) {
 		td, warnings, err := parseTracker(f, l.types)
-		switch {
-		case !f.published:
-		case f.installed == nil && l.hasTracker(td):
-			// The user made their own for a tracker published since.
-			l.kept = append(l.kept, nameOr(td.Name, f.path))
-			continue
-		case err != nil || len(warnings) > 0 || heldTypes[td.Type]:
-			if needed[td.Type] {
-				l.needed = append(l.needed, nameOr(td.Name, f.path))
-			} else {
-				l.held = append(l.held, nameOr(td.Name, f.path))
+		if f.published {
+			var not *[]string // why it isn't used
+			switch {
+			case l.hasTracker(td): // the user made their own
+				not = &l.kept
+			case needed[td.Type]:
+				not = &l.needed
+			case err != nil || len(warnings) > 0 || heldTypes[td.Type]:
+				not = &l.held
 			}
-			if f.installed == nil {
-				continue
+			if not != nil {
+				*not = append(*not, nameOr(td.Name, f.path))
+				if f.installed == nil {
+					continue
+				}
+				f = *f.installed
+				td, warnings, err = parseTracker(f, l.types)
 			}
-			f = *f.installed
-			td, warnings, err = parseTracker(f, l.types)
 		}
 		if old, ok := l.replaced[td.Type]; ok && err != nil && !f.published {
 			if _, _, oldErr := parseTracker(f, map[string]TypeDef{td.Type: old}); oldErr == nil {
@@ -285,11 +295,6 @@ func parseType(f defFile) (td TypeDef, warnings []string, err error) {
 	}
 	if err == nil {
 		err = validateType(td)
-	}
-	// A tracker's own definition may send its key elsewhere, and an update says
-	// so by name. From a platform it would move every tracker on it unseen.
-	if err == nil && f.published && td.CustomAPI != nil && td.CustomAPI.BaseURL != "" {
-		err = errors.New("custom_api.base_url belongs in the tracker's own definition")
 	}
 	if err != nil {
 		return td, warnings, err

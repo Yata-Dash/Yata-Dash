@@ -277,8 +277,23 @@ func (e *httpErr) Error() string { return "http " + http.StatusText(e.code) }
 // GET /api/updates — local versions + the last check's result (never fetches).
 func getUpdates(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
+		d.changingDefs.Lock()
+		defer d.changingDefs.Unlock()
 		jsonOK(w, buildStatus(d))
 	}
+}
+
+// statusAfterCheck is the status, with an alert raised for what is new. Not
+// while the definitions are being changed: it would tell half of each.
+func statusAfterCheck(d *Deps) updateStatus {
+	d.changingDefs.Lock()
+	defer d.changingDefs.Unlock()
+	s := buildStatus(d)
+	if s.Error == "" {
+		announceAppUpdate(d, s)
+		announceDefinitions(d, s)
+	}
+	return s
 }
 
 // POST /api/updates/check — contact the repo now, then return fresh status.
@@ -288,13 +303,11 @@ func checkUpdates(d *Deps) http.HandlerFunc {
 			fetchReleaseNotes(d, remoteChangelogURL)
 			fetchPublishedDefs(d, publishedDefsURL)
 		}
-		s := buildStatus(d)
+		s := statusAfterCheck(d)
 		if s.Error == "" {
 			d.logInfof("updates: checked — app %s/%s defs %s/%s pathways %s/%s",
 				s.App.Current, s.App.Latest, s.Defs.Current, s.Defs.Latest,
 				s.Pathways.Current, s.Pathways.Latest)
-			announceAppUpdate(d, s)
-			announceDefinitions(d, s)
 		}
 		jsonOK(w, s)
 	}
@@ -311,14 +324,12 @@ func StartUpdateChecker(d *Deps) {
 				if err := fetchRemoteManifest(d, remoteManifestURL); err == nil {
 					fetchReleaseNotes(d, remoteChangelogURL)
 					fetchPublishedDefs(d, publishedDefsURL)
-					s := buildStatus(d)
+					s := statusAfterCheck(d)
 					if s.App.Available || s.Defs.Available || s.Pathways.Available {
 						d.logInfof("updates: available — app %s→%s, defs %s→%s, pathways %s→%s",
 							s.App.Current, s.App.Latest, s.Defs.Current, s.Defs.Latest,
 							s.Pathways.Current, s.Pathways.Latest)
 					}
-					announceAppUpdate(d, s)
-					announceDefinitions(d, s)
 				}
 			}
 			time.Sleep(24 * time.Hour)
