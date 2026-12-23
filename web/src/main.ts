@@ -1,6 +1,6 @@
 // main.ts — application bootstrap and refresh orchestration
 //
-// Boot flow: loadSettings → loadTrackers → bulk stats → scrape-status →
+// Boot flow: loadSettings → loadTrackers + ranks → bulk stats → scrape-status →
 // render. A 5-minute timer refreshes stats/history; profile scrapes fire via
 // /api/scrape/{id} from the per-tracker button or auto-sync (when allowed).
 //
@@ -72,7 +72,8 @@ async function boot() {
   if (!(await ensureAuthenticated())) return;
   await loadSettings();
   maybeShowAuthNudge(); // after settings so the persistent opt-out is honoured
-  await loadTrackers();
+  // The ranks too: a tracker's page and its form are drawn from both.
+  await Promise.all([loadTrackers(), loadTrackerGroups()]);
   whenDefinitionsUpdate(s => {
     settingsPage.renderUpdateStatus(s, true);
     void definitionsChanged();
@@ -87,10 +88,7 @@ async function boot() {
   await refreshAllStats();
   void refreshAlertCount();
   await loadScrapeStatus();
-  await Promise.all([loadHistory(), loadTrackerGroups()]);
-  // Tracker groups drive the History view's target reference lines; if the app
-  // booted straight into that view, redraw now that the groups have arrived.
-  historyView.redrawHistory();
+  await loadHistory();
   await loadQUIInstances();
   await drawBars();
   scheduleRefresh();
@@ -445,7 +443,9 @@ async function loadTrackerGroups() {
   if (ok && data) {
     state.setGroupDefs(data);
     renderGridFull();
-    renderTable(); // re-render with group styling
+    renderTable();
+    detail.redrawDetail();
+    historyView.redrawHistory(); // its target lines
   }
 }
 
@@ -1295,14 +1295,17 @@ async function reloadDefs() {
 }
 // Other definitions in use take a FULL refresh: fresh def_approval (settings
 // table), a fresh import-picker opt-out cache and list of definition problems,
-// and fresh group defs — all derive from the definitions, so a partial refresh
-// would leave stale approval badges / opt-out state / group data on screen. The
-// reset comes first: loadTrackers' render is what re-reads the definitions.
+// fresh group defs and fresh pathways — all derive from the definitions, so a
+// partial refresh would leave stale approval badges / opt-out state / group
+// data on screen. The reset comes first: loadTrackers' render is what re-reads
+// the definitions.
 async function definitionsChanged() {
   panel.forgetDefs();
   trackersTab.resetDefsMeta();
   await loadTrackers();
   await loadTrackerGroups();
+  // Not initPathwaysFeature: one failed read must not turn off a working view.
+  if (await initPathways()) pathwaysOff = false;
 }
 
 function closeColModal() {

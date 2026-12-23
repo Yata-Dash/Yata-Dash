@@ -314,8 +314,9 @@ export const fetchDefs = () => call<DefsPayload>('/api/defs');
 export const reloadDefs = () =>
   call<DefsReloadResult>('/api/defs/reload', { method: 'POST' });
 
+/** Pages wait for it to be drawn whole, but not for ever. */
 export const fetchTrackerGroups = () =>
-  call<TrackerGroupMap>('/api/tracker-groups');
+  call<TrackerGroupMap>('/api/tracker-groups', { timeoutMs: POLL_TIMEOUT_MS });
 
 // ── In-app alerts ─────────────────────────────────────────────────────────
 
