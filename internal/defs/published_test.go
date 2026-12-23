@@ -134,15 +134,16 @@ func TestPublishedIgnoresLineEndings(t *testing.T) {
 func TestPublishedAddsAndRemoves(t *testing.T) {
 	gone, edited := tracker("gone", ""), tracker("edited", `,"abbr":"mine"`)
 	oldType := `{"schema_version":1,"key":"old","label":"Old","api":{"kind":"none"}}`
+	olderType := `{"schema_version":1,"key":"older","label":"Older","api":{"kind":"no longer known"}}`
 	r := installed(t, fileset{
 		"trackers/gone.json": gone, "trackers/edited.json": edited, "trackers/own.json": tracker("own", ""),
-		"types/old.json": oldType,
+		"types/old.json": oldType, "types/older.json": olderType,
 		// The user's own, for a site that has been published since.
 		"trackers/myb.json": strings.Replace(tracker("myb", ""), "https://myb.example", "https://b.example/", 1),
 	})
 	c := use(t, r, bundleOf(
 		fileset{"trackers/new.json": tracker("new", ""), "trackers/b.json": tracker("b", "")},
-		map[string][]string{"trackers/gone.json": {gone}, "trackers/edited.json": {tracker("edited", "")}, "types/old.json": {oldType}},
+		map[string][]string{"trackers/gone.json": {gone}, "trackers/edited.json": {tracker("edited", "")}, "types/old.json": {oldType}, "types/older.json": {olderType}},
 	))
 	want := Changes{
 		Trackers: []TrackerChange{{Name: "The new", Change: "added"}, {Name: "The gone", Change: "removed"}},
@@ -163,6 +164,9 @@ func TestPublishedAddsAndRemoves(t *testing.T) {
 	}
 	if _, ok := r.Type("old"); !ok {
 		t.Error("a type was taken away: the user's own definitions may need it")
+	}
+	if len(r.Issues()) > 0 {
+		t.Errorf("issues %+v: a type we removed that no longer loads is nobody's to fix", r.Issues())
 	}
 }
 

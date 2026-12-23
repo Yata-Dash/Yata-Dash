@@ -174,6 +174,9 @@ func (l *loaded) readTypes(dir string, b *defbundle.Bundle) (held map[string]boo
 			f = *f.installed
 			td, warnings, err = parseType(f)
 		}
+		if f.removed && err != nil {
+			continue // nothing can use it
+		}
 		l.warn(f.path, warnings)
 		if err != nil {
 			l.fault(f.path, err)

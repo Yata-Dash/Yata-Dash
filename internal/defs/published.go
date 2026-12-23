@@ -48,6 +48,7 @@ type defFile struct {
 	err       error // why it couldn't be read
 	published bool
 	installed *defFile // for a published one, the installed one it replaces
+	removed   bool     // an installed one of ours that isn't published any more
 }
 
 // layer returns the files of a subfolder that are to be loaded: the installed
@@ -64,11 +65,10 @@ func (l *loaded) layer(dir, sub string, b *defbundle.Bundle) ([]defFile, error) 
 	for _, name := range names {
 		f := readFile(dir, sub+"/"+filepath.Base(name))
 		have[f.path] = true
-		use, removed := l.pick(f, b)
-		if removed && sub == "trackers" {
+		if f = l.pick(f, b); f.removed && sub == "trackers" {
 			continue
 		}
-		out = append(out, use)
+		out = append(out, f)
 	}
 	if b == nil {
 		return out, nil
@@ -91,26 +91,26 @@ func readFile(dir, path string) defFile {
 	return defFile{path: path, data: data, err: err}
 }
 
-// pick chooses between an installed file and the published one. removed means
-// it is an earlier version of a file that isn't published any more.
-func (l *loaded) pick(f defFile, b *defbundle.Bundle) (use defFile, removed bool) {
+// pick chooses between an installed file and the published one.
+func (l *loaded) pick(f defFile, b *defbundle.Bundle) defFile {
 	if b == nil || f.err != nil {
-		return f, false
+		return f
 	}
 	id := defbundle.ID(f.data)
 	published, there := b.Files[f.path]
 	switch {
 	case there && defbundle.ID([]byte(published)) == id:
-		return f, false
+		return f
 	case slices.Contains(b.Older[f.path], id):
 		if !there {
-			return f, true
+			f.removed = true
+			return f
 		}
-		return defFile{path: f.path, data: []byte(published), published: true, installed: &f}, false
+		return defFile{path: f.path, data: []byte(published), published: true, installed: &f}
 	case there:
 		l.kept = append(l.kept, nameIn(f))
 	}
-	return f, false
+	return f
 }
 
 // hasTracker reports whether the same tracker is loaded already, by its key or
@@ -187,7 +187,7 @@ func (l *loaded) readRoutes(dir string, b *defbundle.Bundle) {
 	case f.err != nil:
 		l.fault(file, f.err)
 	default:
-		f, _ = l.pick(f, b)
+		f = l.pick(f, b)
 	}
 	if f.published && !readableRoutes(f.data) {
 		l.held = append(l.held, "Pathways")
