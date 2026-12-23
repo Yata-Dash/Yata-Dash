@@ -2,6 +2,7 @@ package api
 
 import (
 	"crypto/ed25519"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -109,11 +110,20 @@ func (p *published) check() updateStatus {
 func (p *published) apply(want int) string {
 	p.t.Helper()
 	rec := httptest.NewRecorder()
-	applyDefinitions(p.d)(rec, httptest.NewRequest(http.MethodPost, "/api/updates/definitions", nil))
+	var shown int64
+	if s := buildStatus(p.d).Definitions; s != nil {
+		shown = s.Published
+	}
+	p.applyShown(rec, shown)
 	if rec.Code != want {
 		p.t.Fatalf("applying: %d %s, want %d", rec.Code, rec.Body, want)
 	}
 	return rec.Body.String()
+}
+
+func (p *published) applyShown(rec *httptest.ResponseRecorder, shown int64) {
+	body := strings.NewReader(fmt.Sprintf(`{"published":%d}`, shown))
+	applyDefinitions(p.d)(rec, httptest.NewRequest(http.MethodPost, "/api/updates/definitions", body))
 }
 
 func (p *published) has(key string) bool { _, ok := p.d.Reg.Tracker(key); return ok }
@@ -125,7 +135,7 @@ func TestDefinitionsUpdate(t *testing.T) {
 	}
 	p.apply(http.StatusConflict) // nothing has been checked
 
-	p.publish(bundle("2099-01-05"))
+	p.publish(bundle("2019-01-05"))
 	s := p.check()
 	if s.Definitions == nil || !s.Definitions.Available {
 		t.Fatalf("status %+v", s.Definitions)
@@ -146,21 +156,8 @@ func TestDefinitionsUpdate(t *testing.T) {
 
 	announceDefinitions(p.d, s)
 	announceDefinitions(p.d, s)
-	unread := func() int {
-		alerts, _, err := p.d.DB.Alerts(store.AlertQuery{TrackerID: "app"})
-		if err != nil {
-			t.Fatal(err)
-		}
-		n := 0
-		for _, a := range alerts {
-			if a.ReadAt == 0 {
-				n++
-			}
-		}
-		return n
-	}
-	if unread() != 1 {
-		t.Errorf("%d alerts for one file", unread())
+	if p.unread() != 1 {
+		t.Errorf("%d alerts for one file", p.unread())
 	}
 
 	p.apply(http.StatusOK)
@@ -174,7 +171,7 @@ func TestDefinitionsUpdate(t *testing.T) {
 	if tr, _ := p.d.Cfg.Tracker("mine"); tr.URL != "https://new.example" {
 		t.Errorf("a tracker that moved is still at %s", tr.URL)
 	}
-	if unread() != 0 {
+	if p.unread() != 0 {
 		t.Error("the alert is still unread")
 	}
 	if s := buildStatus(p.d); s.Definitions.Available || s.Defs.Available || s.Pathways.Available || s.Defs.Current != "2099-01-05" {
@@ -187,6 +184,117 @@ func TestDefinitionsUpdate(t *testing.T) {
 	inUse("after a restart")
 	if on, _ := os.ReadFile(filepath.Join(p.dir, "trackers", "a.json")); string(on) != defA1 {
 		t.Error("the installed definitions were written to")
+	}
+}
+
+// unread counts the unread notices.
+func (p *published) unread() (n int) {
+	p.t.Helper()
+	alerts, _, err := p.d.DB.Alerts(store.AlertQuery{TrackerID: "app"})
+	if err != nil {
+		p.t.Fatal(err)
+	}
+	for _, a := range alerts {
+		if a.ReadAt == 0 {
+			n++
+		}
+	}
+	return n
+}
+
+// A click uses the definitions whose changes were shown, or none.
+func TestDefinitionsFoundSinceAreNotUsed(t *testing.T) {
+	p := newPublished(t)
+	p.publish(bundle("2019-01-05"))
+	shown := p.check().Definitions.Published
+	refused := func(why, want string, shown int64) {
+		t.Helper()
+		rec := httptest.NewRecorder()
+		p.applyShown(rec, shown)
+		if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), want) || p.has("b") {
+			t.Errorf("%s: %d %s", why, rec.Code, rec.Body)
+		}
+	}
+	p.publish(bundle("2019-01-06"))
+	refused("not saying which was shown", "changed_since", 0)
+	s := p.check()
+	announceDefinitions(p.d, s)
+	refused("others were found since", "changed_since", shown)
+	if p.unread() != 1 {
+		t.Error("their notice was marked read")
+	}
+	p.apply(http.StatusOK)
+	if p.unread() != 0 {
+		t.Error("the notice is still unread")
+	}
+
+	// A check that began before an update can end after it, with older ones.
+	older := bundle("2019-01-05")
+	p.d.found.set([]byte("older"), &older, "")
+	if s := buildStatus(p.d); s.Definitions != nil {
+		t.Errorf("older ones than those in use are offered: %+v", s.Definitions)
+	}
+	rec := httptest.NewRecorder()
+	if p.applyShown(rec, older.Published.Unix()); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "check_first") {
+		t.Errorf("older ones than those in use: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// One notice for each file, also for two that say the same.
+func TestDefinitionsNoticePerFile(t *testing.T) {
+	p := newPublished(t)
+	raise := func(published time.Time, c defs.Changes) {
+		t.Helper()
+		announceDefinitions(p.d, updateStatus{Definitions: &definitionsStatus{
+			Available: true, Published: published.Unix(), Changes: c}})
+	}
+	noon := time.Date(2019, 1, 5, 12, 0, 0, 0, time.UTC)
+	if err := p.d.DB.AddAlert(store.Alert{At: noon.Unix(), RuleID: definitionsRuleID, RuleName: "x",
+		Title: "Tracker definitions of 2019-01-05 are available", Body: "Changes: pathways."}); err != nil {
+		t.Fatal(err)
+	}
+	if err := p.d.DB.MarkAlertsRead(nil, noon); err != nil {
+		t.Fatal(err)
+	}
+	pathways := defs.Changes{Pathways: true}
+	raise(noon.Add(-time.Hour), pathways)
+	if p.unread() != 0 {
+		t.Error("a second notice for the file")
+	}
+	raise(noon.Add(time.Hour), pathways)
+	if p.unread() != 1 {
+		t.Error("no notice for a second file that day")
+	}
+	if err := p.d.DB.MarkAlertsRead(nil, noon); err != nil {
+		t.Fatal(err)
+	}
+	raise(noon.Add(2*time.Hour), defs.Changes{OptOuts: []string{"X"}})
+	if p.unread() != 1 {
+		t.Error("no notice for one with other changes")
+	}
+}
+
+// If the new ones can't be used after all, the next start doesn't try either.
+func TestDefinitionsThatCannotBeUsedAreNotKept(t *testing.T) {
+	p := newPublished(t)
+	b := bundle("2019-01-05")
+	if err := os.RemoveAll(filepath.Join(p.dir, "types")); err != nil {
+		t.Fatal(err)
+	}
+	if err := useDefsFile(p.d, []byte("new"), &b); err == nil {
+		t.Fatal("used without a types folder")
+	}
+	if _, err := os.Stat(p.d.DefsFile); err == nil {
+		t.Error("the file was kept")
+	}
+	if err := os.WriteFile(p.d.DefsFile, []byte("before"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := useDefsFile(p.d, []byte("new"), &b); err == nil {
+		t.Fatal("used without a types folder")
+	}
+	if got, _ := os.ReadFile(p.d.DefsFile); string(got) != "before" {
+		t.Errorf("the file from before is now %q", got)
 	}
 }
 
@@ -213,21 +321,21 @@ func TestDefinitionsRefused(t *testing.T) {
 
 	ours := p.key
 	_, p.key, _ = ed25519.GenerateKey(nil)
-	p.publish(bundle("2099-01-05"))
+	p.publish(bundle("2019-01-05"))
 	nothing("someone else's key", "isn't signed")
 	p.key = ours
 	p.files[name] = "<html>"
 	nothing("something else entirely", "isn't a definitions file")
 
-	old := bundle("2099-01-05")
+	old := bundle("2019-01-05")
 	old.App = "Beta-20000101"
 	p.publish(old)
 	nothing("from before this Yata", "")
 
-	p.publish(bundle("2099-01-05"))
+	p.publish(bundle("2019-01-05"))
 	p.check()
 	p.apply(http.StatusOK)
-	back := bundle("2099-01-04")
+	back := bundle("2019-01-04")
 	delete(back.Files, "trackers/b.json")
 	p.publish(back)
 	nothing("older than the one in use", "")
@@ -237,7 +345,7 @@ func TestDefinitionsRefused(t *testing.T) {
 
 	keys := definitionKeys
 	definitionKeys = nil
-	p.publish(bundle("2099-01-06"))
+	p.publish(bundle("2019-01-06"))
 	nothing("with no key in this Yata", "")
 	definitionKeys = keys
 }
@@ -245,9 +353,9 @@ func TestDefinitionsRefused(t *testing.T) {
 // A kept file that can't be used leaves the definitions Yata came with.
 func TestStartWithAnUnusableDefinitionsFile(t *testing.T) {
 	p := newPublished(t)
-	p.publish(bundle("2099-01-05"))
+	p.publish(bundle("2019-01-05"))
 	good := p.files["/"+defbundle.FileName]
-	old := bundle("2099-01-05")
+	old := bundle("2019-01-05")
 	old.App = "Beta-20000101"
 	p.publish(old)
 	for why, body := range map[string]string{
@@ -277,7 +385,7 @@ func TestStartWithAnUnusableDefinitionsFile(t *testing.T) {
 // If the file can't be kept, nothing changes: the next start would lose it.
 func TestDefinitionsThatCannotBeKeptAreNotUsed(t *testing.T) {
 	p := newPublished(t)
-	p.publish(bundle("2099-01-05"))
+	p.publish(bundle("2019-01-05"))
 	p.check()
 	p.d.DefsFile = filepath.Join(t.TempDir(), "missing", defbundle.FileName)
 	p.apply(http.StatusInternalServerError)

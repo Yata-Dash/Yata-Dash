@@ -221,6 +221,8 @@ func listDefs(d *Deps) http.HandlerFunc {
 // POST /api/defs/reload — re-read the defs directory at runtime, pathways included.
 func reloadDefs(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		d.changingDefs.Lock()
+		defer d.changingDefs.Unlock()
 		if err := d.Reg.Reload(); err != nil {
 			d.logErrorf("defs: reload failed — %v", err)
 			jsonError(w, err.Error(), http.StatusInternalServerError)

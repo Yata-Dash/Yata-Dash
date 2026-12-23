@@ -31,9 +31,12 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     environment: definitions
-    # Pushes only: ci also runs on pull requests, which publish nothing.
+    # By hand only from main or dev, reviewed code. (The environment enforces
+    # it: a branch could change this line.) Else pushes only: ci also runs on
+    # pull requests, which publish nothing.
     if: >-
-      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'workflow_dispatch' &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')) ||
       (github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push')
     steps:

@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -106,19 +107,27 @@ func fetchPublishedDefs(d *Deps, url string) {
 		d.found.set(nil, nil, err.Error())
 		return
 	}
-	// One from before this Yata, or before the one in use, would go back.
-	now := d.Reg.Published()
-	if b.App < version.Version || now != nil && b.Published.Before(now.Published) {
+	if b.App < version.Version { // it would go back to before this Yata
 		d.found.set(nil, nil, "")
 		return
 	}
 	d.found.set(file, b, "")
 }
 
+// candidate is what the last check found, unless that is older than what is in
+// use: asked each time, as a check can end after an update.
+func candidate(d *Deps) (file []byte, b *defbundle.Bundle, errMsg string) {
+	file, b, errMsg = d.found.get()
+	if now := d.Reg.Published(); b != nil && now != nil && b.Published.Before(now.Published) {
+		return nil, nil, ""
+	}
+	return file, b, errMsg
+}
+
 // addDefinitions fills in what is known about definition updates. With a file
 // found, that decides what is newer, not versions.json: it is what can be had.
 func addDefinitions(d *Deps, s *updateStatus) {
-	_, b, errMsg := d.found.get()
+	_, b, errMsg := candidate(d)
 	if b == nil {
 		if errMsg != "" {
 			s.Definitions = &definitionsStatus{Error: errMsg}
@@ -140,23 +149,32 @@ func addDefinitions(d *Deps, s *updateStatus) {
 	}
 }
 
-// POST /api/updates/definitions — use the definitions the last check found.
+// POST /api/updates/definitions {"published": …} — use the definitions the last
+// check found. published is the one whose changes the user was shown: a check
+// since may have found others.
 func applyDefinitions(d *Deps) http.HandlerFunc {
-	var one sync.Mutex
-	return func(w http.ResponseWriter, _ *http.Request) {
-		one.Lock()
-		defer one.Unlock()
-		file, b, _ := d.found.get()
+	return func(w http.ResponseWriter, r *http.Request) {
+		var shown struct {
+			Published int64 `json:"published"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&shown); err != nil {
+			jsonError(w, "bad_request", http.StatusBadRequest)
+			return
+		}
+		d.changingDefs.Lock()
+		defer d.changingDefs.Unlock()
+		file, b, _ := candidate(d)
 		if b == nil {
 			jsonError(w, "check_first", http.StatusConflict)
 			return
 		}
+		if b.Published.Unix() != shown.Published {
+			jsonError(w, "changed_since", http.StatusConflict)
+			return
+		}
 		changes, err := d.Reg.Preview(b)
 		if err == nil {
-			err = keepDefsFile(d.DefsFile, file)
-		}
-		if err == nil {
-			err = d.Reg.Use(b)
+			err = useDefsFile(d, file, b)
 		}
 		if err != nil {
 			d.logErrorf("defs: updating failed — %v", err)
@@ -164,14 +182,37 @@ func applyDefinitions(d *Deps) http.HandlerFunc {
 			return
 		}
 		definitionsChanged(d)
-		if d.DB != nil {
-			if last, ok := d.DB.LatestAlert(definitionsRuleID); ok && last.ReadAt == 0 {
-				_ = d.DB.MarkAlertsRead([]int64{last.ID}, time.Now().UTC())
-			}
-		}
 		d.logInfof("defs: updated to those published %s — %s", b.Published.Format(time.RFC3339), describeChanges(changes))
-		jsonOK(w, buildStatus(d))
+		var last store.Alert
+		if d.DB != nil {
+			last, _ = d.DB.LatestAlert(definitionsRuleID)
+		}
+		s := buildStatus(d)
+		// Its notice is dealt with, unless a check has found newer ones since.
+		if last.ID != 0 && last.ReadAt == 0 && (s.Definitions == nil || !s.Definitions.Available) {
+			_ = d.DB.MarkAlertsRead([]int64{last.ID}, time.Now().UTC())
+		}
+		jsonOK(w, s)
 	}
+}
+
+// useDefsFile puts the bundle b, from file, to use from now on. Kept first: if
+// it can't be, nothing changes. If it then can't be used, the file from before
+// is put back, or the next start would try it again.
+func useDefsFile(d *Deps, file []byte, b *defbundle.Bundle) error {
+	before, noneBefore := os.ReadFile(d.DefsFile)
+	if err := keepDefsFile(d.DefsFile, file); err != nil {
+		return err
+	}
+	err := d.Reg.Use(b)
+	if err == nil {
+		return nil
+	}
+	back := os.Remove
+	if noneBefore == nil {
+		back = func(path string) error { return keepDefsFile(path, before) }
+	}
+	return errors.Join(err, back(d.DefsFile))
 }
 
 // keepDefsFile writes the file whole or not at all.
@@ -238,5 +279,8 @@ func announceDefinitions(d *Deps, s updateStatus) {
 		RuleID: definitionsRuleID, RuleName: "Definitions update",
 		Title: "Tracker definitions of " + day + " are available",
 		Body:  "Changes: " + describeChanges(s.Definitions.Changes) + ".",
-	}, func(last, a store.Alert) bool { return last.Title == a.Title && last.Body == a.Body })
+	}, func(last, a store.Alert) bool {
+		// Two files can say the same, but only one can be older than the notice.
+		return last.Title == a.Title && last.Body == a.Body && last.At >= s.Definitions.Published
+	})
 }

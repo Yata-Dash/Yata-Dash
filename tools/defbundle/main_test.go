@@ -212,6 +212,33 @@ func TestRun(t *testing.T) {
 	otherKey, _ := os.ReadFile(other)
 	_, err = run(r.dir, out("wrongkey"), out("2"), string(otherKey), trusted, now)
 	refused("wrongkey", "would refuse", err)
+
+	// To replace a key: both sign, then the old one goes.
+	newPub, newKey, _ := ed25519.GenerateKey(nil)
+	both := string(key) + "\n" + base64.StdEncoding.EncodeToString(newKey.Seed())
+	bothTrusted := append(trusted, newPub)
+	if _, err := publish("3", out("2")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := run(r.dir, out("bothkeys"), out("3"), both, bothTrusted, now); err != nil || !written("bothkeys") {
+		t.Fatalf("a second key, nothing else new: %v", err)
+	}
+	file, _ = os.ReadFile(out("bothkeys"))
+	for _, k := range bothTrusted {
+		if _, err := defbundle.Open(file, []ed25519.PublicKey{k}); err != nil {
+			t.Errorf("with both keys: %v", err)
+		}
+	}
+	for _, keys := range []string{both, base64.StdEncoding.EncodeToString(newKey.Seed())} {
+		if said, err := run(r.dir, out("again"), out("bothkeys"), keys, bothTrusted, now); err != nil || written("again") || !strings.Contains(said, "nothing new") {
+			t.Errorf("again: %q, %v", said, err)
+		}
+	}
+
+	r.commit(map[string]string{"defs/pathways/routes.json": `{"schema_version":1,"routes":{}}`})
+	_, err = publish("pathways", out("3"))
+	refused("pathways", "routes.json", err)
+	r.git("reset", "-q", "--hard", "HEAD~1")
 	_, err = run(r.dir, out("nokey"), out("2"), " ", trusted, now)
 	refused("nokey", "is empty", err)
 	_, err = run(r.dir, out("badkey"), out("2"), "hunter2", trusted, now)

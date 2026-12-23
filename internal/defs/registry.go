@@ -62,10 +62,11 @@ type loaded struct {
 	routes   []byte
 
 	// With a published bundle: ids are the defbundle.IDs of what each tracker
-	// and type was read from, by path-like key; kept and held name the
+	// and type was read from, by path-like key; kept, held and needed name the
 	// published files that weren't used (see Changes).
-	ids        map[string]string
-	kept, held []string
+	ids                map[string]string
+	kept, held, needed []string
+	replaced           map[string]TypeDef // installed types a published one replaces
 }
 
 // Load creates a registry from the defs directory (expects types/ and
@@ -81,7 +82,9 @@ func Load(dir string) (*Registry, error) {
 // Reload re-reads every definition file. The registry is swapped atomically:
 // a failed reload leaves the previous state untouched.
 func (r *Registry) Reload() error {
-	return r.Use(r.Published())
+	r.loading.Lock()
+	defer r.loading.Unlock()
+	return r.use(r.Published())
 }
 
 // Use reloads with a published bundle laid over the installed files, from now
@@ -90,6 +93,11 @@ func (r *Registry) Reload() error {
 func (r *Registry) Use(b *defbundle.Bundle) error {
 	r.loading.Lock()
 	defer r.loading.Unlock()
+	return r.use(b)
+}
+
+// use is Use, with loading held.
+func (r *Registry) use(b *defbundle.Bundle) error {
 	l, err := r.read(b)
 	if err != nil {
 		return err
@@ -125,13 +133,23 @@ func (r *Registry) read(b *defbundle.Bundle) (*loaded, error) {
 			return nil, fmt.Errorf("definitions folder %s: %s is not a directory", r.dir, sub)
 		}
 	}
-	l := &loaded{types: map[string]TypeDef{}, trackers: map[string]TrackerDef{}, ids: map[string]string{}}
-	heldTypes, err := l.readTypes(r.dir, b)
-	if err != nil {
-		return nil, err
-	}
-	if err := l.readTrackers(r.dir, b, heldTypes); err != nil {
-		return nil, err
+	// A type the user's own definitions only load with as installed stays that
+	// way. Which those are shows once the trackers are read, so then it starts
+	// over; each time round adds one.
+	var l *loaded
+	needed := map[string]bool{}
+	for again := true; again; {
+		l = &loaded{types: map[string]TypeDef{}, trackers: map[string]TrackerDef{}, ids: map[string]string{}, replaced: map[string]TypeDef{}}
+		heldTypes, err := l.readTypes(r.dir, b, needed)
+		if err != nil {
+			return nil, err
+		}
+		needs, err := l.readTrackers(r.dir, b, heldTypes, needed)
+		if err != nil {
+			return nil, err
+		}
+		again = needs != ""
+		needed[needs] = true
 	}
 	l.readOptOuts(r.dir, b)
 	l.readRoutes(r.dir, b)
@@ -154,9 +172,9 @@ func (l *loaded) warn(path string, warnings []string) {
 	}
 }
 
-// readTypes loads the types, and returns the keys of those published ones this
-// Yata can't read.
-func (l *loaded) readTypes(dir string, b *defbundle.Bundle) (held map[string]bool, err error) {
+// readTypes loads the types, and returns the keys of those published ones that
+// aren't used: this Yata can't read them, or the installed one is needed.
+func (l *loaded) readTypes(dir string, b *defbundle.Bundle, needed map[string]bool) (held map[string]bool, err error) {
 	files, err := l.layer(dir, "types", b)
 	if err != nil {
 		return nil, err
@@ -173,6 +191,15 @@ func (l *loaded) readTypes(dir string, b *defbundle.Bundle) (held map[string]boo
 			}
 			f = *f.installed
 			td, warnings, err = parseType(f)
+		}
+		if f.published && f.installed != nil {
+			if old, oldWarnings, oldErr := parseType(*f.installed); needed[old.Key] {
+				held[td.Key] = true
+				l.needed = append(l.needed, nameOr(td.Label, f.path))
+				f, td, warnings, err = *f.installed, old, oldWarnings, oldErr
+			} else if oldErr == nil {
+				l.replaced[old.Key] = old
+			}
 		}
 		if f.removed && err != nil {
 			continue // nothing can use it
@@ -201,10 +228,12 @@ func (l *loaded) readTypes(dir string, b *defbundle.Bundle) (held map[string]boo
 	return held, nil
 }
 
-func (l *loaded) readTrackers(dir string, b *defbundle.Bundle, heldTypes map[string]bool) error {
+// readTrackers loads the trackers. It stops at an installed one that only loads
+// with the installed version of its type, and returns that type's key.
+func (l *loaded) readTrackers(dir string, b *defbundle.Bundle, heldTypes, needed map[string]bool) (needs string, err error) {
 	files, err := l.layer(dir, "trackers", b)
 	if err != nil {
-		return err
+		return "", err
 	}
 	for _, f := range files {
 		td, warnings, err := parseTracker(f, l.types)
@@ -215,12 +244,21 @@ func (l *loaded) readTrackers(dir string, b *defbundle.Bundle, heldTypes map[str
 			l.kept = append(l.kept, nameOr(td.Name, f.path))
 			continue
 		case err != nil || len(warnings) > 0 || heldTypes[td.Type]:
-			l.held = append(l.held, nameOr(td.Name, f.path))
+			if needed[td.Type] {
+				l.needed = append(l.needed, nameOr(td.Name, f.path))
+			} else {
+				l.held = append(l.held, nameOr(td.Name, f.path))
+			}
 			if f.installed == nil {
 				continue
 			}
 			f = *f.installed
 			td, warnings, err = parseTracker(f, l.types)
+		}
+		if old, ok := l.replaced[td.Type]; ok && err != nil && !f.published {
+			if _, _, oldErr := parseTracker(f, map[string]TypeDef{td.Type: old}); oldErr == nil {
+				return td.Type, nil
+			}
 		}
 		l.warn(f.path, warnings)
 		if err != nil {
@@ -234,7 +272,7 @@ func (l *loaded) readTrackers(dir string, b *defbundle.Bundle, heldTypes map[str
 		l.trackers[td.Key] = td
 		l.ids["trackers/"+td.Key] = defbundle.ID(f.data)
 	}
-	return nil
+	return "", nil
 }
 
 func parseType(f defFile) (td TypeDef, warnings []string, err error) {
@@ -247,6 +285,11 @@ func parseType(f defFile) (td TypeDef, warnings []string, err error) {
 	}
 	if err == nil {
 		err = validateType(td)
+	}
+	// A tracker's own definition may send its key elsewhere, and an update says
+	// so by name. From a platform it would move every tracker on it unseen.
+	if err == nil && f.published && td.CustomAPI != nil && td.CustomAPI.BaseURL != "" {
+		err = errors.New("custom_api.base_url belongs in the tracker's own definition")
 	}
 	if err != nil {
 		return td, warnings, err

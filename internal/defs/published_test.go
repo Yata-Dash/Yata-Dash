@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/Yata-Dash/Yata-Dash/internal/defbundle"
@@ -219,6 +220,40 @@ func TestPublishedTypeForANewerYataHoldsItsTrackers(t *testing.T) {
 	}
 }
 
+// A changed type that a definition of the user's own doesn't load with stays as
+// it was, with its trackers: theirs would be gone otherwise.
+func TestPublishedTypeTheUsersDefinitionsDontLoadWith(t *testing.T) {
+	custom := strings.Replace(softType, `"kind":"none"`, `"kind":"custom"`, 1) // needs an api in each tracker
+	other := strings.Replace(softType, `"soft"`, `"other"`, 1)
+	a1 := tracker("a", `,"abbr":"1"`)
+	withAPI := func(abbr string) string {
+		return tracker("a", `,"abbr":"`+abbr+`","api":{"path":"/me","auth_method":"api_key_header"}`)
+	}
+	published := bundleOf(fileset{
+		"types/soft.json": custom, "types/other.json": strings.Replace(other, `"Soft"`, `"Newer"`, 1),
+		"trackers/a.json":   withAPI("2"),
+		"trackers/new.json": strings.NewReplacer(`"a"`, `"new"`, "The a", "The new", "a.example", "new.example").Replace(withAPI("")),
+	}, map[string][]string{"trackers/a.json": {a1}, "types/soft.json": {softType}, "types/other.json": {other}})
+
+	for name, c := range map[string]struct {
+		own  string // the user's own definition
+		want Changes
+		abbr string
+	}{
+		"needs it": {tracker("mine", ""), Changes{Types: []string{"Newer"}, Needed: []string{"Soft", "The a", "The new"}}, "1"},
+		"doesn't": {strings.Replace(tracker("mine", ""), `"type":"soft"`, `"type":"other"`, 1), Changes{Types: []string{"Newer", "Soft"},
+			Trackers: []TrackerChange{{Name: "The a", Change: "changed"}, {Name: "The new", Change: "added"}}}, "2"},
+	} {
+		r := installed(t, fileset{"types/other.json": other, "trackers/a.json": a1, "trackers/mine.json": c.own})
+		if got := use(t, r, published); !reflect.DeepEqual(got, c.want) {
+			t.Errorf("%s: changes %+v, want %+v", name, got, c.want)
+		}
+		if _, ok := r.Tracker("mine"); !ok || abbr(t, r, "a") != c.abbr || len(r.Issues()) > 0 {
+			t.Errorf("%s: theirs loaded: %v; a is %q, want %q; issues %+v", name, ok, abbr(t, r, "a"), c.abbr, r.Issues())
+		}
+	}
+}
+
 func TestPublishedOptOuts(t *testing.T) {
 	list := func(hosts ...string) string {
 		var out []string
@@ -310,6 +345,28 @@ func TestPreviewNamesANewAddress(t *testing.T) {
 	}
 }
 
+// A reload that waited for an update keeps the update.
+func TestReloadBesideAnUpdate(t *testing.T) {
+	r := installed(t, nil)
+	first, second := bundleOf(nil, nil), bundleOf(nil, nil)
+	for range 20 {
+		if err := r.Use(first); err != nil {
+			t.Fatal(err)
+		}
+		var wg sync.WaitGroup
+		for range 8 {
+			wg.Go(func() { _ = r.Reload() })
+		}
+		if err := r.Use(second); err != nil {
+			t.Fatal(err)
+		}
+		wg.Wait()
+		if r.Published() != second {
+			t.Fatal("a reload went back to the bundle from before the update")
+		}
+	}
+}
+
 func TestCheck(t *testing.T) {
 	good := fileset{"trackers/a.json": tracker("a", ""), "optout.json": "[]", "pathways/routes.json": `{"schema_version":1}`}
 	if err := Check(bundleOf(good, nil)); err != nil {
@@ -321,6 +378,7 @@ func TestCheck(t *testing.T) {
 		"the same key twice":     {"trackers/b.json": strings.Replace(tracker("a", ""), "a.example", "b.example", 1)},
 		"the same address twice": {"trackers/b.json": strings.Replace(tracker("b", ""), "b.example", "a.example", 1)},
 		"a broken type":          {"types/b.json": `{"schema_version":1}`},
+		"a type with an address": {"types/b.json": `{"schema_version":1,"key":"b","label":"B","api":{"kind":"custom"},"custom_api":{"path":"/me","auth_method":"api_key_header","base_url":"https://b.example"}}`},
 		"broken opt-outs":        {"optout.json": `{}`},
 		"broken pathways":        {"pathways/routes.json": `[]`},
 	} {

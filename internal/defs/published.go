@@ -24,7 +24,11 @@ import (
 //   - the installed one was never published (the user edited it, or it came
 //     with a newer build): it stays, and is named in kept;
 //   - the published one doesn't load cleanly here (it uses something a newer
-//     Yata added): the installed one stays, and it is named in held.
+//     Yata added): the installed one stays, and it is named in held;
+//   - the published one is a type that a definition of the user's own doesn't
+//     load with: the installed one stays, and it is named in needed.
+//
+// Trackers wait with their type: they were tested with the published one.
 
 const (
 	optOutFile = "optout.json"
@@ -232,6 +236,9 @@ type Changes struct {
 	// own version, and because they need a newer Yata.
 	Kept []string `json:"kept,omitempty"`
 	Held []string `json:"held,omitempty"`
+	// Needed are left out too: a platform that a definition of the user's own
+	// only works with as it is, and the trackers published with the new one.
+	Needed []string `json:"needed,omitempty"`
 }
 
 // TrackerChange is one tracker's definition.
@@ -262,7 +269,7 @@ func (r *Registry) Preview(b *defbundle.Bundle) (Changes, error) {
 	r.mu.RLock()
 	now := r.loaded
 	r.mu.RUnlock()
-	c := Changes{Kept: next.kept, Held: next.held, Pathways: defbundle.ID(now.routes) != defbundle.ID(next.routes)}
+	c := Changes{Kept: next.kept, Held: next.held, Needed: next.needed, Pathways: defbundle.ID(now.routes) != defbundle.ID(next.routes)}
 	for _, key := range next.order {
 		td := next.trackers[key]
 		c.Updated = max(c.Updated, td.LastUpdated)
@@ -295,7 +302,8 @@ func (r *Registry) Preview(b *defbundle.Bundle) (Changes, error) {
 	return c, nil
 }
 
-// keyAddress is where a tracker's key is sent.
+// keyAddress is where a tracker's key is sent. No published type has a say in
+// it (see parseType).
 func keyAddress(td TrackerDef) string {
 	if td.API != nil && td.API.BaseURL != "" {
 		return td.API.BaseURL
@@ -331,7 +339,7 @@ func Check(b *defbundle.Bundle) error {
 	files := func(sub string) (out []defFile) {
 		for _, p := range slices.Sorted(maps.Keys(b.Files)) {
 			if path.Dir(p) == sub {
-				out = append(out, defFile{path: p, data: []byte(b.Files[p])})
+				out = append(out, defFile{path: p, data: []byte(b.Files[p]), published: true})
 			}
 		}
 		return out

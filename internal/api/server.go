@@ -5,6 +5,7 @@ package api
 import (
 	"net/http"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 
 	"github.com/go-chi/chi/v5"
@@ -47,6 +48,9 @@ type Deps struct {
 
 	paths atomic.Pointer[pathways.Data]
 	found foundDefs
+	// changingDefs is held from reading the definitions again until all that
+	// depends on them has followed (definitionsChanged).
+	changingDefs sync.Mutex
 }
 
 // Paths is the pathways dataset; nil hides the feature.

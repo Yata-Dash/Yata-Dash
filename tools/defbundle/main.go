@@ -34,6 +34,7 @@ import (
 
 	"github.com/Yata-Dash/Yata-Dash/internal/defbundle"
 	"github.com/Yata-Dash/Yata-Dash/internal/defs"
+	"github.com/Yata-Dash/Yata-Dash/internal/pathways"
 	"github.com/Yata-Dash/Yata-Dash/internal/version"
 )
 
@@ -116,12 +117,18 @@ func run(repo, out, previous, keys string, trusted []ed25519.PublicKey, now time
 	if err := defs.Check(b); err != nil {
 		return "", fmt.Errorf("not published: %w", err)
 	}
-	old, err := readPrevious(previous, trusted)
+	// Yata would keep the pathways data it has, but say it was updated.
+	if _, err := pathways.Parse([]byte(b.Files["pathways/routes.json"])); err != nil {
+		return "", fmt.Errorf("not published: pathways/routes.json: %w", err)
+	}
+	old, oldFile, err := readPrevious(previous, trusted)
 	if err != nil {
 		return "", err
 	}
 	if old != nil {
-		if b.App == old.App && reflect.DeepEqual(b.Files, old.Files) && reflect.DeepEqual(b.Older, old.Older) {
+		// With a key added, the same definitions are published again: the next
+		// Yata may trust only that one.
+		if b.App == old.App && reflect.DeepEqual(b.Files, old.Files) && reflect.DeepEqual(b.Older, old.Older) && signedByAll(oldFile, signWith) {
 			return "nothing new since " + old.Commit, nil
 		}
 		// Else definitions that people have would go back to older ones.
@@ -145,24 +152,33 @@ func run(repo, out, previous, keys string, trusted []ed25519.PublicKey, now time
 	return fmt.Sprintf("%d files of %s, %d bytes", len(b.Files), b.Commit, len(file)), nil
 }
 
+func signedByAll(file []byte, keys []ed25519.PrivateKey) bool {
+	for _, k := range keys {
+		if _, err := defbundle.Open(file, []ed25519.PublicKey{k.Public().(ed25519.PublicKey)}); err != nil {
+			return false
+		}
+	}
+	return true
+}
+
 // readPrevious opens the file published now. One this source's keys don't fit
 // is an error: it may be newer.
-func readPrevious(path string, trusted []ed25519.PublicKey) (*defbundle.Bundle, error) {
+func readPrevious(path string, trusted []ed25519.PublicKey) (*defbundle.Bundle, []byte, error) {
 	if path == "" {
-		return nil, nil
+		return nil, nil, nil
 	}
 	raw, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
+		return nil, nil, nil
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	b, err := defbundle.Open(raw, trusted)
 	if err != nil {
-		return nil, fmt.Errorf("the file published now can't be opened: %w", err)
+		return nil, nil, fmt.Errorf("the file published now can't be opened: %w", err)
 	}
-	return b, nil
+	return b, raw, nil
 }
 
 // build reads the definitions of repo's commit, and which versions of them came

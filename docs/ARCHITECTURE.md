@@ -162,7 +162,8 @@ should mean deleting one file.
   A downloaded one is kept beside the database and laid over `defs/` in memory:
   it replaces only files Yata published itself, never one the user edited, and
   never uses a def this build can't read without a warning. So a def that needs
-  a new Yata must use a new field or value, or raise `schema_version`.
+  a new Yata must use a new field or value, or raise `schema_version`. A type
+  that the user's own def doesn't load with stays as installed.
 - Templates documenting every field: `defs/templates/tracker.template.jsonc`
   and `type.template.jsonc`.
 
