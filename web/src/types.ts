@@ -525,6 +525,13 @@ export interface UpdateStatus {
   build_date?: string;      // RFC 3339, UTC
   checked_at?: number;      // unix seconds; absent = never checked
   error?: string;
+  /** The newer releases, newest first; absent when their notes couldn't be read. */
+  releases?: { version: string; notes: string }[];
+  install: {
+    kind: 'docker' | 'source' | 'release';
+    os: string;             // Go's name for it: windows, linux, darwin…
+    download?: string;      // the newer release's zip for this machine
+  };
 }
 export interface DryRunResult {
   tracker_id: string;

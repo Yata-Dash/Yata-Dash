@@ -9,6 +9,7 @@ import { trackers } from '../state';
 import type { AlertSource, AppAlert } from '../types';
 import { esc, fmtAgo, safeUrl } from '../utils/format';
 import { PopoverFocus } from '../utils/dialog';
+import { openUpdateDialog } from './updateDialog';
 
 /** How many rows a page holds. Retention caps the table at 500, so "load
  *  more" is a rare path rather than the normal way to read the list. */
@@ -114,13 +115,18 @@ function row(a: AppAlert): string {
   const where = a.tracker_name || 'Yata';
   // The link can carry a tracker-derived URL; only http(s) is rendered.
   const url = safeUrl(a.url);
+  // The update notice opens Yata's own dialog instead: what is new, and how to
+  // update this install.
+  const more = a.rule_id === 'yata_update'
+    ? ' <button type="button" class="alert-link link-accent" data-update>What’s new and how to update</button>'
+    : url ? ` <a class="alert-link link-accent" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open ↗</a>` : '';
   return `<div class="alert-row${a.read_at ? '' : ' unread'}" data-id="${a.id}">
     <div class="alert-row-main">
       <div class="alert-row-top">
         <span class="alert-rule">${esc(heading)}</span>
         <span class="alert-when" title="${esc(new Date(a.at * 1000).toLocaleString())}">${esc(fmtAgo(a.at))}</span>
       </div>
-      <div class="alert-body">${esc(a.body)}${url ? ` <a class="alert-link link-accent" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open ↗</a>` : ''}</div>
+      <div class="alert-body">${esc(a.body)}${more}</div>
       <div class="alert-where">${esc(where)}</div>
     </div>
     <button type="button" class="alert-clear" data-clear="${a.id}" title="Clear this alert" aria-label="Clear">&times;</button>
@@ -209,6 +215,11 @@ export function initAlertsPanel(): void {
   });
 
   el('alerts-list')?.addEventListener('click', async e => {
+    if ((e.target as HTMLElement).closest('[data-update]')) {
+      toggle(false); // gives focus back to the bell, where closing the dialog returns it
+      void openUpdateDialog();
+      return;
+    }
     const clear = (e.target as HTMLElement).closest<HTMLElement>('[data-clear]');
     if (!clear) return;
     e.stopPropagation();

@@ -9,6 +9,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 ### Added
 
 - **A copy of your data before each update**: the first start of a newer version copies `config.json` and the database to `backups/before-<version>` before changing either, so you can [go back](docs/SETUP.md#going-back). Only the latest copy is kept.
+- **What's new and how to update, in Yata**: when an update check finds a newer version, a button in Settings → General → About and the alert show its release notes and the steps for your install, whether Docker, a release zip or source.
 
 ### Fixed
 

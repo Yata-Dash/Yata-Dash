@@ -492,12 +492,13 @@
                     <div class="ver-row" id="s-ver-built-row" hidden><span class="ver-label">Built</span><code id="s-ver-built" class="ver-val">&hellip;</code></div>
                   </div>
                   <div style="display:flex;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap">
+                    <button type="button" id="s-update-open" class="btn btn-primary btn-sm" data-click="openUpdateDialog" hidden>What&rsquo;s new and how to update</button>
                     <button type="button" id="s-update-check" class="btn btn-ghost btn-sm" data-click="checkForUpdates">Check for updates</button>
                     <span id="s-update-status" style="font-size:11px;color:var(--text3)"></span>
                   </div>
                   <label class="alerts-inline" style="margin-top:10px;font-size:12px">
                     <input type="checkbox" id="s-update-auto" data-change="toggleAutoUpdate"/> Check automatically once a day
-                    <i class="set-info" role="img" title="Update checks read the latest published versions from github.com. Nothing is sent, and only when you click or enable the daily check." aria-label="Update checks read the latest published versions from github.com. Nothing is sent."></i>
+                    <i class="set-info" role="img" title="Update checks read the latest published versions and their release notes from github.com. Nothing is sent, and only when you click or enable the daily check." aria-label="Update checks read the latest published versions and their release notes from github.com. Nothing is sent."></i>
                   </label>
                 </div>
             </div>
@@ -1345,6 +1346,17 @@
       <button class="btn btn-ghost btn-sm" data-click="resetColPrefs">Reset to Default</button>
       <button class="btn btn-primary" data-click="closeColModal">Done</button>
     </div>
+  </div>
+</div>
+
+<!-- ════ Update dialog (components/updateDialog.ts) ════ -->
+<div class="modal-backdrop" id="update-modal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="update-modal-title" tabindex="-1" style="max-width:640px">
+    <div class="modal-header">
+      <span class="modal-title" id="update-modal-title">Yata updates</span>
+      <button type="button" class="modal-close" aria-label="Close" data-click="closeUpdateDialog">&times;</button>
+    </div>
+    <div class="modal-body update-body" id="update-modal-body"></div>
   </div>
 </div>
 <script src="/static/dashboard.js"></script>

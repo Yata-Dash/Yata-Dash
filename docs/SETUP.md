@@ -289,13 +289,18 @@ the environment.
   the newest release. To stay on one instead, put its name in place of `main`
   in the image line (`yata-dash:Beta-YYYYMMDD`, for releases after
   Beta-20261210).
-- **Binary:** download the new zip, stop Yata, replace the unpacked folder
-  (keeping your `config.json` and `yata.db`), start it again.
+- **Release zip:** download the new one and unzip it. Stop Yata, delete the
+  `defs` folder in your Yata folder (keep a copy of any definition you
+  changed), copy everything from the unzipped folder over your Yata folder, and
+  start it again. Your `config.json`, `yata.db`, own themes and
+  `static/fontawesome/` aren't in the zip, so they stay.
+- **From source:** stop Yata, `git pull`, build it again, start it.
 
 Yata can check for new versions for you: Settings → General → *Check for
 updates*, with an optional daily check (off by default — it contacts GitHub,
-and Yata contacts nothing you haven't asked it to). A new version also shows
-up as an alert with a link to the release. Tracker definitions and the
+and Yata contacts nothing you haven't asked it to). When there is a newer
+version, a button there and an alert show what's new and the steps for your
+install. Tracker definitions and the
 pathways dataset have their own versions on the same screen.
 
 ### Going back
