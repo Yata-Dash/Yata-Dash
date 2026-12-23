@@ -52,7 +52,7 @@ const KINDS: Kind[] = [{
     login_needed: 'qBittorrent wants a username and a password.',
     not_qbittorrent: 'Something answers there, but it isn’t qBittorrent’s Web UI.',
     address_refused: 'qBittorrent refuses the address Yata uses. Add it to “Server domains” in qBittorrent’s Web UI options.',
-    http_401: 'qBittorrent refused the API key, or the address Yata uses: if you set “Server domains” in its Web UI options, add it there.',
+    proxy_login: 'Something in front of qBittorrent, such as a reverse proxy, asks for a login of its own. Use qBittorrent’s direct address.',
   },
 }, {
   id: 'deluge', name: 'Deluge',
