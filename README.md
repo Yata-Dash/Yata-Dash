@@ -175,7 +175,7 @@ Reaching Yata by a **domain or Tailscale name** (rather than an IP or `localhost
 Yata is built to be a good citizen, and definitions are designed so **you** stay in control:
 
 - Your definition file (`defs/trackers/yours.json`) carries your **rate-limit requests** (`min_interval_minutes`, `max_scrapes_per_day`) and they override every user setting — or set `disable_scraping: true` and Yata will never touch a profile page on your site.
-- Prefer not to be supported at all? One entry in `defs/optout.json` blocks your tracker from being added, with a message shown to the user, and hides it from everyone who already has it.
+- Prefer not to be supported at all? One entry in `defs/optout.json` blocks your tracker from being added, with a message shown to the user, and hides it from everyone who already has it. It reaches people with their next definitions update, without waiting for a new release.
 - Every definition records `last_updated` and `approved_by` (staff name/role/date) so support stays accountable and current.
 - API-first means a user with an API key generates exactly the same load as any API consumer you already allow — scraping only exists to fill the gaps your API leaves, at a floor of once per hour.
 - **Yata identifies its traffic** so you can monitor it: by default every request (API and scrape) carries a `Yata/<version>` User-Agent suffix — one `grep Yata access.log` tells you exactly what the app does on your site, and a one-line nginx/WAF rule can rate-limit or block it. Your def's `identify` field can switch this to an `X-Yata-Version` header (if your session security dislikes UA changes) or disable it (if your bot protection would challenge it).

@@ -115,10 +115,11 @@ function row(a: AppAlert): string {
   const where = a.tracker_name || 'Yata';
   // The link can carry a tracker-derived URL; only http(s) is rendered.
   const url = safeUrl(a.url);
-  // The update notice opens Yata's own dialog instead: what is new, and how to
-  // update this install.
-  const more = a.rule_id === 'yata_update'
-    ? ' <button type="button" class="alert-link link-accent" data-update>What’s new and how to update</button>'
+  // The update notices open Yata's own dialog instead: what is new, and how to
+  // update this install or its definitions.
+  const update = { yata_update: 'What’s new and how to update', yata_definitions: 'See what changes' }[a.rule_id];
+  const more = update
+    ? ` <button type="button" class="alert-link link-accent" data-update>${update}</button>`
     : url ? ` <a class="alert-link link-accent" href="${esc(url)}" target="_blank" rel="noopener noreferrer">Open ↗</a>` : '';
   return `<div class="alert-row${a.read_at ? '' : ' unread'}" data-id="${a.id}">
     <div class="alert-row-main">

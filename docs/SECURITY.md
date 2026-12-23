@@ -90,6 +90,7 @@ and never runs it or renders it as HTML. Worst case is wrong numbers.
 | Owner-only file permissions, re-applied at startup | `internal/fsperm` |
 | Credentials stripped from every log line | `internal/redact` |
 | Outbound requests limited to `http(s)`, checked at connect time, redirects re-checked | `internal/netguard` |
+| Definition updates used only if signed by Yata's key, and only once you click; one that sends a key to a new address says so first | `internal/defbundle`, `internal/api/defupdates.go` |
 | Saved credentials only ever sent to the site they were saved for, or to the new address its definition gives when it moves | `internal/api/{trackers,clients,prowlarr,jackett}.go` |
 | Cross-site requests blocked | `internal/api/security.go` |
 | Hostname check against DNS rebinding | `internal/api/hostguard.go` |

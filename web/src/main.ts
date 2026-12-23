@@ -18,7 +18,7 @@ import { renderAggCards } from './views/aggCards';
 import { renderQuiBars, refreshQuiStats } from './components/qui';
 import { initClients, loadQUIInstances } from './components/clients';
 import { closeAlertsPanel, initAlertsPanel, refreshAlertCount } from './components/alertsPanel';
-import { closeUpdateDialog } from './components/updateDialog';
+import { closeUpdateDialog, whenDefinitionsUpdate } from './components/updateDialog';
 import { toast } from './components/toast';
 import { openColCustomizer, toggleColVisible } from './components/cols';
 import { initTargetsPopover, openTargetsPopover, closeTargetsPopover } from './components/targetsPopover';
@@ -73,6 +73,11 @@ async function boot() {
   await loadSettings();
   maybeShowAuthNudge(); // after settings so the persistent opt-out is honoured
   await loadTrackers();
+  whenDefinitionsUpdate(s => {
+    settingsPage.renderUpdateStatus(s, true);
+    void definitionsChanged();
+    void refreshAlertCount(); // its notice has been read
+  });
   initAlertsPanel(); // after trackers: the source filter names them
   // Until now only the page's frame was up. Grid and Detail are drawn by the
   // loads themselves.
@@ -1285,15 +1290,16 @@ function openForm(form: string) {
 }
 const openEditModal = (id: string) => openForm(id);
 const openAddModal = () => openForm(NEW_TRACKER);
-// Reload Definitions is a FULL refresh: fresh def_approval (settings table),
-// a fresh import-picker opt-out cache and list of definition problems, and
-// fresh group defs — all derive from the def files that were just reloaded,
-// so a partial refresh would leave stale approval badges / opt-out state /
-// group data on screen. The reset comes first: loadTrackers' render is what
-// re-reads the definitions.
 async function reloadDefs() {
-  const reloaded = await panel.reloadDefs();
-  if (!reloaded) return;
+  if (await panel.reloadDefs()) await definitionsChanged();
+}
+// Other definitions in use take a FULL refresh: fresh def_approval (settings
+// table), a fresh import-picker opt-out cache and list of definition problems,
+// and fresh group defs — all derive from the definitions, so a partial refresh
+// would leave stale approval badges / opt-out state / group data on screen. The
+// reset comes first: loadTrackers' render is what re-reads the definitions.
+async function definitionsChanged() {
+  panel.forgetDefs();
   trackersTab.resetDefsMeta();
   await loadTrackers();
   await loadTrackerGroups();

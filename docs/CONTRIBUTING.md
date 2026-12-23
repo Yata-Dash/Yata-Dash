@@ -110,6 +110,11 @@ If you change a definition or the pathways data, run `go run ./tools/genversions
 and `go run ./tools/defsdoc`; CI fails when `versions.json` or the README
 tracker table is out of date.
 
+Definitions also reach people between releases, as a signed file the
+`definitions` workflow publishes. A Yata uses a definition from it only if it
+understands all of it, so one that relies on new code needs a field or value
+that older versions don't know.
+
 ## Rules that are not negotiable
 
 From [SECURITY.md](SECURITY.md), repeated here because they are the ones a

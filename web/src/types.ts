@@ -532,6 +532,26 @@ export interface UpdateStatus {
     os: string;             // Go's name for it: windows, linux, darwin…
     download?: string;      // the newer release's zip for this machine
   };
+  /** Newer definitions that can be used without a new Yata. Absent until a check
+   *  has found the published file, or failed to use it. */
+  definitions?: {
+    update_available: boolean;
+    published?: number;     // unix seconds
+    changes: DefinitionChanges;
+    error?: string;
+  };
+}
+export interface DefinitionChanges {
+  trackers?: { name: string; change: 'added' | 'changed' | 'removed'; address?: string }[]; // address: where its key goes from now on
+  types?: string[];
+  opt_outs?: string[];
+  opted_in?: string[];
+  pathways?: boolean;
+  // Not changes: left out because the user has their own, needs a newer Yata, or
+  // has a definition that only works with these as they are.
+  kept?: string[];
+  held?: string[];
+  needed?: string[];
 }
 export interface DryRunResult {
   tracker_id: string;
