@@ -51,7 +51,7 @@ export function renderTable(
   const visible = filterTrackers(trackers, statsCache, dashFilter(), scrapeStatus);
   if (trackers.length && !visible.length) {
     tbody.innerHTML = `<tr class="table-empty-row"><td colspan="${2 + cols.length + 1}"
-      style="color:var(--text3)">${emptyMessage()}</td></tr>`;
+      style="color:var(--text3)"><div class="table-note">${emptyMessage()}</div></td></tr>`;
     const statusEl = document.getElementById('t-sum-status');
     if (statusEl) statusEl.textContent = `0 / 0 active`;
     return;
@@ -59,14 +59,14 @@ export function renderTable(
   const sorted = getSortedTrackers(visible, sortCol, sortDir, statsCache);
 
   if (!sorted.length) {
-    tbody.innerHTML = `<tr class="table-empty-row"><td colspan="${2 + cols.length + 1}">
+    tbody.innerHTML = `<tr class="table-empty-row"><td colspan="${2 + cols.length + 1}"><div class="table-note">
       <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1"
         style="margin:0 auto 10px;display:block;opacity:.3">
         <circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/>
       </svg>No trackers configured.<br>
       <button class="btn btn-primary btn-sm" style="margin-top:12px" data-click="openAddModal" data-focus-key="add-first">+ Add your first tracker</button>
-      <div style="font-size:12px;margin-top:10px;color:var(--text3)">…or import from <strong>Prowlarr / Jackett</strong> in Settings → Trackers.</div>
-      </td></tr>`;
+      <div style="font-size:12px;margin-top:10px;color:var(--text3)">…or import from <strong>Prowlarr / Jackett</strong> in <a class="link-accent" href="#/settings/trackers" data-focus-key="add-import">Settings → Trackers</a>.</div>
+      </div></td></tr>`;
     return;
   }
 

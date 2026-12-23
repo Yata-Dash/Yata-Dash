@@ -561,7 +561,7 @@ export async function toggleTrustProxy(): Promise<void> {
 export function openSettingsPage(settings: AppSettings, deps: SettingsDeps) {
   _sd = deps;
   renderClients();
-  (document.getElementById('s-qui-seedsize-mode') as HTMLSelectElement).value = settings.qui_seedsize_mode ?? 'off';
+  (document.getElementById('s-qui-seedsize-mode') as HTMLSelectElement).value = settings.qui_seedsize_mode || 'off'; // '' until settings are first saved
   const quiSeedTimeTrack = document.getElementById('s-qui-seed-time-track');
   if (quiSeedTimeTrack) setSwitch(quiSeedTimeTrack, settings.qui_seed_time_estimate);
   const quiAlertsTrack = document.getElementById('s-qui-alerts-track');
