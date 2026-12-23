@@ -3,6 +3,7 @@ package torrentclient
 import (
 	"errors"
 	"fmt"
+	"net/http"
 )
 
 // Error is a short code: the page has the words for each.
@@ -26,6 +27,12 @@ const (
 type StatusError int
 
 func (e StatusError) Error() string { return fmt.Sprintf("http_%d", int(e)) }
+
+// Challenge is a 401 that says which login it wants, in WWW-Authenticate.
+type Challenge string
+
+func (c Challenge) Error() string { return c.Unwrap().Error() }
+func (c Challenge) Unwrap() error { return StatusError(http.StatusUnauthorized) }
 
 // Code is the short code of an error a client returned, without details.
 func Code(err error) string {
