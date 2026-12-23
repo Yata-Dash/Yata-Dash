@@ -16,6 +16,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 - **DarkPeers: Average Seed Time is read from your statistics again**, not from the new rank helper on the profile page ("85 days / 90 days").
 - **Reload definitions also re-reads the pathways data**, which needed a restart before.
+- **Refreshing the browser on a tracker's page no longer loses its rank colours, target rank and Progression coach**, and refreshing on its form no longer hides *Aiming for*.
 
 ## [Beta-20261223]
 
