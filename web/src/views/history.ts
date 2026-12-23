@@ -525,7 +525,9 @@ function drawChart() {
   }
   if (chartEl && none) {
     // Whatever the last load did, there is nothing to draw for no trackers.
-    chartEl.innerHTML = `<div class="history-empty">No trackers selected — pick one or more above, or hit “All”.</div>`;
+    chartEl.innerHTML = `<div class="history-empty">${allTrackers.length
+      ? 'No trackers selected — pick one or more above, or hit “All”.'
+      : 'Nothing here yet: your history starts the day you add a tracker.'}</div>`;
     const out = document.getElementById('hist-readout');
     if (out) out.innerHTML = '';
     return;

@@ -152,16 +152,18 @@ async function updateDefinitions(btn: HTMLButtonElement): Promise<void> {
   else closeUpdateDialog();
 }
 
-export function closeUpdateDialog(): void {
+/** False when it wasn't open. */
+export function closeUpdateDialog(): boolean {
   const modal = document.getElementById('update-modal');
-  if (!modal?.classList.contains('open')) return;
+  if (!modal?.classList.contains('open')) return false;
   modalFocusFor(modal)?.close();
   modal.classList.remove('open');
+  return true;
 }
 
 registerActions('click', {
   openUpdateDialog: () => { void openUpdateDialog(); },
   checkInUpdateDialog: el => { void checkInUpdateDialog(el as HTMLButtonElement); },
   updateDefinitions: el => { void updateDefinitions(el as HTMLButtonElement); },
-  closeUpdateDialog: () => closeUpdateDialog(),
+  closeUpdateDialog: () => { closeUpdateDialog(); },
 });

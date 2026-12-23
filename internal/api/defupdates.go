@@ -308,9 +308,16 @@ func describeChanges(c defs.Changes) string {
 const definitionsRuleID = "yata_definitions"
 
 // announceDefinitions raises one in-app alert per published file that would
-// change something here.
+// change something here. When none would any more, as after an update of Yata
+// that brought the same definitions, the last notice is dealt with.
 func announceDefinitions(d *Deps, s updateStatus) {
 	if s.Definitions == nil || !s.Definitions.Available {
+		if s.Definitions != nil && s.Definitions.Error != "" || d.DB == nil {
+			return
+		}
+		if last, ok := d.DB.LatestAlert(definitionsRuleID); ok && last.ReadAt == 0 {
+			_ = d.DB.MarkAlertsRead([]int64{last.ID}, time.Now().UTC())
+		}
 		return
 	}
 	day := time.Unix(s.Definitions.Published, 0).UTC().Format("2006-01-02")

@@ -3,6 +3,7 @@ package store
 import (
 	"fmt"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -335,5 +336,55 @@ func TestAlertSourcesUsesLatestName(t *testing.T) {
 	rows, _, _ := db.Alerts(AlertQuery{})
 	if rows[1].TrackerName != "Old Name" {
 		t.Errorf("older row = %q, want the name it was filed under", rows[1].TrackerName)
+	}
+}
+
+// Clearing deletes what the list has and nothing else: not what a filter leaves
+// out, not a hidden tracker's, and not what has come since it was read.
+func TestClearAlerts(t *testing.T) {
+	db := alertDB(t)
+	left := func() string {
+		got, _, err := db.Alerts(AlertQuery{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, a := range got {
+			out = append(out, a.RuleID+a.TrackerID)
+		}
+		return strings.Join(out, " ")
+	}
+	at := time.Now().UTC().Add(-time.Hour)
+	add := func(rule, tracker string) int64 {
+		at = at.Add(time.Minute)
+		if err := db.AddAlert(mkAlert(rule, tracker, at)); err != nil {
+			t.Fatal(err)
+		}
+		a, _ := db.LatestAlert(rule)
+		return a.ID
+	}
+	add("a", "t1")
+	add("b", "t1")
+	add("a", "t2")
+	add("a", "")
+	seen := add("a", "t3")
+	add("c", "t1")
+
+	for _, step := range []struct {
+		q    AlertQuery
+		want string
+	}{
+		{AlertQuery{Search: "b rule"}, "ct1 at3 a at2 at1"},
+		{AlertQuery{TrackerID: "t1"}, "ct1 at3 a at2"},
+		{AlertQuery{TrackerID: "app"}, "ct1 at3 at2"},
+		{AlertQuery{Hide: []string{"t2"}, Limit: 1, Offset: 5}, "ct1 at2"},
+		{AlertQuery{}, "ct1"},
+	} {
+		if err := db.ClearAlerts(step.q, seen); err != nil {
+			t.Fatal(err)
+		}
+		if got := left(); got != step.want {
+			t.Fatalf("after %+v: %q, want %q", step.q, got, step.want)
+		}
 	}
 }

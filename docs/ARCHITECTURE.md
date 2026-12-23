@@ -245,7 +245,7 @@ refresh whose fetched stats can't be stored reports `store_error`, not a fresh s
 `static/dashboard.js`, loaded by `templates/index.html`. There is no framework:
 views render HTML strings and re-render on state changes.
 
-- `main.ts`: boot (settings → trackers → stats → scrape status → render) and
+- `main.ts`: boot (settings → trackers and ranks → stats → scrape status → render) and
   the 5-minute UI refresh. **Stale-data rule:** cached stats are merged, never
   blanked, so a failed refresh keeps showing the last good values.
 - `utils/nav.ts`: every page's address (`#/grid`, `#/tracker/<id>`,

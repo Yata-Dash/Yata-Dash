@@ -356,28 +356,48 @@ func announceAppUpdate(d *Deps, s updateStatus) {
 	}, func(last, a store.Alert) bool { return last.Title == a.Title })
 }
 
+// ReadUpdateNotice marks the notice of a new Yata read once that version, or a
+// later one, is running. Call it at startup.
+func ReadUpdateNotice(d *Deps) {
+	last, ok := d.DB.LatestAlert(updateRuleID)
+	v := strings.TrimSuffix(strings.TrimPrefix(last.Title, "Yata "), " is available")
+	if ok && last.ReadAt == 0 && releaseRe.MatchString(v) && v <= version.Version {
+		_ = d.DB.MarkAlertsRead([]int64{last.ID}, time.Now().UTC())
+	}
+}
+
 // raiseUpdateAlert raises an alert unless the last one from its origin says the
 // same — the daily check runs every day, and the same news must not arrive
 // every day. The store's unread guard is not enough on its own: read the first
 // notice and the next check would raise it again. So the last notice for this
-// origin is compared, read or not.
+// origin is compared, read or not, and kept apart from the alerts, as the user
+// may have cleared it.
 func raiseUpdateAlert(d *Deps, a store.Alert, same func(last, a store.Alert) bool) {
 	if d.DB == nil {
 		return
 	}
 	a.At = time.Now().UTC().Unix()
-	if last, ok := d.DB.LatestAlert(a.RuleID); ok {
-		if same(last, a) {
-			return
-		}
-		// A newer version supersedes an older notice still unread: it is no
-		// longer the thing to act on, and the store's one-unread-per-origin
-		// guard would otherwise let the stale one block the current one.
-		if last.ReadAt == 0 {
-			_ = d.DB.MarkAlertsRead([]int64{last.ID}, time.Now().UTC())
-		}
+	key := "notice:" + a.RuleID
+	last, ok := d.DB.LatestAlert(a.RuleID)
+	said := last
+	if kept := d.DB.Info(key); kept != "" && json.Unmarshal([]byte(kept), &said) == nil {
+		ok = true
 	}
-	if err := d.DB.AddAlert(a); err != nil {
+	if ok && same(said, a) {
+		return
+	}
+	// A newer version supersedes an older notice still unread: it is no
+	// longer the thing to act on, and the store's one-unread-per-origin
+	// guard would otherwise let the stale one block the current one.
+	if last.ID != 0 && last.ReadAt == 0 {
+		_ = d.DB.MarkAlertsRead([]int64{last.ID}, time.Now().UTC())
+	}
+	err := d.DB.AddAlert(a)
+	if err == nil {
+		kept, _ := json.Marshal(a)
+		err = d.DB.SetInfo(key, string(kept))
+	}
+	if err != nil {
 		d.logWarnf("updates: recording the notice failed: %v", err)
 	}
 }

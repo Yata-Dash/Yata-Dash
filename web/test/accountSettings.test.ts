@@ -32,6 +32,7 @@ const type = (id: string, value: string) => {
 
 test('login protection is enabled from the form, with a strength meter as the password is typed', async () => {
   server.configured = false;
+  $('#auth-nudge').style.display = 'flex';
   await account.renderAccountSection();
   assert.equal($('#s-acct-password-meter').textContent!.trim(), '');
   type('s-acct-username', 'alice');
@@ -42,6 +43,7 @@ test('login protection is enabled from the form, with a strength meter as the pa
   await until(() => page.sent.some(r => r.path === '/api/auth/setup'), 'the setup request');
   assert.deepEqual(page.sent.find(r => r.path === '/api/auth/setup')!.body, { username: 'alice', password: 'correct horse battery staple' });
   await until(() => page.document.querySelector('[data-click="accountChangePassword"]') !== null, 'the signed-in section');
+  assert.equal($('#auth-nudge').style.display, 'none', 'no banner saying it is off');
 });
 
 test('a confirmation panel opens and closes with its buttons, and closing clears it', async () => {

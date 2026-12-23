@@ -172,6 +172,8 @@ html{overflow-x:clip}
    no large vertical gaps. DOM order flows column-major; drag-reorder still works. */
 .tracker-grid{column-width:400px;column-gap:16px}
 .tracker-grid > .tracker-card{break-inside:avoid;-webkit-column-break-inside:avoid;page-break-inside:avoid;width:100%;margin:0 0 16px;display:inline-block;vertical-align:top}
+/* A message in place of the cards: across every column, in either layout. */
+.grid-empty{column-span:all;grid-column:1/-1;text-align:center;padding:50px 20px;color:var(--text3);font-size:13px}
 
 /* ── Even heights ──
    Masonry packs tightly but flows COLUMN-major: at three or four columns that
@@ -598,6 +600,9 @@ th.sort-desc .sort-icon .up{opacity:.2}
 .stat-delta-chip{font-size:10px;font-weight:500;color:var(--text3);font-family:'Geist Mono',monospace;white-space:nowrap}
 .exp-targets{display:flex;flex-direction:column;gap:10px}
 .table-empty-row td{padding:60px 20px!important;text-align:center;color:var(--text3);border:none!important}
+/* The message in an empty table: where that is wider than the screen, it stays
+   in the middle of the screen. */
+.table-note{position:sticky;left:20px;width:min(100%,calc(100vw - 88px))}
 
 /* ══ Column customizer ══ */
 .col-customize-list{display:flex;flex-direction:column;gap:6px;max-height:380px;overflow-y:auto}
@@ -1192,6 +1197,7 @@ button.link-accent{background:none;border:0;padding:0;font:inherit;cursor:pointe
 .trk-act-danger:hover{color:var(--red);border-color:var(--red);background:var(--error-bg)}
 .trk-del-confirm{font-size:12px;color:var(--red);margin-right:4px}
 .trk-empty{padding:28px 16px!important;text-align:center;color:var(--text3);font-size:13px;white-space:normal!important}
+.trk-empty .table-note{width:min(100%,calc(100vw - 122px))}
 
 /* ── Tracker connectivity test (table pills + edit-panel detail rows) ── */
 .trk-test-untested{font-size:11px;color:var(--text3);font-style:italic;display:inline-flex;align-items:center;gap:5px}
@@ -1239,7 +1245,7 @@ button.link-accent{background:none;border:0;padding:0;font:inherit;cursor:pointe
 .tracker-panel-head{display:flex;align-items:center;gap:12px;padding-bottom:12px;border-bottom:1px solid var(--border);margin-bottom:14px}
 .tracker-panel-title{font-size:15px;font-weight:700;letter-spacing:-.2px}
 .tracker-panel-body{display:flex;flex-direction:column;gap:14px}
-.tracker-panel-footer{display:flex;gap:8px;justify-content:flex-end;align-items:center;padding-top:14px;border-top:1px solid var(--border);margin-top:14px}
+.tracker-panel-footer{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;align-items:center;padding-top:14px;border-top:1px solid var(--border);margin-top:14px}
 .tracker-delete-confirm{
   display:flex;align-items:center;gap:14px;flex-wrap:wrap;
   margin-top:14px;padding:12px 14px;border-radius:var(--radius-sm);
@@ -2055,6 +2061,11 @@ button.link-accent{background:none;border:0;padding:0;font:inherit;cursor:pointe
 .alerts-empty { padding: 26px 16px; text-align: center; font-size: 12px; color: var(--text3); }
 .alerts-empty-sub { font-size: 11px; opacity: .8; }
 .alerts-more { padding: 8px; border-top: 1px solid var(--border); text-align: center; }
+/* Clear all: at the far end from "Mark all read", and its confirmation on the
+   other side from where it was clicked, so a double click can't answer it. */
+.alerts-foot { display: flex; gap: 6px; align-items: center; padding: 8px; border-top: 1px solid var(--border); }
+.alerts-foot[hidden] { display: none; }
+.alerts-foot-ask { flex: 1 1 auto; font-size: 12px; color: var(--text2); }
 
 /* The notification centre in the destinations list: built in, so it shows what
    it is instead of Edit/Delete controls that have nothing to act on. */
