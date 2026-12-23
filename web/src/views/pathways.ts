@@ -293,7 +293,16 @@ export async function initPathways(): Promise<boolean> {
   // Restore the last selection (persisted like the view choice).
   const saved = localStore.get(TARGET_KEY) ?? '';
   if (saved && targets.some(t => t.name === saved)) void selectTarget(saved);
+  else if (comboInput()?.value) clearTarget(); // new definitions no longer have it
   return true;
+}
+
+function clearTarget() {
+  pathsSeq++; // an answer on its way is about the old target
+  lastResult = null;
+  const input = comboInput();
+  if (input) input.value = '';
+  renderPaths();
 }
 
 // ── Target combo (filterable dropdown) ────────────────────────────────────

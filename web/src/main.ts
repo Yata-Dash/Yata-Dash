@@ -1303,7 +1303,9 @@ async function definitionsChanged() {
   panel.forgetDefs();
   trackersTab.resetDefsMeta();
   await loadTrackers();
-  await Promise.all([loadTrackerGroups(), initPathwaysFeature()]);
+  await loadTrackerGroups();
+  // Not initPathwaysFeature: one failed read must not turn off a working view.
+  if (await initPathways()) pathwaysOff = false;
 }
 
 function closeColModal() {

@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { openPage, until } from './page.ts';
 
 const rank = (name: string, color: string) => ({ name, order: name === 'User' ? 1 : 2, style: { color }, requirements: { min_ratio: 1 }, perks: [] });
+let targets: { name: string }[] | null = [{ name: 'Bob' }];
 let ranks = [rank('User', '#112233'), rank('Elite', '#445566')];
 const alice = {
   id: 't1', name: 'Alice', url: 'https://example.com', type: 'unit3d', def_key: 'madeup', enabled: true,
@@ -25,7 +26,8 @@ const { document, sent } = openPage(async r => {
   if (r.path === '/api/scrape-status') return { body: {} };
   if (r.path === '/api/defs') return { body: { trackers: [], types: [], issues: [] } };
   if (r.path === '/api/defs/reload') return { body: { ok: true, trackers: 1, types: 1, issues: [] } };
-  if (r.path === '/api/pathways/targets') return { body: { targets: [], source: {} } };
+  if (r.path === '/api/pathways/targets') return targets ? { body: { targets, source: {} } } : { status: 500 };
+  if (r.path.startsWith('/api/pathways/paths')) return { body: { target: 'Bob', paths: [], suggestions: [], source: {} } };
   if (r.path.startsWith('/api/history')) return { body: { range: { from: 0, to: 1, granularity: 'daily' }, series: [], events: [], outages: [] } };
   return undefined;
 });
@@ -33,8 +35,15 @@ const { document, sent } = openPage(async r => {
 const realSetInterval = globalThis.setInterval;
 globalThis.setInterval = ((fn: () => void, ms?: number) => realSetInterval(fn, ms).unref()) as unknown as typeof setInterval;
 location.hash = '#/settings/trackers/t1';
+localStorage.setItem('u3d-pathway-target', 'Bob');
 await import('../src/main.ts');
 document.dispatchEvent(new Event('DOMContentLoaded', { bubbles: true }));
+const reload = async () => {
+  const before = asked('/api/pathways/targets');
+  document.querySelector('[data-click="reloadDefs"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  await until(() => asked('/api/pathways/targets') > before, 'the pathways read again');
+  await new Promise(done => setTimeout(done, 20)); // and drawn
+};
 const asked = (path: string) => sent.filter(r => r.path === path).length;
 
 test("a tracker's form has its target rank after a refresh", async () => {
@@ -44,14 +53,28 @@ test("a tracker's form has its target rank after a refresh", async () => {
   assert.match(document.getElementById('modal-target-group-hint')!.textContent!, /Elite/);
 });
 
-test('changed definitions reach the page on screen, and Pathways', async () => {
+test('changed definitions reach the page on screen', async () => {
   location.hash = '#/tracker/t1';
   window.dispatchEvent(new Event('hashchange'));
   const page = () => document.getElementById('view-detail')!.innerHTML;
   await until(() => page().includes('#112233') && page().includes('Progression coach'), "the tracker's page");
-  const before = asked('/api/pathways/targets');
   ranks = [rank('User', '#778899'), rank('Elite', '#445566')];
-  document.querySelector('[data-click="reloadDefs"]')!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-  await until(() => page().includes('#778899'), 'the new colour');
-  assert.ok(asked('/api/pathways/targets') > before, 'the pathways are read again');
+  await reload();
+  assert.match(page(), /#778899/);
+});
+
+test('changed definitions reach Pathways, which a failed read leaves as it was', async () => {
+  location.hash = '#/pathways';
+  window.dispatchEvent(new Event('hashchange'));
+  const routes = () => document.getElementById('pw-body')!.textContent!;
+  await until(() => routes().includes('into Bob'), "Bob's routes");
+  targets = null;
+  await reload();
+  assert.equal(location.hash, '#/pathways');
+  assert.match(routes(), /into Bob/);
+  targets = [{ name: 'Carol' }];
+  await reload();
+  assert.equal(location.hash, '#/pathways');
+  assert.doesNotMatch(routes(), /Bob/);
+  assert.equal((document.getElementById('pw-target-input') as HTMLInputElement).value, '');
 });
