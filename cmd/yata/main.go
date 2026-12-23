@@ -38,6 +38,7 @@ import (
 	"github.com/Yata-Dash/Yata-Dash/internal/logging"
 	"github.com/Yata-Dash/Yata-Dash/internal/notify"
 	"github.com/Yata-Dash/Yata-Dash/internal/pathways"
+	"github.com/Yata-Dash/Yata-Dash/internal/safetycopy"
 	"github.com/Yata-Dash/Yata-Dash/internal/stats"
 	"github.com/Yata-Dash/Yata-Dash/internal/store"
 	"github.com/Yata-Dash/Yata-Dash/internal/version"
@@ -79,6 +80,10 @@ func main() {
 	)
 	flag.Parse()
 
+	// Before anything opens the config or the database: opening them converts
+	// both to this version. Reported once the log is up.
+	safetyCopy, safetyCopyErr := safetycopy.Take(*configPath, *dataPath, version.Version)
+
 	cfg, err := config.Open(*configPath)
 	if err != nil {
 		log.Fatalf("config: %v", err)
@@ -100,6 +105,12 @@ func main() {
 	log.SetFlags(0) // the logger adds its own timestamps
 	log.SetOutput(logger)
 	logger.Infof("Yata %s starting (log: %s)", version.Version, *logPath)
+	if safetyCopy != "" {
+		logger.Infof("update: first start of %s, so the config and database were copied to %s first", version.Version, safetyCopy)
+	}
+	if safetyCopyErr != nil {
+		logger.Warnf("update: copying the config and database before this version changes them failed: %v", safetyCopyErr)
+	}
 
 	reg, err := defs.Load(*defsDir)
 	if err != nil {
@@ -122,6 +133,9 @@ func main() {
 		log.Fatalf("store: %v", err)
 	}
 	defer db.Close()
+	if err := db.SetVersion(version.Version); err != nil {
+		logger.Warnf("store: could not record the running version: %v", err)
+	}
 
 	// Tighten state written by an earlier version. New files are created
 	// private, but an existing install's config, database, WAL sidecars and

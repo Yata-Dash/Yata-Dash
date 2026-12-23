@@ -288,7 +288,7 @@ the environment.
 - **Docker:** `docker compose pull && docker compose up -d`. `main` is always
   the newest release. To stay on one instead, put its name in place of `main`
   in the image line (`yata-dash:Beta-YYYYMMDD`, for releases after
-  Beta-20261210). Back up `./data` before going back to an older one.
+  Beta-20261210).
 - **Binary:** download the new zip, stop Yata, replace the unpacked folder
   (keeping your `config.json` and `yata.db`), start it again.
 
@@ -297,3 +297,18 @@ updates*, with an optional daily check (off by default — it contacts GitHub,
 and Yata contacts nothing you haven't asked it to). A new version also shows
 up as an alert with a link to the release. Tracker definitions and the
 pathways dataset have their own versions on the same screen.
+
+### Going back
+
+The first start of a newer version copies `config.json` and `yata.db` to
+`backups/before-<version>/`, beside your `config.json` (Docker:
+`data/backups/`), before it changes either. Only the copy from the latest
+update is kept. To go back to the version you had:
+
+1. Stop Yata, and put the older version back.
+2. Delete `yata.db`, and `yata.db-wal` and `yata.db-shm` if they are there.
+3. Copy the two files from `before-<version>` to where yours were.
+4. Start Yata.
+
+Everything since the update is lost. A password, API token or tracker key you
+changed since then is the old one again, so change it again.

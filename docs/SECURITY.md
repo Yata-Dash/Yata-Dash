@@ -44,7 +44,7 @@ that file is the same as being logged in.
 | File | Safe to share? |
 |---|---|
 | `config.json` / *Export config* | **No.** The export is the file byte for byte, credentials included. Exporting asks for your password (and 2FA code) so a borrowed session can't take it. |
-| Automatic backups (`backups/`) | **No** — same content as `config.json`. |
+| Automatic backups (`backups/`) | **No** — same content as `config.json`, and the database too in the copy made before an update. |
 | `yata.db` | **No.** Contains live login sessions. |
 | `yata.log` | **Yes.** Credentials are stripped before anything is written: URL query strings, the user part of a URL, and API response bodies. A failed API response is logged as its *shape* — field names and types — never the values, because a tracker's user endpoint carries your email and IRC key. The one piece of response text kept is the tracker's own error message ("Unauthenticated."). Skim it before posting all the same. |
 | *Export alerts* (`yata-alerts.json`) | **Yes.** Webhook URLs, tokens and chat IDs are blanked. |

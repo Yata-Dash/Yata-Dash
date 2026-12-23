@@ -23,6 +23,9 @@ type BackupInfo struct {
 // Path returns the config file path.
 func (m *Manager) Path() string { return m.path }
 
+// BackupDirFor returns the backup directory of the config file at path.
+func BackupDirFor(path string) string { return filepath.Join(filepath.Dir(path), "backups") }
+
 // BackupDir returns the directory where config backups are written.
 func (m *Manager) BackupDir() string { return m.backupDir }
 
