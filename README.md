@@ -1,0 +1,1 @@
+Signed tracker definitions for Yata's update check, published by [the definitions workflow](https://github.com/Yata-Dash/Yata-Dash/blob/main/.github/workflows/definitions.yml). Don't edit this branch: a file changed by hand is refused.
