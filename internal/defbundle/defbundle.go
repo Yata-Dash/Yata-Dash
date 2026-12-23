@@ -36,7 +36,9 @@ const (
 // trusted are the public halves, in base64, of the keys a file may be signed
 // with. To replace a key, release a Yata that has both, then sign with both
 // until few people are on an older one. Empty turns definition updates off.
-var trusted = []string{}
+var trusted = []string{
+	"4LzI83lnAbIKIppE8se4JORdpUE5nwbQ+WyBvIFc5zI=", // December 2026
+}
 
 // Trusted returns the keys this Yata accepts.
 func Trusted() []ed25519.PublicKey {

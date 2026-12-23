@@ -132,7 +132,7 @@ test('new definitions: what changes, and where a key goes', async () => {
     'New: Alpha', 'Changed: Beta<b>, Gamma', 'Removed: Delta', 'Asked not to be supported: Epsilon',
     'Supported again: Zeta', 'Platforms changed: Soft', 'Newer invite pathways',
   ]);
-  assert.match(text(), /From then on, your key or cookie for My <b> is sent to https:\/\/new\.example\./);
+  assert.match(text(), /After this update, your key or cookie for My <b> is sent to https:\/\/new\.example\./);
   assert.match(text(), /your own version of Mine/);
   assert.match(text(), /need a newer Yata, so they stay as they are: Later, Much later\./);
   assert.match(text(), /only works with these as they are, so they stay: Old soft\./);
