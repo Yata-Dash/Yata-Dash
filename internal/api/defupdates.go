@@ -33,21 +33,34 @@ const publishedDefsURL = "https://raw.githubusercontent.com/Yata-Dash/Yata-Dash/
 // this off.
 var definitionKeys = defbundle.Trusted()
 
-// foundDefs is what the last check found.
+// foundDefs is what the checks found.
 type foundDefs struct {
 	mu     sync.Mutex
 	file   []byte
 	bundle *defbundle.Bundle // nil = nothing this Yata can use
-	err    string
+	err    string            // why the last check failed; what one before it found stays
 }
 
 func (f *foundDefs) set(file []byte, b *defbundle.Bundle, err string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if b != nil && f.bundle != nil && b.Published.Before(f.bundle.Published) {
-		return // from a check that began earlier, or a cache on the way
+	if f.bundle != nil && (err != "" || b != nil && b.Published.Before(f.bundle.Published)) {
+		f.err = err // failed, began earlier, or got a copy from a cache on the way
+		return
+	}
+	if b != nil && b.App < version.Version { // it would go back to before this Yata
+		file, b = nil, nil
 	}
 	f.file, f.bundle, f.err = file, b, err
+}
+
+// used ends the error of a check from before b was put to use.
+func (f *foundDefs) used(b *defbundle.Bundle) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.bundle == b {
+		f.err = ""
+	}
 }
 
 func (f *foundDefs) get() (file []byte, b *defbundle.Bundle, err string) {
@@ -141,19 +154,15 @@ func fetchPublishedDefs(d *Deps, url string) {
 		d.found.set(nil, nil, err.Error())
 		return
 	}
-	if b.App < version.Version { // it would go back to before this Yata
-		d.found.set(nil, nil, "")
-		return
-	}
 	d.found.set(file, b, "")
 }
 
-// candidate is what the last check found, unless that is older than what is in
+// candidate is what the checks found, unless that is older than what is in
 // use: asked each time, as a check can end after an update.
 func candidate(d *Deps) (file []byte, b *defbundle.Bundle, errMsg string) {
 	file, b, errMsg = d.found.get()
 	if now := d.Reg.Published(); b != nil && now != nil && b.Published.Before(now.Published) {
-		return nil, nil, ""
+		return nil, nil, errMsg
 	}
 	return file, b, errMsg
 }
@@ -174,7 +183,7 @@ func addDefinitions(d *Deps, s *updateStatus) {
 		return
 	}
 	s.Definitions = &definitionsStatus{
-		Available: changes.Any(), Published: b.Published.Unix(), Changes: changes, MovedKeys: movedKeys(d, next)}
+		Available: changes.Any(), Published: b.Published.Unix(), Changes: changes, MovedKeys: movedKeys(d, next), Error: errMsg}
 	s.Defs.Latest, s.Defs.Available = max(s.Defs.Current, changes.Updated), changes.Any() && !changes.OnlyPathways()
 	s.Pathways.Latest, s.Pathways.Available = s.Pathways.Current, changes.Pathways
 	if changes.Pathways {
@@ -216,6 +225,7 @@ func applyDefinitions(d *Deps) http.HandlerFunc {
 			jsonError(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
+		d.found.used(b)
 		definitionsChanged(d)
 		d.logInfof("defs: updated to those published %s — %s", b.Published.Format(time.RFC3339), describeChanges(changes))
 		var last store.Alert
