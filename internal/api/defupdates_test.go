@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -231,12 +232,99 @@ func TestDefinitionsFoundSinceAreNotUsed(t *testing.T) {
 	// A check that began before an update can end after it, with older ones.
 	older := bundle("2019-01-05")
 	p.d.found.set([]byte("older"), &older, "")
+	if _, b, _ := p.d.found.get(); b == nil || !b.Published.After(older.Published) {
+		t.Error("older ones took the place of those found")
+	}
+	p.d.found.set(nil, nil, "") // or it can be the only one, after a restart
+	p.d.found.set([]byte("older"), &older, "")
 	if s := buildStatus(p.d); s.Definitions != nil {
 		t.Errorf("older ones than those in use are offered: %+v", s.Definitions)
 	}
 	rec := httptest.NewRecorder()
 	if p.applyShown(rec, older.Published.Unix()); rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), "check_first") {
 		t.Errorf("older ones than those in use: %d %s", rec.Code, rec.Body)
+	}
+}
+
+// Every way an update can send a key or cookie of the user's to another site is
+// told by the name of their tracker, and nothing else is.
+func TestDefinitionsNameNewAddresses(t *testing.T) {
+	const custom = `{"schema_version":1,"key":"soft","label":"Soft","api":{"kind":"custom"},"custom_api":{"path":"/me","auth_method":"api_key_header"BASE}}`
+	platform := strings.Replace(custom, "BASE", "", 1)
+	def := func(url, more string) string {
+		return `{"schema_version":1,"key":"a","name":"A","url":"` + url + `","type":"soft"` + more + `}`
+	}
+	plain := def("https://a.example", "")
+	elsewhere := def("https://a.example", `,"api":{"base_url":"https://api.example"}`)
+	for name, c := range map[string]struct {
+		installed, published string // definitions of A; "" for none
+		platform             string // the published one
+		want                 []movedKey
+	}{
+		"nothing moves":                     {plain, def("https://a.example", `,"abbr":"2"`), platform, nil},
+		"its API moves":                     {plain, elsewhere, platform, []movedKey{{"Mine", "https://api.example"}}},
+		"its API comes back":                {elsewhere, plain, platform, nil},
+		"the site moves":                    {plain, def("https://new.example", `,"moved_from":["https://a.example"]`), platform, []movedKey{{"Mine", "https://new.example"}}},
+		"a first definition for it":         {"", elsewhere, platform, []movedKey{{"Mine", "https://api.example"}}},
+		"a first definition, same place":    {"", plain, platform, nil},
+		"its platform moves":                {plain, plain, strings.Replace(custom, "BASE", `,"base_url":"https://all.example"`, 1), []movedKey{{"Mine", "https://all.example"}}},
+		"its platform moves, no definition": {"", "", strings.Replace(custom, "BASE", `,"base_url":"https://all.example"`, 1), []movedKey{{"Mine", "https://all.example"}}},
+	} {
+		p := newPublished(t)
+		if err := p.d.Cfg.AddTracker(models.Tracker{ID: "mine", Name: "Mine", URL: "https://a.example/", Type: "soft", Enabled: true}); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Remove(filepath.Join(p.dir, "trackers", "a.json")); err != nil {
+			t.Fatal(err)
+		}
+		p.write("types/soft.json", platform)
+		b := bundle("2019-01-05")
+		b.Files, b.Older = map[string]string{"types/soft.json": c.platform, "trackers/b.json": defB}, map[string][]string{}
+		if c.platform != platform {
+			b.Older["types/soft.json"] = []string{defbundle.ID([]byte(platform))}
+		}
+		if c.published != "" {
+			b.Files["trackers/a.json"] = c.published
+		}
+		if c.installed != "" {
+			p.write("trackers/a.json", c.installed)
+			b.Older["trackers/a.json"] = []string{defbundle.ID([]byte(c.installed))}
+		}
+		p.start()
+		p.publish(b)
+		if got := p.check().Definitions; !got.Available || !slices.Equal(got.MovedKeys, c.want) {
+			t.Errorf("%s: %+v, want %+v", name, got, c.want)
+		}
+	}
+}
+
+// A status read while the definitions change waits: it would tell half of each.
+func TestStatusWaitsForDefinitions(t *testing.T) {
+	p := newPublished(t)
+	for name, read := range map[string]func(){
+		"the status":    func() { getUpdates(p.d)(httptest.NewRecorder(), httptest.NewRequest("GET", "/api/updates", nil)) },
+		"after a check": func() { statusAfterCheck(p.d) },
+	} {
+		done := make(chan struct{})
+		p.d.changingDefs.Lock()
+		go func() { read(); close(done) }()
+		select {
+		case <-done:
+			t.Errorf("%s: read during a change", name)
+		case <-time.After(100 * time.Millisecond):
+		}
+		p.d.changingDefs.Unlock()
+		<-done
+	}
+}
+
+// With their own pathways data, the version shown is what they would have.
+func TestDefinitionsPathwaysOfTheUsersOwn(t *testing.T) {
+	p := newPublished(t)
+	p.write("pathways/routes.json", `{"schema_version":1,"source":{"updated":"2098-11"}}`)
+	p.publish(bundle("2019-01-05"))
+	if s := p.check(); !s.Pathways.Available || s.Pathways.Latest != "2098-11" {
+		t.Errorf("pathways %+v, want the installed 2098-11", s.Pathways)
 	}
 }
 
@@ -287,6 +375,11 @@ func TestDefinitionsThatCannotBeUsedAreNotKept(t *testing.T) {
 	if _, err := os.Stat(p.d.DefsFile); err == nil {
 		t.Error("the file was kept")
 	}
+	p.d.DefsFile = t.TempDir() // there, but not to be read
+	if err := useDefsFile(p.d, []byte("new"), &b); err == nil || strings.Contains(err.Error(), "types") {
+		t.Errorf("went on without the file from before: %v", err)
+	}
+	p.d.DefsFile = filepath.Join(t.TempDir(), defbundle.FileName)
 	if err := os.WriteFile(p.d.DefsFile, []byte("before"), 0o600); err != nil {
 		t.Fatal(err)
 	}
@@ -338,6 +431,7 @@ func TestDefinitionsRefused(t *testing.T) {
 	back := bundle("2019-01-04")
 	delete(back.Files, "trackers/b.json")
 	p.publish(back)
+	p.start()
 	nothing("older than the one in use", "")
 	if !p.has("b") {
 		t.Error("went back to older definitions")

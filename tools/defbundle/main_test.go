@@ -194,6 +194,22 @@ func TestRun(t *testing.T) {
 			t.Errorf("%s: %v (written: %v), want a refusal with %q", name, err, written(name), why)
 		}
 	}
+	// As here: dev is merged into main for a release, and work goes on in dev.
+	r.git("switch", "-q", "-c", "main", first)
+	r.commit(map[string]string{"MAIN.md": "main's own"})
+	r.git("merge", "-q", "--no-ff", "-m", "release", "dev")
+	if _, err := publish("release", out("2")); err != nil {
+		t.Errorf("main after a release: %v", err)
+	}
+	r.git("switch", "-q", "dev")
+	r.commit(map[string]string{"defs/trackers/b.json": tracker("b", `,"abbr":"B"`)})
+	if _, err := publish("between", out("release")); err != nil || !written("between") {
+		t.Errorf("dev between releases: %v", err)
+	}
+	r.git("switch", "-q", "main")
+	_, err = publish("back", out("between"))
+	refused("back", "older trackers/b.json", err)
+
 	r.git("switch", "-q", "-c", "behind", first)
 	r.commit(map[string]string{"defs/trackers/c.json": tracker("c", "")})
 	_, err = publish("behind", out("2"))

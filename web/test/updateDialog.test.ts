@@ -116,14 +116,15 @@ const current = { app: { current: 'Beta-20990102', latest: 'Beta-20990102', upda
 const definitions = (changes: DefinitionChanges, available = true) => ({ definitions: { update_available: available, published: 1, changes } });
 const everything: DefinitionChanges = {
   trackers: [
-    { name: 'Alpha', change: 'added' }, { name: 'Beta<b>', change: 'changed', address: 'https://new.example' },
+    { name: 'Alpha', change: 'added' }, { name: 'Beta<b>', change: 'changed' },
     { name: 'Gamma', change: 'changed' }, { name: 'Delta', change: 'removed' },
   ],
   types: ['Soft'], opt_outs: ['Epsilon'], opted_in: ['Zeta'], pathways: true, kept: ['Mine'], held: ['Later', 'Much later'], needed: ['Old soft'],
 };
 
 test('new definitions: what changes, and where a key goes', async () => {
-  at.status = status({}, { ...current, ...definitions(everything) });
+  const found = definitions(everything).definitions;
+  at.status = status({}, { ...current, definitions: { ...found, moved_keys: [{ tracker: 'My <b>', address: 'https://new.example' }] } });
   await dialog.openUpdateDialog();
   assert.match(text(), /New tracker definitions/);
   const items = [...modal().querySelectorAll('li')].map(li => li.textContent!.trim());
@@ -131,7 +132,7 @@ test('new definitions: what changes, and where a key goes', async () => {
     'New: Alpha', 'Changed: Beta<b>, Gamma', 'Removed: Delta', 'Asked not to be supported: Epsilon',
     'Supported again: Zeta', 'Platforms changed: Soft', 'Newer invite pathways',
   ]);
-  assert.match(text(), /From now on, your key for Beta<b> is sent to https:\/\/new\.example\./);
+  assert.match(text(), /From then on, your key or cookie for My <b> is sent to https:\/\/new\.example\./);
   assert.match(text(), /your own version of Mine/);
   assert.match(text(), /need a newer Yata, so they stay as they are: Later, Much later\./);
   assert.match(text(), /only works with these as they are, so they stay: Old soft\./);

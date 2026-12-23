@@ -160,8 +160,10 @@ should mean deleting one file.
   publishes every def, the pathways data and the opt-outs as one signed file
   on the `definitions` branch, with the git ids of each file's earlier versions.
   A downloaded one is kept beside the database and laid over `defs/` in memory:
-  it replaces only files Yata published itself, never one the user edited, and
-  never uses a def this build can't read without a warning. So a def that needs
+  it replaces only files Yata published itself, never one the user edited or a
+  tracker they defined themselves, and never uses a def this build can't read
+  without a warning. The dialog names each of the user's trackers whose key or
+  cookie would go to a new address (`movedKeys`). So a def that needs
   a new Yata must use a new field or value, or raise `schema_version`. A type
   that the user's own def doesn't load with stays as installed.
 - Templates documenting every field: `defs/templates/tracker.template.jsonc`

@@ -538,11 +538,13 @@ export interface UpdateStatus {
     update_available: boolean;
     published?: number;     // unix seconds
     changes: DefinitionChanges;
+    /** The user's trackers whose key or cookie would go to an address it doesn't now. */
+    moved_keys?: { tracker: string; address: string }[];
     error?: string;
   };
 }
 export interface DefinitionChanges {
-  trackers?: { name: string; change: 'added' | 'changed' | 'removed'; address?: string }[]; // address: where its key goes from now on
+  trackers?: { name: string; change: 'added' | 'changed' | 'removed' }[];
   types?: string[];
   opt_outs?: string[];
   opted_in?: string[];

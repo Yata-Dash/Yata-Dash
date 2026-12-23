@@ -65,7 +65,7 @@ func bundleOf(files fileset, older map[string][]string) *defbundle.Bundle {
 func use(t *testing.T, r *Registry, b *defbundle.Bundle) Changes {
 	t.Helper()
 	before := r.Trackers()
-	c, err := r.Preview(b)
+	next, c, err := r.Preview(b)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -75,7 +75,10 @@ func use(t *testing.T, r *Registry, b *defbundle.Bundle) Changes {
 	if err := r.Use(b); err != nil {
 		t.Fatal(err)
 	}
-	if after, err := r.Preview(b); err != nil || after.Any() {
+	if !reflect.DeepEqual(r.Trackers(), next.Trackers()) {
+		t.Error("Preview's registry isn't what came of it")
+	}
+	if _, after, err := r.Preview(b); err != nil || after.Any() {
 		t.Errorf("the same bundle again would still change %+v (%v)", after, err)
 	}
 	return c
@@ -254,6 +257,24 @@ func TestPublishedTypeTheUsersDefinitionsDontLoadWith(t *testing.T) {
 	}
 }
 
+// The user's own definition of a tracker stays when one of ours comes to have
+// its key or its address, wherever the files are in the order.
+func TestPublishedDoesNotReplaceTheUsersOwn(t *testing.T) {
+	m1 := tracker("m", `,"abbr":"1"`)
+	for name, m2 := range map[string]string{
+		"its key":     tracker("mine", `,"abbr":"2"`),
+		"its address": tracker("m", `,"abbr":"2","aliases":["https://mine.example"]`),
+	} {
+		for _, file := range []string{"trackers/a-mine.json", "trackers/z-mine.json"} {
+			r := installed(t, fileset{"trackers/m.json": m1, file: strings.Replace(tracker("mine", `,"abbr":"theirs"`), "https://mine.example", "https://mine.example/", 1)})
+			c := use(t, r, bundleOf(fileset{"trackers/m.json": m2}, map[string][]string{"trackers/m.json": {m1}}))
+			if abbr(t, r, "mine") != "theirs" || abbr(t, r, "m") != "1" || c.Any() || len(c.Kept) != 1 || len(r.Issues()) > 0 {
+				t.Errorf("%s, %s: mine is %q, m %q, changes %+v, issues %+v", name, file, abbr(t, r, "mine"), abbr(t, r, "m"), c, r.Issues())
+			}
+		}
+	}
+}
+
 func TestPublishedOptOuts(t *testing.T) {
 	list := func(hosts ...string) string {
 		var out []string
@@ -324,27 +345,6 @@ func TestPublishedPathways(t *testing.T) {
 	}
 }
 
-// A new address for a tracker's key is named, whichever field moves it.
-func TestPreviewNamesANewAddress(t *testing.T) {
-	custom := `{"schema_version":1,"key":"soft","label":"Soft","api":{"kind":"custom"}}`
-	api := func(base, more string) string {
-		return tracker("a", `,"api":{"path":"/me","auth_method":"api_key_header"`+base+`}`+more)
-	}
-	plain := api("", "")
-	for name, c := range map[string]struct{ body, want string }{
-		"another url":        {strings.Replace(plain, "https://a.example", "https://new.example", 1), "https://new.example"},
-		"another API":        {api(`,"base_url":"https://api.example"`, ""), "https://api.example"},
-		"a site that moved":  {api("", `,"moved_from":["https://was.example"]`), "https://a.example"},
-		"no address changes": {api("", `,"abbr":"2"`), ""},
-	} {
-		r := installed(t, fileset{"types/soft.json": custom, "trackers/a.json": plain})
-		got := use(t, r, bundleOf(fileset{"types/soft.json": custom, "trackers/a.json": c.body}, map[string][]string{"trackers/a.json": {plain}}))
-		if want := (Changes{Trackers: []TrackerChange{{Name: "The a", Change: "changed", Address: c.want}}}); !reflect.DeepEqual(got, want) {
-			t.Errorf("%s: %+v, want %+v", name, got, want)
-		}
-	}
-}
-
 // A reload that waited for an update keeps the update.
 func TestReloadBesideAnUpdate(t *testing.T) {
 	r := installed(t, nil)
@@ -378,7 +378,6 @@ func TestCheck(t *testing.T) {
 		"the same key twice":     {"trackers/b.json": strings.Replace(tracker("a", ""), "a.example", "b.example", 1)},
 		"the same address twice": {"trackers/b.json": strings.Replace(tracker("b", ""), "b.example", "a.example", 1)},
 		"a broken type":          {"types/b.json": `{"schema_version":1}`},
-		"a type with an address": {"types/b.json": `{"schema_version":1,"key":"b","label":"B","api":{"kind":"custom"},"custom_api":{"path":"/me","auth_method":"api_key_header","base_url":"https://b.example"}}`},
 		"broken opt-outs":        {"optout.json": `{}`},
 		"broken pathways":        {"pathways/routes.json": `[]`},
 	} {

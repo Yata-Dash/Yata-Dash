@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -14,6 +15,7 @@ import (
 	"github.com/Yata-Dash/Yata-Dash/internal/defbundle"
 	"github.com/Yata-Dash/Yata-Dash/internal/defs"
 	"github.com/Yata-Dash/Yata-Dash/internal/fsperm"
+	"github.com/Yata-Dash/Yata-Dash/internal/models"
 	"github.com/Yata-Dash/Yata-Dash/internal/pathways"
 	"github.com/Yata-Dash/Yata-Dash/internal/store"
 	"github.com/Yata-Dash/Yata-Dash/internal/version"
@@ -42,6 +44,9 @@ type foundDefs struct {
 func (f *foundDefs) set(file []byte, b *defbundle.Bundle, err string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if b != nil && f.bundle != nil && b.Published.Before(f.bundle.Published) {
+		return // from a check that began earlier, or a cache on the way
+	}
 	f.file, f.bundle, f.err = file, b, err
 }
 
@@ -57,7 +62,36 @@ type definitionsStatus struct {
 	Available bool         `json:"update_available"`
 	Published int64        `json:"published,omitempty"` // unix seconds
 	Changes   defs.Changes `json:"changes"`
+	MovedKeys []movedKey   `json:"moved_keys,omitempty"`
 	Error     string       `json:"error,omitempty"`
+}
+
+// movedKey is one of the user's trackers, and an address that its key or cookie
+// would be sent to and isn't now.
+type movedKey struct {
+	Tracker string `json:"tracker"`
+	Address string `json:"address"`
+}
+
+// movedKeys compares where each tracker's requests go now and with the
+// definitions in next, whichever definition or platform decides it.
+func movedKeys(d *Deps, next *defs.Registry) (out []movedKey) {
+	addresses := func(reg *defs.Registry, t models.Tracker) []string {
+		site := reg.CurrentURL(t.URL)
+		if api := reg.ResolveCustomAPI(site, t.Type); api != nil && strings.TrimSpace(api.BaseURL) != "" {
+			return []string{site, api.BaseURL}
+		}
+		return []string{site}
+	}
+	for _, t := range d.Cfg.Trackers() {
+		now := addresses(d.Reg, t)
+		for _, to := range addresses(next, t) {
+			if !slices.ContainsFunc(now, func(from string) bool { return storedSecretFollows(from, to) }) {
+				out = append(out, movedKey{Tracker: trackerLabel(d, t), Address: to})
+			}
+		}
+	}
+	return out
 }
 
 // UsePublishedDefs puts the definitions file from an earlier update to use, if
@@ -134,16 +168,17 @@ func addDefinitions(d *Deps, s *updateStatus) {
 		}
 		return
 	}
-	changes, err := d.Reg.Preview(b)
+	next, changes, err := d.Reg.Preview(b)
 	if err != nil {
 		s.Definitions = &definitionsStatus{Error: err.Error()}
 		return
 	}
-	s.Definitions = &definitionsStatus{Available: changes.Any(), Published: b.Published.Unix(), Changes: changes}
+	s.Definitions = &definitionsStatus{
+		Available: changes.Any(), Published: b.Published.Unix(), Changes: changes, MovedKeys: movedKeys(d, next)}
 	s.Defs.Latest, s.Defs.Available = max(s.Defs.Current, changes.Updated), changes.Any() && !changes.OnlyPathways()
 	s.Pathways.Latest, s.Pathways.Available = s.Pathways.Current, changes.Pathways
 	if changes.Pathways {
-		if p, err := pathways.Parse([]byte(b.Files["pathways/routes.json"])); err == nil {
+		if p, err := pathways.Parse(next.Routes()); err == nil {
 			s.Pathways.Latest = pathwaysVersion(p)
 		}
 	}
@@ -172,7 +207,7 @@ func applyDefinitions(d *Deps) http.HandlerFunc {
 			jsonError(w, "changed_since", http.StatusConflict)
 			return
 		}
-		changes, err := d.Reg.Preview(b)
+		_, changes, err := d.Reg.Preview(b)
 		if err == nil {
 			err = useDefsFile(d, file, b)
 		}
@@ -200,19 +235,23 @@ func applyDefinitions(d *Deps) http.HandlerFunc {
 // it can't be, nothing changes. If it then can't be used, the file from before
 // is put back, or the next start would try it again.
 func useDefsFile(d *Deps, file []byte, b *defbundle.Bundle) error {
-	before, noneBefore := os.ReadFile(d.DefsFile)
+	before, err := os.ReadFile(d.DefsFile)
+	none := errors.Is(err, fs.ErrNotExist)
+	if err != nil && !none {
+		return err
+	}
 	if err := keepDefsFile(d.DefsFile, file); err != nil {
 		return err
 	}
-	err := d.Reg.Use(b)
-	if err == nil {
+	err = d.Reg.Use(b)
+	switch {
+	case err == nil:
 		return nil
+	case none:
+		return errors.Join(err, os.Remove(d.DefsFile))
+	default:
+		return errors.Join(err, keepDefsFile(d.DefsFile, before))
 	}
-	back := os.Remove
-	if noneBefore == nil {
-		back = func(path string) error { return keepDefsFile(path, before) }
-	}
-	return errors.Join(err, back(d.DefsFile))
 }
 
 // keepDefsFile writes the file whole or not at all.

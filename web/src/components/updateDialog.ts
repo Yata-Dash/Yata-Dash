@@ -3,7 +3,7 @@
 // them. Opened from Settings → General → About and from the update alerts. It
 // contacts GitHub only when its own Check button is clicked.
 import * as api from '../api';
-import type { DefinitionChanges, UpdateStatus } from '../types';
+import type { UpdateStatus } from '../types';
 import { esc, safeUrl } from '../utils/format';
 import { registerActions } from '../utils/actions';
 import { modalFocusFor } from '../utils/dialog';
@@ -53,11 +53,11 @@ function whatsNew(s: UpdateStatus): string {
 }
 
 /** What newer definitions change here, and the button. */
-function definitionChanges(c: DefinitionChanges, published = 0): string {
+function definitionChanges({ changes: c, published, moved_keys }: NonNullable<UpdateStatus['definitions']>): string {
   const item = (label: string, names: string[] = []) => names.length ? `<li><strong>${label}:</strong> ${esc(names.join(', '))}</li>` : '';
   const trackers = (change: string) => (c.trackers ?? []).filter(t => t.change === change).map(t => t.name);
-  const moved = (c.trackers ?? []).filter(t => t.address)
-    .map(t => `<p class="update-warn">From now on, your key for ${esc(t.name)} is sent to <code>${esc(t.address)}</code>.</p>`).join('');
+  const moved = (moved_keys ?? [])
+    .map(k => `<p class="update-warn">From then on, your key or cookie for ${esc(k.tracker)} is sent to <code>${esc(k.address)}</code>.</p>`).join('');
   const kept = c.kept?.length ? `<p>You have your own version of ${esc(c.kept.join(', '))}, so that stays as it is.</p>` : '';
   const held = c.held?.length ? `<p>These need a newer Yata, so they stay as they are: ${esc(c.held.join(', '))}.</p>` : '';
   const needed = c.needed?.length ? `<p>One of your own definitions only works with these as they are, so they stay: ${esc(c.needed.join(', '))}.</p>` : '';
@@ -78,7 +78,7 @@ function render(s: UpdateStatus | null): void {
   const title = document.getElementById('update-modal-title');
   const body = document.getElementById('update-modal-body');
   if (!title || !body) return;
-  const newer = s?.definitions?.update_available ? definitionChanges(s.definitions.changes, s.definitions.published) : '';
+  const newer = s?.definitions?.update_available ? definitionChanges(s.definitions) : '';
   if (s?.app.update_available) {
     title.textContent = `Yata ${s.app.latest} is available`;
     body.innerHTML = `

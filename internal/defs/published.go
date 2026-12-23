@@ -245,8 +245,6 @@ type Changes struct {
 type TrackerChange struct {
 	Name   string `json:"name"`
 	Change string `json:"change"` // added | changed | removed
-	// Address is where the tracker's key goes from now on, when that changes.
-	Address string `json:"address,omitempty"`
 }
 
 // Any reports whether anything would change.
@@ -260,29 +258,25 @@ func (c Changes) OnlyPathways() bool {
 	return !c.Any()
 }
 
-// Preview says what Use would change, without changing anything.
-func (r *Registry) Preview(b *defbundle.Bundle) (Changes, error) {
-	next, err := r.read(b)
+// Preview says what Use would change, without changing anything. next is a
+// registry as r would then be.
+func (r *Registry) Preview(b *defbundle.Bundle) (next *Registry, c Changes, err error) {
+	l, err := r.read(b)
 	if err != nil {
-		return Changes{}, err
+		return nil, Changes{}, err
 	}
+	next = &Registry{dir: r.dir, published: b, loaded: *l}
 	r.mu.RLock()
 	now := r.loaded
 	r.mu.RUnlock()
-	c := Changes{Kept: next.kept, Held: next.held, Needed: next.needed, Pathways: defbundle.ID(now.routes) != defbundle.ID(next.routes)}
+	c = Changes{Kept: next.kept, Held: next.held, Needed: next.needed, Pathways: defbundle.ID(now.routes) != defbundle.ID(next.routes)}
 	for _, key := range next.order {
 		td := next.trackers[key]
 		c.Updated = max(c.Updated, td.LastUpdated)
-		old, had := now.trackers[key]
-		switch {
-		case !had:
+		if _, had := now.trackers[key]; !had {
 			c.Trackers = append(c.Trackers, TrackerChange{Name: td.Name, Change: "added"})
-		case now.ids["trackers/"+key] != next.ids["trackers/"+key]:
-			ch := TrackerChange{Name: td.Name, Change: "changed"}
-			if a := keyAddress(td); a != keyAddress(old) || len(td.MovedFrom) > len(old.MovedFrom) {
-				ch.Address = a
-			}
-			c.Trackers = append(c.Trackers, ch)
+		} else if now.ids["trackers/"+key] != next.ids["trackers/"+key] {
+			c.Trackers = append(c.Trackers, TrackerChange{Name: td.Name, Change: "changed"})
 		}
 	}
 	for _, key := range now.order {
@@ -299,16 +293,7 @@ func (r *Registry) Preview(b *defbundle.Bundle) (Changes, error) {
 	sort.Strings(c.Types)
 	c.OptOuts = missingFrom(now.optout, next.optout)
 	c.OptedIn = missingFrom(next.optout, now.optout)
-	return c, nil
-}
-
-// keyAddress is where a tracker's key is sent. No published type has a say in
-// it (see parseType).
-func keyAddress(td TrackerDef) string {
-	if td.API != nil && td.API.BaseURL != "" {
-		return td.API.BaseURL
-	}
-	return td.URL
+	return next, c, nil
 }
 
 // missingFrom names the entries of list whose host isn't in the other.
@@ -339,7 +324,7 @@ func Check(b *defbundle.Bundle) error {
 	files := func(sub string) (out []defFile) {
 		for _, p := range slices.Sorted(maps.Keys(b.Files)) {
 			if path.Dir(p) == sub {
-				out = append(out, defFile{path: p, data: []byte(b.Files[p]), published: true})
+				out = append(out, defFile{path: p, data: []byte(b.Files[p])})
 			}
 		}
 		return out
