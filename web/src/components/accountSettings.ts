@@ -390,6 +390,7 @@ export async function accountSetup(): Promise<void> {
   const { ok, data } = await api.authSetup(username, pw);
   if (ok && data.ok) {
     toast('Login protection enabled', 'success');
+    document.getElementById('auth-nudge')!.style.display = 'none'; // "Login protection is off"
     await renderAccountSection();
   } else {
     acctError(pwErrorText(data.error) ?? 'Could not enable login protection.');

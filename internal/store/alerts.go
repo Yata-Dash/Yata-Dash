@@ -239,6 +239,19 @@ func (d *DB) DeleteAlert(id int64) error {
 	return err
 }
 
+// ClearAlerts deletes the alerts q lists, whatever its page, but none newer than
+// the one with id newest.
+func (d *DB) ClearAlerts(q AlertQuery, newest int64) error {
+	where, args := alertFilter(q)
+	if where == "" {
+		where = " WHERE id <= ?"
+	} else {
+		where += " AND id <= ?"
+	}
+	_, err := d.sql.Exec(`DELETE FROM alerts`+where, append(args, newest)...)
+	return err
+}
+
 // AlertOrigin is a tracker some alerts are about. Host is its address, "" for
 // alerts raised before Yata kept it.
 type AlertOrigin struct {

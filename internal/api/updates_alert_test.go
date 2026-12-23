@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/Yata-Dash/Yata-Dash/internal/store"
+	"github.com/Yata-Dash/Yata-Dash/internal/version"
 )
 
 // One notice per version. The daily check runs every day; the store's unread
@@ -62,4 +63,46 @@ func TestAppUpdateIsAnnouncedOncePerVersion(t *testing.T) {
 	if alerts[0].ReadAt != 0 || alerts[1].ReadAt == 0 {
 		t.Errorf("the newest should be the unread one and the superseded one read: %+v", alerts[:2])
 	}
+}
+
+// A notice the user has cleared says nothing new the next day either.
+func TestClearedUpdateNoticeStaysCleared(t *testing.T) {
+	d := testDeps(t)
+	check := func(latest string, want int) {
+		t.Helper()
+		announceAppUpdate(d, updateStatus{App: updateComponent{Current: "Beta-20260901", Latest: latest, Available: true}})
+		_, n, err := d.DB.Alerts(store.AlertQuery{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if n != want {
+			t.Fatalf("a check that finds %s leaves %d alerts, want %d", latest, n, want)
+		}
+	}
+	check("Beta-20260910", 1)
+	check("Beta-20260915", 2)
+	last, _ := d.DB.LatestAlert(updateRuleID)
+	if err := d.DB.DeleteAlert(last.ID); err != nil {
+		t.Fatal(err)
+	}
+	check("Beta-20260915", 1)
+	if err := d.DB.ClearAlerts(store.AlertQuery{}, last.ID); err != nil {
+		t.Fatal(err)
+	}
+	check("Beta-20260915", 0)
+	check("Beta-20260920", 1)
+}
+
+func TestUpdateNoticeIsReadOnceUpdated(t *testing.T) {
+	for latest, read := range map[string]bool{
+		"Beta-20200101": true, version.Version: true, version.Version + "a": false, "Beta-20990101": false, "0": false,
+	} {
+		d := testDeps(t)
+		announceAppUpdate(d, updateStatus{App: updateComponent{Current: "Beta-20190101", Latest: latest, Available: true}})
+		ReadUpdateNotice(d)
+		if last, ok := d.DB.LatestAlert(updateRuleID); !ok || (last.ReadAt != 0) != read {
+			t.Errorf("the notice of %s, on %s: %+v, want read %v", latest, version.Version, last, read)
+		}
+	}
+	ReadUpdateNotice(testDeps(t)) // none
 }
