@@ -487,3 +487,23 @@ func TestDefinitionsThatCannotBeKeptAreNotUsed(t *testing.T) {
 		t.Error("in use until the next start only")
 	}
 }
+
+// The notice is dealt with once a check finds nothing newer, but not when it
+// couldn't tell.
+func TestDefinitionsNoticeIsReadOnceOutdated(t *testing.T) {
+	p := newPublished(t)
+	p.publish(bundle("2019-01-05"))
+	announceDefinitions(p.d, p.check())
+	for _, step := range []struct {
+		s      updateStatus
+		unread int
+	}{
+		{updateStatus{Definitions: &definitionsStatus{Error: "x"}}, 1},
+		{updateStatus{Definitions: &definitionsStatus{}}, 0},
+	} {
+		announceDefinitions(p.d, step.s)
+		if p.unread() != step.unread {
+			t.Errorf("%d unread after %+v, want %d", p.unread(), step.s.Definitions, step.unread)
+		}
+	}
+}

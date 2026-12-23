@@ -16,6 +16,7 @@ import (
 func registerAlerts(r chi.Router, d *Deps) {
 	r.Get("/alerts", listAlerts(d))
 	r.Post("/alerts/read", markAlertsRead(d))
+	r.Delete("/alerts", clearAlerts(d))
 	r.Delete("/alerts/{id}", deleteAlert(d))
 }
 
@@ -103,6 +104,29 @@ func markAlertsRead(d *Deps) http.HandlerFunc {
 			return
 		}
 		if err := d.DB.MarkAlertsRead(p.IDs, time.Now().UTC()); err != nil {
+			jsonError(w, "store_error", http.StatusInternalServerError)
+			return
+		}
+		unread, _ := d.DB.UnreadAlerts(hiddenIDs(d)...)
+		jsonOK(w, map[string]any{"unread": unread})
+	}
+}
+
+// DELETE /api/alerts?newest=ID — delete every alert the list has, for the same q
+// and tracker as GET. newest is the newest alert the user was shown: those that
+// have come since stay.
+func clearAlerts(d *Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		newest, err := strconv.ParseInt(q.Get("newest"), 10, 64)
+		if err != nil || newest <= 0 {
+			jsonError(w, "bad_request", http.StatusBadRequest)
+			return
+		}
+		err = d.DB.ClearAlerts(store.AlertQuery{
+			Search: q.Get("q"), TrackerID: q.Get("tracker"), Hide: hiddenIDs(d),
+		}, newest)
+		if err != nil {
 			jsonError(w, "store_error", http.StatusInternalServerError)
 			return
 		}
