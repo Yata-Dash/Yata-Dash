@@ -44,17 +44,23 @@ type foundDefs struct {
 func (f *foundDefs) set(file []byte, b *defbundle.Bundle, err string) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if err != "" && f.bundle != nil {
-		f.err = err
+	if f.bundle != nil && (err != "" || b != nil && b.Published.Before(f.bundle.Published)) {
+		f.err = err // failed, began earlier, or got a copy from a cache on the way
 		return
-	}
-	if b != nil && f.bundle != nil && b.Published.Before(f.bundle.Published) {
-		return // from a check that began earlier, or a cache on the way
 	}
 	if b != nil && b.App < version.Version { // it would go back to before this Yata
 		file, b = nil, nil
 	}
 	f.file, f.bundle, f.err = file, b, err
+}
+
+// used ends the error of a check from before b was put to use.
+func (f *foundDefs) used(b *defbundle.Bundle) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.bundle == b {
+		f.err = ""
+	}
 }
 
 func (f *foundDefs) get() (file []byte, b *defbundle.Bundle, err string) {
@@ -156,7 +162,7 @@ func fetchPublishedDefs(d *Deps, url string) {
 func candidate(d *Deps) (file []byte, b *defbundle.Bundle, errMsg string) {
 	file, b, errMsg = d.found.get()
 	if now := d.Reg.Published(); b != nil && now != nil && b.Published.Before(now.Published) {
-		return nil, nil, ""
+		return nil, nil, errMsg
 	}
 	return file, b, errMsg
 }
@@ -219,7 +225,7 @@ func applyDefinitions(d *Deps) http.HandlerFunc {
 			jsonError(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		d.found.set(file, b, "") // an error from a check before this is of no use now
+		d.found.used(b)
 		definitionsChanged(d)
 		d.logInfof("defs: updated to those published %s — %s", b.Published.Format(time.RFC3339), describeChanges(changes))
 		var last store.Alert

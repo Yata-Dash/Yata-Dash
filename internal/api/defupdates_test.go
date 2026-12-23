@@ -275,12 +275,30 @@ func TestDefinitionsFoundOutlastAFailedCheck(t *testing.T) {
 	expect("an old copy, for an older Yata", true, "")
 	p.files[name] = "<html>"
 	expect("a failed check", true, "isn't a definitions file")
+	p.publish(old)
+	expect("an old copy after a failed check", true, "")
+	p.files[name] = "<html>"
+	expect("another failed check", true, "isn't a definitions file")
 
 	p.apply(http.StatusOK)
 	if s := buildStatus(p.d).Definitions; !p.has("b") || s.Available || s.Error != "" {
 		t.Errorf("after the update: %+v", s)
 	}
 	expect("a failed check after the update", false, "isn't a definitions file")
+
+	p.start()
+	older := bundle("2019-01-04")
+	p.publish(older)
+	expect("older ones than those in use, after a restart", false, "")
+	p.files[name] = "<html>"
+	expect("a failed check after that", false, "isn't a definitions file")
+
+	_, b, _ := p.d.found.get()
+	p.d.found.set(nil, nil, "")
+	p.d.found.used(b)
+	if _, b, _ := p.d.found.get(); b != nil {
+		t.Error("withdrawn while it was put to use, and found again")
+	}
 }
 
 // Every way an update can send a key or cookie of the user's to another site is
