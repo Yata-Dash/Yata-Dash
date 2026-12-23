@@ -120,3 +120,34 @@ func TestDeleteAlertEndpoint(t *testing.T) {
 		t.Errorf("total = %d, want 0", after.Total)
 	}
 }
+
+func TestClearAlertsEndpoint(t *testing.T) {
+	d := testDeps(t)
+	rec := NewAlertRecorder(d)
+	rec.RecordAlert("r1", "Ratio", "t1", "Alpha", "t", "b")
+	rec.RecordAlert("r1", "Ratio", "t2", "Beta", "t", "b")
+	newest := strconv.FormatInt(decodeAlerts(t, getJSON(t, d, "/api/alerts")).Alerts[0].ID, 10)
+	rec.RecordAlert("r2", "Login", "t2", "Beta", "t", "b")
+
+	clear := func(query string, want, left int) {
+		t.Helper()
+		rr := httptest.NewRecorder()
+		NewRouter(d).ServeHTTP(rr, httptest.NewRequest(http.MethodDelete, "/api/alerts"+query, nil))
+		if rr.Code != want {
+			t.Fatalf("DELETE %s = %d: %s", query, rr.Code, rr.Body)
+		}
+		got := decodeAlerts(t, getJSON(t, d, "/api/alerts"))
+		if got.Total != left {
+			t.Errorf("DELETE %s left %d alerts, want %d", query, got.Total, left)
+		}
+		if want == http.StatusOK && decodeAlerts(t, rr.Body.String()).Unread != left {
+			t.Errorf("DELETE %s answered %s, want %d unread", query, rr.Body, left)
+		}
+	}
+	// Without the newest alert seen there is no telling what the user meant.
+	clear("", http.StatusBadRequest, 3)
+	clear("?newest=0", http.StatusBadRequest, 3)
+	clear("?tracker=t1&newest="+newest, http.StatusOK, 2)
+	clear("?q=nothing&newest="+newest, http.StatusOK, 2)
+	clear("?newest="+newest, http.StatusOK, 1)
+}

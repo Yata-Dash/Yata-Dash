@@ -2055,6 +2055,11 @@ button.link-accent{background:none;border:0;padding:0;font:inherit;cursor:pointe
 .alerts-empty { padding: 26px 16px; text-align: center; font-size: 12px; color: var(--text3); }
 .alerts-empty-sub { font-size: 11px; opacity: .8; }
 .alerts-more { padding: 8px; border-top: 1px solid var(--border); text-align: center; }
+/* Clear all: at the far end from "Mark all read", and its confirmation on the
+   other side from where it was clicked, so a double click can't answer it. */
+.alerts-foot { display: flex; gap: 6px; align-items: center; padding: 8px; border-top: 1px solid var(--border); }
+.alerts-foot[hidden] { display: none; }
+.alerts-foot-ask { flex: 1 1 auto; font-size: 12px; color: var(--text2); }
 
 /* The notification centre in the destinations list: built in, so it shows what
    it is instead of Edit/Delete controls that have nothing to act on. */

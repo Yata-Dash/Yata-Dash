@@ -341,6 +341,10 @@ export const markAlertsRead = (ids?: number[]) =>
 export const deleteAlert = (id: number) =>
   call<{ unread: number }>(`/api/alerts/${id}`, { method: 'DELETE' });
 
+/** Delete every alert that q and tracker list, but none newer than newest. */
+export const clearAlerts = (q: { q: string; tracker: string; newest: number }) =>
+  call<{ unread: number }>(`/api/alerts?${new URLSearchParams({ ...q, newest: String(q.newest) })}`, { method: 'DELETE' });
+
 // ── Pathways ──────────────────────────────────────────────────────────────
 
 /** 404 ({error:"pathways_data_missing"}) = feature off — hide the view. */

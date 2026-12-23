@@ -39,9 +39,21 @@ func LastVersion(path string) (string, error) {
 
 // SetVersion records the version now running on the database.
 func (d *DB) SetVersion(v string) error {
-	_, err := d.sql.Exec(`INSERT INTO app_info (key, value) VALUES ('version', ?)
-		ON CONFLICT (key) DO UPDATE SET value = excluded.value`, v)
+	return d.SetInfo("version", v)
+}
+
+// SetInfo keeps one value of Yata's own.
+func (d *DB) SetInfo(key, value string) error {
+	_, err := d.sql.Exec(`INSERT INTO app_info (key, value) VALUES (?, ?)
+		ON CONFLICT (key) DO UPDATE SET value = excluded.value`, key, value)
 	return err
+}
+
+// Info is the value kept under key, "" for none.
+func (d *DB) Info(key string) string {
+	var v string
+	_ = d.sql.QueryRow(`SELECT value FROM app_info WHERE key = ?`, key).Scan(&v)
+	return v
 }
 
 // Snapshot writes the database at path to the new file dst, whole: what is

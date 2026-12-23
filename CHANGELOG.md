@@ -10,10 +10,12 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 - **A copy of your data before each update**: the first start of a newer version copies `config.json` and the database to `backups/before-<version>` before changing either, so you can [go back](docs/SETUP.md#going-back). Only the latest copy is kept.
 - **What's new and how to update, in Yata**: when an update check finds a newer version, a button in Settings → General → About and the alert show its release notes and the steps for your install, whether Docker, a release zip or source.
+- **Clear all in the notification centre**: at the bottom of the list, and it asks before it deletes. With a search or a source chosen it clears only those.
 - **New tracker definitions without a new release**: *Check for updates* also finds newer definitions, invite pathways and opt-outs, shows what would change, and *Update definitions* uses them at once, in Docker too. Ones you edited stay yours.
 
 ### Fixed
 
+- **"Yata … is available" is marked read once you have updated**, and an update notice you clear no longer comes back the next day.
 - **DarkPeers: Average Seed Time is read from your statistics again**, not from the new rank helper on the profile page ("85 days / 90 days").
 - **Reload definitions also re-reads the pathways data**, which needed a restart before.
 - **Refreshing the browser on a tracker's page no longer loses its rank colours, target rank and Progression coach**, and refreshing on its form no longer hides *Aiming for*.
