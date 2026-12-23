@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/Yata-Dash/Yata-Dash/internal/defbundle"
 	"github.com/Yata-Dash/Yata-Dash/internal/netguard"
 )
 
@@ -43,14 +44,28 @@ type OptOutEntry struct {
 
 // Registry holds all loaded definitions and supports atomic reload.
 type Registry struct {
-	mu       sync.RWMutex
-	dir      string
+	dir     string
+	loading sync.Mutex // one Reload or Use at a time
+
+	mu        sync.RWMutex
+	published *defbundle.Bundle // laid over dir; nil = none (see Use)
+	loaded
+}
+
+// loaded is what one pass over the definition files gave.
+type loaded struct {
 	types    map[string]TypeDef
 	trackers map[string]TrackerDef
 	order    []string // tracker keys in sorted order
 	issues   []LoadIssue
 	optout   []OptOutEntry
 	routes   []byte
+
+	// With a published bundle: ids are the defbundle.IDs of what each tracker
+	// and type was read from, by path-like key; kept and held name the
+	// published files that weren't used (see Changes).
+	ids        map[string]string
+	kept, held []string
 }
 
 // Load creates a registry from the defs directory (expects types/ and
@@ -66,10 +81,34 @@ func Load(dir string) (*Registry, error) {
 // Reload re-reads every definition file. The registry is swapped atomically:
 // a failed reload leaves the previous state untouched.
 func (r *Registry) Reload() error {
-	types := map[string]TypeDef{}
-	trackers := map[string]TrackerDef{}
-	var issues []LoadIssue
+	return r.Use(r.Published())
+}
 
+// Use reloads with a published bundle laid over the installed files, from now
+// on; nil means the installed files alone. The caller has checked that it isn't
+// older than this Yata.
+func (r *Registry) Use(b *defbundle.Bundle) error {
+	r.loading.Lock()
+	defer r.loading.Unlock()
+	l, err := r.read(b)
+	if err != nil {
+		return err
+	}
+	r.mu.Lock()
+	r.published, r.loaded = b, *l
+	r.mu.Unlock()
+	return nil
+}
+
+// Published is the bundle in use; nil when there is none.
+func (r *Registry) Published() *defbundle.Bundle {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.published
+}
+
+// read loads the installed files with b laid over them.
+func (r *Registry) read(b *defbundle.Bundle) (*loaded, error) {
 	// Both folders must be there. Without this a wrong path or an empty volume
 	// mount loads as a registry with nothing in it, and every tracker then
 	// fails later for reasons that don't mention the definitions at all.
@@ -77,130 +116,166 @@ func (r *Registry) Reload() error {
 		p := filepath.Join(r.dir, sub)
 		fi, err := os.Stat(p)
 		if errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("definitions folder %s has no %s directory", r.dir, sub)
+			return nil, fmt.Errorf("definitions folder %s has no %s directory", r.dir, sub)
 		}
 		if err != nil {
-			return fmt.Errorf("definitions folder %s: %w", r.dir, err)
+			return nil, fmt.Errorf("definitions folder %s: %w", r.dir, err)
 		}
 		if !fi.IsDir() {
-			return fmt.Errorf("definitions folder %s: %s is not a directory", r.dir, sub)
+			return nil, fmt.Errorf("definitions folder %s: %s is not a directory", r.dir, sub)
 		}
 	}
-
-	typeFiles, err := filepath.Glob(filepath.Join(r.dir, "types", "*.json"))
+	l := &loaded{types: map[string]TypeDef{}, trackers: map[string]TrackerDef{}, ids: map[string]string{}}
+	heldTypes, err := l.readTypes(r.dir, b)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	if err := l.readTrackers(r.dir, b, heldTypes); err != nil {
+		return nil, err
+	}
+	l.readOptOuts(r.dir, b)
+	l.readRoutes(r.dir, b)
+
+	l.order = make([]string, 0, len(l.trackers))
+	for k := range l.trackers {
+		l.order = append(l.order, k)
+	}
+	sort.Strings(l.order)
+	return l, nil
+}
+
+func (l *loaded) fault(path string, err error) {
+	l.issues = append(l.issues, LoadIssue{File: filepath.Base(path), Error: err.Error()})
+}
+
+func (l *loaded) warn(path string, warnings []string) {
+	for _, w := range warnings {
+		l.issues = append(l.issues, LoadIssue{File: filepath.Base(path), Error: w, Warning: true})
+	}
+}
+
+// readTypes loads the types, and returns the keys of those published ones this
+// Yata can't read.
+func (l *loaded) readTypes(dir string, b *defbundle.Bundle) (held map[string]bool, err error) {
+	files, err := l.layer(dir, "types", b)
+	if err != nil {
+		return nil, err
+	}
+	held = map[string]bool{}
 	var typeErrors []string
-	for _, f := range typeFiles {
-		var td TypeDef
-		warn, err := readJSON(f, &td)
+	for _, f := range files {
+		td, warnings, err := parseType(f)
+		if f.published && (err != nil || len(warnings) > 0) {
+			held[td.Key] = true
+			l.held = append(l.held, nameOr(td.Label, f.path))
+			if f.installed == nil {
+				continue
+			}
+			f = *f.installed
+			td, warnings, err = parseType(f)
+		}
+		l.warn(f.path, warnings)
 		if err != nil {
-			issues = append(issues, LoadIssue{File: filepath.Base(f), Error: err.Error()})
-			typeErrors = append(typeErrors, filepath.Base(f)+": "+err.Error())
+			l.fault(f.path, err)
+			typeErrors = append(typeErrors, filepath.Base(f.path)+": "+err.Error())
 			continue
 		}
-		if warn != "" {
-			issues = append(issues, LoadIssue{File: filepath.Base(f), Error: warn, Warning: true})
-		}
-		if err := validateType(td); err != nil {
-			issues = append(issues, LoadIssue{File: filepath.Base(f), Error: err.Error()})
-			typeErrors = append(typeErrors, filepath.Base(f)+": "+err.Error())
+		if _, dup := l.types[td.Key]; dup {
+			l.fault(f.path, fmt.Errorf("duplicate type key %q", td.Key))
 			continue
 		}
-		if _, dup := types[td.Key]; dup {
-			issues = append(issues, LoadIssue{File: filepath.Base(f), Error: fmt.Sprintf("duplicate type key %q", td.Key)})
-			continue
-		}
-		for _, w := range typeWarnings(td) {
-			issues = append(issues, LoadIssue{File: filepath.Base(f), Error: w, Warning: true})
-		}
-		types[td.Key] = td
+		l.types[td.Key] = td
+		l.ids["types/"+td.Key] = defbundle.ID(f.data)
 	}
 	// Every tracker def names a type, so with none loaded nothing can work.
-	if len(types) == 0 {
+	if len(l.types) == 0 {
 		if len(typeErrors) == 0 {
-			return fmt.Errorf("no type definitions (*.json) in %s", filepath.Join(r.dir, "types"))
+			return nil, fmt.Errorf("no type definitions (*.json) in %s", filepath.Join(dir, "types"))
 		}
-		return fmt.Errorf("no type definition in %s could be loaded: %s",
-			filepath.Join(r.dir, "types"), strings.Join(typeErrors, "; "))
+		return nil, fmt.Errorf("no type definition in %s could be loaded: %s",
+			filepath.Join(dir, "types"), strings.Join(typeErrors, "; "))
 	}
+	return held, nil
+}
 
-	trackerFiles, err := filepath.Glob(filepath.Join(r.dir, "trackers", "*.json"))
+func (l *loaded) readTrackers(dir string, b *defbundle.Bundle, heldTypes map[string]bool) error {
+	files, err := l.layer(dir, "trackers", b)
 	if err != nil {
 		return err
 	}
-	for _, f := range trackerFiles {
-		var td TrackerDef
-		warn, err := readJSON(f, &td)
-		if err != nil {
-			issues = append(issues, LoadIssue{File: filepath.Base(f), Error: err.Error()})
+	for _, f := range files {
+		td, warnings, err := parseTracker(f, l.types)
+		switch {
+		case !f.published:
+		case f.installed == nil && l.hasTracker(td):
+			// The user made their own for a tracker published since.
+			l.kept = append(l.kept, nameOr(td.Name, f.path))
 			continue
-		}
-		if warn != "" {
-			issues = append(issues, LoadIssue{File: filepath.Base(f), Error: warn, Warning: true})
-		}
-		if err := validateTracker(td, types); err != nil {
-			issues = append(issues, LoadIssue{File: filepath.Base(f), Error: err.Error()})
-			continue
-		}
-		if _, dup := trackers[td.Key]; dup {
-			issues = append(issues, LoadIssue{File: filepath.Base(f), Error: fmt.Sprintf("duplicate tracker key %q", td.Key)})
-			continue
-		}
-		// A warning, not a rejection: the def still loads, so the tracker does
-		// not silently vanish from the picker, and the request is refused at
-		// connect time regardless (fetch.DefBaseURLPolicy). What this adds is
-		// visibility — the problem shows up in the Definitions list rather than
-		// only as a failed fetch.
-		if td.API != nil {
-			if err := validateDefBaseURL(td.API.BaseURL); err != nil {
-				issues = append(issues, LoadIssue{File: filepath.Base(f), Error: err.Error(), Warning: true})
+		case err != nil || len(warnings) > 0 || heldTypes[td.Type]:
+			l.held = append(l.held, nameOr(td.Name, f.path))
+			if f.installed == nil {
+				continue
 			}
+			f = *f.installed
+			td, warnings, err = parseTracker(f, l.types)
 		}
-		for _, w := range trackerWarnings(td) {
-			issues = append(issues, LoadIssue{File: filepath.Base(f), Error: w, Warning: true})
-		}
-		trackers[td.Key] = td
-	}
-
-	// Opt-out list (optional file). Trackers on it cannot be added.
-	var optout []OptOutEntry
-	if optPath := filepath.Join(r.dir, "optout.json"); fileExists(optPath) {
-		warn, err := readJSON(optPath, &optout)
+		l.warn(f.path, warnings)
 		if err != nil {
-			issues = append(issues, LoadIssue{File: "optout.json", Error: err.Error()})
-		} else if warn != "" {
-			issues = append(issues, LoadIssue{File: "optout.json", Error: warn, Warning: true})
+			l.fault(f.path, err)
+			continue
 		}
+		if _, dup := l.trackers[td.Key]; dup {
+			l.fault(f.path, fmt.Errorf("duplicate tracker key %q", td.Key))
+			continue
+		}
+		l.trackers[td.Key] = td
+		l.ids["trackers/"+td.Key] = defbundle.ID(f.data)
 	}
-
-	// Pathways data (optional file). Package pathways reads it.
-	routes, err := os.ReadFile(filepath.Join(r.dir, "pathways", "routes.json"))
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		issues = append(issues, LoadIssue{File: "routes.json", Error: err.Error()})
-	}
-
-	order := make([]string, 0, len(trackers))
-	for k := range trackers {
-		order = append(order, k)
-	}
-	sort.Strings(order)
-
-	r.mu.Lock()
-	r.types = types
-	r.trackers = trackers
-	r.order = order
-	r.issues = issues
-	r.optout = optout
-	r.routes = routes
-	r.mu.Unlock()
 	return nil
 }
 
-func fileExists(p string) bool {
-	_, err := os.Stat(p)
-	return err == nil
+func parseType(f defFile) (td TypeDef, warnings []string, err error) {
+	if f.err != nil {
+		return td, nil, f.err
+	}
+	warn, err := decodeJSON(f.data, &td)
+	if warn != "" {
+		warnings = append(warnings, warn)
+	}
+	if err == nil {
+		err = validateType(td)
+	}
+	if err != nil {
+		return td, warnings, err
+	}
+	return td, append(warnings, typeWarnings(td)...), nil
+}
+
+func parseTracker(f defFile, types map[string]TypeDef) (td TrackerDef, warnings []string, err error) {
+	if f.err != nil {
+		return td, nil, f.err
+	}
+	warn, err := decodeJSON(f.data, &td)
+	if warn != "" {
+		warnings = append(warnings, warn)
+	}
+	if err == nil {
+		err = validateTracker(td, types)
+	}
+	if err != nil {
+		return td, warnings, err
+	}
+	// A warning, not a rejection: the def still loads, so the tracker does
+	// not silently vanish from the picker, and the request is refused at
+	// connect time regardless (fetch.DefBaseURLPolicy). What this adds is
+	// visibility — the problem shows up in the Definitions list rather than
+	// only as a failed fetch.
+	if td.API != nil {
+		if err := validateDefBaseURL(td.API.BaseURL); err != nil {
+			warnings = append(warnings, err.Error())
+		}
+	}
+	return td, append(warnings, trackerWarnings(td)...), nil
 }
 
 // OptOut returns the opt-out entry matching a tracker URL, whatever its port,
@@ -232,7 +307,7 @@ func (r *Registry) OptOuts() []OptOutEntry {
 	return append([]OptOutEntry(nil), r.optout...)
 }
 
-// readJSON decodes a def file, returning a warning when the file parsed but
+// decodeJSON decodes a def file, returning a warning when the file parsed but
 // something in it was ignored.
 //
 // Unknown fields must not reject a def written for a newer or older app
@@ -241,11 +316,7 @@ func (r *Registry) OptOuts() []OptOutEntry {
 // vanish, and the def then loads looking healthy while collecting nothing.
 // The warning is surfaced as a load issue so a typo is visible at startup and
 // in Settings instead of being discovered as missing stats weeks later.
-func readJSON(path string, v any) (warning string, err error) {
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return "", err
-	}
+func decodeJSON(data []byte, v any) (warning string, err error) {
 	dec := json.NewDecoder(strings.NewReader(string(data)))
 	dec.DisallowUnknownFields()
 	if strictErr := dec.Decode(v); strictErr != nil {
