@@ -84,11 +84,6 @@ func main() {
 	// both to this version. Reported once the log is up.
 	safetyCopy, safetyCopyErr := safetycopy.Take(*configPath, *dataPath, version.Version)
 
-	cfg, err := config.Open(*configPath)
-	if err != nil {
-		log.Fatalf("config: %v", err)
-	}
-
 	// Rolling logger: tees to stdout, a rotated file, and an in-memory buffer
 	// (served by the Logs settings tab). Redirect the standard log package
 	// through it so existing diagnostics are captured too.
@@ -112,6 +107,23 @@ func main() {
 		logger.Warnf("update: copying the config and database before this version changes them failed: %v", safetyCopyErr)
 	}
 
+	// The version is recorded before the config is converted. If the start fails
+	// after that, the next one takes no new copy, which would hold the converted
+	// config in place of the one from before.
+	db, err := store.Open(*dataPath)
+	if err != nil {
+		log.Fatalf("store: %v", err)
+	}
+	defer db.Close()
+	if err := db.SetVersion(version.Version); err != nil {
+		logger.Warnf("store: could not record the running version: %v", err)
+	}
+
+	cfg, err := config.Open(*configPath)
+	if err != nil {
+		log.Fatalf("config: %v", err)
+	}
+
 	reg, err := defs.Load(*defsDir)
 	if err != nil {
 		log.Fatalf("defs: %v", err)
@@ -127,15 +139,6 @@ func main() {
 		}
 	}
 	log.Printf("defs: loaded %d tracker defs, %d types", len(reg.Trackers()), len(reg.Types()))
-
-	db, err := store.Open(*dataPath)
-	if err != nil {
-		log.Fatalf("store: %v", err)
-	}
-	defer db.Close()
-	if err := db.SetVersion(version.Version); err != nil {
-		logger.Warnf("store: could not record the running version: %v", err)
-	}
 
 	// Tighten state written by an earlier version. New files are created
 	// private, but an existing install's config, database, WAL sidecars and
