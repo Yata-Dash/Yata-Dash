@@ -137,6 +137,10 @@
       "value": "profile-stats__value"
     },
 
+    // CSS classes of page sections Yata should not read (see
+    // tracker.template.jsonc). Omit when not used.
+    "ignore_classes": [],
+
     // Software-wide scrape rate requests (rare — usually tracker-level).
     // Same cascade semantics as tracker defs: interval MAX, daily cap MIN.
     "min_interval_minutes": 0,

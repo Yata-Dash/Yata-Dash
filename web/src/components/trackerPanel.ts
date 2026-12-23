@@ -81,9 +81,10 @@ async function ensureDefsLoaded(): Promise<DefsPayload> {
   return _defsCache ?? { types: [], trackers: [], issues: [] };
 }
 
-function populateAddSelect(defs: DefsPayload, filter = '') {
+/** Lists the trackers that match filter in the picker, and returns them. */
+function populateAddSelect(defs: DefsPayload, filter = ''): DefInfo[] {
   const sel = document.getElementById('modal-add-select') as HTMLSelectElement;
-  if (!sel) return;
+  if (!sel) return [];
   const q = filter.trim().toLowerCase();
   const match = (td: DefInfo) =>
     !q || td.name.toLowerCase().includes(q) || (td.abbr ?? '').toLowerCase().includes(q) || td.key.toLowerCase().includes(q);
@@ -93,9 +94,9 @@ function populateAddSelect(defs: DefsPayload, filter = '') {
   // opted out can't be added either.
   const addable = (td: DefInfo) => !td.retired && !findOptOut(defs.opt_outs, td.url);
 
+  const matches = defs.trackers.filter(td => addable(td) && match(td));
   const byType = new Map<string, DefInfo[]>();
-  for (const td of defs.trackers) {
-    if (!addable(td) || !match(td)) continue;
+  for (const td of matches) {
     if (!byType.has(td.type)) byType.set(td.type, []);
     byType.get(td.type)!.push(td);
   }
@@ -104,10 +105,7 @@ function populateAddSelect(defs: DefsPayload, filter = '') {
     (typeLabels.get(a) ?? a).localeCompare(typeLabels.get(b) ?? b)
   );
 
-  // Counted as listed: searching a shut-down tracker otherwise reported a match
-  // and then showed nothing to select.
-  const matched = defs.trackers.filter(td => addable(td) && match(td)).length;
-  let html = `<option value="">${q ? `— ${matched} match${matched === 1 ? '' : 'es'} —` : '— Choose a tracker —'}</option>`;
+  let html = `<option value="">${q ? `— ${matches.length} match${matches.length === 1 ? '' : 'es'} —` : '— Choose a tracker —'}</option>`;
   html += `<optgroup label="Manual"><option value="__manual__">Add Manually…</option></optgroup>`;
   for (const typeKey of sortedTypes) {
     const label    = typeLabels.get(typeKey) ?? typeKey;
@@ -120,13 +118,20 @@ function populateAddSelect(defs: DefsPayload, filter = '') {
     html += `</optgroup>`;
   }
   sel.innerHTML = html;
+  return matches;
 }
 
-/** Live-filter the tracker picker as the user types in the search box. */
+/** Live-filter the tracker picker as the user types in the search box. The only
+ *  match is chosen; else what was chosen stays so while it is listed. */
 export function onAddTrackerFilter() {
-  if (!_defsCache) return;
-  const q = (document.getElementById('modal-add-search') as HTMLInputElement | null)?.value ?? '';
-  populateAddSelect(_defsCache, q);
+  const sel = document.getElementById('modal-add-select') as HTMLSelectElement | null;
+  if (!_defsCache || !sel) return;
+  const chosen = sel.value;
+  const q = getVal('modal-add-search').trim();
+  const matches = populateAddSelect(_defsCache, q);
+  const next = q && matches.length === 1 ? matches[0].key : chosen;
+  sel.value = [...sel.options].some(o => o.value === next) ? next : '';
+  if (sel.value !== chosen) onAddTrackerSelect();
 }
 
 function populateTypeSelect(defs: DefsPayload) {
@@ -386,6 +391,9 @@ export function checkUrlCredentialHint(): void {
 export function onAddTrackerSelect() {
   const val = (document.getElementById('modal-add-select') as HTMLSelectElement)?.value ?? '';
 
+  // A key, cookie or test result is one tracker's: never the next one's.
+  clearModal();
+  hide('modal-test-result');
   _selectedDef     = null;
   _selectedTypeKey = '';
   hide('modal-add-type-group');
@@ -393,6 +401,7 @@ export function onAddTrackerSelect() {
   hide('modal-add-divider');
   hide('modal-name-url-group');
   hideFormSections();
+  setEl('modal-save-btn', 'Add Tracker');
 
   if (!val) return;
 
@@ -1927,6 +1936,9 @@ function applyCustomCredentialLabels(def: DefInfo, fallbackHint?: string) {
     : `Session token or API key required by ${def.name} — check tracker preferences/security settings`;
 }
 
+/** Other definitions are in use: read them again when the form next opens. */
+export function forgetDefs(): void { _defsCache = null; }
+
 /** POST /api/defs/reload — re-read tracker definition files at runtime.
  *  Returns whether the reload succeeded, so the caller (main.ts) knows
  *  whether it's safe to chain the follow-up full refresh. */
@@ -1937,7 +1949,6 @@ export async function reloadDefs(): Promise<boolean> {
   if (btn) btn.disabled = false;
   const success = ok && data.ok;
   if (success) {
-    _defsCache = null; // force re-fetch next time the add modal opens
     toast(`Definitions reloaded — ${data.trackers} trackers, ${data.types} types`, 'success');
   } else {
     toast('Failed to reload definitions', 'error');

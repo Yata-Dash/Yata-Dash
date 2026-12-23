@@ -33,11 +33,12 @@ import (
 
 	"github.com/Yata-Dash/Yata-Dash/internal/api"
 	"github.com/Yata-Dash/Yata-Dash/internal/config"
+	"github.com/Yata-Dash/Yata-Dash/internal/defbundle"
 	"github.com/Yata-Dash/Yata-Dash/internal/defs"
 	"github.com/Yata-Dash/Yata-Dash/internal/fetch"
 	"github.com/Yata-Dash/Yata-Dash/internal/logging"
 	"github.com/Yata-Dash/Yata-Dash/internal/notify"
-	"github.com/Yata-Dash/Yata-Dash/internal/pathways"
+	"github.com/Yata-Dash/Yata-Dash/internal/safetycopy"
 	"github.com/Yata-Dash/Yata-Dash/internal/stats"
 	"github.com/Yata-Dash/Yata-Dash/internal/store"
 	"github.com/Yata-Dash/Yata-Dash/internal/version"
@@ -79,10 +80,9 @@ func main() {
 	)
 	flag.Parse()
 
-	cfg, err := config.Open(*configPath)
-	if err != nil {
-		log.Fatalf("config: %v", err)
-	}
+	// Before anything opens the config or the database: opening them converts
+	// both to this version. Reported once the log is up.
+	safetyCopy, safetyCopyErr := safetycopy.Take(*configPath, *dataPath, version.Version)
 
 	// Rolling logger: tees to stdout, a rotated file, and an in-memory buffer
 	// (served by the Logs settings tab). Redirect the standard log package
@@ -100,6 +100,29 @@ func main() {
 	log.SetFlags(0) // the logger adds its own timestamps
 	log.SetOutput(logger)
 	logger.Infof("Yata %s starting (log: %s)", version.Version, *logPath)
+	if safetyCopy != "" {
+		logger.Infof("update: first start of %s, so the config and database were copied to %s first", version.Version, safetyCopy)
+	}
+	if safetyCopyErr != nil {
+		logger.Warnf("update: copying the config and database before this version changes them failed: %v", safetyCopyErr)
+	}
+
+	// The version is recorded before the config is converted. If the start fails
+	// after that, the next one takes no new copy, which would hold the converted
+	// config in place of the one from before.
+	db, err := store.Open(*dataPath)
+	if err != nil {
+		log.Fatalf("store: %v", err)
+	}
+	defer db.Close()
+	if err := db.SetVersion(version.Version); err != nil {
+		logger.Warnf("store: could not record the running version: %v", err)
+	}
+
+	cfg, err := config.Open(*configPath)
+	if err != nil {
+		log.Fatalf("config: %v", err)
+	}
 
 	reg, err := defs.Load(*defsDir)
 	if err != nil {
@@ -116,12 +139,6 @@ func main() {
 		}
 	}
 	log.Printf("defs: loaded %d tracker defs, %d types", len(reg.Trackers()), len(reg.Types()))
-
-	db, err := store.Open(*dataPath)
-	if err != nil {
-		log.Fatalf("store: %v", err)
-	}
-	defer db.Close()
 
 	// Tighten state written by an earlier version. New files are created
 	// private, but an existing install's config, database, WAL sidecars and
@@ -187,13 +204,17 @@ func main() {
 		Log:     logger,
 		Alerts:  notify.New(cfg, logger),
 		BaseDir: *baseDir,
+		// Beside the database: in Docker that folder outlives the container.
+		DefsFile: filepath.Join(filepath.Dir(*dataPath), defbundle.FileName),
 		// Deployment-level only. Names added in Settings → Network are read
 		// live per request (see allowedHostsFor), so they need no restart.
 		AllowedHosts: splitHosts(*allowedHosts),
 	}
+	api.UsePublishedDefs(deps)
 	api.RefuseRemovedTrackers(deps)
 	api.MoveTrackers(deps)
 	api.ForgetOptedOutAlerts(deps)
+	api.ReadUpdateNotice(deps)
 	// A removal that stopped half-way (the tracker gone, its data still here)
 	// is finished now, and again with the housekeeping below.
 	if err := db.FinishRemovals(); err != nil {
@@ -213,13 +234,7 @@ func main() {
 	}
 
 	// Pathways data is optional — the feature hides itself when absent.
-	if pd, err := pathways.Load(filepath.Join(*defsDir, "pathways", "routes.json")); err == nil {
-		deps.Paths = pd
-		log.Printf("pathways: %d routes loaded (source: %s, fetched %s)",
-			len(pd.Routes), pd.Source.Name, pd.Source.Fetched)
-	} else {
-		log.Printf("pathways: no route data (%v) — view disabled", err)
-	}
+	api.LoadPathways(deps)
 
 	// Housekeeping: fine-grained history (sparklines) kept 14 days; daily
 	// rollups (long-range growth charts + trend rates) kept per the

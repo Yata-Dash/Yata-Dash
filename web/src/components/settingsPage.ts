@@ -359,7 +359,7 @@ export async function backupNow(): Promise<void> {
 
 // ── Version / update check (General tab) ─────────────────────────────────────
 
-function renderUpdateStatus(s: UpdateStatus, checked: boolean): void {
+export function renderUpdateStatus(s: UpdateStatus, checked: boolean): void {
   const rows: [string, keyof UpdateStatus][] = [['app', 'app'], ['defs', 'defs'], ['pathways', 'pathways']];
   for (const [id, key] of rows) {
     const comp = s[key] as { current: string; latest?: string; update_available: boolean };
@@ -368,14 +368,21 @@ function renderUpdateStatus(s: UpdateStatus, checked: boolean): void {
     if (!badge) continue;
     if (comp.update_available) {
       badge.className = 'ver-badge out';
-      badge.textContent = `update available → ${comp.latest}`;
+      // Two updates of the definitions can have the same date.
+      badge.textContent = comp.latest === comp.current ? 'update available' : `update available → ${comp.latest}`;
     } else if (checked && comp.latest) {
       badge.className = 'ver-badge ok';
-      badge.textContent = 'up to date';
+      const held = id === 'defs' ? s.definitions?.changes.held?.length : 0;
+      badge.textContent = held ? `up to date; ${held} need${held === 1 ? 's' : ''} a newer Yata` : 'up to date';
     } else {
       badge.className = 'ver-badge';
       badge.textContent = '';
     }
+  }
+  const open = document.getElementById('s-update-open');
+  if (open) {
+    open.hidden = !s.app.update_available && !s.definitions?.update_available;
+    open.textContent = s.app.update_available ? 'What’s new and how to update' : 'See the new definitions';
   }
   // Build identity. Both rows stay hidden on an unstamped build rather than
   // showing an empty value, which reads as a fault rather than as "not
@@ -407,9 +414,11 @@ function renderUpdateStatus(s: UpdateStatus, checked: boolean): void {
 
   const status = document.getElementById('s-update-status');
   if (status) {
-    if (s.error) status.textContent = `Check failed: ${s.error}`;
-    else if (s.checked_at) status.textContent = `Last checked ${new Date(s.checked_at * 1000).toLocaleString()}`;
-    else status.textContent = '';
+    const notes: string[] = [];
+    if (s.error) notes.push(`Check failed: ${s.error}`);
+    else if (s.checked_at) notes.push(`Last checked ${new Date(s.checked_at * 1000).toLocaleString()}`);
+    if (s.definitions?.error) notes.push(`The published definitions weren't used: ${s.definitions.error}`);
+    status.textContent = notes.join('. ');
   }
 }
 
@@ -552,7 +561,7 @@ export async function toggleTrustProxy(): Promise<void> {
 export function openSettingsPage(settings: AppSettings, deps: SettingsDeps) {
   _sd = deps;
   renderClients();
-  (document.getElementById('s-qui-seedsize-mode') as HTMLSelectElement).value = settings.qui_seedsize_mode ?? 'off';
+  (document.getElementById('s-qui-seedsize-mode') as HTMLSelectElement).value = settings.qui_seedsize_mode || 'off'; // '' until settings are first saved
   const quiSeedTimeTrack = document.getElementById('s-qui-seed-time-track');
   if (quiSeedTimeTrack) setSwitch(quiSeedTimeTrack, settings.qui_seed_time_estimate);
   const quiAlertsTrack = document.getElementById('s-qui-alerts-track');

@@ -17,6 +17,8 @@ const BAR_PROBLEM: Record<string, string> = {
   login_refused: 'Login not accepted',
   login_blocked: 'Blocked after wrong logins',
   key_refused: 'API key not accepted',
+  address_refused: 'Refuses Yata’s address',
+  proxy_login: 'A proxy asks for a login',
   login_needed: 'Needs a login',
   not_qbittorrent: 'Not a qBittorrent',
   not_deluge: 'Not a Deluge',

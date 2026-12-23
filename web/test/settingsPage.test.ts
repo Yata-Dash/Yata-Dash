@@ -114,6 +114,11 @@ settingsPage.wireSettingsControls();
 const click = (id: string) => page.document.getElementById(id)!.click();
 const on = (id: string) => page.document.getElementById(id)!.classList.contains('on');
 
+test('a choice never saved shows its default, not nothing', async () => {
+  open({ qui_seedsize_mode: '' as never });
+  await until(() => field('s-qui-seedsize-mode').value === 'off', "Don't use it");
+});
+
 test('no Settings switch has an inline handler: each one is wired from the code', () => {
   // The tracker panel, which also opens on this page, is wired apart from Settings.
   const switches = [...page.document.querySelectorAll<HTMLElement>('#settings-page .toggle-track')]

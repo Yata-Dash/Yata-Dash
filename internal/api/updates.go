@@ -2,14 +2,22 @@ package api
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"runtime"
+	"slices"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/go-chi/chi/v5"
 
 	"github.com/Yata-Dash/Yata-Dash/internal/netguard"
+	"github.com/Yata-Dash/Yata-Dash/internal/pathways"
 	"github.com/Yata-Dash/Yata-Dash/internal/store"
 	"github.com/Yata-Dash/Yata-Dash/internal/version"
 )
@@ -19,6 +27,8 @@ import (
 // tools/genversions whenever defs change). PRIVACY: the remote fetch contacts
 // raw.githubusercontent.com and runs ONLY when the user clicks "Check for
 // updates" or has explicitly enabled the daily auto-check — never silently.
+// When it finds a newer app, the same check reads CHANGELOG.md from there for
+// what is new, and it also downloads newer definitions (see defupdates.go).
 //
 // Version semantics (all lexicographically comparable):
 //   app      — "Beta-YYYYMMDD[letter]" from internal/version
@@ -26,7 +36,10 @@ import (
 //   pathways — routes.json source.updated (YYYY-MM): the upstream DATA date,
 //              not when we fetched it (falls back to source.fetched if absent)
 
-const remoteManifestURL = "https://raw.githubusercontent.com/Yata-Dash/Yata-Dash/main/versions.json"
+const (
+	remoteManifestURL  = "https://raw.githubusercontent.com/Yata-Dash/Yata-Dash/main/versions.json"
+	remoteChangelogURL = "https://raw.githubusercontent.com/Yata-Dash/Yata-Dash/main/CHANGELOG.md"
+)
 
 // VersionsManifest is versions.json — the repo-side source of truth.
 type VersionsManifest struct {
@@ -57,6 +70,27 @@ type updateStatus struct {
 	BuildDate string `json:"build_date,omitempty"`
 	CheckedAt int64  `json:"checked_at,omitempty"` // unix seconds; 0 = never
 	Error     string `json:"error,omitempty"`      // last check's failure, if any
+	// Releases are the newer releases' notes, newest first. Empty when they
+	// could not be read: that doesn't fail the check.
+	Releases []releaseNotes `json:"releases,omitempty"`
+	Install  installInfo    `json:"install"`
+	// Definitions is there once a check has found a published definitions file,
+	// or failed to use one.
+	Definitions *definitionsStatus `json:"definitions,omitempty"`
+}
+
+// releaseNotes is one release's section of CHANGELOG.md.
+type releaseNotes struct {
+	Version string `json:"version"`
+	Notes   string `json:"notes"` // markdown
+}
+
+// installInfo is how this Yata was installed, which decides how to update it.
+type installInfo struct {
+	Kind string `json:"kind"` // docker | source | release
+	OS   string `json:"os"`   // runtime.GOOS
+	// Download is the newer release's zip for this machine, when there is one.
+	Download string `json:"download,omitempty"`
 }
 
 var (
@@ -64,6 +98,7 @@ var (
 	updRemote    *VersionsManifest
 	updCheckedAt time.Time
 	updErr       string
+	updReleases  []releaseNotes
 )
 
 // The manifest URL is a fixed constant, so there is no caller-controlled
@@ -75,6 +110,7 @@ var updateClient = netguard.Client(15*time.Second, netguard.Policy{})
 func registerUpdates(r chi.Router, d *Deps) {
 	r.Get("/updates", getUpdates(d))
 	r.Post("/updates/check", checkUpdates(d))
+	r.Post("/updates/definitions", applyDefinitions(d))
 }
 
 // localVersions computes this instance's versions from its own data.
@@ -90,22 +126,26 @@ func localVersions(d *Deps) VersionsManifest {
 			m.Defs = tt.LastUpdated
 		}
 	}
-	if d.Paths != nil {
-		// The pathways "version" is the upstream DATA date, not when we fetched
-		// it. Fall back to fetched for pre-`updated` snapshots.
-		m.Pathways = d.Paths.Source.Updated
-		if m.Pathways == "" {
-			m.Pathways = d.Paths.Source.Fetched
-		}
+	if p := d.Paths(); p != nil {
+		m.Pathways = pathwaysVersion(p)
 	}
 	return m
+}
+
+// pathwaysVersion is the upstream DATA date, not when we fetched it. Falls back
+// to fetched for pre-`updated` snapshots.
+func pathwaysVersion(p *pathways.Data) string {
+	if p.Source.Updated == "" {
+		return p.Source.Fetched
+	}
+	return p.Source.Updated
 }
 
 // buildStatus merges local versions with the cached remote manifest.
 func buildStatus(d *Deps) updateStatus {
 	local := localVersions(d)
 	updMu.Lock()
-	remote, at, errMsg := updRemote, updCheckedAt, updErr
+	remote, at, errMsg, releases := updRemote, updCheckedAt, updErr, updReleases
 	updMu.Unlock()
 
 	newer := func(cur, latest string) bool { return latest != "" && cur != "" && latest > cur }
@@ -125,24 +165,44 @@ func buildStatus(d *Deps) updateStatus {
 		s.Defs.Latest, s.Defs.Available = remote.Defs, newer(local.Defs, remote.Defs)
 		s.Pathways.Latest, s.Pathways.Available = remote.Pathways, newer(local.Pathways, remote.Pathways)
 	}
+	if s.App.Available {
+		s.Releases = releases
+	}
+	s.Install = installOf(d.BaseDir, s.App.Latest)
+	addDefinitions(d, &s)
 	return s
+}
+
+// releasePlatforms are the machines scripts/package.sh builds a zip for.
+var releasePlatforms = []string{"windows/amd64", "linux/amd64", "linux/arm64", "darwin/arm64"}
+
+var releaseRe = regexp.MustCompile(`^Beta-\d{8}[a-z]?$`)
+
+// installOf works out how this Yata was installed. Only a release's zip leaves
+// a base folder without go.mod; the Docker image, which does too, says so.
+func installOf(baseDir, latest string) installInfo {
+	in := installInfo{Kind: "release", OS: runtime.GOOS}
+	if os.Getenv("YATA_INSTALL") == "docker" { // set in the Dockerfile
+		in.Kind = "docker"
+		return in
+	}
+	if _, err := os.Stat(filepath.Join(baseDir, "go.mod")); err == nil {
+		in.Kind = "source"
+		return in
+	}
+	if slices.Contains(releasePlatforms, runtime.GOOS+"/"+runtime.GOARCH) && releaseRe.MatchString(latest) {
+		in.Download = fmt.Sprintf("%s/download/%s/yata-%s-%s-%s.zip", releasesURL, latest, latest, runtime.GOOS, runtime.GOARCH)
+	}
+	return in
 }
 
 // fetchRemoteManifest pulls versions.json from the repo and caches the result
 // (also caching failures so the UI can show what went wrong).
 func fetchRemoteManifest(d *Deps, url string) error {
-	resp, err := updateClient.Get(url)
 	var m VersionsManifest
+	body, err := getFromRepo(url, 64<<10)
 	if err == nil {
-		defer resp.Body.Close()
-		if resp.StatusCode != http.StatusOK {
-			err = &httpErr{resp.StatusCode}
-		} else {
-			var body []byte
-			if body, err = io.ReadAll(io.LimitReader(resp.Body, 64<<10)); err == nil {
-				err = json.Unmarshal(body, &m)
-			}
-		}
+		err = json.Unmarshal(body, &m)
 	}
 	updMu.Lock()
 	defer updMu.Unlock()
@@ -157,6 +217,59 @@ func fetchRemoteManifest(d *Deps, url string) error {
 	return nil
 }
 
+// getFromRepo reads one file of the repo, up to max bytes of it.
+func getFromRepo(url string, max int64) ([]byte, error) {
+	resp, err := updateClient.Get(url)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return nil, &httpErr{resp.StatusCode}
+	}
+	return io.ReadAll(io.LimitReader(resp.Body, max))
+}
+
+// fetchReleaseNotes reads what is new when the check before it found a newer
+// app, unless an earlier check already has.
+func fetchReleaseNotes(d *Deps, url string) {
+	s := buildStatus(d)
+	if !s.App.Available || len(s.Releases) > 0 && s.Releases[0].Version == s.App.Latest {
+		return
+	}
+	body, err := getFromRepo(url, 4<<20)
+	if err != nil {
+		d.logWarnf("updates: could not read the release notes — %v", err)
+	}
+	updMu.Lock()
+	defer updMu.Unlock()
+	updReleases = releasesBetween(string(body), s.App.Current, s.App.Latest)
+}
+
+// releasesBetween returns the changelog's sections for the releases after
+// current, up to latest, in the changelog's order: newest first.
+func releasesBetween(changelog, current, latest string) []releaseNotes {
+	var out []releaseNotes
+	in := false // inside a wanted release's section
+	for line := range strings.Lines(changelog) {
+		line = strings.TrimRight(line, "\r\n")
+		if heading, ok := strings.CutPrefix(line, "## "); ok {
+			v := strings.Trim(heading, "[]")
+			if in = releaseRe.MatchString(v) && v > current && v <= latest; in {
+				out = append(out, releaseNotes{Version: v})
+			}
+			continue
+		}
+		if in {
+			out[len(out)-1].Notes += line + "\n"
+		}
+	}
+	for i := range out {
+		out[i].Notes = strings.TrimSpace(out[i].Notes)
+	}
+	return out
+}
+
 type httpErr struct{ code int }
 
 func (e *httpErr) Error() string { return "http " + http.StatusText(e.code) }
@@ -164,20 +277,37 @@ func (e *httpErr) Error() string { return "http " + http.StatusText(e.code) }
 // GET /api/updates — local versions + the last check's result (never fetches).
 func getUpdates(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
+		d.changingDefs.Lock()
+		defer d.changingDefs.Unlock()
 		jsonOK(w, buildStatus(d))
 	}
+}
+
+// statusAfterCheck is the status, with an alert raised for what is new. Not
+// while the definitions are being changed: it would tell half of each.
+func statusAfterCheck(d *Deps) updateStatus {
+	d.changingDefs.Lock()
+	defer d.changingDefs.Unlock()
+	s := buildStatus(d)
+	if s.Error == "" {
+		announceAppUpdate(d, s)
+		announceDefinitions(d, s)
+	}
+	return s
 }
 
 // POST /api/updates/check — contact the repo now, then return fresh status.
 func checkUpdates(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
-		_ = fetchRemoteManifest(d, remoteManifestURL)
-		s := buildStatus(d)
+		if fetchRemoteManifest(d, remoteManifestURL) == nil {
+			fetchReleaseNotes(d, remoteChangelogURL)
+			fetchPublishedDefs(d, publishedDefsURL)
+		}
+		s := statusAfterCheck(d)
 		if s.Error == "" {
 			d.logInfof("updates: checked — app %s/%s defs %s/%s pathways %s/%s",
 				s.App.Current, s.App.Latest, s.Defs.Current, s.Defs.Latest,
 				s.Pathways.Current, s.Pathways.Latest)
-			announceAppUpdate(d, s)
 		}
 		jsonOK(w, s)
 	}
@@ -192,13 +322,14 @@ func StartUpdateChecker(d *Deps) {
 		for {
 			if d.Cfg.Settings().UpdateCheckAuto {
 				if err := fetchRemoteManifest(d, remoteManifestURL); err == nil {
-					s := buildStatus(d)
+					fetchReleaseNotes(d, remoteChangelogURL)
+					fetchPublishedDefs(d, publishedDefsURL)
+					s := statusAfterCheck(d)
 					if s.App.Available || s.Defs.Available || s.Pathways.Available {
 						d.logInfof("updates: available — app %s→%s, defs %s→%s, pathways %s→%s",
 							s.App.Current, s.App.Latest, s.Defs.Current, s.Defs.Latest,
 							s.Pathways.Current, s.Pathways.Latest)
 					}
-					announceAppUpdate(d, s)
 				}
 			}
 			time.Sleep(24 * time.Hour)
@@ -212,34 +343,61 @@ const updateRuleID = "yata_update"
 
 const releasesURL = "https://github.com/Yata-Dash/Yata-Dash/releases"
 
-// announceAppUpdate raises one in-app alert per new version — the daily check
-// runs every day, and the same version must not arrive every day. The store's
-// unread guard is not enough on its own: read the first notice and the next
-// check would raise it again. So the last notice for this origin is compared
-// by the version it named, read or not.
+// announceAppUpdate raises one in-app alert per new version.
 func announceAppUpdate(d *Deps, s updateStatus) {
-	if !s.App.Available || d.DB == nil {
+	if !s.App.Available {
 		return
 	}
-	title := "Yata " + s.App.Latest + " is available"
-	if last, ok := d.DB.LatestAlert(updateRuleID); ok {
-		if last.Title == title {
-			return
-		}
-		// A newer version supersedes an older notice still unread: it is no
-		// longer the thing to act on, and the store's one-unread-per-origin
-		// guard would otherwise let the stale one block the current one.
-		if last.ReadAt == 0 {
-			_ = d.DB.MarkAlertsRead([]int64{last.ID}, time.Now().UTC())
-		}
-	}
-	err := d.DB.AddAlert(store.Alert{
-		At: time.Now().UTC().Unix(), RuleID: updateRuleID, RuleName: "Yata update",
-		Title: title,
-		Body:  "You are on " + s.App.Current + ". Release notes and downloads are on GitHub.",
+	raiseUpdateAlert(d, store.Alert{
+		RuleID: updateRuleID, RuleName: "Yata update",
+		Title: "Yata " + s.App.Latest + " is available",
+		Body:  "You are on " + s.App.Current + ".",
 		URL:   releasesURL,
-	})
+	}, func(last, a store.Alert) bool { return last.Title == a.Title })
+}
+
+// ReadUpdateNotice marks the notice of a new Yata read once that version, or a
+// later one, is running. Call it at startup.
+func ReadUpdateNotice(d *Deps) {
+	last, ok := d.DB.LatestAlert(updateRuleID)
+	v := strings.TrimSuffix(strings.TrimPrefix(last.Title, "Yata "), " is available")
+	if ok && last.ReadAt == 0 && releaseRe.MatchString(v) && v <= version.Version {
+		_ = d.DB.MarkAlertsRead([]int64{last.ID}, time.Now().UTC())
+	}
+}
+
+// raiseUpdateAlert raises an alert unless the last one from its origin says the
+// same — the daily check runs every day, and the same news must not arrive
+// every day. The store's unread guard is not enough on its own: read the first
+// notice and the next check would raise it again. So the last notice for this
+// origin is compared, read or not, and kept apart from the alerts, as the user
+// may have cleared it.
+func raiseUpdateAlert(d *Deps, a store.Alert, same func(last, a store.Alert) bool) {
+	if d.DB == nil {
+		return
+	}
+	a.At = time.Now().UTC().Unix()
+	key := "notice:" + a.RuleID
+	last, ok := d.DB.LatestAlert(a.RuleID)
+	said := last
+	if kept := d.DB.Info(key); kept != "" && json.Unmarshal([]byte(kept), &said) == nil {
+		ok = true
+	}
+	if ok && same(said, a) {
+		return
+	}
+	// A newer version supersedes an older notice still unread: it is no
+	// longer the thing to act on, and the store's one-unread-per-origin
+	// guard would otherwise let the stale one block the current one.
+	if last.ID != 0 && last.ReadAt == 0 {
+		_ = d.DB.MarkAlertsRead([]int64{last.ID}, time.Now().UTC())
+	}
+	err := d.DB.AddAlert(a)
+	if err == nil {
+		kept, _ := json.Marshal(a)
+		err = d.DB.SetInfo(key, string(kept))
+	}
 	if err != nil {
-		d.logWarnf("updates: recording the version notice failed: %v", err)
+		d.logWarnf("updates: recording the notice failed: %v", err)
 	}
 }

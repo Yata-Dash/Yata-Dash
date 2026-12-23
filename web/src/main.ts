@@ -1,6 +1,6 @@
 // main.ts — application bootstrap and refresh orchestration
 //
-// Boot flow: loadSettings → loadTrackers → bulk stats → scrape-status →
+// Boot flow: loadSettings → loadTrackers + ranks → bulk stats → scrape-status →
 // render. A 5-minute timer refreshes stats/history; profile scrapes fire via
 // /api/scrape/{id} from the per-tracker button or auto-sync (when allowed).
 //
@@ -18,6 +18,7 @@ import { renderAggCards } from './views/aggCards';
 import { renderQuiBars, refreshQuiStats } from './components/qui';
 import { initClients, loadQUIInstances } from './components/clients';
 import { closeAlertsPanel, initAlertsPanel, refreshAlertCount } from './components/alertsPanel';
+import { closeUpdateDialog, whenDefinitionsUpdate } from './components/updateDialog';
 import { toast } from './components/toast';
 import { openColCustomizer, toggleColVisible } from './components/cols';
 import { initTargetsPopover, openTargetsPopover, closeTargetsPopover } from './components/targetsPopover';
@@ -71,7 +72,13 @@ async function boot() {
   if (!(await ensureAuthenticated())) return;
   await loadSettings();
   maybeShowAuthNudge(); // after settings so the persistent opt-out is honoured
-  await loadTrackers();
+  // The ranks too: a tracker's page and its form are drawn from both.
+  await Promise.all([loadTrackers(), loadTrackerGroups()]);
+  whenDefinitionsUpdate(s => {
+    settingsPage.renderUpdateStatus(s, true);
+    void definitionsChanged();
+    void refreshAlertCount(); // its notice has been read
+  });
   initAlertsPanel(); // after trackers: the source filter names them
   // Until now only the page's frame was up. Grid and Detail are drawn by the
   // loads themselves.
@@ -81,10 +88,7 @@ async function boot() {
   await refreshAllStats();
   void refreshAlertCount();
   await loadScrapeStatus();
-  await Promise.all([loadHistory(), loadTrackerGroups()]);
-  // Tracker groups drive the History view's target reference lines; if the app
-  // booted straight into that view, redraw now that the groups have arrived.
-  historyView.redrawHistory();
+  await loadHistory();
   await loadQUIInstances();
   await drawBars();
   scheduleRefresh();
@@ -439,7 +443,9 @@ async function loadTrackerGroups() {
   if (ok && data) {
     state.setGroupDefs(data);
     renderGridFull();
-    renderTable(); // re-render with group styling
+    renderTable();
+    detail.redrawDetail();
+    historyView.redrawHistory(); // its target lines
   }
 }
 
@@ -814,6 +820,7 @@ function showRoute(r: Route) {
   closeTargetsPopover();
   closeAlertsPanel();
   if (document.getElementById('col-modal')?.classList.contains('open')) closeColModal();
+  closeUpdateDialog();
 
   const view = r.page === 'view' ? r.view : null;
   for (const v of VIEWS) {
@@ -889,6 +896,10 @@ function switchSettingsTab(tab: string) {
   settingsTab = tab;
   document.querySelectorAll<HTMLElement>('.settings-tab').forEach(b =>
     b.classList.toggle('active', b.dataset['tab'] === tab));
+  // On a narrow screen the tabs are one row that scrolls: keep this one in it.
+  const tabs = document.getElementById('settings-tabs');
+  const at = tabs?.querySelector('.active')?.getBoundingClientRect();
+  if (tabs && at) tabs.scrollLeft += at.left + at.width / 2 - tabs.getBoundingClientRect().left - tabs.clientWidth / 2;
   const info = SETTINGS_TAB_INFO[tab];
   const titleEl = document.getElementById('settings-title');
   const ledeEl = document.getElementById('settings-lede');
@@ -1146,9 +1157,12 @@ document.addEventListener('DOMContentLoaded', () => {
   // itself. A click that starts inside the dialog (e.g. selecting text) and
   // ends on the backdrop must NOT close it.
   wireOverlayClose(document.getElementById('col-modal'), closeColModal);
+  wireOverlayClose(document.getElementById('update-modal'), closeUpdateDialog);
 
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { panel.escapeForm(); closeColModal(); closeTargetsPopover(); }
+    if (e.key !== 'Escape') return;
+    if (closeUpdateDialog()) return; // it lies over the rest, a half-filled form included
+    panel.escapeForm(); closeColModal(); closeTargetsPopover();
   });
 
   // Re-render sparklines whenever a theme is applied so they pick up the new CSS variable values
@@ -1282,18 +1296,22 @@ function openForm(form: string) {
 }
 const openEditModal = (id: string) => openForm(id);
 const openAddModal = () => openForm(NEW_TRACKER);
-// Reload Definitions is a FULL refresh: fresh def_approval (settings table),
-// a fresh import-picker opt-out cache and list of definition problems, and
-// fresh group defs — all derive from the def files that were just reloaded,
-// so a partial refresh would leave stale approval badges / opt-out state /
-// group data on screen. The reset comes first: loadTrackers' render is what
-// re-reads the definitions.
 async function reloadDefs() {
-  const reloaded = await panel.reloadDefs();
-  if (!reloaded) return;
+  if (await panel.reloadDefs()) await definitionsChanged();
+}
+// Other definitions in use take a FULL refresh: fresh def_approval (settings
+// table), a fresh import-picker opt-out cache and list of definition problems,
+// fresh group defs and fresh pathways — all derive from the definitions, so a
+// partial refresh would leave stale approval badges / opt-out state / group
+// data on screen. The reset comes first: loadTrackers' render is what re-reads
+// the definitions.
+async function definitionsChanged() {
+  panel.forgetDefs();
   trackersTab.resetDefsMeta();
   await loadTrackers();
   await loadTrackerGroups();
+  // Not initPathwaysFeature: one failed read must not turn off a working view.
+  if (await initPathways()) pathwaysOff = false;
 }
 
 function closeColModal() {

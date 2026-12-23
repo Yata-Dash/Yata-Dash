@@ -168,3 +168,19 @@ test('the sign-in form signs in', async () => {
   const body = sent.find(r => r.path === '/api/auth/login')!.body;
   assert.deepEqual([body.username, body.password], ['alice', 'correct horse battery staple']);
 });
+
+test('Escape closes the update dialog, and not the form under it', async () => {
+  const { openUpdateDialog } = await import('../src/components/updateDialog.ts');
+  const formShown = () => document.getElementById('tracker-panel')!.style.display !== 'none';
+  const dialogOpen = () => document.getElementById('update-modal')!.classList.contains('open');
+  const escape = () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  await until(() => document.querySelector('[data-click="openEditModal"][data-id="t1"]') !== null, 'the Edit button');
+  click(document.querySelector('[data-click="openEditModal"][data-id="t1"]'));
+  await until(formShown, 'the form');
+  await openUpdateDialog();
+  assert.ok(dialogOpen());
+  escape();
+  assert.deepEqual([dialogOpen(), formShown()], [false, true]);
+  escape();
+  assert.equal(formShown(), false);
+});

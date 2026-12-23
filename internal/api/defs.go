@@ -218,20 +218,17 @@ func listDefs(d *Deps) http.HandlerFunc {
 	}
 }
 
-// POST /api/defs/reload — re-read the defs directory at runtime.
+// POST /api/defs/reload — re-read the defs directory at runtime, pathways included.
 func reloadDefs(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
+		d.changingDefs.Lock()
+		defer d.changingDefs.Unlock()
 		if err := d.Reg.Reload(); err != nil {
 			d.logErrorf("defs: reload failed — %v", err)
 			jsonError(w, err.Error(), http.StatusInternalServerError)
 			return
 		}
-		// A corrected declaration should stop warning on the next fetch, and a
-		// newly-broken one should warn again rather than staying quiet because
-		// the previous version already did.
-		resetCapDriftMemory()
-		MoveTrackers(d)
-		ForgetOptedOutAlerts(d)
+		definitionsChanged(d)
 		d.logInfof("defs: reloaded — %d trackers, %d types, %d issues",
 			len(d.Reg.Trackers()), len(d.Reg.Types()), len(d.Reg.Issues()))
 		jsonOK(w, map[string]any{

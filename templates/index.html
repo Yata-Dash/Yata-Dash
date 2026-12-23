@@ -48,7 +48,7 @@
       <div style="font-size:11px;color:var(--text3);margin-top:6px">From your authenticator app — or enter one of your recovery codes.</div>
     </div>
     <div id="login-error" class="login-error" style="display:none"></div>
-    <button type="submit" class="btn btn-primary" id="login-submit" style="width:100%">Sign in</button>
+    <button type="submit" class="btn btn-primary" id="login-submit" style="width:100%;justify-content:center">Sign in</button>
     <!-- Lockout (shown after too many failed attempts) -->
     <div id="login-locked" class="login-locked" style="display:none">
       <div id="login-locked-msg"></div>
@@ -130,6 +130,7 @@
     </div>
     <div id="alerts-list" class="alerts-list"></div>
     <div id="alerts-more" class="alerts-more" hidden></div>
+    <div id="alerts-foot" class="alerts-foot" hidden></div>
   </div>
 
   <!-- Scrape alert bar — hidden by default, shown by JS when limits are hit -->
@@ -303,7 +304,12 @@
       <!-- Pinned paths — the user's chosen routes, measured live. Hidden
            until something is pinned (PINNED_PATHWAYS_PLAN.md). -->
       <div id="pw-pinned" style="display:none"></div>
-      <div id="pw-body"></div>
+      <div id="pw-body">
+        <div class="pw-notice">
+          <p class="pw-notice-title">Which tracker would you like to join?</p>
+          <p class="pw-notice-sub">Choose it above to see the routes there from the trackers you have, and how far along each one you are.</p>
+        </div>
+      </div>
       <div class="pw-disclosure" id="pw-disclosure"></div>
     </div><!-- /view-pathways -->
 
@@ -492,12 +498,13 @@
                     <div class="ver-row" id="s-ver-built-row" hidden><span class="ver-label">Built</span><code id="s-ver-built" class="ver-val">&hellip;</code></div>
                   </div>
                   <div style="display:flex;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap">
+                    <button type="button" id="s-update-open" class="btn btn-primary btn-sm" data-click="openUpdateDialog" hidden>What&rsquo;s new and how to update</button>
                     <button type="button" id="s-update-check" class="btn btn-ghost btn-sm" data-click="checkForUpdates">Check for updates</button>
                     <span id="s-update-status" style="font-size:11px;color:var(--text3)"></span>
                   </div>
                   <label class="alerts-inline" style="margin-top:10px;font-size:12px">
                     <input type="checkbox" id="s-update-auto" data-change="toggleAutoUpdate"/> Check automatically once a day
-                    <i class="set-info" role="img" title="Update checks read the latest published versions from github.com. Nothing is sent, and only when you click or enable the daily check." aria-label="Update checks read the latest published versions from github.com. Nothing is sent."></i>
+                    <i class="set-info" role="img" title="Update checks read the latest published versions, their release notes and the tracker definitions from github.com. Nothing is sent, and only when you click or enable the daily check. New definitions are only used once you say so." aria-label="Update checks read the latest published versions, their release notes and the tracker definitions from github.com. Nothing is sent. New definitions are only used once you say so."></i>
                   </label>
                 </div>
             </div>
@@ -746,7 +753,7 @@
 
             <div id="trackers-list-section">
               <div class="set-section-head trk-head">
-                <div class="set-head-text" style="flex:1;min-width:0">
+                <div class="set-head-text" style="flex:1 0 auto">
                   <h2 class="set-section-title">Configured trackers</h2>
                 </div>
                 <!-- Reload definitions used to sit below the imports, past the
@@ -1345,6 +1352,17 @@
       <button class="btn btn-ghost btn-sm" data-click="resetColPrefs">Reset to Default</button>
       <button class="btn btn-primary" data-click="closeColModal">Done</button>
     </div>
+  </div>
+</div>
+
+<!-- ════ Update dialog (components/updateDialog.ts) ════ -->
+<div class="modal-backdrop" id="update-modal">
+  <div class="modal" role="dialog" aria-modal="true" aria-labelledby="update-modal-title" tabindex="-1" style="max-width:640px">
+    <div class="modal-header">
+      <span class="modal-title" id="update-modal-title">Yata updates</span>
+      <button type="button" class="modal-close" aria-label="Close" data-click="closeUpdateDialog">&times;</button>
+    </div>
+    <div class="modal-body update-body" id="update-modal-body"></div>
   </div>
 </div>
 <script src="/static/dashboard.js"></script>

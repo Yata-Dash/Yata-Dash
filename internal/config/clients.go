@@ -37,9 +37,11 @@ func convertOldClients(s *models.Settings) bool {
 			s.TorrentClients = append(s.TorrentClients, c)
 		}
 	}
-	// Its address was filled in from the start, so that alone was no qui.
-	if old.QUIURL != "" && (old.QUIAPIKey != "" || len(old.QUIEnabledInstances) > 0) {
-		c := models.TorrentClient{ID: "qui", Kind: models.ClientQUI, URL: strings.TrimRight(strings.TrimSpace(old.QUIURL), "/"), Password: old.QUIAPIKey,
+	// This address was filled in from the start, so that alone was no qui.
+	const filledIn = "http://localhost:7476"
+	quiURL := strings.TrimRight(strings.TrimSpace(old.QUIURL), "/")
+	if quiURL != "" && (quiURL != filledIn || old.QUIAPIKey != "" || len(old.QUIEnabledInstances) > 0) {
+		c := models.TorrentClient{ID: "qui", Kind: models.ClientQUI, URL: quiURL, Password: old.QUIAPIKey,
 			Instances: old.QUIEnabledInstances, Bar: shown(old.QUIBarsVisible)}
 		if len(c.Instances) == 0 {
 			c.Instances, c.Bar = []int{1}, false // what was read when none was chosen, without a bar

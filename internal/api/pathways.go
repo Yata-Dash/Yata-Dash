@@ -30,7 +30,7 @@ func registerPathways(r chi.Router, d *Deps) {
 // decides. Pin and unpin are ordinary settings saves.
 func pathwayPinned(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if d.Paths == nil {
+		if d.Paths() == nil {
 			jsonError(w, "pathways_data_missing", http.StatusNotFound)
 			return
 		}
@@ -50,7 +50,7 @@ func pathwayPinned(d *Deps) http.HandlerFunc {
 		}
 		pathways.SortPins(out)
 		jsonOK(w, map[string]any{
-			"source": d.Paths.Source,
+			"source": d.Paths().Source,
 			"pins":   out,
 		})
 	}
@@ -62,7 +62,7 @@ func pathwayPinned(d *Deps) http.HandlerFunc {
 // list when the tracker isn't in the dataset.
 func pathwayFrom(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if d.Paths == nil {
+		if d.Paths() == nil {
 			jsonError(w, "pathways_data_missing", http.StatusNotFound)
 			return
 		}
@@ -85,7 +85,7 @@ func pathwayFrom(d *Deps) http.HandlerFunc {
 			routes = pathways.DirectRoutesFrom(pathData(d), u, owned, groupsFor, inviteReqsFor)
 			break
 		}
-		jsonOK(w, map[string]any{"source": d.Paths.Source, "routes": routes})
+		jsonOK(w, map[string]any{"source": d.Paths().Source, "routes": routes})
 	}
 }
 
@@ -113,7 +113,7 @@ func defLookups(d *Deps) (func(string) []defs.GroupDef, func(string) *defs.Invit
 	lookup := func(name string) (defs.TrackerDef, bool) {
 		m, seen := matches[name]
 		if !seen {
-			m.td, m.ok = matchDef(d.Reg, d.Paths, name)
+			m.td, m.ok = matchDef(d.Reg, d.Paths(), name)
 			matches[name] = m
 		}
 		return m.td, m.ok
@@ -164,7 +164,7 @@ func pathwayReadiness(d *Deps) (mine, ready map[string]bool) {
 // dropdown), plus the dataset attribution for the disclosure banner.
 func pathwayTargets(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if d.Paths == nil {
+		if d.Paths() == nil {
 			jsonError(w, "pathways_data_missing", http.StatusNotFound)
 			return
 		}
@@ -173,10 +173,10 @@ func pathwayTargets(d *Deps) http.HandlerFunc {
 		out := make([]targetEntry, 0, len(paths.Names()))
 		for _, name := range paths.Names() {
 			e := targetEntry{
-				Name: name, Abbr: d.Paths.Abbr[name], IsMine: mine[name],
+				Name: name, Abbr: d.Paths().Abbr[name], IsMine: mine[name],
 				ReqsMet: ready[name] && !mine[name],
 			}
-			if td, ok := matchDef(d.Reg, d.Paths, name); ok {
+			if td, ok := matchDef(d.Reg, d.Paths(), name); ok {
 				e.DefKey = td.Key
 			}
 			for _, rt := range paths.To(name) {
@@ -188,7 +188,7 @@ func pathwayTargets(d *Deps) http.HandlerFunc {
 		}
 		sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 		jsonOK(w, map[string]any{
-			"source":  d.Paths.Source,
+			"source":  d.Paths().Source,
 			"targets": out,
 		})
 	}
@@ -199,7 +199,7 @@ func pathwayTargets(d *Deps) http.HandlerFunc {
 // first hop.
 func pathwayPaths(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		if d.Paths == nil {
+		if d.Paths() == nil {
 			jsonError(w, "pathways_data_missing", http.StatusNotFound)
 			return
 		}
@@ -232,16 +232,16 @@ func matchDef(reg *defs.Registry, p *pathways.Data, name string) (defs.TrackerDe
 func pathData(d *Deps) *pathways.Data {
 	gone := optedOutNames(d)
 	if len(gone) == 0 {
-		return d.Paths
+		return d.Paths()
 	}
-	return d.Paths.Without(gone)
+	return d.Paths().Without(gone)
 }
 
 // optedOutNames is the dataset's names for the trackers that have opted out,
 // found by the opt-out's own name and address and by what the user's is called.
 func optedOutNames(d *Deps) []string {
 	entries := d.Reg.OptOuts()
-	if len(entries) == 0 || d.Paths == nil {
+	if len(entries) == 0 || d.Paths() == nil {
 		return nil
 	}
 	var gone []models.Tracker
@@ -253,7 +253,7 @@ func optedOutNames(d *Deps) []string {
 			gone = append(gone, t)
 		}
 	}
-	index := pathwayNameIndex(d.Paths)
+	index := pathwayNameIndex(d.Paths())
 	var out []string
 	for _, t := range gone {
 		if name := pathwayNameFor(d, t, index); name != "" {
@@ -283,7 +283,7 @@ func pathwayNameIndex(p *pathways.Data) map[string]string {
 // down is never included: nobody can be invited from it.
 func mapUserTrackers(d *Deps) []pathways.UserTracker {
 	var out []pathways.UserTracker
-	nameIndex := pathwayNameIndex(d.Paths)
+	nameIndex := pathwayNameIndex(d.Paths())
 	includeDisabled := d.Cfg.Settings().PathwaysIncludeDisabled
 
 	for _, t := range shownTrackers(d) {

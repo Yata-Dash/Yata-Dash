@@ -166,6 +166,22 @@ test("a tracker's own text is shown, not run", () => {
   assert.match($('#card-alpha').textContent!, /<img src=x>/);
 });
 
+// The cards flow in columns, so a message without this class is split over them.
+test('a message in place of the cards spans the whole grid', () => {
+  const said = () => $('#tracker-grid > .grid-empty:only-child').textContent!;
+  drawGrid([]);
+  assert.match(said(), /Welcome to Yata/);
+  drawGrid([tracker('off', { enabled: false })]);
+  assert.match(said(), /All trackers are disabled/);
+  drawGrid([tracker('alpha')]);
+  const box = $<HTMLInputElement>('[data-hide="alpha"]');
+  box.checked = false;
+  box.dispatchEvent(new Event('change', { bubbles: true }));
+  drawGrid([tracker('alpha')]);
+  assert.match(said(), /Every tracker is hidden/);
+  $('#grid-filter-all').click();
+});
+
 // ── History ─────────────────────────────────────────────────────────────────
 
 test('History asks for what is selected, and None beats an answer still on its way', async () => {
@@ -175,6 +191,8 @@ test('History asks for what is selected, and None beats an answer still on its w
   const lit = () => [...doc.querySelectorAll<HTMLElement>('#hist-trackers .active')].map(e => e.dataset.id);
 
   $('#view-history').style.display = '';
+  history.renderHistory([]);
+  assert.match($('#hist-chart').textContent!, /starts the day you add a tracker/);
   history.renderHistory([tracker('alpha'), tracker('beta'), tracker('off', { enabled: false })]);
   assert.deepEqual(asked(), ['alpha,beta']);
   $('#hist-sel-none').click();

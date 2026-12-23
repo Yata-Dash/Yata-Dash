@@ -288,6 +288,12 @@ func (d *DB) migrate() error {
 			source     TEXT NOT NULL DEFAULT '',  -- test | refresh
 			PRIMARY KEY (tracker_id, channel)
 		)`,
+		// 'version' is the Yata version that last ran on this database (see
+		// LastVersion).
+		`CREATE TABLE IF NOT EXISTS app_info (
+			key   TEXT PRIMARY KEY,
+			value TEXT NOT NULL
+		)`,
 	}
 	for _, s := range stmts {
 		if _, err := d.sql.Exec(s); err != nil {

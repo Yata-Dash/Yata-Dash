@@ -191,6 +191,10 @@ func clientProblem(code string) (text string, refused bool) {
 		return "Its Web UI answers, but the daemon behind it doesn\u2019t. Is deluged running?", false
 	case "daemon_not_chosen":
 		return "Its Web UI isn\u2019t connected to a daemon. Choose one in its Connection Manager.", true
+	case "address_refused":
+		return "It refuses the address Yata uses. Add that to \u201cServer domains\u201d in its Web UI options.", true
+	case "proxy_login":
+		return "Something in front of it, such as a reverse proxy, asks for a login of its own.", true
 	case "login_refused", "login_blocked", "login_needed", "key_refused", "http_401", "http_403":
 		return "It turns Yata\u2019s login down. Connect it again in Settings → Integrations.", true
 	}

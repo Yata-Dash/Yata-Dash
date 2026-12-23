@@ -288,12 +288,50 @@ the environment.
 - **Docker:** `docker compose pull && docker compose up -d`. `main` is always
   the newest release. To stay on one instead, put its name in place of `main`
   in the image line (`yata-dash:Beta-YYYYMMDD`, for releases after
-  Beta-20261210). Back up `./data` before going back to an older one.
-- **Binary:** download the new zip, stop Yata, replace the unpacked folder
-  (keeping your `config.json` and `yata.db`), start it again.
+  Beta-20261210).
+- **Release zip:** download the new one and unzip it. Stop Yata, delete the
+  `defs` folder in your Yata folder (keep a copy of any definition you
+  changed), copy everything from the unzipped folder over your Yata folder, and
+  start it again. Your `config.json`, `yata.db`, own themes and
+  `static/fontawesome/` aren't in the zip, so they stay.
+- **From source:** stop Yata, `git pull`, build it again, start it.
 
 Yata can check for new versions for you: Settings → General → *Check for
 updates*, with an optional daily check (off by default — it contacts GitHub,
-and Yata contacts nothing you haven't asked it to). A new version also shows
-up as an alert with a link to the release. Tracker definitions and the
-pathways dataset have their own versions on the same screen.
+and Yata contacts nothing you haven't asked it to). When there is a newer
+version, a button there and an alert show what's new and the steps for your
+install.
+
+### Definitions without a new Yata
+
+Tracker definitions, pathways data and opt-outs can be newer than your Yata.
+The same check finds them, and shows what would change. *Update definitions*
+then uses them at once, in Docker too.
+
+- They are kept in one file, `definitions-v1.json`, beside `yata.db`. Your
+  `defs` folder isn't changed. The file is signed, and Yata uses no other.
+- A definition you edited or added yourself stays as it is.
+- One that needs a newer Yata waits until you have it.
+- To go back to the definitions your Yata came with, delete the file and
+  restart Yata.
+- A tracker whose site had moved keeps its new address, which the older
+  definitions don't know. Put the old one back in *Settings → Trackers*, with
+  its key or cookie.
+
+### Going back
+
+The first start of a newer version copies `config.json` and `yata.db` to
+`backups/before-<version>/`, beside your `config.json` (Docker:
+`data/backups/`), before it changes either. Only the copy from the latest
+update is kept. To go back to the version you had:
+
+1. Stop Yata, and put the older version back.
+2. Delete `yata.db`, and `yata.db-wal` and `yata.db-shm` if they are there.
+3. Copy the two files from `before-<version>` to where yours were.
+4. Start Yata.
+
+New definitions you took stay in use. To undo those too, see
+[above](#definitions-without-a-new-yata).
+
+Everything since the update is lost. A password, API token or tracker key you
+changed since then is the old one again, so change it again.

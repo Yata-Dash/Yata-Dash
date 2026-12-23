@@ -207,7 +207,12 @@
     "stat_card_classes": {
       "label": "profile-stats__label",
       "value": "profile-stats__value"
-    }
+    },
+
+    // CSS classes of page sections Yata should not read: panels that repeat
+    // a stat's label beside another value, such as a rank helper showing
+    // "Average seedtime 85 days / 90 days". Adds to the type's list.
+    "ignore_classes": ["rank-progress"]
   },
 
   // [OPTIONAL — REQUIRED for type "custom"] Describes a non-standard API

@@ -296,6 +296,9 @@ export const fetchSettings = () => call<AppSettings>('/api/settings');
 // ── Update check (versions.json on the repo; contacts GitHub only on demand) ──
 export const fetchUpdateStatus = () => call<UpdateStatus>('/api/updates');
 export const runUpdateCheck = () => call<UpdateStatus>('/api/updates/check', { method: 'POST' });
+/** Use the definitions the last check found: the ones published then, whose changes were shown. */
+export const updateDefinitions = (published: number) =>
+  call<UpdateStatus>('/api/updates/definitions', { method: 'POST', body: JSON.stringify({ published }) });
 
 /** PATCH /api/settings changes only the fields sent and returns the full,
  *  masked settings. Send just what this action changed: a whole object built
@@ -311,8 +314,9 @@ export const fetchDefs = () => call<DefsPayload>('/api/defs');
 export const reloadDefs = () =>
   call<DefsReloadResult>('/api/defs/reload', { method: 'POST' });
 
+/** Pages wait for it to be drawn whole, but not for ever. */
 export const fetchTrackerGroups = () =>
-  call<TrackerGroupMap>('/api/tracker-groups');
+  call<TrackerGroupMap>('/api/tracker-groups', { timeoutMs: POLL_TIMEOUT_MS });
 
 // ── In-app alerts ─────────────────────────────────────────────────────────
 
@@ -336,6 +340,10 @@ export const markAlertsRead = (ids?: number[]) =>
 
 export const deleteAlert = (id: number) =>
   call<{ unread: number }>(`/api/alerts/${id}`, { method: 'DELETE' });
+
+/** Delete every alert that q and tracker list, but none newer than newest. */
+export const clearAlerts = (q: { q: string; tracker: string; newest: number }) =>
+  call<{ unread: number }>(`/api/alerts?${new URLSearchParams({ ...q, newest: String(q.newest) })}`, { method: 'DELETE' });
 
 // ── Pathways ──────────────────────────────────────────────────────────────
 

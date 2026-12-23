@@ -485,7 +485,7 @@ func evaluateTrackerTargets(d *Deps, t models.Tracker, merged models.MergedStats
 // rates and cyc feed refreshCycle.pinUsers.
 func evaluateTrackerPins(d *Deps, t models.Tracker, merged models.MergedStats, rates map[string]float64, trends notify.TrendContext, cyc *refreshCycle) {
 	pins := d.Cfg.Settings().PathwayPins
-	if len(pins) == 0 || d.Paths == nil {
+	if len(pins) == 0 || d.Paths() == nil {
 		// An empty pass, so the engine forgets every chain: a pin removed and
 		// later re-pinned must prime afresh, not inherit a state from before.
 		d.Alerts.EvaluatePins(labelled(d, t), merged, nil, trends)
@@ -776,17 +776,7 @@ func tryScrapeFallback(d *Deps, t models.Tracker) {
 		}
 		return
 	}
-	spec := scrape.Spec{
-		ExtraLabels:     rs.Labels,
-		ProfilePath:     rs.ProfilePath,
-		EventTitleClass: rs.EventTitleClass,
-		StatCardClasses: rs.StatCardClasses,
-		PresenceFlags:   rs.PresenceFlags,
-		Identify:        rs.Identify,
-		Gazelle:         d.Reg.TypeKeyFor(t.URL, t.Type) == gazelleANTNEBType,
-		KnownUserID:     mergedString(d, t.ID, "user_id"),
-	}
-	result, serr := scrape.Profile(t, spec)
+	result, serr := scrape.Profile(t, scrapeSpec(d, t, rs))
 	recordScrapeAttempt(d, t, serr, len(result))
 	if serr != nil || len(result) == 0 {
 		return

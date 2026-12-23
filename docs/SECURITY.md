@@ -44,7 +44,7 @@ that file is the same as being logged in.
 | File | Safe to share? |
 |---|---|
 | `config.json` / *Export config* | **No.** The export is the file byte for byte, credentials included. Exporting asks for your password (and 2FA code) so a borrowed session can't take it. |
-| Automatic backups (`backups/`) | **No** — same content as `config.json`. |
+| Automatic backups (`backups/`) | **No** — same content as `config.json`, and the database too in the copy made before an update. |
 | `yata.db` | **No.** Contains live login sessions. |
 | `yata.log` | **Yes.** Credentials are stripped before anything is written: URL query strings, the user part of a URL, and API response bodies. A failed API response is logged as its *shape* — field names and types — never the values, because a tracker's user endpoint carries your email and IRC key. The one piece of response text kept is the tracker's own error message ("Unauthenticated."). Skim it before posting all the same. |
 | *Export alerts* (`yata-alerts.json`) | **Yes.** Webhook URLs, tokens and chat IDs are blanked. |
@@ -90,6 +90,7 @@ and never runs it or renders it as HTML. Worst case is wrong numbers.
 | Owner-only file permissions, re-applied at startup | `internal/fsperm` |
 | Credentials stripped from every log line | `internal/redact` |
 | Outbound requests limited to `http(s)`, checked at connect time, redirects re-checked | `internal/netguard` |
+| Definition updates used only if signed by Yata's key, and only once you click; one that sends a key to a new address says so first | `internal/defbundle`, `internal/api/defupdates.go` |
 | Saved credentials only ever sent to the site they were saved for, or to the new address its definition gives when it moves | `internal/api/{trackers,clients,prowlarr,jackett}.go` |
 | Cross-site requests blocked | `internal/api/security.go` |
 | Hostname check against DNS rebinding | `internal/api/hostguard.go` |

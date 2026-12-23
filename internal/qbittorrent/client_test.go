@@ -203,6 +203,113 @@ func TestWithoutALogin(t *testing.T) {
 	}
 }
 
+// An address missing from "Server domains" is refused before the login is looked
+// at. That is no wrong login: once it is added there, Yata gets in by itself.
+func TestARefusedAddressIsNoWrongLogin(t *testing.T) {
+	for _, version := range []string{"v5.1.4", "v5.3.1"} {
+		s := qbittest.New(t)
+		s.Version = version
+		refuse := func(w http.ResponseWriter, _ *http.Request) bool {
+			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+			return true
+		}
+		s.Reply = refuse
+		c := New(tc.Config{URL: s.URL, Username: s.User, Password: s.Pass})
+		if _, err := c.Version(); !errors.Is(err, ErrAddress) {
+			t.Errorf("%s: err = %v, want ErrAddress", version, err)
+		}
+		s.Set(func(s *qbittest.Server) { s.Reply = nil })
+		if _, err := c.Version(); err != nil {
+			t.Errorf("%s, address added: %v", version, err)
+		}
+		s.Set(func(s *qbittest.Server) { s.Reply = refuse }) // with a session
+		if _, err := c.Version(); !errors.Is(err, ErrAddress) {
+			t.Errorf("%s, signed in: err = %v, want ErrAddress", version, err)
+		}
+	}
+}
+
+// With an API key a refused address looks the same, and a key it doesn't know
+// doesn't: 403 up to 5.3, and a 401 that asks for one after it.
+func TestARefusedAddressIsNoWrongKey(t *testing.T) {
+	s := qbittest.New(t)
+	s.Version, s.Key = "v5.3.1", testKey
+	c := New(tc.Config{URL: s.URL, Password: testKey})
+	for challenge, want := range map[string]error{"": ErrAddress, `Bearer realm="qBittorrent", error="invalid_token"`: ErrKey, `Basic realm="proxy"`: ErrProxyLogin} {
+		s.Set(func(s *qbittest.Server) { s.Reply = unauthorized(challenge) })
+		if _, err := c.Version(); !errors.Is(err, want) {
+			t.Errorf("challenge %q: err = %v, want %v", challenge, err, want)
+		}
+	}
+}
+
+// When nothing says whether a 401 was about the login or the address, the
+// password isn't sent again until something does.
+func TestAnUnclearRefusalIsAskedAboutAgain(t *testing.T) {
+	unclear := map[string]func(http.ResponseWriter){
+		"a lost connection": func(http.ResponseWriter) { panic(http.ErrAbortHandler) },
+		"a proxy's 502":     func(w http.ResponseWriter) { http.Error(w, "", http.StatusBadGateway) },
+		"a proxy's 401":     func(w http.ResponseWriter) { unauthorized(`Basic realm="proxy"`)(w, nil) },
+		"a bare 401":        func(w http.ResponseWriter) { unauthorized("")(w, nil) },
+	}
+	for name, answer := range unclear {
+		for _, wrong := range []bool{false, true} {
+			s := qbittest.New(t)
+			s.Version = "v5.3.1"
+			s.Reply = func(w http.ResponseWriter, r *http.Request) bool {
+				if r.URL.Path == "/api/v2/auth/login" {
+					return unauthorized("")(w, r)
+				}
+				answer(w)
+				return true
+			}
+			conf := tc.Config{URL: s.URL, Username: s.User, Password: s.Pass}
+			if wrong {
+				conf.Password = "wrong"
+			}
+			c := New(conf)
+			logins := func() (n int) {
+				for _, r := range s.Requests() {
+					if r == "POST auth/login" {
+						n++
+					}
+				}
+				return n
+			}
+			for range 5 {
+				if _, err := c.Version(); err == nil || errors.Is(err, tc.ErrLogin) {
+					t.Errorf("%s: err = %v, want what stands in the way", name, err)
+				}
+			}
+			if n := logins(); n != 1 {
+				t.Errorf("%s: the password was sent %d times, want 1", name, n)
+			}
+
+			s.Set(func(s *qbittest.Server) { s.Reply = nil })
+			for range 5 {
+				if _, err := c.Version(); wrong != errors.Is(err, tc.ErrLogin) || !wrong && err != nil {
+					t.Errorf("%s gone, wrong password %v: err = %v", name, wrong, err)
+				}
+			}
+			if n := logins(); n != 2 {
+				t.Errorf("%s gone: the password was sent %d times in all, want 2", name, n)
+			}
+		}
+	}
+}
+
+// unauthorized answers everything with 401, asking for a login when challenge
+// is set.
+func unauthorized(challenge string) func(http.ResponseWriter, *http.Request) bool {
+	return func(w http.ResponseWriter, _ *http.Request) bool {
+		if challenge != "" {
+			w.Header().Set("WWW-Authenticate", challenge)
+		}
+		http.Error(w, "Unauthorized", http.StatusUnauthorized)
+		return true
+	}
+}
+
 func TestWhatIsWrongWithAnAddress(t *testing.T) {
 	page := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "<html>Sign in</html>") }))
 	defer page.Close()

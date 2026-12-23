@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -38,6 +39,8 @@ type Spec struct {
 	EventTitleClass string
 	// StatCardClasses enables the label/value class-pair strategy.
 	StatCardClasses *defs.StatCardClasses
+	// IgnoreClasses are CSS classes of page sections to leave out.
+	IgnoreClasses []string
 	// Gazelle enables the id-keyed <li> extraction Gazelle profile pages use
 	// for their stat list. Keyed off the tracker's TYPE, not its api.kind:
 	// several families now share the "custom" fetcher, so the kind no longer
@@ -210,6 +213,7 @@ func mergedLabels(extra map[string]string) map[string]string {
 // feed saved reference pages (reference/ folder) — never by live code paths
 // against the reference files.
 func ExtractFromHTML(rawHTML string, spec Spec) map[string]string {
+	rawHTML = withoutClasses(rawHTML, spec.IgnoreClasses)
 	labels := mergedLabels(spec.ExtraLabels)
 	result := extractStats(rawHTML, labels, spec.EventTitleClass)
 	if scc := spec.StatCardClasses; scc != nil {
@@ -224,6 +228,41 @@ func ExtractFromHTML(rawHTML string, spec Spec) map[string]string {
 	}
 	extractPresenceFlags(rawHTML, spec.PresenceFlags, result)
 	return result
+}
+
+// withoutClasses returns the page without the elements that carry one of the
+// classes, or the page unchanged when there is nothing to leave out.
+func withoutClasses(rawHTML string, classes []string) string {
+	if len(classes) == 0 {
+		return rawHTML
+	}
+	doc, err := html.Parse(strings.NewReader(rawHTML))
+	if err != nil {
+		return rawHTML
+	}
+	var ignored []*html.Node
+	walkNodes(doc, func(n *html.Node) {
+		if n.Type != html.ElementNode {
+			return
+		}
+		for _, c := range strings.Fields(attr(n, "class")) {
+			if slices.Contains(classes, c) {
+				ignored = append(ignored, n)
+				return
+			}
+		}
+	})
+	if len(ignored) == 0 {
+		return rawHTML
+	}
+	for _, n := range ignored {
+		n.Parent.RemoveChild(n)
+	}
+	var b strings.Builder
+	if err := html.Render(&b, doc); err != nil {
+		return rawHTML
+	}
+	return b.String()
 }
 
 // extractPresenceFlags detects boolean page states by element presence: for

@@ -15,7 +15,7 @@ import (
 func TestShutDownTrackerCountsAsDisabled(t *testing.T) {
 	d := testDeps(t)
 	url := retiredSite(t, d)
-	d.Paths = fixturePathwaysData(t)
+	d.SetPaths(fixturePathwaysData(t))
 	setIncludeDisabled(t, d, true)
 	for _, tr := range []models.Tracker{
 		{ID: "gone", Name: "Quiet Harbor", URL: url, Type: "unit3d", Enabled: true},
