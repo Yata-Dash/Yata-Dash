@@ -17,6 +17,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 - **"Yata … is available" is marked read once you have updated**, and an update notice you clear no longer comes back the next day.
 - **DarkPeers: Average Seed Time is read from your statistics again**, not from the new rank helper on the profile page ("85 days / 90 days").
+- **A qBittorrent that refuses Yata's address says so**, instead of blaming the password, and Yata gets in by itself once the address is in its "Server domains". Thanks @fHori
 - **First steps in a new Yata**: the welcome is centred instead of split over columns, History and Pathways say what to do while they are empty, turning on login protection takes away the banner that says it is off, and on a phone the Add Tracker buttons, empty tables and the open Settings tab fit the screen.
 - **Reload definitions also re-reads the pathways data**, which needed a restart before.
 - **Refreshing the browser on a tracker's page no longer loses its rank colours, target rank and Progression coach**, and refreshing on its form no longer hides *Aiming for*.

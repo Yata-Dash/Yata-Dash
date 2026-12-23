@@ -24,6 +24,9 @@ const (
 	ErrKey tc.Error = "key_refused"
 	// ErrLoginNeeded: it wants a username and password, and one is missing.
 	ErrLoginNeeded tc.Error = "login_needed"
+	// ErrAddress: it refuses the address Yata uses, which isn't among its
+	// "Server domains".
+	ErrAddress tc.Error = "address_refused"
 	// ErrNotQBittorrent: something else answers at that address.
 	ErrNotQBittorrent tc.Error = "not_qbittorrent"
 )
@@ -133,7 +136,13 @@ func (c *Client) signIn(stale int) (int, error) {
 	})
 	switch {
 	case errors.Is(err, tc.StatusError(http.StatusUnauthorized)):
+		// From 5.2 this is a wrong login, and in any version a refused address.
+		// Without a login, only the address is answered with 401.
 		err = tc.ErrLogin
+		probe := c.request(http.MethodGet, "app/version", nil, tc.QuickTimeout, func(io.Reader) error { return nil })
+		if errors.Is(probe, ErrAddress) {
+			err = ErrAddress
+		}
 	case errors.Is(err, tc.StatusError(http.StatusForbidden)):
 		err = ErrBlocked
 	}
@@ -169,8 +178,11 @@ func (c *Client) request(method, path string, form url.Values, timeout time.Dura
 		req.Header.Set("Authorization", "Bearer "+c.conf.Password)
 	}
 	err = tc.Do(c.http, req, read)
-	if errors.Is(err, tc.StatusError(http.StatusNotFound)) {
+	switch {
+	case errors.Is(err, tc.StatusError(http.StatusNotFound)):
 		return ErrNotQBittorrent
+	case errors.Is(err, tc.StatusError(http.StatusUnauthorized)) && path != "auth/login" && !c.usesKey():
+		return ErrAddress // a key it doesn't know gets the same answer
 	}
 	return err
 }
