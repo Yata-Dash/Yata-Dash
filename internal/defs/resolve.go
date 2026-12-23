@@ -34,6 +34,7 @@ type ResolvedScrape struct {
 	Labels          map[string]string
 	EventTitleClass string
 	StatCardClasses *StatCardClasses
+	IgnoreClasses   []string
 	PresenceFlags   map[string]PresenceFlag
 	// Identify is how Yata identifies itself to this tracker ("ua" default,
 	// "header", or "none") — applies to API and scrape traffic alike.
@@ -93,8 +94,8 @@ func (r *Registry) ResolveScrape(trackerURL, typeKey string) ResolvedScrape {
 
 // applySpec merges one ScrapeSpec layer into the resolution.
 // Booleans OR (a layer can disable, never re-enable); strings override when
-// set; labels merge with later layers winning; intervals take MAX; daily
-// caps take MIN of non-zero values.
+// set; labels merge with later layers winning; ignored classes add up;
+// intervals take MAX; daily caps take MIN of non-zero values.
 func applySpec(out *ResolvedScrape, s ScrapeSpec) {
 	if s.SkipHTMLScrape {
 		out.SkipHTMLScrape = true
@@ -114,6 +115,7 @@ func applySpec(out *ResolvedScrape, s ScrapeSpec) {
 	if s.StatCardClasses != nil {
 		out.StatCardClasses = s.StatCardClasses
 	}
+	out.IgnoreClasses = append(out.IgnoreClasses, s.IgnoreClasses...)
 	if s.Identify != "" {
 		out.Identify = s.Identify
 	}

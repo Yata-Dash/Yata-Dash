@@ -776,17 +776,7 @@ func tryScrapeFallback(d *Deps, t models.Tracker) {
 		}
 		return
 	}
-	spec := scrape.Spec{
-		ExtraLabels:     rs.Labels,
-		ProfilePath:     rs.ProfilePath,
-		EventTitleClass: rs.EventTitleClass,
-		StatCardClasses: rs.StatCardClasses,
-		PresenceFlags:   rs.PresenceFlags,
-		Identify:        rs.Identify,
-		Gazelle:         d.Reg.TypeKeyFor(t.URL, t.Type) == gazelleANTNEBType,
-		KnownUserID:     mergedString(d, t.ID, "user_id"),
-	}
-	result, serr := scrape.Profile(t, spec)
+	result, serr := scrape.Profile(t, scrapeSpec(d, t, rs))
 	recordScrapeAttempt(d, t, serr, len(result))
 	if serr != nil || len(result) == 0 {
 		return
