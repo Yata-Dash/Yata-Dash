@@ -4,6 +4,12 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 `Beta-YYYYMMDD[letter]`.
 
 
+## [Unreleased]
+
+### Fixed
+
+- **DarkPeers: Average Seed Time is read from your statistics again**, not from the new rank helper on the profile page ("85 days / 90 days").
+
 ## [Beta-20261223]
 
 ### Added

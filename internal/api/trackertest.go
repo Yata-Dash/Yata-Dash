@@ -512,17 +512,7 @@ func testScrape(d *Deps, t models.Tracker, persist bool) CheckResult {
 		return policyCheck(pol)
 	}
 
-	spec := scrape.Spec{
-		ExtraLabels:     rs.Labels,
-		ProfilePath:     rs.ProfilePath,
-		EventTitleClass: rs.EventTitleClass,
-		StatCardClasses: rs.StatCardClasses,
-		PresenceFlags:   rs.PresenceFlags,
-		Identify:        rs.Identify,
-		Gazelle:         d.Reg.TypeKeyFor(t.URL, t.Type) == gazelleANTNEBType,
-		KnownUserID:     mergedString(d, t.ID, "user_id"),
-	}
-	result, serr := scrape.Profile(t, spec)
+	result, serr := scrape.Profile(t, scrapeSpec(d, t, rs))
 	recordScrapeAttempt(d, t, serr, len(result))
 	if serr != nil {
 		return CheckResult{Status: "fail", Detail: serr.Kind}

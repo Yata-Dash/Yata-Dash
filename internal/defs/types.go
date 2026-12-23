@@ -177,6 +177,11 @@ type ScrapeSpec struct {
 	// trackers with non-standard stat card layouts.
 	StatCardClasses *StatCardClasses `json:"stat_card_classes,omitempty"`
 
+	// IgnoreClasses are CSS classes of page sections that are not read, for a
+	// panel that repeats the stats' labels beside other values ("Average
+	// seedtime 85 days / 90 days"). Tracker entries add to the type's.
+	IgnoreClasses []string `json:"ignore_classes,omitempty"`
+
 	// PresenceFlags detect boolean page states by element presence, keyed by
 	// canonical field name (e.g. "unread_mail"). The site header ships inside
 	// the profile HTML we already fetch, so these cost zero extra requests.
