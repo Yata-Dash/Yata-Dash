@@ -18,7 +18,7 @@ func pathDeps(t *testing.T) *Deps {
 	if err != nil {
 		t.Fatalf("load pathways: %v", err)
 	}
-	d.Paths = p
+	d.SetPaths(p)
 	return d
 }
 
@@ -38,9 +38,9 @@ func setIncludeDisabled(t *testing.T, d *Deps, on bool) {
 func TestPathwayNameForFallbacks(t *testing.T) {
 	d := pathDeps(t)
 	nameIndex := map[string]string{}
-	for _, n := range d.Paths.Names() {
+	for _, n := range d.Paths().Names() {
 		nameIndex[lowerTrim(n)] = n
-		if a := d.Paths.Abbr[n]; a != "" {
+		if a := d.Paths().Abbr[n]; a != "" {
 			nameIndex[lowerTrim(a)] = n
 		}
 	}

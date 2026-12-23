@@ -50,9 +50,11 @@ func optOutDeps(t *testing.T, optOuts string) *Deps {
 		t.Fatal(err)
 	}
 	d.Fetch = fetch.NewClient(d.Reg, "")
-	if d.Paths, err = pathways.Load(filepath.Join(dir, "routes.json")); err != nil {
+	paths, err := pathways.Load(filepath.Join(dir, "routes.json"))
+	if err != nil {
 		t.Fatal(err)
 	}
+	d.SetPaths(paths)
 	s := d.Cfg.Settings()
 	s.PathwaysIncludeDisabled = true
 	s.PathwayPins = []models.PathwayPin{{Hops: []string{"QuietHarbor", "TargetX"}}, {Hops: []string{"OnSite", "TargetX"}}}

@@ -121,12 +121,12 @@ func localVersions(d *Deps) VersionsManifest {
 			m.Defs = tt.LastUpdated
 		}
 	}
-	if d.Paths != nil {
+	if d.Paths() != nil {
 		// The pathways "version" is the upstream DATA date, not when we fetched
 		// it. Fall back to fetched for pre-`updated` snapshots.
-		m.Pathways = d.Paths.Source.Updated
+		m.Pathways = d.Paths().Source.Updated
 		if m.Pathways == "" {
-			m.Pathways = d.Paths.Source.Fetched
+			m.Pathways = d.Paths().Source.Fetched
 		}
 	}
 	return m

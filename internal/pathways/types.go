@@ -9,6 +9,7 @@ package pathways
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"slices"
 )
@@ -60,12 +61,19 @@ type Data struct {
 	reqs map[string][]Req
 }
 
-// Load reads and indexes a routes.json file. A missing file is not an error
-// for the caller to treat as fatal — the feature simply stays hidden.
+// Load reads and indexes a routes.json file.
 func Load(path string) (*Data, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err
+	}
+	return Parse(raw)
+}
+
+// Parse indexes the contents of a routes.json file.
+func Parse(raw []byte) (*Data, error) {
+	if len(raw) == 0 {
+		return nil, errors.New("pathways/routes.json is missing or empty")
 	}
 	var d Data
 	if err := json.Unmarshal(raw, &d); err != nil {

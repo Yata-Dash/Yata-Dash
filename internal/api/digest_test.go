@@ -260,7 +260,7 @@ func fixturePathwaysData(t *testing.T) *pathways.Data {
 // not listed) and the snapshot round-trip through UpdateDigestState.
 func TestBuildDigestNewlyMetPathwaysAndSnapshot(t *testing.T) {
 	d := testDeps(t)
-	d.Paths = fixturePathwaysData(t)
+	d.SetPaths(fixturePathwaysData(t))
 
 	owner := models.Tracker{ID: "own1", Name: "Owner", URL: "https://quietharbor.invalid", Enabled: true}
 	if err := d.Cfg.AddTracker(owner); err != nil {

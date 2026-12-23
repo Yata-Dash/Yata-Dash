@@ -64,7 +64,8 @@ func BenchmarkDefLookupsPerRoute(b *testing.B) {
 	if err != nil {
 		b.Fatal(err)
 	}
-	d := &Deps{Cfg: cfg, DB: db, Reg: reg, Paths: paths}
+	d := &Deps{Cfg: cfg, DB: db, Reg: reg}
+	d.SetPaths(paths)
 	if err := cfg.AddTracker(peergardenTracker); err != nil {
 		b.Fatal(err)
 	}

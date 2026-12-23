@@ -37,7 +37,6 @@ import (
 	"github.com/Yata-Dash/Yata-Dash/internal/fetch"
 	"github.com/Yata-Dash/Yata-Dash/internal/logging"
 	"github.com/Yata-Dash/Yata-Dash/internal/notify"
-	"github.com/Yata-Dash/Yata-Dash/internal/pathways"
 	"github.com/Yata-Dash/Yata-Dash/internal/safetycopy"
 	"github.com/Yata-Dash/Yata-Dash/internal/stats"
 	"github.com/Yata-Dash/Yata-Dash/internal/store"
@@ -227,13 +226,7 @@ func main() {
 	}
 
 	// Pathways data is optional — the feature hides itself when absent.
-	if pd, err := pathways.Load(filepath.Join(*defsDir, "pathways", "routes.json")); err == nil {
-		deps.Paths = pd
-		log.Printf("pathways: %d routes loaded (source: %s, fetched %s)",
-			len(pd.Routes), pd.Source.Name, pd.Source.Fetched)
-	} else {
-		log.Printf("pathways: no route data (%v) — view disabled", err)
-	}
+	api.LoadPathways(deps)
 
 	// Housekeeping: fine-grained history (sparklines) kept 14 days; daily
 	// rollups (long-range growth charts + trend rates) kept per the
