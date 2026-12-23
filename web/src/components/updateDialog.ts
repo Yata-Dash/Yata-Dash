@@ -53,13 +53,14 @@ function whatsNew(s: UpdateStatus): string {
 }
 
 /** What newer definitions change here, and the button. */
-export function definitionChanges(c: DefinitionChanges): string {
+function definitionChanges(c: DefinitionChanges, published = 0): string {
   const item = (label: string, names: string[] = []) => names.length ? `<li><strong>${label}:</strong> ${esc(names.join(', '))}</li>` : '';
   const trackers = (change: string) => (c.trackers ?? []).filter(t => t.change === change).map(t => t.name);
   const moved = (c.trackers ?? []).filter(t => t.address)
     .map(t => `<p class="update-warn">From now on, your key for ${esc(t.name)} is sent to <code>${esc(t.address)}</code>.</p>`).join('');
   const kept = c.kept?.length ? `<p>You have your own version of ${esc(c.kept.join(', '))}, so that stays as it is.</p>` : '';
   const held = c.held?.length ? `<p>These need a newer Yata, so they stay as they are: ${esc(c.held.join(', '))}.</p>` : '';
+  const needed = c.needed?.length ? `<p>One of your own definitions only works with these as they are, so they stay: ${esc(c.needed.join(', '))}.</p>` : '';
   return `<ul>
     ${item('New', trackers('added'))}
     ${item('Changed', trackers('changed'))}
@@ -69,15 +70,15 @@ export function definitionChanges(c: DefinitionChanges): string {
     ${item('Platforms changed', c.types)}
     ${c.pathways ? '<li>Newer invite pathways</li>' : ''}
   </ul>
-  ${moved}${kept}${held}
-  <div><button type="button" class="btn btn-primary btn-sm" data-click="updateDefinitions">Update definitions</button></div>`;
+  ${moved}${kept}${held}${needed}
+  <div><button type="button" class="btn btn-primary btn-sm" data-click="updateDefinitions" data-published="${published}">Update definitions</button></div>`;
 }
 
 function render(s: UpdateStatus | null): void {
   const title = document.getElementById('update-modal-title');
   const body = document.getElementById('update-modal-body');
   if (!title || !body) return;
-  const newer = s?.definitions?.update_available ? definitionChanges(s.definitions.changes) : '';
+  const newer = s?.definitions?.update_available ? definitionChanges(s.definitions.changes, s.definitions.published) : '';
   if (s?.app.update_available) {
     title.textContent = `Yata ${s.app.latest} is available`;
     body.innerHTML = `
@@ -130,11 +131,18 @@ export function whenDefinitionsUpdate(fn: (s: UpdateStatus) => void): void { onD
 async function updateDefinitions(btn: HTMLButtonElement): Promise<void> {
   btn.disabled = true;
   btn.textContent = 'Updating…';
-  const { ok, data } = await api.updateDefinitions();
+  const { ok, data } = await api.updateDefinitions(Number(btn.dataset['published']));
   if (!ok) {
     btn.disabled = false;
     btn.textContent = 'Update definitions';
     const why = (data as unknown as { error?: string })?.error;
+    if (why === 'changed_since') {
+      const now = await api.fetchUpdateStatus();
+      render(now.ok ? now.data : null);
+      document.querySelector<HTMLElement>('#update-modal .modal')?.focus(); // the button is gone
+      toast('Newer definitions were found since. This is what they change.', 'warning');
+      return;
+    }
     toast(why === 'check_first' ? 'Check for updates again first' : `The definitions were not updated${why ? `: ${why}` : ''}`, 'error');
     return;
   }

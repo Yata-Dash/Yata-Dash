@@ -327,5 +327,8 @@ update is kept. To go back to the version you had:
 3. Copy the two files from `before-<version>` to where yours were.
 4. Start Yata.
 
+New definitions you took stay in use. To undo those too, see
+[above](#definitions-without-a-new-yata).
+
 Everything since the update is lost. A password, API token or tracker key you
 changed since then is the old one again, so change it again.

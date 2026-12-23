@@ -547,9 +547,11 @@ export interface DefinitionChanges {
   opt_outs?: string[];
   opted_in?: string[];
   pathways?: boolean;
-  // Not changes: left out because the user has their own, or needs a newer Yata.
+  // Not changes: left out because the user has their own, needs a newer Yata, or
+  // has a definition that only works with these as they are.
   kept?: string[];
   held?: string[];
+  needed?: string[];
 }
 export interface DryRunResult {
   tracker_id: string;

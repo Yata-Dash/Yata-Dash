@@ -119,7 +119,7 @@ const everything: DefinitionChanges = {
     { name: 'Alpha', change: 'added' }, { name: 'Beta<b>', change: 'changed', address: 'https://new.example' },
     { name: 'Gamma', change: 'changed' }, { name: 'Delta', change: 'removed' },
   ],
-  types: ['Soft'], opt_outs: ['Epsilon'], opted_in: ['Zeta'], pathways: true, kept: ['Mine'], held: ['Later', 'Much later'],
+  types: ['Soft'], opt_outs: ['Epsilon'], opted_in: ['Zeta'], pathways: true, kept: ['Mine'], held: ['Later', 'Much later'], needed: ['Old soft'],
 };
 
 test('new definitions: what changes, and where a key goes', async () => {
@@ -134,6 +134,7 @@ test('new definitions: what changes, and where a key goes', async () => {
   assert.match(text(), /From now on, your key for Beta<b> is sent to https:\/\/new\.example\./);
   assert.match(text(), /your own version of Mine/);
   assert.match(text(), /need a newer Yata, so they stay as they are: Later, Much later\./);
+  assert.match(text(), /only works with these as they are, so they stay: Old soft\./);
   assert.doesNotMatch(text(), /How to update|What's new/);
   assert.deepEqual(page.sent.map(r => r.path), ['/api/updates'], 'nothing is updated by looking');
 });
@@ -147,6 +148,7 @@ test('Update definitions uses them, tells the page and closes', async () => {
   modal().querySelector<HTMLButtonElement>('.modal-body button')!.click();
   await until(() => !modal().classList.contains('open'), 'the dialog to close');
   assert.deepEqual(page.sent.map(r => `${r.method} ${r.path}`), ['GET /api/updates', 'POST /api/updates/definitions']);
+  assert.deepEqual(page.sent[1].body, { published: 1 });
   assert.equal(told.length, 1);
   assert.equal(told[0].definitions!.update_available, false);
 });
@@ -164,6 +166,20 @@ test('definitions that could not be updated leave the button', async () => {
   assert.equal(btn.textContent, 'Update definitions');
   assert.match(page.document.body.textContent!, /not updated: disk full/);
   assert.equal(told.length, 0);
+});
+
+test('others found since are shown before they are used', async () => {
+  at.status = status({}, { ...current, ...definitions({ trackers: [{ name: 'Alpha', change: 'added' }] }) });
+  at.applied = { status: 409, body: { error: 'changed_since' } };
+  await dialog.openUpdateDialog();
+  const later = definitions({ trackers: [{ name: 'Alpha', change: 'added' }, { name: 'Beta', change: 'removed' }] });
+  at.status = status({}, { ...current, definitions: { ...later.definitions, published: 2 } });
+  modal().querySelector<HTMLButtonElement>('.modal-body button')!.click();
+  await until(() => /Removed: Beta/.test(text()), 'the changes of the later ones');
+  assert.match(page.document.body.textContent!, /Newer definitions were found since/);
+  const btn = modal().querySelector<HTMLButtonElement>('.modal-body button')!;
+  assert.ok(!btn.disabled);
+  assert.equal(btn.dataset['published'], '2');
 });
 
 test('a newer Yata and new definitions: both, and the first stays after the second', async () => {
