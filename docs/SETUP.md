@@ -314,6 +314,9 @@ then uses them at once, in Docker too.
 - One that needs a newer Yata waits until you have it.
 - To go back to the definitions your Yata came with, delete the file and
   restart Yata.
+- A tracker whose site had moved keeps its new address, which the older
+  definitions don't know. Put the old one back in *Settings → Trackers*, with
+  its key or cookie.
 
 ### Going back
 
