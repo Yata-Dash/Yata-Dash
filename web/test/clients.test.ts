@@ -292,6 +292,7 @@ test('a refusal says what to do, and keeps what was typed', async () => {
     ['qbittorrent', 'login_blocked', /blocked Yata’s address/],
     ['qbittorrent', 'key_refused', /API key.*5\.2/],
     ['qbittorrent', 'address_refused', /Server domains/],
+    ['qbittorrent', 'proxy_login', /direct address/],
     ['qbittorrent', 'connection_error', /Web UI switched on/],
     ['qbittorrent', 'password_needed', /different address.*password/],
     ['deluge', 'http_400', /HTTP 400\. Is it the address of Deluge\?/],

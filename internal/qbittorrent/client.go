@@ -27,6 +27,8 @@ const (
 	// ErrAddress: it refuses the address Yata uses, which isn't among its
 	// "Server domains".
 	ErrAddress tc.Error = "address_refused"
+	// ErrProxyLogin: something in front of it wants a login of its own.
+	ErrProxyLogin tc.Error = "proxy_login"
 	// ErrNotQBittorrent: something else answers at that address.
 	ErrNotQBittorrent tc.Error = "not_qbittorrent"
 )
@@ -52,6 +54,7 @@ type Client struct {
 	session   int   // logins that worked so far
 	refused   error // tc.ErrLogin or ErrBlocked
 	refusedAt time.Time
+	unsure    bool // a login got a 401 that may not have been about the login
 
 	health tc.Recall
 	bar    barState
@@ -122,6 +125,12 @@ func (c *Client) signIn(stale int) (int, error) {
 	if c.session > stale {
 		return c.session, nil
 	}
+	if c.unsure {
+		if err := c.reachable(); err != nil {
+			return 0, err
+		}
+		c.unsure = false
+	}
 	form := url.Values{"username": {c.conf.Username}, "password": {c.conf.Password}}
 	err := c.request(http.MethodPost, "auth/login", form, tc.QuickTimeout, func(r io.Reader) error {
 		// Before 5.2 a wrong login is answered with 200 and "Fails."
@@ -137,11 +146,11 @@ func (c *Client) signIn(stale int) (int, error) {
 	switch {
 	case errors.Is(err, tc.StatusError(http.StatusUnauthorized)):
 		// From 5.2 this is a wrong login, and in any version a refused address.
-		// Without a login, only the address is answered with 401.
-		err = tc.ErrLogin
-		probe := c.request(http.MethodGet, "app/version", nil, tc.QuickTimeout, func(io.Reader) error { return nil })
-		if errors.Is(probe, ErrAddress) {
-			err = ErrAddress
+		// Until it is clear which, the password isn't sent again.
+		if err = c.reachable(); err != nil {
+			c.unsure = true
+		} else {
+			err = tc.ErrLogin
 		}
 	case errors.Is(err, tc.StatusError(http.StatusForbidden)):
 		err = ErrBlocked
@@ -155,6 +164,16 @@ func (c *Client) signIn(stale int) (int, error) {
 	}
 	c.session++
 	return c.session, nil
+}
+
+// reachable asks without a login whether qBittorrent takes requests at this
+// address: it then answers, or with 403 that it wants a login.
+func (c *Client) reachable() error {
+	err := c.request(http.MethodGet, "app/version", nil, tc.QuickTimeout, func(io.Reader) error { return nil })
+	if errors.Is(err, tc.StatusError(http.StatusForbidden)) {
+		return nil
+	}
+	return err
 }
 
 // request sends one request and hands a good answer's body to read. It sends
@@ -178,11 +197,18 @@ func (c *Client) request(method, path string, form url.Values, timeout time.Dura
 		req.Header.Set("Authorization", "Bearer "+c.conf.Password)
 	}
 	err = tc.Do(c.http, req, read)
+	var challenge tc.Challenge
 	switch {
+	case errors.As(err, &challenge):
+		// qBittorrent names a login only for a key it doesn't know, after 5.3.
+		if c.usesKey() && strings.HasPrefix(string(challenge), "Bearer") {
+			return ErrKey
+		}
+		return ErrProxyLogin
 	case errors.Is(err, tc.StatusError(http.StatusNotFound)):
 		return ErrNotQBittorrent
-	case errors.Is(err, tc.StatusError(http.StatusUnauthorized)) && path != "auth/login" && !c.usesKey():
-		return ErrAddress // a key it doesn't know gets the same answer
+	case errors.Is(err, tc.StatusError(http.StatusUnauthorized)) && path != "auth/login":
+		return ErrAddress
 	}
 	return err
 }

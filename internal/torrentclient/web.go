@@ -54,6 +54,8 @@ func Do(web *http.Client, req *http.Request, read func(io.Reader) error) error {
 	switch {
 	case resp.StatusCode >= 300 && resp.StatusCode < 400:
 		return ErrRedirected
+	case resp.StatusCode == http.StatusUnauthorized && resp.Header.Get("WWW-Authenticate") != "":
+		return Challenge(resp.Header.Get("WWW-Authenticate"))
 	case resp.StatusCode < 200 || resp.StatusCode > 299:
 		return StatusError(resp.StatusCode)
 	}
