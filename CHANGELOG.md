@@ -21,6 +21,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 - **First steps in a new Yata**: the welcome is centred instead of split over columns, History and Pathways say what to do while they are empty, turning on login protection takes away the banner that says it is off, and on a phone the Add Tracker buttons, empty tables and the open Settings tab fit the screen.
 - **Reload definitions also re-reads the pathways data**, which needed a restart before.
 - **Refreshing the browser on a tracker's page no longer loses its rank colours, target rank and Progression coach**, and refreshing on its form no longer hides *Aiming for*.
+- **A qui with no API key and no instances chosen carries over from Beta-20261222 or older**, unless it was at the default address. Thanks @fHori
 
 ## [Beta-20261223]
 
