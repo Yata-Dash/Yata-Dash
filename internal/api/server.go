@@ -5,6 +5,7 @@ package api
 import (
 	"net/http"
 	"path/filepath"
+	"sync/atomic"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
@@ -29,8 +30,7 @@ type Deps struct {
 	Stats   *stats.Engine
 	Log     *logging.Logger
 	Alerts  *notify.Engine
-	Paths   *pathways.Data // nil = pathways feature hidden
-	BaseDir string         // directory containing static/ and templates/
+	BaseDir string // directory containing static/ and templates/
 	// AllowedHosts are extra hostnames this instance answers to, beyond IP
 	// literals and localhost — a reverse proxy's domain, typically. "*"
 	// disables the check. See hostguard.go for why the default is narrow.
@@ -42,6 +42,26 @@ type Deps struct {
 	// missed. The refresh loop's alone.
 	clientsMissed map[string]int
 	blocks        indexerBlocks
+
+	paths atomic.Pointer[pathways.Data]
+}
+
+// Paths is the pathways dataset; nil hides the feature.
+func (d *Deps) Paths() *pathways.Data { return d.paths.Load() }
+
+// SetPaths replaces the pathways dataset.
+func (d *Deps) SetPaths(p *pathways.Data) { d.paths.Store(p) }
+
+// LoadPathways takes the pathways dataset the definitions were loaded with. One
+// that is missing or can't be read leaves the dataset in use as it is.
+func LoadPathways(d *Deps) {
+	p, err := pathways.Parse(d.Reg.Routes())
+	if err != nil {
+		d.logWarnf("pathways: no route data (%v)", err)
+		return
+	}
+	d.SetPaths(p)
+	d.logInfof("pathways: %d routes loaded (source: %s, fetched %s)", len(p.Routes), p.Source.Name, p.Source.Fetched)
 }
 
 // compressible lists the response types worth gzipping; text/plain and

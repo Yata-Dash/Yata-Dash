@@ -67,7 +67,7 @@ func getHighlights(d *Deps) http.HandlerFunc {
 			"target_count":       len(targets),
 			"pathways":           capSlice(paths, limit),
 			"pathway_count":      len(paths),
-			"pathways_available": d.Paths != nil,
+			"pathways_available": d.Paths() != nil,
 		})
 	}
 }
@@ -129,7 +129,7 @@ func highlightTargets(d *Deps) []highlightTarget {
 // told about this tracker — a dashboard card is exactly the surface that
 // would otherwise nag about it forever.
 func highlightPathways(d *Deps) []pathways.TargetSummary {
-	if d.Paths == nil {
+	if d.Paths() == nil {
 		return nil
 	}
 	users := mapUserTrackers(d)

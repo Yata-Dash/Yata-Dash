@@ -526,7 +526,7 @@ func digestEventLines(d *Deps, trackersByID map[string]models.Tracker, since tim
 // GET /api/pathways/targets uses, via pathwayReadiness (pathways.go). nil
 // when the pathways dataset isn't loaded (feature hidden).
 func readyPathwayTargetNames(d *Deps) []string {
-	if d.Paths == nil {
+	if d.Paths() == nil {
 		return nil
 	}
 	mine, ready := pathwayReadiness(d)

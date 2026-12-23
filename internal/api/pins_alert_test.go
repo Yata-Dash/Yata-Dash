@@ -35,7 +35,7 @@ func TestPinnedPathReadyFiresOnceOnTheTransition(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	d.Paths = data
+	d.SetPaths(data)
 
 	owner := models.Tracker{ID: "own1", Name: "Owner", URL: "https://quietharbor.invalid", Enabled: true}
 	if err := d.Cfg.AddTracker(owner); err != nil {

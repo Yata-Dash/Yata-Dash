@@ -50,6 +50,7 @@ type Registry struct {
 	order    []string // tracker keys in sorted order
 	issues   []LoadIssue
 	optout   []OptOutEntry
+	routes   []byte
 }
 
 // Load creates a registry from the defs directory (expects types/ and
@@ -174,6 +175,12 @@ func (r *Registry) Reload() error {
 		}
 	}
 
+	// Pathways data (optional file). Package pathways reads it.
+	routes, err := os.ReadFile(filepath.Join(r.dir, "pathways", "routes.json"))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		issues = append(issues, LoadIssue{File: "routes.json", Error: err.Error()})
+	}
+
 	order := make([]string, 0, len(trackers))
 	for k := range trackers {
 		order = append(order, k)
@@ -186,6 +193,7 @@ func (r *Registry) Reload() error {
 	r.order = order
 	r.issues = issues
 	r.optout = optout
+	r.routes = routes
 	r.mu.Unlock()
 	return nil
 }
@@ -794,6 +802,14 @@ func (r *Registry) CurrentURL(rawURL string) string {
 
 func normURL(u string) string {
 	return strings.ToLower(strings.TrimRight(strings.TrimSpace(u), "/"))
+}
+
+// Routes returns the contents of pathways/routes.json as last (re)loaded; nil
+// when there is none.
+func (r *Registry) Routes() []byte {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	return r.routes
 }
 
 // Trackers returns all tracker defs sorted by key.
