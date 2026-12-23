@@ -33,6 +33,7 @@ import (
 
 	"github.com/Yata-Dash/Yata-Dash/internal/api"
 	"github.com/Yata-Dash/Yata-Dash/internal/config"
+	"github.com/Yata-Dash/Yata-Dash/internal/defbundle"
 	"github.com/Yata-Dash/Yata-Dash/internal/defs"
 	"github.com/Yata-Dash/Yata-Dash/internal/fetch"
 	"github.com/Yata-Dash/Yata-Dash/internal/logging"
@@ -200,10 +201,13 @@ func main() {
 		Log:     logger,
 		Alerts:  notify.New(cfg, logger),
 		BaseDir: *baseDir,
+		// Beside the database: in Docker that folder outlives the container.
+		DefsFile: filepath.Join(filepath.Dir(*dataPath), defbundle.FileName),
 		// Deployment-level only. Names added in Settings → Network are read
 		// live per request (see allowedHostsFor), so they need no restart.
 		AllowedHosts: splitHosts(*allowedHosts),
 	}
+	api.UsePublishedDefs(deps)
 	api.RefuseRemovedTrackers(deps)
 	api.MoveTrackers(deps)
 	api.ForgetOptedOutAlerts(deps)

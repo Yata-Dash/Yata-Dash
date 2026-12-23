@@ -5,6 +5,7 @@ package api
 import (
 	"net/http"
 	"path/filepath"
+	"sync"
 	"sync/atomic"
 
 	"github.com/go-chi/chi/v5"
@@ -31,6 +32,8 @@ type Deps struct {
 	Log     *logging.Logger
 	Alerts  *notify.Engine
 	BaseDir string // directory containing static/ and templates/
+	// DefsFile is where newer definitions from an update are kept.
+	DefsFile string
 	// AllowedHosts are extra hostnames this instance answers to, beyond IP
 	// literals and localhost — a reverse proxy's domain, typically. "*"
 	// disables the check. See hostguard.go for why the default is narrow.
@@ -44,6 +47,10 @@ type Deps struct {
 	blocks        indexerBlocks
 
 	paths atomic.Pointer[pathways.Data]
+	found foundDefs
+	// changingDefs is held from reading the definitions again until all that
+	// depends on them has followed (definitionsChanged).
+	changingDefs sync.Mutex
 }
 
 // Paths is the pathways dataset; nil hides the feature.

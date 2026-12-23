@@ -17,6 +17,7 @@ config.json
 *.db-wal
 *.db-shm
 data/
+/definitions-v1.json
 .env
 .env.*
 

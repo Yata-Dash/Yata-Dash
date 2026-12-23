@@ -1,0 +1,103 @@
+name: definitions
+
+# Publishes the tracker definitions, pathways data and opt-outs as one signed
+# file on the `definitions` branch, where a Yata's update check finds it. People
+# then get them without a new release.
+#
+# Two ways it runs:
+#   - by itself after ci passes on main, so those on an older release get what
+#     a promotion brings;
+#   - by hand, between releases: Actions -> definitions -> Run workflow, on dev.
+# With nothing new it publishes nothing.
+#
+# The private key is the secret YATA_DEFINITIONS_KEY of the `definitions`
+# environment, which only main and dev may use. Without it nothing is
+# published. How to make and replace a key: tools/defbundle.
+on:
+  workflow_run:
+    workflows: [ci]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write   # push the definitions branch
+
+concurrency:
+  group: definitions
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: definitions
+    # By hand only from main or dev, reviewed code. (The environment enforces
+    # it: a branch could change this line.) Else pushes only: ci also runs on
+    # pull requests, which publish nothing.
+    if: >-
+      (github.event_name == 'workflow_dispatch' &&
+      (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/dev')) ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push')
+    steps:
+      - name: Is there a key?
+        id: key
+        env:
+          KEY: ${{ secrets.YATA_DEFINITIONS_KEY }}
+        run: |
+          if [ -n "$KEY" ]; then
+            echo "set=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No YATA_DEFINITIONS_KEY: nothing published." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.set == 'true'
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          # All of it: the history says which installed files are ours.
+          fetch-depth: 0
+          persist-credentials: false
+
+      # Same pin as ci.yml.
+      - uses: actions/setup-go@v5
+        if: steps.key.outputs.set == 'true'
+        with:
+          go-version: '1.26.x'
+          check-latest: true
+
+      - name: Test
+        if: steps.key.outputs.set == 'true'
+        run: go test ./internal/defs ./internal/defbundle ./internal/pathways ./tools/defbundle
+
+      - name: Build and sign
+        if: steps.key.outputs.set == 'true'
+        env:
+          YATA_DEFINITIONS_KEY: ${{ secrets.YATA_DEFINITIONS_KEY }}
+        run: |
+          set -o pipefail   # or tee hides a refusal to publish
+          if git rev-parse -q --verify refs/remotes/origin/definitions >/dev/null; then
+            git show origin/definitions:definitions-v1.json > "$RUNNER_TEMP/previous.json"
+          fi
+          go run ./tools/defbundle -previous "$RUNNER_TEMP/previous.json" \
+            -out "$RUNNER_TEMP/definitions-v1.json" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish
+        if: steps.key.outputs.set == 'true'
+        env:
+          TOKEN: ${{ github.token }}
+          COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+        run: |
+          [ -f "$RUNNER_TEMP/definitions-v1.json" ] || exit 0
+          url="https://x-access-token:$TOKEN@github.com/$GITHUB_REPOSITORY"
+          git init -q -b definitions "$RUNNER_TEMP/branch"
+          cd "$RUNNER_TEMP/branch"
+          if git fetch -q --depth 1 "$url" definitions; then
+            git reset -q --hard FETCH_HEAD
+          fi
+          cp "$RUNNER_TEMP/definitions-v1.json" .
+          echo "Signed tracker definitions for Yata's update check, published by [the definitions workflow](https://github.com/$GITHUB_REPOSITORY/blob/main/.github/workflows/definitions.yml). Don't edit this branch: a file changed by hand is refused." > README.md
+          git add -A
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -q -m "Definitions of $COMMIT"
+          git push -q "$url" definitions

@@ -17,6 +17,7 @@ has learned and recorded).
 | `cmd/yata/main.go` | Startup: flags, config, defs, database, background loops, HTTP server. |
 | `internal/api` | HTTP router, middleware and every JSON handler, one file per area. Also the refresh cycle (`stats.go`). |
 | `internal/defs` | Loads tracker and type definitions from `defs/` and resolves what applies to a tracker. |
+| `internal/defbundle` | The signed file that brings newer definitions and pathways data without a new Yata. |
 | `internal/fetch` | API fetchers, chosen by a type's `api.kind`. All output uses canonical field names. |
 | `internal/scrape` | Profile-page scraper and the scrape rate-limit policy. |
 | `internal/stats` | The stats engine: stat layers, the merge, history, growth rates, derived account fields. |
@@ -35,7 +36,7 @@ has learned and recorded).
 | `web/src` | Frontend source (TypeScript, Vite). Built into `static/`. |
 | `static/`, `templates/index.html` | Built frontend, CSS, icons, themes; the single HTML page. |
 | `defs/` | Tracker definitions (`trackers/`), platform types (`types/`), pathways data, opt-outs, templates. |
-| `tools/` | Dev tools: `pathsync` (pathways import; `-audit` lists route text the defs' ranks can't match), `genversions`, `defsdoc`, `demoseed` (a demo instance whose trackers are made up), `screenshots.mjs` (the README's screenshots, taken from it) and `freeicons.mjs` (which icons free Font Awesome has: run it after changing the version in `templates/index.html`, or the look-alikes in `web/src/utils/lookAlikes.ts`). |
+| `tools/` | Dev tools: `pathsync` (pathways import; `-audit` lists route text the defs' ranks can't match), `genversions`, `defsdoc`, `defbundle` (builds and signs the definitions file for the `definitions` workflow; `-newkey` makes a key), `demoseed` (a demo instance whose trackers are made up), `screenshots.mjs` (the README's screenshots, taken from it) and `freeicons.mjs` (which icons free Font Awesome has: run it after changing the version in `templates/index.html`, or the look-alikes in `web/src/utils/lookAlikes.ts`). |
 
 ## The big picture
 
@@ -155,6 +156,14 @@ should mean deleting one file.
   stays, in Settings → Trackers.
   `retired` marks a shut-down tracker: kept for its history, never contacted,
   and counted as disabled (`inUse` in `internal/api/inuse.go`).
+- **Definition updates** (`internal/defs/published.go`): the `definitions` workflow
+  publishes every def, the pathways data and the opt-outs as one signed file
+  on the `definitions` branch, with the git ids of each file's earlier versions.
+  A downloaded one is kept beside the database and laid over `defs/` in memory:
+  it replaces only files Yata published itself, never one the user edited, and
+  never uses a def this build can't read without a warning. So a def that needs
+  a new Yata must use a new field or value, or raise `schema_version`. A type
+  that the user's own def doesn't load with stays as installed.
 - Templates documenting every field: `defs/templates/tracker.template.jsonc`
   and `type.template.jsonc`.
 
@@ -266,6 +275,7 @@ views render HTML strings and re-render on state changes.
 | Login, 2FA, API tokens | `api/auth.go`, `auth_2fa.go`, `totp.go`, `tokens.go`, `logins.go` | `components/tokensTab.ts` |
 | Config export, import and backups | `api/config.go`, `internal/config/backup.go` | Settings |
 | Update check | `api/updates.go` (reads `versions.json`, and `CHANGELOG.md` for what is new) | Settings, `components/updateDialog.ts` |
+| Definition updates | `api/defupdates.go`, `internal/defs/published.go`, `internal/defbundle` | the same |
 
 ## Background jobs
 
