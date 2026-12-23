@@ -203,6 +203,32 @@ func TestWithoutALogin(t *testing.T) {
 	}
 }
 
+// An address missing from "Server domains" is refused before the login is looked
+// at. That is no wrong login: once it is added there, Yata gets in by itself.
+func TestARefusedAddressIsNoWrongLogin(t *testing.T) {
+	for _, version := range []string{"v5.1.4", "v5.3.1"} {
+		s := qbittest.New(t)
+		s.Version = version
+		refuse := func(w http.ResponseWriter, _ *http.Request) bool {
+			http.Error(w, "Unauthorized", http.StatusUnauthorized)
+			return true
+		}
+		s.Reply = refuse
+		c := New(tc.Config{URL: s.URL, Username: s.User, Password: s.Pass})
+		if _, err := c.Version(); !errors.Is(err, ErrAddress) {
+			t.Errorf("%s: err = %v, want ErrAddress", version, err)
+		}
+		s.Set(func(s *qbittest.Server) { s.Reply = nil })
+		if _, err := c.Version(); err != nil {
+			t.Errorf("%s, address added: %v", version, err)
+		}
+		s.Set(func(s *qbittest.Server) { s.Reply = refuse }) // with a session
+		if _, err := c.Version(); !errors.Is(err, ErrAddress) {
+			t.Errorf("%s, signed in: err = %v, want ErrAddress", version, err)
+		}
+	}
+}
+
 func TestWhatIsWrongWithAnAddress(t *testing.T) {
 	page := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { fmt.Fprint(w, "<html>Sign in</html>") }))
 	defer page.Close()

@@ -16,6 +16,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 - **DarkPeers: Average Seed Time is read from your statistics again**, not from the new rank helper on the profile page ("85 days / 90 days").
 - **Reload definitions also re-reads the pathways data**, which needed a restart before.
+- **A qBittorrent that refuses Yata's address says so**, instead of blaming the password, and Yata gets in by itself once the address is in its "Server domains".
 
 ## [Beta-20261223]
 
