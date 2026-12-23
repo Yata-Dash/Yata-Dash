@@ -4,25 +4,25 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 `Beta-YYYYMMDD[letter]`.
 
 
-## [Unreleased]
+## [Beta-20261224]
 
 ### Added
 
-- **A copy of your data before each update**: the first start of a newer version copies `config.json` and the database to `backups/before-<version>` before changing either, so you can [go back](docs/SETUP.md#going-back). Only the latest copy is kept.
+- **New tracker definitions without a new release**: *Check for updates* also finds newer definitions, invite pathways and opt-outs, shows what would change, and *Update definitions* uses them at once, in Docker too. Ones you edited stay yours.
 - **What's new and how to update, in Yata**: when an update check finds a newer version, a button in Settings → General → About and the alert show its release notes and the steps for your install, whether Docker, a release zip or source.
+- **A copy of your data before each update**: the first start of a newer version copies `config.json` and the database to `backups/before-<version>` before changing either, so you can [go back](docs/SETUP.md#going-back). Only the latest copy is kept.
 - **Clear all in the notification centre**: at the bottom of the list, and it asks before it deletes. With a search or a source chosen it clears only those.
 - **Searching in Add Tracker chooses the tracker when only one matches.**
-- **New tracker definitions without a new release**: *Check for updates* also finds newer definitions, invite pathways and opt-outs, shows what would change, and *Update definitions* uses them at once, in Docker too. Ones you edited stay yours.
 
 ### Fixed
 
-- **"Yata … is available" is marked read once you have updated**, and an update notice you clear no longer comes back the next day.
+- **Refreshing the browser on a tracker's page no longer loses its rank colours, target rank and Progression coach**, and refreshing on its form no longer hides *Aiming for*.
 - **DarkPeers: Average Seed Time is read from your statistics again**, not from the new rank helper on the profile page ("85 days / 90 days").
 - **A qBittorrent that refuses Yata's address says so**, instead of blaming the password, and Yata gets in by itself once the address is in its "Server domains". Thanks @fHori
+- **A qui with no API key and no instances chosen carries over from Beta-20261222 or older**, unless it was at the default address. Thanks @fHori
+- **"Yata … is available" is marked read once you have updated**, and an update notice you clear no longer comes back the next day.
 - **First steps in a new Yata**: the welcome is centred instead of split over columns, History and Pathways say what to do while they are empty, turning on login protection takes away the banner that says it is off, and on a phone the Add Tracker buttons, empty tables and the open Settings tab fit the screen.
 - **Reload definitions also re-reads the pathways data**, which needed a restart before.
-- **Refreshing the browser on a tracker's page no longer loses its rank colours, target rank and Progression coach**, and refreshing on its form no longer hides *Aiming for*.
-- **A qui with no API key and no instances chosen carries over from Beta-20261222 or older**, unless it was at the default address. Thanks @fHori
 
 ## [Beta-20261223]
 
