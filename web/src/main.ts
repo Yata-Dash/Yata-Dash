@@ -1156,7 +1156,9 @@ document.addEventListener('DOMContentLoaded', () => {
   wireOverlayClose(document.getElementById('update-modal'), closeUpdateDialog);
 
   document.addEventListener('keydown', e => {
-    if (e.key === 'Escape') { panel.escapeForm(); closeColModal(); closeUpdateDialog(); closeTargetsPopover(); }
+    if (e.key !== 'Escape') return;
+    if (closeUpdateDialog()) return; // it lies over the rest, a half-filled form included
+    panel.escapeForm(); closeColModal(); closeTargetsPopover();
   });
 
   // Re-render sparklines whenever a theme is applied so they pick up the new CSS variable values
