@@ -362,7 +362,7 @@ func DropUpdateNotice(d *Deps) {
 	last, ok := d.DB.LatestAlert(updateRuleID)
 	v := strings.TrimSuffix(strings.TrimPrefix(last.Title, "Yata "), " is available")
 	if ok && releaseRe.MatchString(v) && v <= version.Version {
-		_ = d.DB.DeleteAlertsFrom(updateRuleID, last.ID)
+		_ = d.DB.DeleteNotices(updateRuleID, last.ID)
 	}
 }
 
@@ -388,7 +388,7 @@ func raiseUpdateAlert(d *Deps, a store.Alert, same func(last, a store.Alert) boo
 	}
 	// The new one takes the place of any older: it is no longer the thing to act
 	// on, and unread it would block this one (AddAlert).
-	err := d.DB.DeleteAlertsFrom(a.RuleID, last.ID)
+	err := d.DB.DeleteNotices(a.RuleID, last.ID)
 	if err == nil {
 		err = d.DB.AddAlert(a)
 	}

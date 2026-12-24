@@ -235,7 +235,7 @@ func applyDefinitions(d *Deps) http.HandlerFunc {
 		s := buildStatus(d)
 		// Its notice goes, unless a check has found newer ones since.
 		if last.ID != 0 && (s.Definitions == nil || !s.Definitions.Available) {
-			_ = d.DB.DeleteAlertsFrom(definitionsRuleID, last.ID)
+			_ = d.DB.DeleteNotices(definitionsRuleID, last.ID)
 		}
 		jsonOK(w, s)
 	}
@@ -326,7 +326,7 @@ func announceDefinitions(d *Deps, s updateStatus) {
 			return
 		}
 		if last, ok := d.DB.LatestAlert(definitionsRuleID); ok {
-			_ = d.DB.DeleteAlertsFrom(definitionsRuleID, last.ID)
+			_ = d.DB.DeleteNotices(definitionsRuleID, last.ID)
 		}
 		return
 	}
