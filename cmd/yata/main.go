@@ -214,7 +214,7 @@ func main() {
 	api.RefuseRemovedTrackers(deps)
 	api.MoveTrackers(deps)
 	api.ForgetOptedOutAlerts(deps)
-	api.ReadUpdateNotice(deps)
+	api.DropUpdateNotice(deps)
 	// A removal that stopped half-way (the tracker gone, its data still here)
 	// is finished now, and again with the housekeeping below.
 	if err := db.FinishRemovals(); err != nil {

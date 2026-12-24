@@ -9,6 +9,13 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 ### Added
 
 - **API: how your rank looks on its tracker**: its colour, icon and sparkle, as `group_style` in `/api/summary` and `style` for your rank and your goal's in `/api/standing`.
+### Changed
+
+- **Adding your first tracker takes you to the dashboard**, instead of back to Settings → Trackers.
+
+### Fixed
+
+- **The notice of a new version, or of new definitions, goes once you have them.** It stayed in the notification centre, still saying they were available.
 
 ## [Beta-20261224]
 

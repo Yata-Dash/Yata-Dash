@@ -77,7 +77,7 @@ async function boot() {
   whenDefinitionsUpdate(s => {
     settingsPage.renderUpdateStatus(s, true);
     void definitionsChanged();
-    void refreshAlertCount(); // its notice has been read
+    void refreshAlertCount(); // its notice is gone
   });
   initAlertsPanel(); // after trackers: the source filter names them
   // Until now only the page's frame was up. Grid and Detail are drawn by the
