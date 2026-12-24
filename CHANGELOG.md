@@ -4,6 +4,12 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 `Beta-YYYYMMDD[letter]`.
 
 
+## [Unreleased]
+
+### Fixed
+
+- **The notice of a new version, or of new definitions, goes once you have them.** It stayed in the notification centre, still saying they were available.
+
 ## [Beta-20261224]
 
 ### Added

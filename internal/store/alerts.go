@@ -239,6 +239,13 @@ func (d *DB) DeleteAlert(id int64) error {
 	return err
 }
 
+// DeleteAlertsFrom removes the alerts one rule raised, read or not, but none
+// newer than the one with id newest.
+func (d *DB) DeleteAlertsFrom(ruleID string, newest int64) error {
+	_, err := d.sql.Exec(`DELETE FROM alerts WHERE rule_id = ? AND id <= ?`, ruleID, newest)
+	return err
+}
+
 // ClearAlerts deletes the alerts q lists, whatever its page, but none newer than
 // the one with id newest.
 func (d *DB) ClearAlerts(q AlertQuery, newest int64) error {

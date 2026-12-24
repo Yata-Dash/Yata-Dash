@@ -356,13 +356,13 @@ func announceAppUpdate(d *Deps, s updateStatus) {
 	}, func(last, a store.Alert) bool { return last.Title == a.Title })
 }
 
-// ReadUpdateNotice marks the notice of a new Yata read once that version, or a
-// later one, is running. Call it at startup.
-func ReadUpdateNotice(d *Deps) {
+// DropUpdateNotice removes the notice of a new Yata once that version, or a
+// later one, is running: it is no longer true. Call it at startup.
+func DropUpdateNotice(d *Deps) {
 	last, ok := d.DB.LatestAlert(updateRuleID)
 	v := strings.TrimSuffix(strings.TrimPrefix(last.Title, "Yata "), " is available")
-	if ok && last.ReadAt == 0 && releaseRe.MatchString(v) && v <= version.Version {
-		_ = d.DB.MarkAlertsRead([]int64{last.ID}, time.Now().UTC())
+	if ok && releaseRe.MatchString(v) && v <= version.Version {
+		_ = d.DB.DeleteAlertsFrom(updateRuleID, last.ID)
 	}
 }
 
@@ -386,13 +386,12 @@ func raiseUpdateAlert(d *Deps, a store.Alert, same func(last, a store.Alert) boo
 	if ok && same(said, a) {
 		return
 	}
-	// A newer version supersedes an older notice still unread: it is no
-	// longer the thing to act on, and the store's one-unread-per-origin
-	// guard would otherwise let the stale one block the current one.
-	if last.ID != 0 && last.ReadAt == 0 {
-		_ = d.DB.MarkAlertsRead([]int64{last.ID}, time.Now().UTC())
+	// The new one takes the place of any older: it is no longer the thing to act
+	// on, and unread it would block this one (AddAlert).
+	err := d.DB.DeleteAlertsFrom(a.RuleID, last.ID)
+	if err == nil {
+		err = d.DB.AddAlert(a)
 	}
-	err := d.DB.AddAlert(a)
 	if err == nil {
 		kept, _ := json.Marshal(a)
 		err = d.DB.SetInfo(key, string(kept))

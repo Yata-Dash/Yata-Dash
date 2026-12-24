@@ -44,8 +44,8 @@ func TestAppUpdateIsAnnouncedOncePerVersion(t *testing.T) {
 		t.Fatalf("same version after reading → %d alerts, want 1", count())
 	}
 	announceAppUpdate(d, status("Beta-20260915"))
-	if count() != 2 {
-		t.Fatalf("newer version → %d alerts, want 2", count())
+	if count() != 1 {
+		t.Fatalf("newer version → %d alerts, want only its own", count())
 	}
 	alerts, _, _ := d.DB.Alerts(store.AlertQuery{TrackerID: "app"})
 	if alerts[0].URL != releasesURL || alerts[0].Title != "Yata Beta-20260915 is available" {
@@ -53,15 +53,12 @@ func TestAppUpdateIsAnnouncedOncePerVersion(t *testing.T) {
 	}
 
 	// The 0915 notice is still unread when 0920 arrives. The store allows one
-	// unread per origin, so without superseding, the newer one would be
-	// silently dropped and the panel would go on pointing at the old release.
+	// unread per origin, so if it stayed, the newer one would be silently
+	// dropped and the panel would go on pointing at the old release.
 	announceAppUpdate(d, status("Beta-20260920"))
 	alerts, _, _ = d.DB.Alerts(store.AlertQuery{TrackerID: "app"})
-	if len(alerts) != 3 || alerts[0].Title != "Yata Beta-20260920 is available" {
+	if len(alerts) != 1 || alerts[0].Title != "Yata Beta-20260920 is available" || alerts[0].ReadAt != 0 {
 		t.Fatalf("newer version behind an unread notice: %+v", alerts)
-	}
-	if alerts[0].ReadAt != 0 || alerts[1].ReadAt == 0 {
-		t.Errorf("the newest should be the unread one and the superseded one read: %+v", alerts[:2])
 	}
 }
 
@@ -80,12 +77,13 @@ func TestClearedUpdateNoticeStaysCleared(t *testing.T) {
 		}
 	}
 	check("Beta-20260910", 1)
-	check("Beta-20260915", 2)
 	last, _ := d.DB.LatestAlert(updateRuleID)
 	if err := d.DB.DeleteAlert(last.ID); err != nil {
 		t.Fatal(err)
 	}
+	check("Beta-20260910", 0)
 	check("Beta-20260915", 1)
+	last, _ = d.DB.LatestAlert(updateRuleID)
 	if err := d.DB.ClearAlerts(store.AlertQuery{}, last.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -93,16 +91,40 @@ func TestClearedUpdateNoticeStaysCleared(t *testing.T) {
 	check("Beta-20260920", 1)
 }
 
-func TestUpdateNoticeIsReadOnceUpdated(t *testing.T) {
-	for latest, read := range map[string]bool{
+// Read or not, and with those of versions before it, which an older Yata kept.
+// Other alerts stay.
+func TestUpdateNoticeGoesOnceUpdated(t *testing.T) {
+	for latest, gone := range map[string]bool{
 		"Beta-20200101": true, version.Version: true, version.Version + "a": false, "Beta-20990101": false, "0": false,
 	} {
-		d := testDeps(t)
-		announceAppUpdate(d, updateStatus{App: updateComponent{Current: "Beta-20190101", Latest: latest, Available: true}})
-		ReadUpdateNotice(d)
-		if last, ok := d.DB.LatestAlert(updateRuleID); !ok || (last.ReadAt != 0) != read {
-			t.Errorf("the notice of %s, on %s: %+v, want read %v", latest, version.Version, last, read)
+		for _, read := range []bool{true, false} {
+			d := testDeps(t)
+			for _, a := range []store.Alert{
+				{At: 1, RuleID: updateRuleID, Title: "Yata Beta-20190201 is available"}, {At: 2, RuleID: "other"},
+			} {
+				if err := d.DB.AddAlert(a); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if err := d.DB.MarkAlertsRead(nil, time.Now()); err != nil {
+				t.Fatal(err)
+			}
+			if err := d.DB.AddAlert(store.Alert{At: 3, RuleID: updateRuleID, Title: "Yata " + latest + " is available"}); err != nil {
+				t.Fatal(err)
+			}
+			if read {
+				if err := d.DB.MarkAlertsRead(nil, time.Now()); err != nil {
+					t.Fatal(err)
+				}
+			}
+			DropUpdateNotice(d)
+			if last, ok := d.DB.LatestAlert(updateRuleID); ok == gone {
+				t.Errorf("the notice of %s, on %s, read %v: %+v, want gone %v", latest, version.Version, read, last, gone)
+			}
+			if _, ok := d.DB.LatestAlert("other"); !ok {
+				t.Error("another rule's alert went too")
+			}
 		}
 	}
-	ReadUpdateNotice(testDeps(t)) // none
+	DropUpdateNotice(testDeps(t)) // none
 }
