@@ -23,8 +23,8 @@ const harborDef = `{"schema_version":1,"key":"quietharbor","name":"Quiet Harbor"
 	"groups":[
 		{"name":"Deckhand","style":{},"requirements":{},"perks":[
 			{"icon":"","label":"Freeleech, says the label"},{"icon":"","label":"Wrong","kind":"freeleech","value":900}]},
-		{"name":"Bosun","style":{},"requirements":{"min_ratio":0.8},"perks":[{"icon":"","label":"Half","kind":"freeleech","value":50}]},
-		{"name":"Captain","style":{},"requirements":{"min_ratio":1.5},"perks":[
+		{"name":"Bosun","style":{"color":"var(--accent)","icon":"overlay"},"requirements":{"min_ratio":0.8},"perks":[{"icon":"","label":"Half","kind":"freeleech","value":50}]},
+		{"name":"Captain","style":{"color":"#e5c07b","icon":"fas fa-ship text-info","sparkle":true},"requirements":{"min_ratio":1.5},"perks":[
 			{"icon":"","label":"FL","kind":"freeleech","value":100},{"icon":"","label":"UL","kind":"upload_multiplier","value":2},
 			{"icon":"","label":"HR","kind":"hnr_immune"},{"icon":"","label":"Send invites"}]}]}`
 
@@ -123,7 +123,8 @@ func TestStandingShape(t *testing.T) {
 		"uploaded_gib": 2048.0, "downloaded_gib": 1024.0, "ratio": 2.0, "buffer_gib": 4096.0, "seed_size_gib": 512.0,
 		"uploaded_gib_per_day": 50.0,
 		"rank": map[string]any{"name": "captain", "min_ratio": 1.5,
-			"perks": map[string]any{"freeleech": 100.0, "upload_multiplier": 2.0, "hnr_immune": true}},
+			"perks": map[string]any{"freeleech": 100.0, "upload_multiplier": 2.0, "hnr_immune": true},
+			"style": map[string]any{"color": "#e5c07b", "icon": "fas fa-ship", "sparkle": true}},
 		"rules": map[string]any{"min_ratio": 0.4, "min_seed_days": 3.0, "min_seed_hours_per_gib": 5.0,
 			"min_seed_hours_over_gib": 10.0, "max_seed_days": 21.0, "seed_exempt_ratio": 1.0},
 	}
@@ -133,7 +134,8 @@ func TestStandingShape(t *testing.T) {
 }
 
 // What isn't known is left out: a perk that is only a label, or whose value is
-// wrong, isn't a perk the rank is known to have, and nothing says "no".
+// wrong, isn't a perk the rank is known to have, and nothing says "no". Nor is
+// a look only Yata's own page can show.
 func TestStandingLeavesOutTheUnknown(t *testing.T) {
 	d := standingDeps(t)
 	addStanding(t, d, "label", "https://quietharbor.invalid", true, map[string]any{"group": "Deckhand"})
@@ -196,7 +198,7 @@ func TestStandingUsesTheReportedRatio(t *testing.T) {
 func TestStandingAgreesWithTheSummary(t *testing.T) {
 	d := standingDeps(t)
 	addStanding(t, d, "a", "https://quietharbor.invalid", true, map[string]any{
-		"uploaded": "1.40 TiB", "downloaded": "333.33 GiB", "ratio": 4.3, "buffer": "3.2 TiB", "seed_size": "900 GB"})
+		"group": "Captain", "uploaded": "1.40 TiB", "downloaded": "333.33 GiB", "ratio": 4.3, "buffer": "3.2 TiB", "seed_size": "900 GB"})
 	addStanding(t, d, "b", "https://driftwood.invalid", false, map[string]any{"uploaded": "12 GiB"})
 	var sum struct {
 		Trackers []map[string]any `json:"trackers"`
@@ -205,6 +207,10 @@ func TestStandingAgreesWithTheSummary(t *testing.T) {
 		t.Fatal(err)
 	}
 	standing := standingOf(t, d)
+	rank, _ := standing["a"]["rank"].(map[string]any)
+	if s := sum.Trackers[0]["group_style"]; s == nil || !reflect.DeepEqual(s, rank["style"]) {
+		t.Errorf("the rank's look: standing %v, summary %v", rank["style"], s)
+	}
 	for _, s := range sum.Trackers {
 		for _, f := range []string{"name", "abbr", "status", "updated_at", "uploaded_gib", "downloaded_gib", "ratio", "buffer_gib", "seed_size_gib"} {
 			if got := standing[s["id"].(string)][f]; got != s[f] {

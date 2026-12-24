@@ -4,6 +4,12 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 `Beta-YYYYMMDD[letter]`.
 
 
+## [Unreleased]
+
+### Added
+
+- **API: how your rank looks on its tracker**: its colour, icon and sparkle, as `group_style` in `/api/summary` and `style` for your rank and your goal's in `/api/standing`.
+
 ## [Beta-20261224]
 
 ### Added

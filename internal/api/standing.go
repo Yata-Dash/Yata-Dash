@@ -8,6 +8,7 @@ package api
 
 import (
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/Yata-Dash/Yata-Dash/internal/defs"
@@ -50,6 +51,15 @@ type standingRank struct {
 	// a demotion: some trackers never take a rank back.
 	MinRatio float64        `json:"min_ratio,omitempty"`
 	Perks    *standingPerks `json:"perks,omitempty"`
+	Style    *rankStyle     `json:"style,omitempty"`
+}
+
+// rankStyle is how the tracker shows a rank, for an app that wants to show it
+// the same way.
+type rankStyle struct {
+	Color   string `json:"color,omitempty"`   // CSS
+	Icon    string `json:"icon,omitempty"`    // Font Awesome classes
+	Sparkle bool   `json:"sparkle,omitempty"` // it glitters on the tracker's site
 }
 
 // standingPerks is what the rank gives, by the kinds a def's perks can have.
@@ -119,7 +129,9 @@ func standingFor(d *Deps, t models.Tracker) standingTracker {
 	ladder := groupsFor(d, td, t.ID)
 	st.Rank = heldRank(mergedFieldString(merged, "group"), ladder)
 	st.Rules = standingRulesFor(td.Rules, requiredRatio(d, t, merged))
-	st.Goal = standingGoalFor(t, merged, ladder)
+	if st.Goal = standingGoalFor(t, merged, ladder); st.Goal != nil {
+		st.Goal.Style = rankStyleOf(ladder, st.Goal.Rank)
+	}
 	return st
 }
 
@@ -143,6 +155,7 @@ func heldRank(name string, ladder []defs.GroupDef) *standingRank {
 		return rank
 	}
 	rank.MinRatio = ladder[i].Requirements.MinRatio
+	rank.Style = rankStyleOf(ladder, name)
 	var perks standingPerks
 	for _, p := range ladder[i].Perks {
 		if !p.HasFact() {
@@ -161,6 +174,23 @@ func heldRank(name string, ladder []defs.GroupDef) *standingRank {
 		rank.Perks = &perks
 	}
 	return rank
+}
+
+// rankStyleOf is the look of a rank, nil when none is known.
+func rankStyleOf(ladder []defs.GroupDef, name string) *rankStyle {
+	i := defs.LadderIndex(ladder, name)
+	if i < 0 {
+		return nil
+	}
+	s := ladder[i].Style
+	out := rankStyle{Color: defs.SafeColor(s.Color), Icon: defs.SafeIconClass(s.Icon), Sparkle: s.Sparkle}
+	if strings.HasPrefix(out.Color, "var(") {
+		out.Color = "" // one of Yata's own colours, which only its page has
+	}
+	if out == (rankStyle{}) {
+		return nil
+	}
+	return &out
 }
 
 // standingRulesFor is nil when nothing is known of the tracker's rules.

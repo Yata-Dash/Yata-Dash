@@ -24,6 +24,8 @@ const (
 type standingGoal struct {
 	Rank   string `json:"rank,omitempty"` // none for typed-in targets
 	Source string `json:"source"`
+	// Style is that rank's look.
+	Style *rankStyle `json:"style,omitempty"`
 	// Met and Total count as /api/highlights does: AnyOf is one requirement.
 	Met          int               `json:"met"`
 	Total        int               `json:"total"`

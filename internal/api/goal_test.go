@@ -69,7 +69,7 @@ func TestNextRankAgreesWithTheCoach(t *testing.T) {
 const orchardDef = `{"schema_version":1,"key":"orchard","name":"Orchard","type":"unit3d","url":"https://orchard.invalid","groups":[
 	{"name":"Seedling","style":{},"requirements":{}},
 	{"name":"Sapling","style":{},"requirements":{"min_ratio":1}},
-	{"name":"Oak","style":{},"requirements":{"min_ratio":1,"min_age":"365D","min_seedtime":"30D","min_real_uploaded":"5 TiB",
+	{"name":"Oak","style":{"color":"red","icon":"fas fa-tree"},"requirements":{"min_ratio":1,"min_age":"365D","min_seedtime":"30D","min_real_uploaded":"5 TiB",
 		"min_counts":[{"field":"snatched","count":50,"label":"Snatches"},{"field":"tree_percent","count":80}],
 		"any_of":[{"min_uploaded":"25 TiB"},{"min_seed_size":"4 TiB","min_uploads":5}]}},
 	{"name":"Gardener","style":{},"requirements":{"description":"Given by staff"},"track":"Staff"}]}`
@@ -109,6 +109,7 @@ func TestStandingGoalShape(t *testing.T) {
 	}
 	want := map[string]any{
 		"rank": "Oak", "source": "next_rank", "met": 4.0, "total": 7.0,
+		"style": map[string]any{"color": "red", "icon": "fas fa-tree"},
 		"requirements": []any{
 			req("ratio", "Ratio", "ratio", 1.25, 1, true),
 			req("account_age", "Account Age", "days", 400.0, 365, true),

@@ -33,8 +33,9 @@ type summaryTracker struct {
 	Status    string `json:"status"`
 	ErrorKind string `json:"error_kind,omitempty"`
 
-	Username string `json:"username,omitempty"`
-	Group    string `json:"group,omitempty"`
+	Username   string     `json:"username,omitempty"`
+	Group      string     `json:"group,omitempty"`
+	GroupStyle *rankStyle `json:"group_style,omitempty"`
 
 	Uploaded      string   `json:"uploaded,omitempty"`
 	Downloaded    string   `json:"downloaded,omitempty"`
@@ -83,7 +84,8 @@ func getSummary(d *Deps) http.HandlerFunc {
 				ID: t.ID, Name: t.Name, URL: t.URL, Enabled: t.Enabled,
 				Username: t.Username,
 			}
-			if td, ok := d.Reg.TrackerByURL(t.URL); ok {
+			td, ok := d.Reg.TrackerByURL(t.URL)
+			if ok {
 				st.Abbr = td.Abbr
 				if st.Name == "" {
 					st.Name = td.Name
@@ -104,6 +106,7 @@ func getSummary(d *Deps) http.HandlerFunc {
 				}
 				num := func(field string) *float64 { return numberOf(nums, field) }
 				st.Group = str("group")
+				st.GroupStyle = rankStyleOf(groupsFor(d, td, t.ID), st.Group)
 				if st.Username == "" {
 					st.Username = str("username")
 				}

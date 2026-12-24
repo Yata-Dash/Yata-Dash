@@ -100,6 +100,7 @@ one-liners, and health.
       "status": "ok",
       "username": "someuser",
       "group": "Iron Fleet",
+      "group_style": { "color": "#8f9aa8", "icon": "fas fa-ship" },
       "uploaded": "1.00 TiB",
       "downloaded": "512.00 GiB",
       "buffer": "512.00 GiB",
@@ -131,6 +132,7 @@ Field notes:
 | `totals` | Covers enabled trackers; one that is disabled or has shut down counts only in `trackers`. |
 | `totals.ok` / `totals.issues` / `totals.no_api` | Enabled trackers whose `status` is `ok` / `error` / `no_api`. `ok` can be below `enabled` with nothing wrong: compare `ok + no_api` with `enabled`. |
 | `error_kind` | Present when `status` is `error`: `http_401`, `http_403`, `http_NNN`, `connection_error`, `timeout`, `parse_error`, `api_error`, `no_key`, … the same kinds the Trackers table shows. |
+| `group_style` | How the tracker shows your rank: `color` (CSS), `icon` ([Font Awesome](https://fontawesome.com/icons) classes) and `sparkle` (`true` when it glitters there), each only where Yata knows it. The colours are made for the tracker's own background. Some icons are only in Font Awesome Pro, so have a stand-in for one that doesn't draw. |
 | `uploaded` / `downloaded` / `buffer` / `seed_size` | Display strings as the tracker reports them (`"1.40 TiB"`, or `"1.40 TB"` on sites that label binary sizes that way) — template these directly. The *Size units* display setting does not apply here. |
 | `*_gib` | The same sizes as numbers, in GiB — use these for math and thresholds. Same conversion the history charts use. |
 | `ratio`, `seeding`, `leeching`, `bonus_points`, `hit_and_runs`, `warnings` | Numbers. A field the tracker doesn't report is omitted. `totals.ratio` is omitted when nothing has been downloaded yet. |
@@ -251,12 +253,14 @@ Yata's definitions to keep.
       "rank": {
         "name": "Dolphin",
         "min_ratio": 1,
-        "perks": { "freeleech": 100, "hnr_immune": true }
+        "perks": { "freeleech": 100, "hnr_immune": true },
+        "style": { "color": "#4fc3f7", "icon": "fas fa-fish" }
       },
       "rules": { "min_ratio": 0.4, "min_seed_days": 3 },
       "goal": {
         "rank": "Whale",
         "source": "target_group",
+        "style": { "color": "#ba68c8", "icon": "fas fa-water", "sparkle": true },
         "met": 1,
         "total": 3,
         "requirements": [
@@ -288,6 +292,7 @@ isn't listed at all.
 | `rank.perks.freeleech` | The percent of every download that isn't counted, `100` for all of it. When a release is discounted too, use the better of the two; don't add them. |
 | `rank.perks.upload_multiplier` | How many times each upload counts: `2` for double upload. |
 | `rank.perks.hnr_immune` | No *automatic* hit and run warnings. The seeding rule still stands. |
+| `rank.style`, `goal.style` | How the tracker shows that rank, as `group_style` in `/api/summary`. |
 | `rules.min_ratio` | The ratio you have to keep: the one the tracker reports for your account where it does, else its general rule. |
 | `rules.ratioless` | The tracker asks for no ratio. Never sent together with `rules.min_ratio`. |
 | `rules.min_seed_*`, `rules.max_seed_days` | How long to seed each torrent. `min_seed_days_episode` and `min_seed_days_season` come first where a tracker has them, then `min_seed_hours`, then `min_seed_days`. Add `min_seed_hours_per_gib` for each GiB of the torrent above `min_seed_hours_over_gib`; `max_seed_days` is the most it comes to. |
