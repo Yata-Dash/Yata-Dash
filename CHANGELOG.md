@@ -4,6 +4,12 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 `Beta-YYYYMMDD[letter]`.
 
 
+## [Unreleased]
+
+### Changed
+
+- **Adding your first tracker takes you to the dashboard**, instead of back to Settings → Trackers.
+
 ## [Beta-20261224]
 
 ### Added

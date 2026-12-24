@@ -25,13 +25,14 @@ import {
 } from './targetRows';
 import { detailTrackerDeleted } from '../views/detail';
 import { leaveFor, NEW_TRACKER, onFormPage } from '../utils/nav';
+import type { Route } from '../utils/nav';
 import { defaultGoalDeadline } from '../utils/pacing';
 import { commonDeadline, fanDeadline, goalDateControlHtml, wireGoalDateUI } from './goalDate';
 import { renderTestDetail } from './trackerTest';
 import { sameOrigin } from '../utils/origin';
 import type { ToastType } from './toast';
 import { toast } from './toast';
-import { groupDefs, strOf } from '../state';
+import { groupDefs, strOf, trackers as shownTrackers } from '../state';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Interfaces
@@ -1792,13 +1793,19 @@ export async function saveTracker(deps: ModalDeps) {
   } else {
     const ticket = _panel.ticket();
     _trackerSaving = true;
+    // After the first tracker comes the dashboard: its card is what it was
+    // added for. Loaded before going there, which would still show the welcome.
+    const first = shownTrackers.length === 0;
     let res: Awaited<ReturnType<typeof api.addTracker>>;
-    try { res = await api.addTracker(payload); } finally { _trackerSaving = false; }
+    try {
+      res = await api.addTracker(payload);
+      if (res.ok && first) await deps.loadTrackers();
+    } finally { _trackerSaving = false; }
     const { ok, status, data } = res;
     if (ok) {
       deps.toast(`${name} added`, 'success');
-      if (_panel.current(ticket)) closeModal(); // not a form opened since
-      await deps.loadTrackers();
+      if (_panel.current(ticket)) closeModal(first ? { page: 'dashboard' } : undefined); // not a form opened since
+      if (!first) await deps.loadTrackers();
       if (data?.id && (payload.api_key || isDemo)) await deps.refreshSingle(data.id);
       await deps.loadScrapeStatus();
     } else if (status === 403 && (data as unknown as { error?: string })?.error === 'tracker_opted_out') {
@@ -1885,10 +1892,10 @@ export function escapeForm() {
 }
 
 /** Close the inline tracker form panel and return to the trackers table. */
-export function closeModal() {
+export function closeModal(next: Route = { page: 'settings', tab: 'trackers', form: '' }) {
   const form = openForm();
   hidePanel();
-  if (form !== null && onFormPage(form)) leaveFor({ page: 'settings', tab: 'trackers', form: '' });
+  if (form !== null && onFormPage(form)) leaveFor(next);
 }
 
 /** Hides the form, for a page change that has already happened. */
