@@ -233,9 +233,9 @@ func applyDefinitions(d *Deps) http.HandlerFunc {
 			last, _ = d.DB.LatestAlert(definitionsRuleID)
 		}
 		s := buildStatus(d)
-		// Its notice is dealt with, unless a check has found newer ones since.
-		if last.ID != 0 && last.ReadAt == 0 && (s.Definitions == nil || !s.Definitions.Available) {
-			_ = d.DB.MarkAlertsRead([]int64{last.ID}, time.Now().UTC())
+		// Its notice goes, unless a check has found newer ones since.
+		if last.ID != 0 && (s.Definitions == nil || !s.Definitions.Available) {
+			_ = d.DB.DeleteNotices(definitionsRuleID, last.ID)
 		}
 		jsonOK(w, s)
 	}
@@ -319,14 +319,14 @@ const definitionsRuleID = "yata_definitions"
 
 // announceDefinitions raises one in-app alert per published file that would
 // change something here. When none would any more, as after an update of Yata
-// that brought the same definitions, the last notice is dealt with.
+// that brought the same definitions, the notice goes.
 func announceDefinitions(d *Deps, s updateStatus) {
 	if s.Definitions == nil || !s.Definitions.Available {
 		if s.Definitions != nil && s.Definitions.Error != "" || d.DB == nil {
 			return
 		}
-		if last, ok := d.DB.LatestAlert(definitionsRuleID); ok && last.ReadAt == 0 {
-			_ = d.DB.MarkAlertsRead([]int64{last.ID}, time.Now().UTC())
+		if last, ok := d.DB.LatestAlert(definitionsRuleID); ok {
+			_ = d.DB.DeleteNotices(definitionsRuleID, last.ID)
 		}
 		return
 	}

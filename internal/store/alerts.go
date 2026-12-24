@@ -62,7 +62,7 @@ func (d *DB) AddAlert(a Alert) error {
 	return err
 }
 
-// LatestAlert returns the most recent alert a rule raised, read or not — so a
+// LatestAlert returns the alert a rule raised last, read or not — so a
 // once-per-occurrence notice (a new version) can tell whether it has already
 // said this, without depending on the unread guard, which stops applying the
 // moment the user reads the first one.
@@ -70,7 +70,7 @@ func (d *DB) LatestAlert(ruleID string) (Alert, bool) {
 	var a Alert
 	err := d.sql.QueryRow(
 		`SELECT id, at, rule_id, rule_name, tracker_id, tracker_name, title, body, url, read_at
-		 FROM alerts WHERE rule_id = ? ORDER BY at DESC, id DESC LIMIT 1`, ruleID).
+		 FROM alerts WHERE rule_id = ? ORDER BY id DESC LIMIT 1`, ruleID).
 		Scan(&a.ID, &a.At, &a.RuleID, &a.RuleName, &a.TrackerID, &a.TrackerName, &a.Title, &a.Body, &a.URL, &a.ReadAt)
 	return a, err == nil
 }
@@ -236,6 +236,14 @@ func (d *DB) MarkAlertsRead(ids []int64, now time.Time) error {
 // the user is done with rather than merely done reading.
 func (d *DB) DeleteAlert(id int64) error {
 	_, err := d.sql.Exec(`DELETE FROM alerts WHERE id = ?`, id)
+	return err
+}
+
+// DeleteNotices removes Yata's own notices from one origin, read or not, but
+// none newer than the one with id newest. An alert about a tracker is never one
+// of them, even from a rule imported with the same id.
+func (d *DB) DeleteNotices(ruleID string, newest int64) error {
+	_, err := d.sql.Exec(`DELETE FROM alerts WHERE rule_id = ? AND tracker_id = '' AND id <= ?`, ruleID, newest)
 	return err
 }
 

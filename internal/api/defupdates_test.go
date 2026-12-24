@@ -188,14 +188,20 @@ func TestDefinitionsUpdate(t *testing.T) {
 	}
 }
 
-// unread counts the unread notices.
-func (p *published) unread() (n int) {
+// notices lists the notices, read or not.
+func (p *published) notices() []store.Alert {
 	p.t.Helper()
 	alerts, _, err := p.d.DB.Alerts(store.AlertQuery{TrackerID: "app"})
 	if err != nil {
 		p.t.Fatal(err)
 	}
-	for _, a := range alerts {
+	return alerts
+}
+
+// unread counts the unread notices.
+func (p *published) unread() (n int) {
+	p.t.Helper()
+	for _, a := range p.notices() {
 		if a.ReadAt == 0 {
 			n++
 		}
@@ -222,11 +228,11 @@ func TestDefinitionsFoundSinceAreNotUsed(t *testing.T) {
 	announceDefinitions(p.d, s)
 	refused("others were found since", "changed_since", shown)
 	if p.unread() != 1 {
-		t.Error("their notice was marked read")
+		t.Error("their notice is gone")
 	}
 	p.apply(http.StatusOK)
-	if p.unread() != 0 {
-		t.Error("the notice is still unread")
+	if n := p.notices(); len(n) != 0 {
+		t.Errorf("the notice is still there: %+v", n)
 	}
 
 	// A check that began before an update can end after it, with older ones.
@@ -543,22 +549,25 @@ func TestDefinitionsThatCannotBeKeptAreNotUsed(t *testing.T) {
 	}
 }
 
-// The notice is dealt with once a check finds nothing newer, but not when it
-// couldn't tell.
-func TestDefinitionsNoticeIsReadOnceOutdated(t *testing.T) {
+// The notice goes, read or not, once a check finds nothing newer, but not when
+// it couldn't tell.
+func TestDefinitionsNoticeGoesOnceOutdated(t *testing.T) {
 	p := newPublished(t)
 	p.publish(bundle("2019-01-05"))
 	announceDefinitions(p.d, p.check())
+	if err := p.d.DB.MarkAlertsRead(nil, time.Now()); err != nil {
+		t.Fatal(err)
+	}
 	for _, step := range []struct {
-		s      updateStatus
-		unread int
+		s    updateStatus
+		left int
 	}{
 		{updateStatus{Definitions: &definitionsStatus{Error: "x"}}, 1},
 		{updateStatus{Definitions: &definitionsStatus{}}, 0},
 	} {
 		announceDefinitions(p.d, step.s)
-		if p.unread() != step.unread {
-			t.Errorf("%d unread after %+v, want %d", p.unread(), step.s.Definitions, step.unread)
+		if n := len(p.notices()); n != step.left {
+			t.Errorf("%d left after %+v, want %d", n, step.s.Definitions, step.left)
 		}
 	}
 }

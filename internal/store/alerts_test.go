@@ -259,6 +259,44 @@ func TestAlertsSurviveTrackerDeletion(t *testing.T) {
 	}
 }
 
+// Last raised is last, also when the clock was set back in between, so that
+// deleting up to it leaves none behind. Tracker alerts stay.
+func TestDeleteNotices(t *testing.T) {
+	db := alertDB(t)
+	now := time.Now().UTC()
+	for _, a := range []Alert{
+		mkAlert("notice", "", now), mkAlert("notice", "", now.Add(-time.Hour)), mkAlert("notice", "t1", now.Add(-2*time.Hour)),
+		mkAlert("other", "", now),
+	} {
+		if err := db.AddAlert(a); err != nil {
+			t.Fatal(err)
+		}
+		if err := db.MarkAlertsRead(nil, now); err != nil {
+			t.Fatal(err)
+		}
+	}
+	last, _ := db.LatestAlert("notice")
+	if last.TrackerID != "t1" {
+		t.Errorf("latest = %+v, want the one raised last", last)
+	}
+	if err := db.DeleteNotices("notice", last.ID-2); err != nil {
+		t.Fatal(err)
+	}
+	if _, n, _ := db.Alerts(AlertQuery{}); n != 3 {
+		t.Errorf("%d alerts after deleting up to the first, want 3", n)
+	}
+	if err := db.DeleteNotices("notice", last.ID); err != nil {
+		t.Fatal(err)
+	}
+	left, _, err := db.Alerts(AlertQuery{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(left) != 2 || left[0].RuleID != "other" || left[1].TrackerID != "t1" {
+		t.Errorf("left: %+v, want the tracker's and the other rule's", left)
+	}
+}
+
 func TestDeleteAlert(t *testing.T) {
 	db := alertDB(t)
 	now := time.Now().UTC()

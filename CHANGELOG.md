@@ -10,6 +10,10 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 - **Adding your first tracker takes you to the dashboard**, instead of back to Settings → Trackers.
 
+### Fixed
+
+- **The notice of a new version, or of new definitions, goes once you have them.** It stayed in the notification centre, still saying they were available.
+
 ## [Beta-20261224]
 
 ### Added
