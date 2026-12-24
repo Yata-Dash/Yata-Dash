@@ -323,8 +323,8 @@ Use this rather than `buffer_gib`, which each tracker works out in its own way.
 Many trackers report sizes rounded to two decimals, so a total in TiB can be
 5 GiB out: leave a margin near the limit.
 
-Fields may still be added or changed here until other apps rely on this endpoint.
-After that it will only gain fields.
+Other apps rely on this endpoint, so it only gains fields: none is renamed or
+removed, or comes to mean something else.
 
 ### `POST /api/logins` — record a login
 
