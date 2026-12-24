@@ -1,0 +1,107 @@
+{
+  "schema_version": 1,
+  "key": "datascene",
+  "name": "DataScene",
+  "abbr": "DS",
+  "url": "https://datascene.xyz",
+  "type": "unit3d",
+  "last_updated": "2026-12-25",
+  "api": {
+    "required_fields": [
+      "join_date"
+    ]
+  },
+  "scrape": {
+    "disable_scraping": true
+  },
+  "rules": {
+    "min_ratio": 0.3,
+    "min_seed_days": 2,
+    "max_login_gap_days": 40
+  },
+  "notes": "Stock UNIT3D /api/user, probed 2026-12-25: no join date, seed size or average seed time, and no events endpoint. No scraping: not approved. Ranks are checked every hour, and drop when their conditions are no longer met. The icons of the staff-given ranks aren't on the site's rank page.",
+  "groups": [
+    {
+      "name": "Leech",
+      "style": { "color": "#96281B", "icon": "fas fa-battery-full" },
+      "requirements": { "note": "Ratio below 0.3." },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 0" }
+      ]
+    },
+    {
+      "name": "User",
+      "style": { "color": "#b3b300", "icon": "fas fa-baby" },
+      "requirements": { "min_ratio": 0.3 },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 2" }
+      ]
+    },
+    {
+      "name": "DsT Power",
+      "style": { "color": "#ff9900", "icon": "fas fa-child" },
+      "requirements": { "min_uploaded": "500 GiB", "min_ratio": 0.3, "min_age": "30D" },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 4" }
+      ]
+    },
+    {
+      "name": "DsT Lover",
+      "style": { "color": "#a64dff", "icon": "fas fa-heartbeat" },
+      "requirements": { "min_uploaded": "1.5 TiB", "min_ratio": 0.3, "min_age": "90D" },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 6" }
+      ]
+    },
+    {
+      "name": "DsT Extreme",
+      "style": { "color": "#00cccc", "icon": "fas fa-bolt" },
+      "requirements": { "min_uploaded": "3 TiB", "min_ratio": 0.3, "min_age": "150D" },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: 10" }
+      ]
+    },
+    {
+      "name": "DsT Seeder",
+      "style": { "color": "#3973ac", "icon": "fas fa-hdd" },
+      "requirements": { "min_uploaded": "1.5 TiB", "min_ratio": 1.0, "min_age": "180D", "min_seedtime": "60D", "min_seed_size": "1 TiB" },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: ∞" },
+        { "icon": "fas fa-star text-gold", "label": "Freeleech", "kind": "freeleech", "value": 100 }
+      ]
+    },
+    {
+      "name": "VIP",
+      "track": "Staff allocated",
+      "style": { "color": "#cc00cc" },
+      "requirements": { "description": "Given by staff." },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: ∞" },
+        { "icon": "fas fa-syringe", "label": "No hit and run warnings", "kind": "hnr_immune" }
+      ]
+    },
+    {
+      "name": "Veteran Staff",
+      "track": "Staff allocated",
+      "style": { "color": "#00e600" },
+      "requirements": { "description": "Given by staff." },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: ∞" },
+        { "icon": "fas fa-star text-gold", "label": "Freeleech", "kind": "freeleech", "value": 100 },
+        { "icon": "fas fa-chevron-double-up torrent-icons__double-upload", "label": "Double upload", "kind": "upload_multiplier", "value": 2 },
+        { "icon": "fas fa-syringe", "label": "No hit and run warnings", "kind": "hnr_immune" }
+      ]
+    },
+    {
+      "name": "Uploader",
+      "track": "Staff allocated",
+      "style": { "color": "#b2dbff" },
+      "requirements": { "description": "Given by staff, on application." },
+      "perks": [
+        { "icon": "fas fa-arrow-down-short-wide text-blue", "label": "DL slots: ∞" },
+        { "icon": "fas fa-star text-gold", "label": "Freeleech", "kind": "freeleech", "value": 100 },
+        { "icon": "fas fa-syringe", "label": "No hit and run warnings", "kind": "hnr_immune" }
+      ]
+    }
+  ]
+}
