@@ -6,6 +6,12 @@
   "url": "https://datascene.xyz",
   "type": "unit3d",
   "last_updated": "2026-12-25",
+  "approved_by": {
+    "name": "DNU",
+    "role": "Coder",
+    "date": "2026-12-25",
+    "note": "API only."
+  },
   "api": {
     "required_fields": [
       "join_date"
@@ -19,7 +25,7 @@
     "min_seed_days": 2,
     "max_login_gap_days": 40
   },
-  "notes": "Stock UNIT3D /api/user, probed 2026-12-25: no join date, seed size or average seed time, and no events endpoint. No scraping: not approved. Ranks are checked every hour, and drop when their conditions are no longer met. The icons of the staff-given ranks aren't on the site's rank page.",
+  "notes": "Stock UNIT3D /api/user, probed 2026-12-25: no join date, seed size or average seed time, and no events endpoint. No scraping: approved as API only. Ranks are checked every hour, and drop when their conditions are no longer met. The icons of the staff-given ranks aren't on the site's rank page.",
   "groups": [
     {
       "name": "Leech",
