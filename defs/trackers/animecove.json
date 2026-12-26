@@ -5,7 +5,7 @@
   "abbr": "AC",
   "url": "https://animecove.moe",
   "type": "unit3d",
-  "last_updated": "2026-12-22",
+  "last_updated": "2026-12-27",
   "approved_by": {
     "name": "NeoByte",
     "role": "Owner",
@@ -126,7 +126,7 @@
       ]
     },
     {
-      "name": "PowerUser",
+      "name": "Deckhand",
       "style": {
         "color": "#3c78d8",
         "icon": "fas fa-user-circle"
@@ -149,7 +149,7 @@
       ]
     },
     {
-      "name": "Seedling",
+      "name": "Lookout",
       "track": "Seeder",
       "style": {
         "color": "#03adfc",
@@ -173,7 +173,7 @@
       ]
     },
     {
-      "name": "SuperUser",
+      "name": "Sailor",
       "style": {
         "color": "#1155cc",
         "icon": "fas fa-power-off"
@@ -196,7 +196,7 @@
       ]
     },
     {
-      "name": "Seeder",
+      "name": "Watchkeeper",
       "track": "Seeder",
       "style": {
         "color": "#333333",
@@ -220,7 +220,7 @@
       ]
     },
     {
-      "name": "ExtremeUser",
+      "name": "Navigator",
       "style": {
         "color": "#1c4587",
         "icon": "fas fa-bolt"
@@ -251,7 +251,7 @@
       ]
     },
     {
-      "name": "Super Seeder",
+      "name": "Lamplighter",
       "track": "Seeder",
       "style": {
         "color": "#ffffff",
@@ -283,7 +283,7 @@
       ]
     },
     {
-      "name": "InsaneUser",
+      "name": "First Mate",
       "style": {
         "color": "#c143de",
         "icon": "fas fa-rocket"
@@ -320,7 +320,7 @@
       ]
     },
     {
-      "name": "Archivist",
+      "name": "Lightkeeper",
       "track": "Seeder",
       "style": {
         "color": "#dbfc03",
@@ -330,7 +330,7 @@
       "requirements": {
         "min_ratio": 1.0,
         "min_age": "6M",
-        "min_seedtime": "2M",
+        "min_seedtime": "4M",
         "min_seed_size": "10 TiB"
       },
       "perks": [
@@ -359,7 +359,7 @@
       ]
     },
     {
-      "name": "Veteran",
+      "name": "Captain",
       "style": {
         "color": "#625882",
         "icon": "fas fa-key",
@@ -369,8 +369,6 @@
         "min_uploaded": "100 TiB",
         "min_ratio": 1.0,
         "min_age": "1Y",
-        "min_seedtime": "6M",
-        "min_seed_size": "20 TiB",
         "min_uploads": 100
       },
       "perks": [
@@ -487,6 +485,46 @@
       },
       "requirements": {
         "description": "Trusted users from the community"
+      },
+      "perks": [
+        {
+          "icon": "fas fa-arrow-down-short-wide text-blue",
+          "label": "DL slots: 50"
+        },
+        {
+          "icon": "fas fa-upload text-success",
+          "label": "Upload Torrents"
+        },
+        {
+          "icon": "fas fa-paper-plane",
+          "label": "Send invite"
+        },
+        {
+          "icon": "fas fa-star text-gold",
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
+        },
+        {
+          "icon": "fas fa-syringe",
+          "label": "Immune to automated HnR warnings",
+          "kind": "hnr_immune"
+        },
+        {
+          "icon": "fas fa-tasks",
+          "label": "Torrent moderation bypass"
+        }
+      ]
+    },
+    {
+      "name": "PT Affiliate",
+      "track": "Staff allocated",
+      "style": {
+        "color": "#a95489",
+        "icon": "fas fa-chart-diagram"
+      },
+      "requirements": {
+        "description": "Trusted staff of other private trackers"
       },
       "perks": [
         {
