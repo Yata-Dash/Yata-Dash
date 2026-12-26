@@ -5,7 +5,17 @@
   "abbr": "BLU",
   "url": "https://blutopia.cc",
   "type": "unit3d",
-  "last_updated": "2026-12-22",
+  "last_updated": "2026-12-27",
+  "notes": "Stock UNIT3D /api/user: no join date, seed size or average seed time, and staff won't extend it. Approved only while Yata uses nothing but its API: never turn scraping on.",
+  "approved_by": {
+    "name": "nelsokege",
+    "role": "Super Admin",
+    "date": "2026-12-27",
+    "note": "API only."
+  },
+  "api": {
+    "required_fields": ["join_date"]
+  },
   "scrape": {
     "disable_scraping": true
   },
