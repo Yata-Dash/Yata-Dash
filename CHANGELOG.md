@@ -15,6 +15,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 - **Adding your first tracker takes you to the dashboard**, instead of back to Settings → Trackers.
 - **Seedpool: Uploader has its freeleech listed**, also for apps that read `/api/standing`.
+- **AnimeCove: its new rank names**, from Deckhand to Captain and Lookout to Lightkeeper, with what each needs now. If you were aiming for one of its ranks, choose it again.
 
 ### Fixed
 
