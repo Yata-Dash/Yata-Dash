@@ -195,7 +195,7 @@ If you are a tracker on this list and wish to approve or ask to opt out entirely
 | AnimeBytes | Custom API | No | 4/4 | API only | Uses the personal stats API; account age is entered manually |
 | AnimeCove | UNIT3D | Yes | 6/6 | API only |  |
 | Anthelion | Gazelle (ANT/NEB) | Yes | 6/6 | API only | Expanded API stats added 2026-07, shared with Nebulance |
-| Blutopia | UNIT3D | No | 3/5 | API only |  |
+| Blutopia | UNIT3D | Yes | 3/5 | API only |  |
 | BroadcastTheNet | Custom API | No | 5/6 | API only | JSON-RPC userInfo; 150 API calls per hour |
 | C411 | Custom API | No | 1/1 | API only |  |
 | CapybaraBR | UNIT3D | No | 3/5 | API only |  |
