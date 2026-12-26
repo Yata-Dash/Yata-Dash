@@ -6,7 +6,8 @@
   "url": "https://retroflix.net",
   "aliases": ["https://retroflix.club"],
   "type": "custom",
-  "last_updated": "2026-12-11",
+  "last_updated": "2026-12-26",
+  "notes": "Since the December 2026 redesign the API is SpeedApp's, with other class numbers. Only 7 (VIP) is confirmed: any other class shows no rank until the new list is known.",
   "approved_by": {
     "name": "ovrflo",
     "role": "Special Effects",
@@ -20,36 +21,31 @@
       "id": "user_id",
       "ratio": "ratio",
       "created_at": "join_date",
-      "seed_bonus": "bonus_points",
-      "snatched_count": "snatched",
+      "credits": "bonus_points",
+      "snatch_count": "snatched",
+      "seeding_count": "seeding",
       "average_seed_time": "avg_seed_time",
-      "seed_time": "total_seedtime",
       "hit_and_run_count": "hit_and_runs",
-      "invites": "invites"
+      "invites": "invites",
+      "free_leech_tokens": "fl_tokens",
+      "double_upload_tokens": "double_upload_tokens",
+      "need_seed": "need_seed"
     },
     "byte_fields": {
       "uploaded": "uploaded",
-      "downloaded": "downloaded"
+      "downloaded": "downloaded",
+      "seeding_size": "seed_size"
     },
     "buffer_from_bytes": true,
     "bool_fields": {
-      "unread_private_message_count": "unread_mail"
+      "unread_private_message_count": "unread_mail",
+      "unread_notification_count": "unread_notifications"
     },
     "class_field": "class",
     "class_map": {
-      "0": "Film Dummy",
-      "1": "Film Stunt",
-      "2": "Movie Lover",
-      "3": "Cinema Addicted",
-      "4": "Film Critic",
-      "5": "VIP",
-      "6": "Retiree",
-      "7": "Uploader",
-      "8": "Director",
-      "9": "Producer",
-      "10": "Executive Producer"
+      "7": "VIP"
     },
-    "api_key_hint": "Your RetroFlix API token (Bearer/JWT) from your account settings. Works on both retroflix.net and retroflix.club."
+    "api_key_hint": "Profile > API tokens, with profile.full ticked: seed size reads 0 without it. Works on both retroflix.net and retroflix.club."
   },
   "scrape": {
     "disable_scraping": true,
