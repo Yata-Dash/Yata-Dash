@@ -14,6 +14,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 ### Changed
 
 - **Adding your first tracker takes you to the dashboard**, instead of back to Settings → Trackers.
+- **Seedpool: Uploader has its freeleech listed**, also for apps that read `/api/standing`.
 
 ### Fixed
 

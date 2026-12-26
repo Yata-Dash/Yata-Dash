@@ -5,7 +5,8 @@
   "abbr": "SP",
   "url": "https://seedpool.org",
   "type": "unit3d",
-  "last_updated": "2026-12-22",
+  "last_updated": "2026-12-27",
+  "notes": "The rank page lists no perks for Uploader. Its freeleech is what a member with the rank gets.",
   "approved_by": {
     "name": "Tetrahydroc",
     "role": "sysop",
@@ -537,7 +538,14 @@
       "requirements": {
         "description": "Uploader status applied by staff."
       },
-      "perks": []
+      "perks": [
+        {
+          "icon": "fas fa-star text-gold",
+          "label": "Freeleech",
+          "kind": "freeleech",
+          "value": 100
+        }
+      ]
     }
   ]
 }
