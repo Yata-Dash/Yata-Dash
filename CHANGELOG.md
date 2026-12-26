@@ -19,7 +19,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 ### Fixed
 
 - **The notice of a new version, or of new definitions, goes once you have them.** It stayed in the notification centre, still saying they were available.
-- **RetroFlix after its redesign**: bonus points and snatches are read again, and seeding count, seed size, tokens and unread notifications are new. VIP is recognised; other ranks stay blank until its new class list is known. If it stopped connecting, make a new API token with `profile.full` ticked.
+- **RetroFlix after its redesign**: its new classes and what each needs are in, bonus points and snatches are read again, and seeding count, seed size, tokens and unread notifications are new. If it stopped connecting, make a new API token with `profile.full` ticked.
 
 ## [Beta-20261224]
 

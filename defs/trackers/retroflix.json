@@ -6,8 +6,8 @@
   "url": "https://retroflix.net",
   "aliases": ["https://retroflix.club"],
   "type": "custom",
-  "last_updated": "2026-12-26",
-  "notes": "Since the December 2026 redesign the API is SpeedApp's, with other class numbers. Only 7 (VIP) is confirmed: any other class shows no rank until the new list is known.",
+  "last_updated": "2026-12-27",
+  "notes": "Runs on SpeedApp's code since December 2026, with its own class names. The rules are from before that.",
   "approved_by": {
     "name": "ovrflo",
     "role": "Special Effects",
@@ -43,27 +43,39 @@
     },
     "class_field": "class",
     "class_map": {
-      "7": "VIP"
+      "0": "Film Dummy",
+      "1": "Film Stunt",
+      "2": "Movie Lover",
+      "3": "Cinema Addicted",
+      "4": "Film Critic",
+      "5": "Film Buff",
+      "6": "Cinephile",
+      "7": "VIP",
+      "8": "Movie Star",
+      "9": "Projectionist",
+      "10": "Retiree",
+      "11": "Usher",
+      "12": "Scout",
+      "13": "Assistant",
+      "14": "Manager",
+      "15": "Film Editor",
+      "16": "Assistant Director",
+      "17": "Director",
+      "18": "Producer",
+      "19": "Studio Head",
+      "20": "Executive Producer",
+      "21": "Special Effects"
     },
     "api_key_hint": "Profile > API tokens, with profile.full ticked: seed size reads 0 without it. Works on both retroflix.net and retroflix.club."
   },
   "scrape": {
     "disable_scraping": true,
-    "profile_path": "/userdetails.php?id={id}",
-    "labels": {
-      "share ratio": "ratio",
-      "seed avg.": "avg_seed_time",
-      "seeding time": "total_seedtime",
-      "hit&run": "hit_and_runs",
-      "karma points": "bonus_points",
-      "invitations": "invites",
-      "class": "group"
-    }
+    "profile_path": "/profile/{id}"
   },
   "invite_requirements": {
     "min_class": "Movie Lover"
   },
-    "rules": {
+  "rules": {
     "min_ratio": 0.4,
     "min_seed_days": 3,
     "max_login_gap_days": 90
@@ -76,7 +88,7 @@
         "icon": "fas fa-thumbs-down"
       },
       "requirements": {
-        "description": "Demotion class — improve your ratio within 30 days or be banned."
+        "description": "Every account starts here, and drops back here when its ratio falls below 0.95."
       }
     },
     {
@@ -85,7 +97,12 @@
         "color": "#A9A9A9",
         "icon": "fas fa-person-falling"
       },
-      "requirements": {}
+      "requirements": {
+        "min_age": "28D",
+        "min_uploaded": "25 GB",
+        "min_ratio": 1.05,
+        "note": "Kept while your ratio stays above 0.95."
+      }
     },
     {
       "name": "Movie Lover",
@@ -94,13 +111,13 @@
         "icon": "fas fa-heart"
       },
       "requirements": {
-        "min_downloaded": "50 GB",
-        "min_ratio": 1.05,
-        "min_age": "4W"
+        "min_age": "90D",
+        "min_uploaded": "200 GB",
+        "min_ratio": 2.0,
+        "note": "Kept while your ratio stays above 1.75."
       },
       "perks": [
-        { "icon": "fas fa-trophy", "label": "View Top Ten" },
-        { "icon": "fas fa-seedling", "label": "Ask for reseeds" }
+        { "icon": "fas fa-paper-plane", "label": "Send invites" }
       ]
     },
     {
@@ -110,12 +127,13 @@
         "icon": "fas fa-ticket"
       },
       "requirements": {
-        "min_downloaded": "120 GB",
-        "min_ratio": 1.55,
-        "min_age": "8W"
+        "min_age": "180D",
+        "min_uploaded": "1 TB",
+        "min_ratio": 3.0,
+        "note": "Kept while your ratio stays above 2.75."
       },
       "perks": [
-        { "icon": "fas fa-shield", "label": "Never deleted while parked" }
+        { "icon": "fas fa-paper-plane", "label": "Send invites" }
       ]
     },
     {
@@ -125,27 +143,95 @@
         "icon": "fas fa-pen-nib"
       },
       "requirements": {
-        "min_downloaded": "300 GB",
-        "min_ratio": 2.05,
-        "min_age": "15W"
+        "min_age": "360D",
+        "min_uploaded": "5 TB",
+        "min_ratio": 4.0,
+        "note": "Kept while your ratio stays above 3.75."
       },
       "perks": [
-        { "icon": "fas fa-folder-tree", "label": "View torrent structure" },
-        { "icon": "fas fa-image", "label": "Set a userbar" },
-        { "icon": "fas fa-shield", "label": "Never deleted while parked" }
+        { "icon": "fas fa-paper-plane", "label": "Send invites" }
+      ]
+    },
+    {
+      "name": "Film Buff",
+      "style": {
+        "color": "#ff8c00",
+        "icon": "fas fa-film"
+      },
+      "requirements": {
+        "min_age": "720D",
+        "min_uploaded": "20 TB",
+        "min_ratio": 5.0,
+        "note": "Kept while your ratio stays above 4.75."
+      },
+      "perks": [
+        { "icon": "fas fa-paper-plane", "label": "Send invites" }
+      ]
+    },
+    {
+      "name": "Cinephile",
+      "style": {
+        "color": "#ffd700",
+        "icon": "fas fa-trophy",
+        "sparkle": true
+      },
+      "requirements": {
+        "min_age": "2160D",
+        "min_uploaded": "100 TB",
+        "min_ratio": 6.0,
+        "note": "Kept while your ratio stays above 5.75."
+      },
+      "perks": [
+        { "icon": "fas fa-paper-plane", "label": "Send invites" }
       ]
     },
     {
       "name": "VIP",
-      "track": "Staff allocated",
+      "track": "VIP",
+      "bought": true,
       "style": {
         "color": "#009f00",
         "icon": "fas fa-gem",
         "sparkle": true
       },
       "requirements": {
-        "description": "Assigned by mods at their discretion to users who contribute something special to the site."
-      }
+        "description": "For donating, or bought with bonus points in the shop, for a time."
+      },
+      "perks": [
+        { "icon": "fas fa-paper-plane", "label": "Send invites" },
+        { "icon": "fas fa-shield", "label": "Immune to Hit and Runs", "kind": "hnr_immune" }
+      ]
+    },
+    {
+      "name": "Movie Star",
+      "track": "VIP",
+      "bought": true,
+      "style": {
+        "color": "#50c878",
+        "icon": "fas fa-star",
+        "sparkle": true
+      },
+      "requirements": {
+        "description": "For donating, or bought with bonus points in the shop, for a time."
+      },
+      "perks": [
+        { "icon": "fas fa-paper-plane", "label": "Send invites" }
+      ]
+    },
+    {
+      "name": "Projectionist",
+      "track": "Seeder",
+      "style": {
+        "color": "#ff69b4",
+        "icon": "fas fa-video"
+      },
+      "requirements": {
+        "description": "The ten members with the largest three-day seed size, from Cinema Addicted up. Selected automatically."
+      },
+      "perks": [
+        { "icon": "fas fa-paper-plane", "label": "Send invites" },
+        { "icon": "fas fa-shield", "label": "Immune to Hit and Runs", "kind": "hnr_immune" }
+      ]
     },
     {
       "name": "Retiree",
@@ -155,18 +241,73 @@
         "icon": "fas fa-umbrella-beach"
       },
       "requirements": {
-        "description": "Former staff members. Granted by the Executive Producer."
+        "description": "Recognised by staff for their contributions to the site."
       }
     },
     {
-      "name": "Uploader",
+      "name": "Usher",
+      "track": "Staff allocated",
+      "style": {
+        "color": "#87ceeb",
+        "icon": "fas fa-handshake-angle"
+      },
+      "requirements": {
+        "description": "RetroFlix helper, chosen by staff."
+      }
+    },
+    {
+      "name": "Scout",
+      "track": "Staff allocated",
+      "style": {
+        "color": "#98fb98",
+        "icon": "fas fa-binoculars"
+      },
+      "requirements": {
+        "description": "Junior uploader, chosen by staff."
+      }
+    },
+    {
+      "name": "Assistant",
       "track": "Staff allocated",
       "style": {
         "color": "#2ECC71",
         "icon": "fas fa-upload"
       },
       "requirements": {
-        "description": "Appointed by Director/Executive Producer. Can upload torrents, view anonymous uploaders and banned torrents."
+        "description": "Uploader, chosen by staff."
+      }
+    },
+    {
+      "name": "Manager",
+      "track": "Staff allocated",
+      "style": {
+        "color": "#228b22",
+        "icon": "fas fa-cloud-arrow-up"
+      },
+      "requirements": {
+        "description": "Senior uploader, chosen by staff."
+      }
+    },
+    {
+      "name": "Film Editor",
+      "track": "Staff allocated",
+      "style": {
+        "color": "#ba55d3",
+        "icon": "fas fa-scissors"
+      },
+      "requirements": {
+        "description": "RetroFlix encoder, chosen by staff."
+      }
+    },
+    {
+      "name": "Assistant Director",
+      "track": "Staff allocated",
+      "style": {
+        "color": "#ff7f50",
+        "icon": "fas fa-bullhorn"
+      },
+      "requirements": {
+        "description": "RetroFlix junior moderator."
       }
     },
     {
@@ -177,7 +318,7 @@
         "icon": "fas fa-clapperboard"
       },
       "requirements": {
-        "description": "RetroFlix Moderator."
+        "description": "RetroFlix moderator."
       }
     },
     {
@@ -188,7 +329,18 @@
         "icon": "fas fa-user-tie"
       },
       "requirements": {
-        "description": "RetroFlix Administrator."
+        "description": "RetroFlix administrator."
+      }
+    },
+    {
+      "name": "Studio Head",
+      "track": "Staff allocated",
+      "style": {
+        "color": "#b22222",
+        "icon": "fas fa-building"
+      },
+      "requirements": {
+        "description": "RetroFlix supervisor."
       }
     },
     {
@@ -200,6 +352,17 @@
       },
       "requirements": {
         "description": "RetroFlix SysOp."
+      }
+    },
+    {
+      "name": "Special Effects",
+      "track": "Staff allocated",
+      "style": {
+        "color": "#00ced1",
+        "icon": "fas fa-wand-magic-sparkles"
+      },
+      "requirements": {
+        "description": "RetroFlix developer."
       }
     }
   ]
