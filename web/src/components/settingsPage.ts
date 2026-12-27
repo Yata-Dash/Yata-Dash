@@ -368,8 +368,14 @@ export function renderUpdateStatus(s: UpdateStatus, checked: boolean): void {
     if (!badge) continue;
     if (comp.update_available) {
       badge.className = 'ver-badge out';
+      badge.textContent = 'update available';
       // Two updates of the definitions can have the same date.
-      badge.textContent = comp.latest === comp.current ? 'update available' : `update available → ${comp.latest}`;
+      if (comp.latest !== comp.current) {
+        const to = document.createElement('span');
+        to.className = 'ver-to';
+        to.textContent = `→ ${comp.latest}`;
+        badge.append(' ', to);
+      }
     } else if (checked && comp.latest) {
       badge.className = 'ver-badge ok';
       const held = id === 'defs' ? s.definitions?.changes.held?.length : 0;

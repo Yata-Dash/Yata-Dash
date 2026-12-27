@@ -20,6 +20,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 ### Fixed
 
+- **Dates in Settings → General → About no longer break over two lines** when an update is available.
 - **The notice of a new version, or of new definitions, goes once you have them.** It stayed in the notification centre, still saying they were available.
 - **RetroFlix after its redesign**: its new classes and what each needs are in, bonus points and snatches are read again, and seeding count, seed size, tokens and unread notifications are new. If it stopped connecting, make a new API token with `profile.full` ticked.
 

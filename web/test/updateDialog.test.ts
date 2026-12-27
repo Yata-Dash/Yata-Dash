@@ -203,6 +203,8 @@ test('Settings says what a check found about the definitions', async () => {
 
   show({ defs: { current: '2099-01-01', latest: '2099-01-05', update_available: true }, ...definitions({ trackers: [{ name: 'Alpha', change: 'added' }] }) });
   assert.deepEqual([badge(), open.hidden, open.textContent], ['update available → 2099-01-05', false, 'See the new definitions']);
+  // Kept on one line, so that the date doesn't break at a hyphen.
+  assert.equal(page.document.querySelector('#s-ver-defs-badge .ver-to')!.textContent, '→ 2099-01-05');
   show({ defs: { current: '2099-01-05', latest: '2099-01-05', update_available: true }, ...definitions({ trackers: [{ name: 'Alpha', change: 'added' }] }) });
   assert.equal(badge(), 'update available');
   show({ defs: { current: '2099-01-05', latest: '2099-01-05', update_available: false }, ...definitions({ held: ['Later'] }, false) });
