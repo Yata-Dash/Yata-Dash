@@ -78,37 +78,42 @@ html{overflow-x:clip}
 
 /* ── Narrow screens ──
    The topbar is a fixed row of four view buttons plus the logo, the badge, the
-   refresh time and four icon actions. Below ~640px that adds up to more than
+   refresh time and five icon actions. Below ~660px that adds up to more than
    the viewport and pushed the whole PAGE into horizontal scroll — every view
    under it dragged sideways by a header that wouldn't fit.
    Nothing here is removed, only de-labelled: the four views stay reachable as
    icons (each button carries a title), and what goes is decoration — the badge,
    the separator, the "updated N ago" line, and finally the wordmark beside a
    logo that already says Yata. */
-/* Decoration goes first: the badge, its separator and the refresh time buy
-   back ~175px, which is enough to keep the four view LABELS down to 640. */
+/* Each width is a little above the one where the row stops fitting with all
+   four views on, so measure again after adding anything to the bar. */
+/* Decoration goes first: the refresh time, then the badge and its separator,
+   which is enough to keep the four view LABELS down to 660. */
+@media(max-width:940px){#last-refresh{display:none}}
 @media(max-width:820px){
   .topbar{padding:0 14px;gap:10px}
   .topbar-sep,.topbar-badge{display:none}
   .topbar-right{gap:5px}
-  .topbar-right #last-refresh{display:none}
 }
-@media(max-width:640px){
+@media(max-width:660px){
   .topbar{padding:0 12px;gap:8px}
   .view-btn{padding:6px 10px;gap:0}
   .view-btn-label{display:none}
 }
-@media(max-width:420px){
+@media(max-width:480px){
   /* The logo mark alone still identifies the app; the wordmark is the last
-     thing worth its width when four views and four actions have to fit.
-     The padding squeeze that follows is what gets a 320px phone — the
-     narrowest still in circulation — under the line. */
+     thing worth its width when four views and five actions have to fit. */
   .topbar-logo{font-size:0;gap:0}
   .topbar-logo .yata-logo{font-size:16px}
+}
+@media(max-width:420px){
+  /* The padding squeeze is what gets a 320px phone — the narrowest still in
+     circulation — under the line. */
   .topbar{padding:0 6px;gap:4px}
   .view-btn{padding:6px 7px}
   .topbar-right .btn-icon{padding:4px 6px}
 }
+@media(max-width:340px){.topbar-right{gap:3px}}
 
 /* ── Buttons ── */
 .btn{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:var(--radius-sm);font-size:13px;font-weight:500;font-family:inherit;cursor:pointer;border:1px solid transparent;transition:background .15s,border-color .15s,transform .1s;user-select:none;white-space:nowrap}
