@@ -262,7 +262,7 @@ type Settings struct {
 	// ShowPathwayEtas. nil = true.
 	ShowTrendEstimates *bool `json:"show_trend_estimates"`
 	// ShowTargetEtas toggles the dashboard TARGETS time estimates (per-target
-	// "≈ N" / account-age "in N" chips + the "Next group ≈ N" promotion
+	// "≈ N" / account-age "in N" chips + the target group's "≈ N"
 	// headline), independently of the Pathways toggles. nil = true.
 	ShowTargetEtas *bool `json:"show_target_etas"`
 	// ShowRateHovers toggles the per-day trend tooltips shown on hover over
