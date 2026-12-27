@@ -576,14 +576,21 @@ async function refreshAllStats(fetchNow = false): Promise<boolean> {
 let lastRefreshAt = 0;
 let lastRefreshFailedAt = 0;
 function renderLastRefresh() {
-  const lr = document.getElementById('last-refresh');
   const stamp = refreshStamp(lastRefreshAt, lastRefreshFailedAt, Date.now());
+  const failure = stamp?.failed ? `Could not reach Yata: ${new Date(lastRefreshFailedAt).toLocaleString()}` : '';
+  // The button shows a failure too: a narrow window has no room for the stamp.
+  const btn = document.getElementById('refresh-btn');
+  if (btn) {
+    btn.classList.toggle('refresh-failed', failure !== '');
+    btn.title = ['Refresh all', failure].filter(Boolean).join('\n');
+  }
+  const lr = document.getElementById('last-refresh');
   if (!lr) return;
   lr.textContent = stamp?.text ?? '';
   lr.style.color = stamp?.failed ? 'var(--amber)' : 'var(--text3)';
   lr.title = [
     lastRefreshAt ? `Last refresh: ${new Date(lastRefreshAt).toLocaleString()}` : '',
-    stamp?.failed ? `Could not reach Yata: ${new Date(lastRefreshFailedAt).toLocaleString()}` : '',
+    failure,
   ].filter(Boolean).join('\n');
 }
 setInterval(renderLastRefresh, 15_000);
