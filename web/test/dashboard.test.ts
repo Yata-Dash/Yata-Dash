@@ -136,6 +136,18 @@ test("a card shows the target rank's requirements, met, unmet and not reported",
   ]);
 });
 
+// The rank aimed for needn't be the next one, so the time isn't called that.
+test('the time beside Targets is the estimate alone, with a plus for "at least"', () => {
+  const beside = (extra: Record<string, string>, days = 400) => {
+    const alpha = tracker('alpha', { target_group: 'Elite', targets: { total_seedtime: String(500 * 86400), ...extra } });
+    drawGrid([alpha], { alpha: stats({ total_seedtime: days * 86400, seeding: 10, ratio: 1 }) }, { madeup: [{ name: 'Elite' }] } as unknown as TrackerGroupMap);
+    return $('#card-alpha .targets-eta').textContent;
+  };
+  assert.equal(beside({}), '≈ 10D');
+  assert.equal(beside({ ratio: '2' }), '≈ 10D+', "a ratio can't be projected");
+  assert.equal(beside({}, 500), 'Eligible now');
+});
+
 test('a total seed time target counts every torrent seeding toward it', () => {
   const row = (fields: Record<string, unknown>) => {
     drawGrid([tracker('alpha', { targets: { total_seedtime: String(500 * 86400) } })], { alpha: stats({ ratio: 1, ...fields }) });

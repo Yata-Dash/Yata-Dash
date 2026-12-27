@@ -1002,7 +1002,7 @@ export function buildTargets(
     : '';
 
   // Promotion ETA headline — the binding (slowest) base requirement decides
-  // when the next group is reachable. "+" means at least this (some unmet
+  // when the target group is reachable. "+" means at least this (some unmet
   // requirement can't be projected, e.g. ratio). any_of alternatives count:
   // "Eligible now" requires the base AND at least one fully-met alternative.
   const promoEtaHtml = (() => {
@@ -1054,7 +1054,7 @@ export function buildTargets(
       if (bestAltUnprojectable) unmetUnprojectable = true;
     }
     if (maxEta <= 0) return ''; // nothing projectable → no useful headline
-    return `<span class="targets-eta">Next group ≈ ${esc(fmtEtaDays(maxEta))}${unmetUnprojectable ? '+' : ''}</span>`;
+    return `<span class="targets-eta">≈ ${esc(fmtEtaDays(maxEta))}${unmetUnprojectable ? '+' : ''}</span>`;
   })();
 
   const emptyHint = (() => {
