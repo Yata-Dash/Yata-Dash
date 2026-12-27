@@ -10,8 +10,10 @@ const now = () => Math.floor(Date.now() / 1000);
 const entry = (fetchedAt: number) =>
   ({ tracker_id: 't1', ok: true, fields: { ratio: { value: 2, source: 'api', updated_at: fetchedAt } }, fetched_at: fetchedAt });
 let contacted = true;
+let down = false;
 const { document, sent } = openPage(r => {
   if (r.path === '/api/stats') return { body: { t1: entry(now() - 300), t2: { tracker_id: 't2', ok: false, error_kind: 'http_500', fields: {}, fetched_at: now() - 300 } } };
+  if (down) return { status: 502 };
   if (r.path === '/api/stats/refresh' && r.method === 'POST') return { body: { t1: entry(contacted ? now() : 0) } };
   if (r.path === '/api/stats/t1/refresh' && r.method === 'POST') return { body: entry(now()) };
   if (r.path === '/api/stats/t2/refresh' && r.method === 'POST') return { body: { ...entry(now()), tracker_id: 't2' } };
@@ -69,6 +71,21 @@ test('the Refresh button asks Yata to contact the trackers', async () => {
   assert.ok(!sent.slice(before).some(r => r.path.includes('force')), 'no ?force left');
 });
 
+// The stamp says so too, but narrow windows and phones don't show it.
+test('the Refresh button shows that Yata could not be reached, until it answers again', async () => {
+  const btn = document.getElementById('refresh-btn') as HTMLButtonElement;
+  const press = async (failed: boolean) => {
+    await until(() => !btn.disabled, 'the button enabled');
+    btn.dispatchEvent(new Event('click'));
+    await until(() => btn.classList.contains('refresh-failed') === failed, failed ? 'the failure shown' : 'the failure gone');
+  };
+  down = true;
+  await press(true);
+  assert.match(btn.title, /^Refresh all\nCould not reach Yata: ./);
+  down = false;
+  await press(false);
+  assert.equal(btn.title, 'Refresh all');
+});
 
 test("a failed card's Retry button asks Yata to contact that tracker", async () => {
   const retry = () => document.querySelector<HTMLElement>('#card-t2 [data-click="refreshSingle"], [data-click="refreshSingle"][data-id="t2"]');
