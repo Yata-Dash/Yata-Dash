@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/Yata-Dash/Yata-Dash/internal/models"
+	"github.com/Yata-Dash/Yata-Dash/internal/notify"
 )
 
 func patchAlerts(t *testing.T, d *Deps, body string) *httptest.ResponseRecorder {
@@ -151,4 +152,51 @@ func TestNotificationsPatchRejectsBadDigestSchedule(t *testing.T) {
 	if n := d.Cfg.Notifications(); n.Digest.Weekday != 1 || n.Digest.Hour != 9 {
 		t.Errorf("a refused patch changed the digest: %+v", n.Digest)
 	}
+}
+
+// countRecorder counts the alerts the engine raises.
+type countRecorder int
+
+func (c *countRecorder) RecordAlert(_, _, _, _, _, _ string) { *c++ }
+
+// A rule turned off and on again, or narrowed and widened, before the next
+// refresh starts afresh. Saving something else about it doesn't.
+func TestSavingRulesForgetsInactiveOnes(t *testing.T) {
+	d := testDeps(t)
+	router := NewRouter(d)
+	rule := func(name string, enabled bool, trackers ...string) models.AlertRule {
+		return models.AlertRule{ID: "r1", Name: name, Enabled: enabled, Match: "all", TrackerIDs: trackers,
+			Conditions: []models.Condition{{Field: "ratio", Op: "lt", Value: "1.0"}}}
+	}
+	d.Alerts = notify.New(d.Cfg, nil)
+	var sent countRecorder // the list itself keeps one unread alert per rule and tracker
+	d.Alerts.SetRecorder(&sent)
+	save := func(r models.AlertRule) {
+		t.Helper()
+		body, err := json.Marshal(models.NotificationConfig{Rules: []models.AlertRule{r}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if code := sendJSON(t, router, http.MethodPut, "/api/notifications", string(body)); code != http.StatusOK {
+			t.Fatalf("save: %d", code)
+		}
+	}
+	pass := func(step, ratio string, want int) {
+		t.Helper()
+		d.Alerts.Evaluate(models.Tracker{ID: "t1", Name: "T"}, models.MergedStats{"ratio": {Value: ratio}}, true, notify.TrendContext{})
+		if int(sent) != want {
+			t.Errorf("%s: %d alerts, want %d", step, sent, want)
+		}
+	}
+	save(rule("Low", true))
+	pass("fine", "2.0", 0)
+	pass("drops", "0.5", 1)
+	save(rule("Low ratio", true))
+	pass("renamed", "0.5", 1)
+	save(rule("Low ratio", false))
+	save(rule("Low ratio", true))
+	pass("off and on", "0.5", 2)
+	save(rule("Low ratio", true, "other"))
+	save(rule("Low ratio", true))
+	pass("narrowed and widened", "0.5", 3)
 }

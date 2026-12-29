@@ -189,10 +189,7 @@ func (e *Engine) Evaluate(t models.Tracker, merged models.MergedStats, reachable
 	phases := map[string]rulePhase{} // only the rules evaluated below keep one
 
 	for _, rule := range cfg.Rules {
-		if !rule.Enabled || len(rule.Conditions) == 0 {
-			continue
-		}
-		if !rule.Matches(t.ID) {
+		if !covers(rule, t.ID) {
 			continue
 		}
 		matched := evalRule(rule, merged, cur, prev, reachable, trends)
@@ -227,6 +224,30 @@ func (e *Engine) Evaluate(t models.Tracker, merged models.MergedStats, reachable
 	e.primed[t.ID] = true
 }
 
+// covers reports whether a rule is on and applies to the tracker.
+func covers(rule models.AlertRule, trackerID string) bool {
+	return rule.Enabled && len(rule.Conditions) > 0 && rule.Matches(trackerID)
+}
+
+// ForgetInactive drops the phase of every rule that no longer covers a tracker.
+// Call it after saving the rules: Evaluate does the same, but a rule turned off
+// and on again before its next pass would keep the old phase.
+func (e *Engine) ForgetInactive() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	active := map[string]models.AlertRule{}
+	for _, rule := range e.cfg.Notifications().Rules {
+		active[rule.ID] = rule
+	}
+	for trackerID, phases := range e.phases {
+		for ruleID := range phases {
+			if !covers(active[ruleID], trackerID) {
+				delete(phases, ruleID)
+			}
+		}
+	}
+}
+
 // Announce immediately fires the given (typically newly-created) rules for any
 // in-scope tracker that ALREADY meets their conditions, using last-known merged
 // stats. This gives the user instant confirmation on setup instead of waiting
@@ -256,7 +277,7 @@ func (e *Engine) Announce(rules []models.AlertRule, trackers []models.Tracker, m
 			continue
 		}
 		for _, rule := range rules {
-			if !rule.Enabled || len(rule.Conditions) == 0 || !rule.Matches(t.ID) {
+			if !covers(rule, t.ID) {
 				continue
 			}
 			merged := mergedFn(t.ID)
@@ -278,7 +299,7 @@ func (e *Engine) Announce(rules []models.AlertRule, trackers []models.Tracker, m
 			prev = map[string]string{}
 		}
 		for _, rule := range rules {
-			if !rule.Enabled || len(rule.Conditions) == 0 || !rule.Matches(t.ID) {
+			if !covers(rule, t.ID) {
 				continue
 			}
 			matched := evalRule(rule, s.merged, s.cur, prev, true, s.trends)
