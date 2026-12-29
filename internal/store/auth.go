@@ -77,17 +77,23 @@ func (d *DB) SetWeakPassword(weak bool) error {
 	return err
 }
 
-// SetTOTPSecret stores a (possibly pending) secret and its enabled state,
-// resetting the replay counter — a new secret has consumed no steps.
-func (d *DB) SetTOTPSecret(secret string, enabled bool) error {
-	v := 0
-	if enabled {
-		v = 1
+// StartTOTP stores a pending secret, replacing one from an earlier start and
+// resetting the replay counter. With 2FA already on it changes nothing and
+// returns ErrTOTPAlreadyEnabled: the check and the write are one statement, so
+// a start that began before another tab's enable can't switch 2FA off again.
+func (d *DB) StartTOTP(secret string) error {
+	res, err := d.sql.Exec(
+		`UPDATE auth SET totp_secret = ?, totp_last_step = 0 WHERE id = 1 AND totp_enabled = 0`, secret)
+	if err != nil {
+		return err
 	}
-	_, err := d.sql.Exec(
-		`UPDATE auth SET totp_secret = ?, totp_enabled = ?, totp_last_step = 0 WHERE id = 1`,
-		secret, v)
-	return err
+	if n, err := res.RowsAffected(); err != nil || n == 1 {
+		return err
+	}
+	if _, ok, err := d.GetUser(); err != nil || !ok {
+		return errors.Join(errors.New("no account to set two-factor authentication up for"), err)
+	}
+	return ErrTOTPAlreadyEnabled
 }
 
 // ConsumeTOTPStep spends a time step, so a code observed in transit can't be
@@ -123,10 +129,10 @@ func (d *DB) DisableTOTPSpending(spend string, now time.Time) (bool, error) {
 	})
 }
 
-// EnableTOTP's refusals, for a pending secret read before another request
-// changed things: 2FA is already on, or the pending secret was replaced or
-// cleared (setup restarted or cancelled elsewhere), so the code just checked
-// belongs to a secret that no longer applies.
+// Refusals of StartTOTP and EnableTOTP, for an account read before another
+// request changed things: 2FA is already on, or the pending secret was
+// replaced or cleared (setup restarted or cancelled elsewhere), so the code
+// just checked belongs to a secret that no longer applies.
 var (
 	ErrTOTPAlreadyEnabled = errors.New("two-factor authentication is already enabled")
 	ErrTOTPSetupChanged   = errors.New("two-factor setup changed since the code was checked")

@@ -21,6 +21,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 ### Fixed
 
+- **Setting up two-factor authentication in two tabs at once can no longer switch it off again.**
 - **Dates in Settings → General → About no longer break over two lines** when an update is available.
 - **Pages no longer scroll sideways on large phones and in narrow windows**, where the top bar was a little too wide.
 - **The refresh button turns amber while Yata can't be reached**, also on phones, which have no room for "last refresh failed".
