@@ -2,6 +2,7 @@ package store
 
 import (
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -70,5 +71,43 @@ func TestEventsCRUD(t *testing.T) {
 	must(err)
 	if len(aEvents) != 0 {
 		t.Errorf("tr-a events after delete = %d, want 0", len(aEvents))
+	}
+}
+
+// Pruning keeps the state each connection channel is still in, and nothing else
+// from before the cutoff.
+func TestPruneKeepsTheLatestConnectionState(t *testing.T) {
+	db := testDB(t)
+	now := time.Now().UTC()
+	for _, e := range []struct {
+		id, kind, detail string
+		daysAgo          int
+	}{
+		{"t1", "connection_api", "down:timeout", 90},
+		{"t1", "connection_api", "up", 80},
+		{"t1", "connection_api", "down:http_500", 70}, // still down
+		{"t1", "connection_scrape", "down:timeout", 60},
+		{"t1", "connection_scrape", "up", 5},
+		{"t1", "group_change", "User→Seeker", 60},
+		{"t2", "connection_api", "down:timeout", 50}, // its own latest
+	} {
+		if err := db.AddEvent(e.id, now.AddDate(0, 0, -e.daysAgo), e.kind, e.detail); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := db.PruneEvents(now.AddDate(0, 0, -30)); err != nil {
+		t.Fatal(err)
+	}
+	evs, err := db.EventsSince(nil, time.Unix(0, 0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, e := range evs {
+		got = append(got, e.TrackerID+" "+e.Kind+" "+e.Detail)
+	}
+	want := []string{"t1 connection_api down:http_500", "t2 connection_api down:timeout", "t1 connection_scrape up"}
+	if !slices.Equal(got, want) {
+		t.Errorf("left after pruning: %q, want %q", got, want)
 	}
 }
