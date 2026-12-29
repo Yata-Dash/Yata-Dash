@@ -22,9 +22,9 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 ### Fixed
 
 - **Setting up two-factor authentication in two tabs at once can no longer switch it off again.**
-- **An alert held back by its rule's cooldown is sent when that ends**, if it is still true. It was lost until the condition cleared and came back.
+- **An alert held back by its rule's cooldown is sent at the first refresh after it**, if it is still true. It was lost until the condition cleared and came back.
 - **A rule you turn off and on again no longer misses the next alert**, and a pinned path is still announced after its route was missing for a while.
-- **A tracker without its API key is no longer reported as unreachable** by alert rules.
+- **A missing API key no longer changes whether alert rules see a tracker as reachable**; it counted as an outage.
 - **`/api/summary` and `/api/standing` give the same status as the dashboard**, also after a restart or a Test.
 - **A failing API gives its own error**, not that of the profile scrape after it.
 - **Dates in Settings → General → About no longer break over two lines** when an update is available.
