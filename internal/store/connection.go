@@ -34,6 +34,9 @@ type ConnectionDay struct {
 	// the tracker reports as reachable while its API has been down for days.
 	APIOKCount   int `json:"api_ok_count"`
 	APIFailCount int `json:"api_fail_count"`
+	// APILastKind is LastKind for the API alone: the scrape that follows a
+	// failed API call can fail in its own way. "" on days from before it was kept.
+	APILastKind string `json:"api_last_kind,omitempty"`
 }
 
 // APIDown reports whether every API attempt recorded that day failed. False
@@ -70,9 +73,10 @@ func (d *DB) RecordConnection(trackerID string, at time.Time, ok bool, errorKind
 	if !ok {
 		okInc, failInc = 0, 1
 	}
-	apiOK, apiFail := 0, 0
+	kind := failKind(ok, errorKind)
+	apiOK, apiFail, apiKind := 0, 0, ""
 	if source == "api" {
-		apiOK, apiFail = okInc, failInc
+		apiOK, apiFail, apiKind = okInc, failInc, kind
 	}
 	done, err := d.writing(trackerID)
 	if err != nil {
@@ -81,15 +85,16 @@ func (d *DB) RecordConnection(trackerID string, at time.Time, ok bool, errorKind
 	defer done()
 	_, err = d.sql.Exec(
 		`INSERT INTO connection_daily
-		   (tracker_id, day, ok_count, fail_count, last_kind, api_ok_count, api_fail_count)
-		   VALUES (?, ?, ?, ?, ?, ?, ?)
+		   (tracker_id, day, ok_count, fail_count, last_kind, api_ok_count, api_fail_count, api_last_kind)
+		   VALUES (?, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT(tracker_id, day) DO UPDATE SET
 		   ok_count       = ok_count       + excluded.ok_count,
 		   fail_count     = fail_count     + excluded.fail_count,
 		   api_ok_count   = api_ok_count   + excluded.api_ok_count,
 		   api_fail_count = api_fail_count + excluded.api_fail_count,
-		   last_kind      = CASE WHEN excluded.last_kind <> '' THEN excluded.last_kind ELSE last_kind END`,
-		trackerID, day, okInc, failInc, failKind(ok, errorKind), apiOK, apiFail)
+		   last_kind      = CASE WHEN excluded.last_kind <> '' THEN excluded.last_kind ELSE last_kind END,
+		   api_last_kind  = CASE WHEN excluded.api_last_kind <> '' THEN excluded.api_last_kind ELSE api_last_kind END`,
+		trackerID, day, okInc, failInc, kind, apiOK, apiFail, apiKind)
 	return err
 }
 
@@ -110,7 +115,7 @@ func failKind(ok bool, errorKind string) string {
 // optionally filtered to the given trackers (empty = all). Mirrors
 // EventsSince/SeriesDaily so the same window can be requested consistently.
 func (d *DB) ConnectionDaily(trackerIDs []string, since time.Time) ([]ConnectionDay, error) {
-	q := `SELECT tracker_id, day, ok_count, fail_count, last_kind, api_ok_count, api_fail_count
+	q := `SELECT tracker_id, day, ok_count, fail_count, last_kind, api_ok_count, api_fail_count, api_last_kind
 	        FROM connection_daily WHERE day >= ?`
 	args := []any{utcDay(since)}
 	if len(trackerIDs) > 0 {
@@ -129,7 +134,7 @@ func (d *DB) ConnectionDaily(trackerIDs []string, since time.Time) ([]Connection
 	for rows.Next() {
 		var c ConnectionDay
 		if err := rows.Scan(&c.TrackerID, &c.Day, &c.OKCount, &c.FailCount, &c.LastKind,
-			&c.APIOKCount, &c.APIFailCount); err != nil {
+			&c.APIOKCount, &c.APIFailCount, &c.APILastKind); err != nil {
 			return nil, err
 		}
 		out = append(out, c)

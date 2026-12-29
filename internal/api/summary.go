@@ -15,6 +15,7 @@ import (
 
 	"github.com/Yata-Dash/Yata-Dash/internal/models"
 	"github.com/Yata-Dash/Yata-Dash/internal/stats"
+	"github.com/Yata-Dash/Yata-Dash/internal/store"
 	"github.com/Yata-Dash/Yata-Dash/internal/version"
 )
 
@@ -78,6 +79,7 @@ func getSummary(d *Deps) http.HandlerFunc {
 		trackers := shownTrackers(d)
 		totals := summaryTotals{Trackers: len(trackers)}
 		out := make([]summaryTracker, 0, len(trackers))
+		checks := checksForStatus(d)
 
 		for _, t := range trackers {
 			st := summaryTracker{
@@ -125,7 +127,7 @@ func getSummary(d *Deps) http.HandlerFunc {
 				st.UpdatedAt = merged.ReadAt()
 			}
 
-			st.Status, st.ErrorKind = trackerStatus(d, t)
+			st.Status, st.ErrorKind = trackerStatus(d, t, checks[t.ID])
 			out = append(out, st)
 
 			// The totals are the dashboard's: what a disabled tracker or one that
@@ -196,10 +198,9 @@ func summaryCount(merged models.MergedStats, field string) *float64 {
 	return &n
 }
 
-// trackerStatus derives the health one-liner from the refresh loop's last
-// outcome (lastFetchState — in-memory, so a fresh boot reports "unknown"
-// until the first cycle touches the tracker).
-func trackerStatus(d *Deps, t models.Tracker) (status, errKind string) {
+// trackerStatus derives the health one-liner from the tracker's last API
+// contact, as GET /api/stats does; checks are its stored outcomes.
+func trackerStatus(d *Deps, t models.Tracker, checks map[string]store.Check) (status, errKind string) {
 	if !t.Enabled {
 		return "disabled", ""
 	}
@@ -213,12 +214,22 @@ func trackerStatus(d *Deps, t models.Tracker) (status, errKind string) {
 	if d.Reg.APIKind(t.URL, t.Type) == "none" {
 		return "no_api", ""
 	}
-	v, seen := lastFetchState.Load(t.ID)
-	if !seen {
+	_, kind, tried := lastAPIOutcome(checks)
+	switch {
+	case !tried:
 		return "unknown", ""
-	}
-	if kind, _ := v.(string); kind != "" {
+	case kind != "":
 		return "error", kind
 	}
 	return "ok", ""
+}
+
+// checksForStatus is every tracker's stored outcomes, for trackerStatus. When
+// they can't be read, a tracker reads "unknown" and its numbers still go out.
+func checksForStatus(d *Deps) map[string]map[string]store.Check {
+	checks, err := d.DB.Checks()
+	if err != nil {
+		d.logErrorf("summary: could not read the last refresh outcomes: %v", err)
+	}
+	return checks
 }
