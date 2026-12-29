@@ -40,7 +40,7 @@ func TestRecordsWithNoWebhook(t *testing.T) {
 
 	rule := models.AlertRule{ID: "r1", Name: "Ratio falling"}
 	tr := models.Tracker{ID: "t1", Name: "Aither"}
-	e.send(e.cfg.Notifications(), rule, tr, "r1|t1", "ratio 0.8 below 1.0")
+	e.send(e.cfg.Notifications(), rule, tr, "ratio 0.8 below 1.0")
 
 	if len(rec.got) != 1 {
 		t.Fatalf("recorded %d alerts, want 1 — an alert with no webhook is dropped", len(rec.got))
@@ -70,7 +70,7 @@ func TestCooldownAppliesWithNoWebhook(t *testing.T) {
 	rule := models.AlertRule{ID: "r1", Name: "Ratio falling", CooldownMins: 60}
 	tr := models.Tracker{ID: "t1", Name: "Aither"}
 	for i := 0; i < 3; i++ {
-		e.send(e.cfg.Notifications(), rule, tr, "r1|t1", "ratio low")
+		e.send(e.cfg.Notifications(), rule, tr, "ratio low")
 	}
 	if len(rec.got) != 1 {
 		t.Errorf("recorded %d alerts, want 1 — cooldown must hold without a webhook", len(rec.got))
@@ -81,7 +81,7 @@ func TestCooldownAppliesWithNoWebhook(t *testing.T) {
 func TestSendWithoutRecorderIsSafe(t *testing.T) {
 	e := New(staticCfg{models.NotificationConfig{}}, nil)
 	e.send(e.cfg.Notifications(),
-		models.AlertRule{ID: "r1", Name: "x"}, models.Tracker{ID: "t1", Name: "y"}, "r1|t1", "detail")
+		models.AlertRule{ID: "r1", Name: "x"}, models.Tracker{ID: "t1", Name: "y"}, "detail")
 }
 
 // Every alert path converges on send, so recording there catches the one-shot
@@ -286,14 +286,14 @@ func TestPerRuleRoutingOnFire(t *testing.T) {
 	tr := models.Tracker{ID: "t1", Name: "Demo"}
 	e.send(e.cfg.Notifications(),
 		models.AlertRule{ID: "c", Name: "Webhook only", Destinations: []string{"hook1"}},
-		tr, "c|t1", "detail")
+		tr, "detail")
 	if len(rec.got) != 0 {
 		t.Errorf("recorded %+v, want nothing — the rule names a webhook only", rec.got)
 	}
 
 	e.send(e.cfg.Notifications(),
 		models.AlertRule{ID: "b", Name: "Centre only", Destinations: []string{models.InAppDestinationID}},
-		tr, "b|t1", "detail")
+		tr, "detail")
 	if len(rec.got) != 1 {
 		t.Errorf("recorded %d, want 1", len(rec.got))
 	}
@@ -310,7 +310,7 @@ func TestDisabledCentreStopsRecording(t *testing.T) {
 	// Bypasses staticCfg's helper, which always enables the centre.
 	e := New(rawCfg{cfg}, nil)
 	e.SetRecorder(rec)
-	e.send(cfg, models.AlertRule{ID: "a", Name: "Any"}, models.Tracker{ID: "t1", Name: "Demo"}, "a|t1", "d")
+	e.send(cfg, models.AlertRule{ID: "a", Name: "Any"}, models.Tracker{ID: "t1", Name: "Demo"}, "d")
 	if len(rec.got) != 0 {
 		t.Errorf("recorded %+v with the centre disabled", rec.got)
 	}

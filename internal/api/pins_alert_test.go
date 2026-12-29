@@ -113,3 +113,30 @@ func TestUnpinningEverythingForgetsPinState(t *testing.T) {
 		t.Fatalf("re-pinned chain fired off a stale state: %d alert(s)", n)
 	}
 }
+
+// A pin is still pinned while the pathways data can't be read.
+func TestPinSurvivesUnreadablePathways(t *testing.T) {
+	d := testDeps(t) // which has no pathways loaded
+	if err := d.Cfg.UpdateNotifications(models.NotificationConfig{Rules: []models.AlertRule{{
+		ID: "r1", Name: "Ready", Enabled: true, Match: "all",
+		Conditions: []models.Condition{{Field: "pathway_ready", Op: "is_true"}}}}}); err != nil {
+		t.Fatal(err)
+	}
+	set := d.Cfg.Settings()
+	set.PathwayPins = []models.PathwayPin{{Hops: []string{"A", "B"}}}
+	if err := d.Cfg.UpdateSettings(set); err != nil {
+		t.Fatal(err)
+	}
+	d.Alerts = notify.New(d.Cfg, nil)
+	d.Alerts.SetRecorder(NewAlertRecorder(d))
+	tr := models.Tracker{ID: "own1", Name: "Owner"}
+	row := func(ready bool) {
+		d.Alerts.EvaluatePins(tr, nil, []notify.PinRow{{Key: "A → B", TrackerID: tr.ID, Ready: ready}}, notify.TrendContext{})
+	}
+	row(false)
+	evaluateTrackerPins(d, tr, nil, nil, notify.TrendContext{}, nil)
+	row(true)
+	if _, n, _ := d.DB.Alerts(store.AlertQuery{}); n != 1 {
+		t.Errorf("%d alerts, want 1", n)
+	}
+}

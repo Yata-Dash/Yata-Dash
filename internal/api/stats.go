@@ -485,24 +485,32 @@ func evaluateTrackerTargets(d *Deps, t models.Tracker, merged models.MergedStats
 // rates and cyc feed refreshCycle.pinUsers.
 func evaluateTrackerPins(d *Deps, t models.Tracker, merged models.MergedStats, rates map[string]float64, trends notify.TrendContext, cyc *refreshCycle) {
 	pins := d.Cfg.Settings().PathwayPins
+	rows := make([]notify.PinRow, 0, len(pins))
 	if len(pins) == 0 || d.Paths() == nil {
-		// An empty pass, so the engine forgets every chain: a pin removed and
-		// later re-pinned must prime afresh, not inherit a state from before.
-		d.Alerts.EvaluatePins(labelled(d, t), merged, nil, trends)
+		// Only what is still pinned, so the engine forgets the rest: a pin removed
+		// and later re-pinned must prime afresh, not inherit a state from before.
+		for _, pin := range pins {
+			rows = append(rows, notify.PinRow{Key: pinKey(pin.Hops), Unknown: true})
+		}
+		d.Alerts.EvaluatePins(labelled(d, t), merged, rows, trends)
 		return
 	}
 	users := cyc.pinUsers(d, t, merged, rates)
 	groupsFor, inviteReqsFor := defLookups(d)
 	paths := pathData(d)
-	rows := make([]notify.PinRow, 0, len(pins))
 	for _, pin := range pins {
 		r := pathways.EvalPin(paths, pin.Hops, users, groupsFor, inviteReqsFor)
+		if r.State == pathways.PinInactive || r.State == pathways.PinMissing {
+			// The data can bring the route back, so this isn't an unpinning.
+			rows = append(rows, notify.PinRow{Key: pinKey(pin.Hops), Unknown: true})
+			continue
+		}
 		if r.State != pathways.PinOK || len(r.Steps) == 0 {
 			continue
 		}
 		open := r.Steps[0]
 		rows = append(rows, notify.PinRow{
-			Key:       strings.Join(pin.Hops, " → "),
+			Key:       pinKey(pin.Hops),
 			Label:     "path to " + r.Destination + ", " + open.From + " → " + open.To,
 			TrackerID: r.StartTrackerID,
 			Ready:     !r.StartDisabled && open.ETADays == 0 && !open.HasUnknown,
@@ -510,6 +518,9 @@ func evaluateTrackerPins(d *Deps, t models.Tracker, merged models.MergedStats, r
 	}
 	d.Alerts.EvaluatePins(labelled(d, t), merged, rows, trends)
 }
+
+// pinKey is a pinned path's identity in the alert engine.
+func pinKey(hops []string) string { return strings.Join(hops, " → ") }
 
 // refreshCycle is state shared by one refresh pass (RunRefreshCycle or a bulk
 // /api/stats request). nil is a lone refresh.
