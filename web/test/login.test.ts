@@ -41,7 +41,7 @@ test('an authenticator code signs in once all six digits are in; a recovery code
   el('login-submit').click();
   await until(() => el('login-2fa-group').style.display !== 'none', 'the code field');
 
-  for (const partial of ['1', '12345', '1234567', '12345-', 'K4M9P-2XQ7B', '48291-30576']) enter(partial);
+  for (const partial of ['1', '12345', '1234567', '12345-', 'K4M9P-2XQ7B', '48291-30576', '48291 3', '4829130576']) enter(partial);
   assert.deepEqual(codes(), []);
 
   enter('000000');
@@ -51,9 +51,19 @@ test('an authenticator code signs in once all six digits are in; a recovery code
   await until(() => /not valid/.test(el('login-error').textContent!), 'the refusal');
   assert.equal(el('login-code').value, '', 'ready for the next one');
 
+  // A recovery code typed without its dash: its first six digits are sent, and
+  // the refusal leaves the rest alone.
   await idle();
+  enter('482913');
+  enter('4829130');
+  answer();
+  await idle();
+  assert.equal(el('login-code').value, '4829130');
+  enter('4829130576');
+  assert.deepEqual(codes(), ['000000', '482913']);
+
   enter('123 456');
-  assert.deepEqual(codes(), ['000000', '123456']);
+  assert.deepEqual(codes(), ['000000', '482913', '123456']);
   answer();
   await until(() => el('login-overlay').style.display === 'none', 'the page behind it');
 });
