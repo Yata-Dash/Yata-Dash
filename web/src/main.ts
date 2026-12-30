@@ -204,6 +204,15 @@ function showLogin2FA() {
   input?.focus();
 }
 
+/** Signs in once the authenticator code's six digits are in, typed, pasted or
+ *  filled in. A recovery code isn't six digits, so it waits for the button. */
+function signInOnFullCode(el: HTMLInputElement) {
+  const code = el.value.trim().replace(/^(\d{3})\s(\d{3})$/, '$1$2'); // some apps copy it as "123 456"
+  if (!/^\d{6}$/.test(code) || document.getElementById('login-2fa-group')?.style.display === 'none') return;
+  el.value = code;
+  document.getElementById('login-submit')?.click(); // does nothing while a sign-in is under way
+}
+
 async function submitLogin(e: Event) {
   e.preventDefault();
   const u = (document.getElementById('login-username') as HTMLInputElement).value.trim();
@@ -244,7 +253,11 @@ async function submitLogin(e: Event) {
       : status === 401 ? 'Invalid username or password.'
       : 'Sign in failed — please try again.';
     errEl.style.display = 'block';
-    if (data.error === 'totp_invalid' && codeEl) { codeEl.value = ''; codeEl.focus(); }
+    if (data.error === 'totp_invalid' && codeEl) {
+      // Typed on since: a recovery code without its dash can start with six digits.
+      if (codeEl.value.trim() === code) codeEl.value = '';
+      codeEl.focus();
+    }
   }
 }
 
@@ -1102,6 +1115,7 @@ registerActions('click', {
   doLogout: () => { void doLogout(); },
 });
 registerActions('input', {
+  signInOnFullCode: el => signInOnFullCode(el as HTMLInputElement),
   clamp: el => clampToLimits(el as HTMLInputElement),
   checkTrackerOptOut: () => panel.checkTrackerOptOut(),
   checkUrlCredentialHint: () => panel.checkUrlCredentialHint(),

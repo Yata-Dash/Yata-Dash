@@ -13,6 +13,7 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 ### Changed
 
+- **Signing in with an authenticator code no longer needs the button**: the last digit does it, typed or pasted.
 - **The time beside Targets no longer says "Next group"**, only the estimate: the rank you aim for needn't be your next one.
 - **Adding your first tracker takes you to the dashboard**, instead of back to Settings → Trackers.
 - **Seedpool: Uploader has its freeleech listed**, also for apps that read `/api/standing`.
