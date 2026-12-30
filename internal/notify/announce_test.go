@@ -2,6 +2,7 @@ package notify
 
 import (
 	"fmt"
+	"reflect"
 	"testing"
 
 	"github.com/Yata-Dash/Yata-Dash/internal/models"
@@ -38,17 +39,9 @@ func TestAnnounceFiresAlreadyTrueRules(t *testing.T) {
 	if len(rec.got) != 1 || rec.got[0].ruleID != "low" || rec.got[0].trackerID != "a" {
 		t.Fatalf("recorded %+v, want exactly low|a", rec.got)
 	}
-	want := map[string]bool{"low|a": true, "low|b": false, "onlyb|b": false}
-	for k, v := range want {
-		got, ok := e.firing[k]
-		if !ok || got != v {
-			t.Errorf("firing[%s] = %v (set %v), want %v", k, got, ok, v)
-		}
-	}
-	for _, k := range []string{"onlyb|a", "low|c", "off|a"} {
-		if _, ok := e.firing[k]; ok {
-			t.Errorf("firing[%s] set for an out-of-scope pair", k)
-		}
+	want := map[string]map[string]rulePhase{"a": {"low": ruleFired}, "b": {"low": ruleClear, "onlyb": ruleClear}}
+	if !reflect.DeepEqual(e.phases, want) {
+		t.Errorf("phases = %v, want %v: in-scope pairs only", e.phases, want)
 	}
 	if e.primed["a"] || e.primed["b"] {
 		t.Error("Announce must not prime trackers")
@@ -78,7 +71,7 @@ func TestAnnounceSkipsRemovedTracker(t *testing.T) {
 	if len(rec.got) != 1 || rec.got[0].trackerID != "here" {
 		t.Errorf("recorded %+v, want only the tracker still here", rec.got)
 	}
-	if _, ok := e.firing["low|gone"]; ok {
+	if _, ok := e.phases["gone"]; ok {
 		t.Error("firing state recorded for a removed tracker")
 	}
 }

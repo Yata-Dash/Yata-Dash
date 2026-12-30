@@ -232,6 +232,11 @@ func refreshTrackerInCycle(d *Deps, t models.Tracker, force bool, cyc *refreshCy
 		// Reachable is about the tracker: one that answered when its stats
 		// then couldn't be stored is not down.
 		reachable := resp.OK || resp.ErrorKind == "store_error"
+		if isPreflightKind(resp.ErrorKind) {
+			// Nothing was sent, so this says nothing new about it: a missing key
+			// is neither an outage nor the end of one.
+			reachable = !lastSeenDown(d, t.ID)
+		}
 		d.Alerts.Evaluate(labelled(d, t), resp.Fields, reachable, trends)
 		// Target-met events need fresh data to mean anything — a failed
 		// refresh serves the last stored fields, which would just re-diff the
@@ -485,24 +490,32 @@ func evaluateTrackerTargets(d *Deps, t models.Tracker, merged models.MergedStats
 // rates and cyc feed refreshCycle.pinUsers.
 func evaluateTrackerPins(d *Deps, t models.Tracker, merged models.MergedStats, rates map[string]float64, trends notify.TrendContext, cyc *refreshCycle) {
 	pins := d.Cfg.Settings().PathwayPins
+	rows := make([]notify.PinRow, 0, len(pins))
 	if len(pins) == 0 || d.Paths() == nil {
-		// An empty pass, so the engine forgets every chain: a pin removed and
-		// later re-pinned must prime afresh, not inherit a state from before.
-		d.Alerts.EvaluatePins(labelled(d, t), merged, nil, trends)
+		// Only what is still pinned, so the engine forgets the rest: a pin removed
+		// and later re-pinned must prime afresh, not inherit a state from before.
+		for _, pin := range pins {
+			rows = append(rows, notify.PinRow{Key: pinKey(pin.Hops), Unknown: true})
+		}
+		d.Alerts.EvaluatePins(labelled(d, t), merged, rows, trends)
 		return
 	}
 	users := cyc.pinUsers(d, t, merged, rates)
 	groupsFor, inviteReqsFor := defLookups(d)
 	paths := pathData(d)
-	rows := make([]notify.PinRow, 0, len(pins))
 	for _, pin := range pins {
 		r := pathways.EvalPin(paths, pin.Hops, users, groupsFor, inviteReqsFor)
+		if r.State == pathways.PinInactive || r.State == pathways.PinMissing {
+			// The data can bring the route back, so this isn't an unpinning.
+			rows = append(rows, notify.PinRow{Key: pinKey(pin.Hops), Unknown: true})
+			continue
+		}
 		if r.State != pathways.PinOK || len(r.Steps) == 0 {
 			continue
 		}
 		open := r.Steps[0]
 		rows = append(rows, notify.PinRow{
-			Key:       strings.Join(pin.Hops, " → "),
+			Key:       pinKey(pin.Hops),
 			Label:     "path to " + r.Destination + ", " + open.From + " → " + open.To,
 			TrackerID: r.StartTrackerID,
 			Ready:     !r.StartDisabled && open.ETADays == 0 && !open.HasUnknown,
@@ -510,6 +523,9 @@ func evaluateTrackerPins(d *Deps, t models.Tracker, merged models.MergedStats, r
 	}
 	d.Alerts.EvaluatePins(labelled(d, t), merged, rows, trends)
 }
+
+// pinKey is a pinned path's identity in the alert engine.
+func pinKey(hops []string) string { return strings.Join(hops, " → ") }
 
 // refreshCycle is state shared by one refresh pass (RunRefreshCycle or a bulk
 // /api/stats request). nil is a lone refresh.
@@ -646,7 +662,8 @@ func autoRefreshMinAge(d *Deps) time.Duration {
 // refresh loop logs TRANSITIONS (ok→fail at warn, fail→ok at info) instead of
 // re-warning on every cycle — a tracker that stays down would otherwise flood
 // the log once per refresh. Keyed by tracker ID; value = last error kind
-// ("" = ok). Repeat failures of the same kind log at debug.
+// ("" = ok). Repeat failures of the same kind log at debug. For the log only:
+// what a tracker's status is comes from the stored checks (lastAPIOutcome).
 var lastFetchState sync.Map
 
 func logFetchTransition(d *Deps, t models.Tracker, errKind string) {
@@ -718,6 +735,13 @@ func recordConnection(d *Deps, t models.Tracker, source, errKind string) {
 	if err := d.DB.AddEvent(t.ID, now, kind, detail); err == nil {
 		d.logDebugf("event: %s (%s) %s %s", trackerLabel(d, t), t.ID, kind, detail)
 	}
+}
+
+// lastSeenDown reports whether the tracker's API failed when it was last
+// contacted, from the event recordConnection keeps.
+func lastSeenDown(d *Deps, trackerID string) bool {
+	last, err := d.DB.LatestEventDetail(trackerID, connectionKind("api"))
+	return err == nil && strings.HasPrefix(last, "down:")
 }
 
 // lastOptOutState remembers whether each tracker was opted-out on the previous
@@ -953,15 +977,24 @@ func storedTrackerStats(d *Deps, t models.Tracker, checks map[string]store.Check
 		resp.ManualEntry = t.Type == models.TypeManual
 		return resp
 	}
-	c, tried := checks["api"]
-	if tried {
-		resp.FetchedAt = c.At
-		if c.Status != "ok" || c.Detail != "" {
-			resp.ErrorKind, resp.Error = c.Detail, c.Detail
-		}
+	if at, kind, tried := lastAPIOutcome(checks); tried {
+		resp.FetchedAt = at
+		resp.ErrorKind, resp.Error = kind, kind
 	}
 	resp.OK = stored && resp.ErrorKind == ""
 	return resp
+}
+
+// lastAPIOutcome is how a tracker's last API contact went, by a refresh or a
+// Test: when, and what failed ("" = nothing). tried is false when there has
+// been none. Everything that reports the API's status asks this, so it can't be
+// up in one place and down in another.
+func lastAPIOutcome(checks map[string]store.Check) (at int64, errKind string, tried bool) {
+	c, tried := checks["api"]
+	if tried && c.Status != "ok" && c.Detail == "" {
+		return c.At, "error", true
+	}
+	return c.At, c.Detail, tried
 }
 
 // POST /api/stats/refresh — fetch every enabled tracker now, a bounded number

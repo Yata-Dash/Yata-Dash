@@ -21,6 +21,12 @@ All notable changes to Yata, newest first. Versions are date-based builds:
 
 ### Fixed
 
+- **Setting up two-factor authentication in two tabs at once can no longer switch it off again.** Thanks @fHori
+- **An alert held back by its rule's cooldown is sent at the first refresh after it**, if it is still true. It was lost until the condition cleared and came back. Thanks @fHori
+- **A rule you turn off and on again no longer misses the next alert**, and a pinned path is still announced after its route was missing for a while. Thanks @fHori
+- **A missing API key no longer changes whether alert rules see a tracker as reachable**; it counted as an outage. Thanks @fHori
+- **`/api/summary` and `/api/standing` give the same status as the dashboard**, also after a restart or a Test. Thanks @fHori
+- **A failing API gives its own error**, not that of the profile scrape after it. Thanks @fHori
 - **Dates in Settings → General → About no longer break over two lines** when an update is available.
 - **Pages no longer scroll sideways on large phones and in narrow windows**, where the top bar was a little too wide.
 - **The refresh button turns amber while Yata can't be reached**, also on phones, which have no room for "last refresh failed".

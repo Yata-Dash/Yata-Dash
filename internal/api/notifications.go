@@ -124,11 +124,16 @@ func putNotifications(d *Deps) http.HandlerFunc {
 	}
 }
 
-// announceRules raises the alerts newly added rules already meet. A tracker
-// removed meanwhile raises none: like a refresh's recording step, deciding a
-// tracker's alerts holds off its removal (see removals).
+// announceRules follows a save of the rules: the engine forgets those that no
+// longer apply, and the newly added ones raise the alerts they already meet. A
+// tracker removed meanwhile raises none: like a refresh's recording step,
+// deciding a tracker's alerts holds off its removal (see removals).
 func announceRules(d *Deps, rules []models.AlertRule) {
-	if d.Alerts == nil || len(rules) == 0 {
+	if d.Alerts == nil {
+		return
+	}
+	d.Alerts.ForgetInactive()
+	if len(rules) == 0 {
 		return
 	}
 	d.Alerts.Announce(rules, labelledAll(d, trackersInUse(d)), func(id string) models.MergedStats {

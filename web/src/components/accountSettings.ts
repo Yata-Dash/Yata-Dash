@@ -220,6 +220,11 @@ export async function twoFactorStart(): Promise<void> {
   if (!pw) { twoFactorError('Enter your current password to continue.'); return; }
   const { ok, data, status } = await api.authTOTPStart(pw);
   if (!ok) {
+    if (status === 409) { // turned on in another tab: show that
+      await renderAccountSection();
+      twoFactorError('Two-factor authentication was already turned on, in another tab or window.');
+      return;
+    }
     twoFactorError(status === 401 ? 'That password is not correct.' : 'Could not start two-factor setup.');
     return;
   }

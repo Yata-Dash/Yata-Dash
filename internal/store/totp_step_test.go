@@ -12,7 +12,7 @@ func TestConsumeTOTPStepIsAtomic(t *testing.T) {
 	if _, err := db.CreateFirstUser("alice", "hash"); err != nil {
 		t.Fatal(err)
 	}
-	if err := db.SetTOTPSecret("SECRET", true); err != nil {
+	if err := turnOnTOTP(db, "SECRET"); err != nil {
 		t.Fatal(err)
 	}
 

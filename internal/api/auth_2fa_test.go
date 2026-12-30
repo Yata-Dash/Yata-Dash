@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -543,7 +544,7 @@ func TestTOTPDisableWrongCodeCountsTowardsLockout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := d.DB.SetTOTPSecret(secret, true); err != nil {
+	if err := errors.Join(d.DB.StartTOTP(secret), d.DB.EnableTOTP(secret, 0, nil, time.Now())); err != nil {
 		t.Fatal(err)
 	}
 	var code int
@@ -568,7 +569,7 @@ func TestAccountDisableNeedsSecondFactor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := d.DB.SetTOTPSecret(secret, true); err != nil {
+	if err := errors.Join(d.DB.StartTOTP(secret), d.DB.EnableTOTP(secret, 0, nil, time.Now())); err != nil {
 		t.Fatal(err)
 	}
 

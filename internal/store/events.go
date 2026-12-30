@@ -116,7 +116,12 @@ func (d *DB) LatestEventDetail(trackerID, kind string) (string, error) {
 
 // PruneEvents deletes events older than `before` (kept in step with the daily
 // history retention so the timeline covers the same window the chart can show).
+// Each connection channel keeps its latest: that is the state it is still in,
+// and without it an ongoing outage would be recorded as a new one.
 func (d *DB) PruneEvents(before time.Time) error {
-	_, err := d.sql.Exec(`DELETE FROM tracker_events WHERE at < ?`, before.Unix())
+	_, err := d.sql.Exec(`DELETE FROM tracker_events WHERE at < ?
+		   AND NOT (kind IN ('connection_api', 'connection_scrape') AND at = (
+		     SELECT MAX(l.at) FROM tracker_events l
+		      WHERE l.tracker_id = tracker_events.tracker_id AND l.kind = tracker_events.kind))`, before.Unix())
 	return err
 }

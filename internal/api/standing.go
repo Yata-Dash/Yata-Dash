@@ -14,6 +14,7 @@ import (
 	"github.com/Yata-Dash/Yata-Dash/internal/defs"
 	"github.com/Yata-Dash/Yata-Dash/internal/models"
 	"github.com/Yata-Dash/Yata-Dash/internal/stats"
+	"github.com/Yata-Dash/Yata-Dash/internal/store"
 )
 
 // standingTracker is one tracker's entry. What Yata doesn't know is left out,
@@ -92,8 +93,9 @@ func getStanding(d *Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, _ *http.Request) {
 		trackers := shownTrackers(d)
 		out := make([]standingTracker, 0, len(trackers))
+		checks := checksForStatus(d)
 		for _, t := range trackers {
-			out = append(out, standingFor(d, t))
+			out = append(out, standingFor(d, t, checks[t.ID]))
 		}
 		jsonOK(w, map[string]any{
 			"generated_at": time.Now().Unix(),
@@ -102,12 +104,12 @@ func getStanding(d *Deps) http.HandlerFunc {
 	}
 }
 
-func standingFor(d *Deps, t models.Tracker) standingTracker {
+func standingFor(d *Deps, t models.Tracker, checks map[string]store.Check) standingTracker {
 	st := standingTracker{ID: t.ID, Name: t.Name, Hosts: trackerSiteHosts(d, t.URL)}
 	if st.Hosts == nil {
 		st.Hosts = []string{}
 	}
-	st.Status, st.ErrorKind = trackerStatus(d, t)
+	st.Status, st.ErrorKind = trackerStatus(d, t, checks)
 	td, _ := d.Reg.TrackerByURL(t.URL)
 	st.Abbr = td.Abbr
 	if st.Name == "" {

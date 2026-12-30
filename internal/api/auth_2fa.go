@@ -53,7 +53,12 @@ func totpStart(d *Deps) http.HandlerFunc {
 			jsonError(w, "secret_error", http.StatusInternalServerError)
 			return
 		}
-		if err := d.DB.SetTOTPSecret(secret, false); err != nil {
+		switch err := d.DB.StartTOTP(secret); {
+		case errors.Is(err, store.ErrTOTPAlreadyEnabled):
+			// Another tab finished setting up since the account was read above.
+			jsonError(w, "totp_already_enabled", http.StatusConflict)
+			return
+		case err != nil:
 			jsonError(w, "store_error", http.StatusInternalServerError)
 			return
 		}

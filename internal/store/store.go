@@ -195,6 +195,7 @@ func (d *DB) migrate() error {
 			-- as perfectly healthy and the broken half stays invisible.
 			api_ok_count   INTEGER NOT NULL DEFAULT 0,
 			api_fail_count INTEGER NOT NULL DEFAULT 0,
+			api_last_kind  TEXT NOT NULL DEFAULT '', -- last_kind, of the API alone
 			PRIMARY KEY (tracker_id, day)
 		)`,
 		// Group ladders served by the tracker's OWN API (see GROUP_API_PLAN.md)
@@ -316,6 +317,7 @@ func (d *DB) migrate() error {
 	if err := d.addColumns("connection_daily", map[string]string{
 		"api_ok_count":   "INTEGER NOT NULL DEFAULT 0",
 		"api_fail_count": "INTEGER NOT NULL DEFAULT 0",
+		"api_last_kind":  "TEXT NOT NULL DEFAULT ''",
 	}); err != nil {
 		return err
 	}

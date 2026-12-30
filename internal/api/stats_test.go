@@ -406,7 +406,7 @@ func TestNoAPITrackerRecordsNoAPIContact(t *testing.T) {
 		t.Error("lastFetchAt stored for a tracker that was never fetched")
 	}
 	// /api/summary says so rather than "unknown" forever.
-	if status, _ := trackerStatus(d, tr); status != "no_api" {
+	if status, _ := trackerStatus(d, tr, nil); status != "no_api" {
 		t.Errorf("summary status = %q, want no_api", status)
 	}
 	if !toView(d, tr).NoAPI {
@@ -703,7 +703,7 @@ func TestRetiredTrackerIsNeverContacted(t *testing.T) {
 // tracker that is gone has not failed.
 func TestRetiredTrackerStatus(t *testing.T) {
 	d := testDeps(t)
-	if status, _ := trackerStatus(d, models.Tracker{ID: "x", Enabled: true, URL: retiredSite(t, d), Type: "unit3d"}); status != "retired" {
+	if status, _ := trackerStatus(d, models.Tracker{ID: "x", Enabled: true, URL: retiredSite(t, d), Type: "unit3d"}, nil); status != "retired" {
 		t.Errorf("status = %q, want retired", status)
 	}
 }

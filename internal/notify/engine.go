@@ -62,6 +62,23 @@ var quiFieldLabels = map[string]string{
 	"qui_seed_stopped":  "torrents stopped before their minimum seed time",
 }
 
+// rulePhase is where one rule stands for one tracker.
+//
+//	clear   → fired    the conditions became true, and it was sent
+//	clear   → waiting  they became true within the cooldown of the last one
+//	waiting → fired    still true when the cooldown ended, so sent then
+//	any     → clear    they stopped being true
+//
+// A rule that is off, removed or doesn't cover the tracker has no phase, which
+// reads as clear: turned on again, it starts afresh.
+type rulePhase int
+
+const (
+	ruleClear rulePhase = iota
+	ruleWaiting
+	ruleFired
+)
+
 // Engine evaluates alert rules against fresh stats and fires webhooks on the
 // rising edge (false→true) of a rule. State is kept in memory; the first
 // evaluation per tracker after start "primes" silently so a restart never
@@ -72,10 +89,10 @@ type Engine struct {
 	rec Recorder
 
 	mu        sync.Mutex
-	firing    map[string]bool              // "ruleID|trackerID" → currently matched
-	lastFired map[string]time.Time         // "ruleID|trackerID" → last notification time
-	prevVals  map[string]map[string]string // trackerID → field → previous raw value
-	primed    map[string]bool              // trackerID → baseline established
+	phases    map[string]map[string]rulePhase // trackerID → ruleID → where it stands
+	lastFired map[string]time.Time            // "ruleID|trackerID" → last notification time
+	prevVals  map[string]map[string]string    // trackerID → field → previous raw value
+	primed    map[string]bool                 // trackerID → baseline established
 	// targetState is EvaluateTargets' edge-tracking state: trackerID → target
 	// row key → met, as of the last pass. Separate from prevVals/primed
 	// because target rows are per-tracker structural data (rows can appear/
@@ -101,7 +118,7 @@ func New(cfg ConfigSource, log Logger) *Engine {
 	return &Engine{
 		cfg:         cfg,
 		log:         log,
-		firing:      map[string]bool{},
+		phases:      map[string]map[string]rulePhase{},
 		lastFired:   map[string]time.Time{},
 		prevVals:    map[string]map[string]string{},
 		primed:      map[string]bool{},
@@ -152,13 +169,16 @@ func (t TrendContext) CookieExpired() bool { return t.CookieExpiredKind != "" }
 // trends carries this pass's standing-guard signals (zero value if the caller
 // has none to offer).
 func (e *Engine) Evaluate(t models.Tracker, merged models.MergedStats, reachable bool, trends TrendContext) {
-	cfg := e.cfg.Notifications()
-	if len(cfg.Rules) == 0 {
-		return
-	}
-
 	e.mu.Lock()
 	defer e.mu.Unlock()
+
+	// Read under the lock: with rules from before an Announce, this pass would
+	// forget the phases it has just recorded, and the next would fire again.
+	cfg := e.cfg.Notifications()
+	if len(cfg.Rules) == 0 {
+		delete(e.phases, t.ID)
+		return
+	}
 
 	prev := e.prevVals[t.ID]
 	if prev == nil {
@@ -166,20 +186,21 @@ func (e *Engine) Evaluate(t models.Tracker, merged models.MergedStats, reachable
 	}
 	cur := rawValues(merged)
 	primed := e.primed[t.ID]
+	phases := map[string]rulePhase{} // only the rules evaluated below keep one
 
 	for _, rule := range cfg.Rules {
-		if !rule.Enabled || len(rule.Conditions) == 0 {
-			continue
-		}
-		if !rule.Matches(t.ID) {
+		if !covers(rule, t.ID) {
 			continue
 		}
 		matched := evalRule(rule, merged, cur, prev, reachable, trends)
-		key := rule.ID + "|" + t.ID
+		phase := e.phases[t.ID][rule.ID]
 		switch {
-		case primed && matched && !e.firing[key]:
-			e.fire(cfg, rule, t, merged, cur, prev, reachable, trends, key)
-		case !primed && matched && standingRule(rule):
+		case !matched:
+			phase = ruleClear
+		case phase == ruleFired:
+		case primed || phase == ruleWaiting:
+			phase = e.fire(cfg, rule, t, merged, cur, prev, reachable, trends)
+		default:
 			// Already true when Yata started. Webhooks stay silent — priming
 			// exists so a restart does not re-blast them, and a webhook says
 			// "this just changed", which this did not.
@@ -189,14 +210,42 @@ func (e *Engine) Evaluate(t models.Tracker, merged models.MergedStats, reachable
 			// without this it would never appear at all — the condition only
 			// fires on a false→true edge, so it would wait until the user fixed
 			// it and let it lapse again.
-			e.recordOnly(cfg, rule, t, describeMatch(rule, merged, cur, prev, reachable, trends))
+			if standingRule(rule) {
+				e.recordOnly(cfg, rule, t, describeMatch(rule, merged, cur, prev, reachable, trends))
+			}
+			phase = ruleFired
 		}
-		e.firing[key] = matched
+		phases[rule.ID] = phase
 	}
+	e.phases[t.ID] = phases
 
 	// Update previous-value snapshot + mark primed for next time.
 	e.prevVals[t.ID] = cur
 	e.primed[t.ID] = true
+}
+
+// covers reports whether a rule is on and applies to the tracker.
+func covers(rule models.AlertRule, trackerID string) bool {
+	return rule.Enabled && len(rule.Conditions) > 0 && rule.Matches(trackerID)
+}
+
+// ForgetInactive drops the phase of every rule that no longer covers a tracker.
+// Call it after saving the rules: Evaluate does the same, but a rule turned off
+// and on again before its next pass would keep the old phase.
+func (e *Engine) ForgetInactive() {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	active := map[string]models.AlertRule{}
+	for _, rule := range e.cfg.Notifications().Rules {
+		active[rule.ID] = rule
+	}
+	for trackerID, phases := range e.phases {
+		for ruleID := range phases {
+			if !covers(active[ruleID], trackerID) {
+				delete(phases, ruleID)
+			}
+		}
+	}
 }
 
 // Announce immediately fires the given (typically newly-created) rules for any
@@ -228,7 +277,7 @@ func (e *Engine) Announce(rules []models.AlertRule, trackers []models.Tracker, m
 			continue
 		}
 		for _, rule := range rules {
-			if !rule.Enabled || len(rule.Conditions) == 0 || !rule.Matches(t.ID) {
+			if !covers(rule, t.ID) {
 				continue
 			}
 			merged := mergedFn(t.ID)
@@ -250,17 +299,23 @@ func (e *Engine) Announce(rules []models.AlertRule, trackers []models.Tracker, m
 			prev = map[string]string{}
 		}
 		for _, rule := range rules {
-			if !rule.Enabled || len(rule.Conditions) == 0 || !rule.Matches(t.ID) {
+			if !covers(rule, t.ID) {
 				continue
 			}
 			matched := evalRule(rule, s.merged, s.cur, prev, true, s.trends)
-			key := rule.ID + "|" + t.ID
-			if matched && !e.firing[key] {
-				e.fire(cfg, rule, t, s.merged, s.cur, prev, true, s.trends, key)
+			phase := e.phases[t.ID][rule.ID]
+			switch {
+			case !matched:
+				phase = ruleClear
+			case phase != ruleFired:
+				phase = e.fire(cfg, rule, t, s.merged, s.cur, prev, true, s.trends)
 			}
 			// Record state but DON'T mark the tracker primed — let normal
 			// priming baseline the OTHER (existing) rules silently.
-			e.firing[key] = matched
+			if e.phases[t.ID] == nil {
+				e.phases[t.ID] = map[string]rulePhase{}
+			}
+			e.phases[t.ID][rule.ID] = phase
 		}
 	}
 	for _, t := range trackers {
@@ -285,7 +340,7 @@ type EventContext struct {
 // counts as is_true for event fields); other conditions in the same rule
 // still evaluate against merged/cur/prev as usual, so e.g. "promoted AND
 // ratio < 1" only fires alongside a real promotion. Cooldown/destination
-// logic is identical to fire() (via send) — but firing/primed are never
+// logic is identical to fire() (via send) — but phases/primed are never
 // touched, since events aren't a level that can stay "on".
 func (e *Engine) EvaluateEvent(t models.Tracker, merged models.MergedStats, ev EventContext, trends TrendContext) {
 	e.mu.Lock()
@@ -316,8 +371,7 @@ func (e *Engine) evaluateEventLocked(t models.Tracker, merged models.MergedStats
 		if !evalEventRule(rule, ev, merged, cur, prev, trends) {
 			continue
 		}
-		key := rule.ID + "|" + t.ID
-		e.send(cfg, rule, t, key, describeEvent(rule, ev, merged, cur, prev, trends))
+		e.send(cfg, rule, t, describeEvent(rule, ev, merged, cur, prev, trends))
 	}
 }
 
@@ -375,14 +429,17 @@ type PinRow struct {
 	Label     string
 	TrackerID string
 	Ready     bool
+	// Unknown: still pinned, but its next hop can't be measured now. Ready
+	// says nothing then, and what was last known of it is kept.
+	Unknown bool
 }
 
 // EvaluatePins fires a pathway_ready event for each pin whose next hop goes
 // from not-all-met to all-met. Same rules as EvaluateTargets: first sighting
 // primes silently, and only pins measured from the tracker that was just
 // refreshed are diffed — the others are carried across untouched, since
-// their numbers are not the ones that just moved. Pins absent from the pass
-// (unpinned) drop out of the state.
+// their numbers are not the ones that just moved, and so are those that can't
+// be measured now. Pins absent from the pass (unpinned) drop out of the state.
 func (e *Engine) EvaluatePins(t models.Tracker, merged models.MergedStats, rows []PinRow, trends TrendContext) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -390,7 +447,7 @@ func (e *Engine) EvaluatePins(t models.Tracker, merged models.MergedStats, rows 
 	next := make(map[string]bool, len(rows))
 	for _, row := range rows {
 		was, known := e.pinState[row.Key]
-		if row.TrackerID != t.ID {
+		if row.Unknown || row.TrackerID != t.ID {
 			if known {
 				next[row.Key] = was
 			}
@@ -445,10 +502,14 @@ func (e *Engine) EvaluateTargets(t models.Tracker, merged models.MergedStats, ro
 	e.targetState[t.ID] = next
 }
 
-// fire sends the rule's message to its destinations (respecting cooldown).
+// fire sends a matching rule's message to its destinations and returns the
+// phase it is in now: waiting if the cooldown held the message back.
 func (e *Engine) fire(cfg models.NotificationConfig, rule models.AlertRule, t models.Tracker,
-	merged models.MergedStats, cur, prev map[string]string, reachable bool, trends TrendContext, key string) {
-	e.send(cfg, rule, t, key, describeMatch(rule, merged, cur, prev, reachable, trends))
+	merged models.MergedStats, cur, prev map[string]string, reachable bool, trends TrendContext) rulePhase {
+	if !e.send(cfg, rule, t, describeMatch(rule, merged, cur, prev, reachable, trends)) {
+		return ruleWaiting
+	}
+	return ruleFired
 }
 
 // thresholdOps are the comparisons that describe a MEASUREMENT against a line.
@@ -519,11 +580,13 @@ func (e *Engine) recordOnly(cfg models.NotificationConfig, rule models.AlertRule
 // send delivers a rule's message to its destinations, respecting cooldown.
 // Shared by fire() (level-triggered rules from Evaluate/Announce) and the
 // one-shot event path (EvaluateEvent/EvaluateTargets) — everything past
-// "what's the detail text" is identical.
-func (e *Engine) send(cfg models.NotificationConfig, rule models.AlertRule, t models.Tracker, key, detail string) {
+// "what's the detail text" is identical. It reports whether the message went
+// out; an event the cooldown holds back is dropped, as it is over by then.
+func (e *Engine) send(cfg models.NotificationConfig, rule models.AlertRule, t models.Tracker, detail string) bool {
+	key := rule.ID + "|" + t.ID
 	if cd := time.Duration(rule.CooldownMins) * time.Minute; cd > 0 {
 		if last, ok := e.lastFired[key]; ok && time.Since(last) < cd {
-			return
+			return false
 		}
 	}
 	title := fmt.Sprintf("Yata alert: %s", rule.Name)
@@ -555,6 +618,7 @@ func (e *Engine) send(cfg models.NotificationConfig, rule models.AlertRule, t mo
 			}
 		}(d)
 	}
+	return true
 }
 
 // resolveDestinations returns the enabled destinations a rule targets (empty

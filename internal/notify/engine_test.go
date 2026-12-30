@@ -115,8 +115,8 @@ func TestPrimingSuppressesFirstEval(t *testing.T) {
 	if !eng.primed["t1"] {
 		t.Fatal("tracker should be primed after first eval")
 	}
-	if !eng.firing["r1|t1"] {
-		t.Fatal("firing state should record matched=true during priming")
+	if eng.phases["t1"]["r1"] != ruleFired {
+		t.Fatal("a rule already true while priming should count as fired")
 	}
 }
 
@@ -129,20 +129,20 @@ func TestUnreadMailEdgeTrigger(t *testing.T) {
 	tr := models.Tracker{ID: "t1", Name: "T"}
 
 	eng.Evaluate(tr, merged(map[string]any{"unread_mail": "false"}), true, TrendContext{}) // prime: all read
-	if eng.firing["r1|t1"] {
+	if eng.phases["t1"]["r1"] == ruleFired {
 		t.Fatal("no unread mail must not match")
 	}
 	eng.Evaluate(tr, merged(map[string]any{"unread_mail": "true"}), true, TrendContext{}) // mail arrives → rising edge
-	if !eng.firing["r1|t1"] {
+	if eng.phases["t1"]["r1"] != ruleFired {
 		t.Fatal("unread mail appearing must match (rising edge fires)")
 	}
 	eng.Evaluate(tr, merged(map[string]any{"unread_mail": "false"}), true, TrendContext{}) // read → clears, re-arms
-	if eng.firing["r1|t1"] {
+	if eng.phases["t1"]["r1"] == ruleFired {
 		t.Fatal("reading the mail must clear the match")
 	}
 	// Field absent entirely (unknown layout) → not true → still clear.
 	eng.Evaluate(tr, merged(map[string]any{"ratio": "1.0"}), true, TrendContext{})
-	if eng.firing["r1|t1"] {
+	if eng.phases["t1"]["r1"] == ruleFired {
 		t.Fatal("unknown/unset flag must never read as unread")
 	}
 }
@@ -162,7 +162,7 @@ func TestEventFieldsNeverMatchInEvaluate(t *testing.T) {
 	tr := models.Tracker{ID: "t1", Name: "T"}
 
 	eng.Evaluate(tr, merged(map[string]any{"ratio": "1.0"}), true, TrendContext{})
-	if eng.firing["r1|t1"] {
+	if eng.phases["t1"]["r1"] == ruleFired {
 		t.Fatal("event fields must never match during a normal Evaluate poll")
 	}
 }

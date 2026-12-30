@@ -1,6 +1,7 @@
 package api
 
 import (
+	"cmp"
 	"net/http"
 	"strings"
 	"time"
@@ -109,7 +110,7 @@ func buildUptime(days []store.ConnectionDay, today int64) connVerdict {
 		if c.APIAttempts() > 0 {
 			v.APIDown = c.APIDown()
 			if v.APIDown {
-				v.APIDownKind = c.LastKind
+				v.APIDownKind = cmp.Or(c.APILastKind, c.LastKind)
 			}
 		}
 	}
