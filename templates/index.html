@@ -43,7 +43,7 @@
          the server asks for it, so accounts without 2FA never see it. -->
     <div class="form-group" id="login-2fa-group" style="margin-bottom:14px;display:none">
       <label class="form-label" for="login-code">Authentication code</label>
-      <input class="form-input" type="text" id="login-code" autocomplete="one-time-code"
+      <input class="form-input" type="text" id="login-code" autocomplete="one-time-code" data-input="signInOnFullCode"
              placeholder="6-digit code" maxlength="16" autocapitalize="off" autocorrect="off" spellcheck="false"/>
       <div style="font-size:11px;color:var(--text3);margin-top:6px">From your authenticator app — or enter one of your recovery codes.</div>
     </div>

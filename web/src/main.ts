@@ -204,6 +204,15 @@ function showLogin2FA() {
   input?.focus();
 }
 
+/** Signs in once the authenticator code's six digits are in, typed, pasted or
+ *  filled in. A recovery code isn't six digits, so it waits for the button. */
+function signInOnFullCode(el: HTMLInputElement) {
+  const code = el.value.replace(/\s/g, ''); // some apps copy it as "123 456"
+  if (!/^\d{6}$/.test(code) || document.getElementById('login-2fa-group')?.style.display === 'none') return;
+  el.value = code;
+  document.getElementById('login-submit')?.click(); // does nothing while a sign-in is under way
+}
+
 async function submitLogin(e: Event) {
   e.preventDefault();
   const u = (document.getElementById('login-username') as HTMLInputElement).value.trim();
@@ -1102,6 +1111,7 @@ registerActions('click', {
   doLogout: () => { void doLogout(); },
 });
 registerActions('input', {
+  signInOnFullCode: el => signInOnFullCode(el as HTMLInputElement),
   clamp: el => clampToLimits(el as HTMLInputElement),
   checkTrackerOptOut: () => panel.checkTrackerOptOut(),
   checkUrlCredentialHint: () => panel.checkUrlCredentialHint(),
