@@ -161,7 +161,8 @@ func TestPinSurvivesARouteThatGoesAway(t *testing.T) {
 				t.Fatal(err)
 			}
 			d.Alerts = notify.New(d.Cfg, nil)
-			d.Alerts.SetRecorder(NewAlertRecorder(d))
+			var sent countRecorder // the list itself keeps one unread alert per rule and tracker
+			d.Alerts.SetRecorder(&sent)
 			pass := func(step, routes, uploaded string, want int) {
 				t.Helper()
 				paths, err := pathways.Parse([]byte(routes))
@@ -177,8 +178,8 @@ func TestPinSurvivesARouteThatGoesAway(t *testing.T) {
 					t.Fatal(err)
 				}
 				evaluateTrackerPins(d, owner, merged, nil, notify.TrendContext{}, nil)
-				if _, n, _ := d.DB.Alerts(store.AlertQuery{}); n != want {
-					t.Errorf("%s: %d alerts, want %d", step, n, want)
+				if int(sent) != want {
+					t.Errorf("%s: %d alerts, want %d", step, sent, want)
 				}
 			}
 			pass("not ready", route("TargetX", "true"), "500 GiB", 0)
