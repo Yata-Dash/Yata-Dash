@@ -29,8 +29,8 @@ type summaryTracker struct {
 	URL     string `json:"url"`
 	Enabled bool   `json:"enabled"`
 	// Status: ok | error | disabled | retired | no_api | unknown
-	// ("unknown" = not refreshed since the server started; numbers below are
-	// still the stored last-known values. "no_api" = scrape-only, manual or untyped).
+	// ("unknown" = its API was never contacted. "no_api" = scrape-only, manual
+	// or untyped).
 	Status    string `json:"status"`
 	ErrorKind string `json:"error_kind,omitempty"`
 
