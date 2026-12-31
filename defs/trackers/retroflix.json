@@ -78,7 +78,7 @@
   "rules": {
     "min_seed_days": 5,
     "max_login_gap_days": 150,
-    "note": "The ratio to keep depends on your class, from 0.95 to 5.75"
+    "note": "Ratio - Rank dependent"
   },
   "groups": [
     {
