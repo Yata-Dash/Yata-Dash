@@ -6,8 +6,8 @@
   "url": "https://retroflix.net",
   "aliases": ["https://retroflix.club"],
   "type": "custom",
-  "last_updated": "2026-12-27",
-  "notes": "Runs on SpeedApp's code since December 2026, with its own class names. The rules are from before that.",
+  "last_updated": "2027-01-01",
+  "notes": "Runs on SpeedApp's code since December 2026, with its own class names.",
   "approved_by": {
     "name": "ovrflo",
     "role": "Special Effects",
@@ -76,9 +76,9 @@
     "min_class": "Movie Lover"
   },
   "rules": {
-    "min_ratio": 0.4,
-    "min_seed_days": 3,
-    "max_login_gap_days": 90
+    "min_seed_days": 5,
+    "max_login_gap_days": 150,
+    "note": "The ratio to keep depends on your class, from 0.95 to 5.75"
   },
   "groups": [
     {
